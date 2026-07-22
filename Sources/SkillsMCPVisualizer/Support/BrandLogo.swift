@@ -7,7 +7,7 @@ struct ClientLogo: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        if let image = SVGImage.load(named: logoName) {
+        if let image = BrandImage.load(named: logoName, fileExtension: client == .codex ? "png" : "svg") {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
@@ -39,7 +39,7 @@ struct ProtocolLogo: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        if let image = SVGImage.load(named: "mcp") {
+        if let image = BrandImage.load(named: "mcp", fileExtension: "png") {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
@@ -54,9 +54,9 @@ struct ProtocolLogo: View {
     }
 }
 
-private enum SVGImage {
-    static func load(named name: String) -> NSImage? {
-        guard let url = Bundle.module.url(forResource: name, withExtension: "svg") else { return nil }
+private enum BrandImage {
+    static func load(named name: String, fileExtension: String) -> NSImage? {
+        guard let url = Bundle.module.url(forResource: name, withExtension: fileExtension) else { return nil }
         return NSImage(contentsOf: url)
     }
 }

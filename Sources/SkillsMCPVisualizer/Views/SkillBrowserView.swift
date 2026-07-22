@@ -6,7 +6,7 @@ struct SkillBrowserView: View {
     @State private var client: AgentClient?
     @State private var scope: InventoryScope?
     @State private var favoritesOnly = false
-    @State private var selection: SkillItem.ID?
+    @State private var detailSkill: SkillItem?
 
     private var items: [SkillItem] {
         store.snapshot.skills.filter { item in
@@ -21,28 +21,28 @@ struct SkillBrowserView: View {
         }
     }
 
-    private var selected: SkillItem? { items.first { $0.id == selection } }
-
     var body: some View {
         VStack(spacing: 0) {
             InventoryFilterBar(client: $client, scope: $scope, favoritesOnly: $favoritesOnly)
-            NavigationSplitView {
-                List(items, selection: $selection) { item in
+            List(items) { item in
+                Button {
+                    detailSkill = item
+                } label: {
                     SkillRow(item: item, favorite: store.isFavorite(item))
-                        .tag(item.id)
-                        .contextMenu { SkillActions(skill: item, store: store) }
                 }
-                .overlay { EmptyState(count: items.count, title: "No skills match", message: "Adjust the filters, add a workspace, or check that skill folders contain SKILL.md.", symbol: "sparkles") }
-            } detail: {
-                if let selected {
-                    SkillDetailView(skill: selected, store: store)
-                } else {
-                    ContentUnavailableView("Select a skill", systemImage: "sparkles", description: Text("Choose a skill to inspect its metadata, folder structure, and actions."))
-                }
+                .buttonStyle(.plain)
+                .contextMenu { SkillActions(skill: item, store: store) }
             }
+            .overlay { EmptyState(count: items.count, title: "No skills match", message: "Adjust the filters, add a workspace, or check that skill folders contain SKILL.md.", symbol: "sparkles") }
         }
         .searchable(text: $search, prompt: "Search skills")
         .navigationTitle("Skills (\(store.snapshot.skills.count))")
+        .sheet(item: $detailSkill) { skill in
+            NavigationStack {
+                SkillDetailView(skill: skill, store: store)
+            }
+            .frame(minWidth: 620, minHeight: 560)
+        }
     }
 }
 
@@ -71,6 +71,7 @@ private struct SkillRow: View {
 }
 
 private struct SkillDetailView: View {
+    @Environment(\.dismiss) private var dismiss
     let skill: SkillItem
     @Bindable var store: InventoryStore
     @State private var confirmTrash = false
@@ -133,6 +134,11 @@ private struct SkillDetailView: View {
             .padding(28)
         }
         .navigationTitle(skill.name)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Done") { dismiss() }
+            }
+        }
         .confirmationDialog("Move \(skill.name) to the Trash?", isPresented: $confirmTrash, titleVisibility: .visible) {
             Button("Move to Trash", role: .destructive) { store.trashSkill(skill) }
         } message: {
