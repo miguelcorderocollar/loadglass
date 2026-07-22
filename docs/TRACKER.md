@@ -123,18 +123,20 @@ This section records the usable app that exists today. It is intentionally separ
 
 ## Phase 1 — domain, parsers, redaction, and fixtures
 
+Review-slice audit: checked items in this phase are implemented in the current source and exercised by the local app/build. Their fixture, canary, and malformed-input acceptance gates remain intentionally unchecked.
+
 ### Domain foundation
 
 - [ ] Implement `ClientID`, `WorkspaceID`, `ProfileID`, `SourceID`, and `OccurrenceID`.
 - [ ] Implement client surface/detection/version models.
 - [ ] Implement workspace/profile/source descriptors.
-- [ ] Implement normalized scopes with native scope labels.
+- [x] Implement normalized scopes with native scope labels.
 - [ ] Implement origin kinds.
-- [ ] Implement skill occurrence model.
-- [ ] Implement MCP server occurrence model.
-- [ ] Implement normalized transport and endpoint models.
-- [ ] Implement status and diagnostic models.
-- [ ] Implement immutable inventory snapshot.
+- [x] Implement skill occurrence model.
+- [x] Implement MCP server occurrence model.
+- [x] Implement normalized transport and endpoint models.
+- [x] Implement status and diagnostic models.
+- [x] Implement immutable inventory snapshot.
 - [ ] Implement runtime observation model without enabling probes.
 
 ### Privacy types
@@ -161,17 +163,17 @@ This section records the usable app that exists today. It is intentionally separ
 ### Parser implementation
 
 - [ ] Implement parser protocol and result type.
-- [ ] Implement bounded file reader.
-- [ ] Implement strict JSON parser helper.
-- [ ] Implement JSONC parser helper.
-- [ ] Implement TOML parser helper.
-- [ ] Implement YAML frontmatter extraction.
-- [ ] Implement skill validation and safe metadata extraction.
+- [x] Implement bounded file reader.
+- [x] Implement strict JSON parser helper.
+- [x] Implement JSONC parser helper.
+- [x] Implement TOML parser helper.
+- [x] Implement YAML frontmatter extraction.
+- [x] Implement skill validation and safe metadata extraction.
 - [ ] Implement `skills-lock.json` parser.
 - [ ] Implement lockfile provenance join rules.
 - [ ] Implement client-schema extraction helpers.
 - [ ] Preserve safe unknown-field type shapes.
-- [ ] Emit safe source-aware diagnostics.
+- [x] Emit safe source-aware diagnostics.
 
 ### Fixture harness
 
@@ -193,6 +195,8 @@ This section records the usable app that exists today. It is intentionally separ
 
 ## Phase 2 — skill discovery
 
+Review-slice audit: the checked source locations are direct known-path scans only. Ancestor walking, environment overrides, symlink policy, lockfile provenance, and fixture coverage remain open.
+
 ### Shared discovery
 
 - [ ] Implement `ClientAdapter` protocol and registry.
@@ -200,7 +204,7 @@ This section records the usable app that exists today. It is intentionally separ
 - [ ] Implement safe path/environment expansion.
 - [ ] Implement bounded directory enumeration.
 - [ ] Implement symlink canonicalization and loop/escape policy.
-- [ ] Implement skill candidate recognition.
+- [x] Implement skill candidate recognition.
 - [ ] Implement canonical/agent-specific occurrence grouping.
 - [ ] Implement source path deduplication without losing client attribution.
 - [ ] Implement explicit workspace registry and Git boundary resolution.
@@ -208,9 +212,9 @@ This section records the usable app that exists today. It is intentionally separ
 ### Codex skills adapter
 
 - [ ] Discover `.agents/skills` from CWD through repository root.
-- [ ] Discover `~/.agents/skills` native user source.
+- [x] Discover `~/.agents/skills` native user source.
 - [ ] Discover `$CODEX_HOME/skills` installer-specific source.
-- [ ] Discover `/etc/codex/skills` when readable.
+- [x] Discover `/etc/codex/skills` when readable.
 - [ ] Represent bundled/system/plugin sources when evidence exists.
 - [ ] Label native vs installer-specific path discrepancy.
 - [ ] Add duplicate/symlink/disabled fixture coverage.
@@ -226,9 +230,9 @@ This section records the usable app that exists today. It is intentionally separ
 
 ### GitHub Copilot skills adapter
 
-- [ ] Discover project `.github/skills`, `.agents/skills`, and `.claude/skills`.
+- [x] Discover project `.github/skills`, `.agents/skills`, and `.claude/skills`.
 - [ ] Discover parent `.github/skills` behavior.
-- [ ] Discover `~/.copilot/skills` and `~/.agents/skills`.
+- [x] Discover `~/.copilot/skills` and `~/.agents/skills`.
 - [ ] Discover `COPILOT_SKILLS_DIRS` safely.
 - [ ] Represent plugin, built-in, and remote organization origins.
 - [ ] Implement documented duplicate priority.
@@ -236,7 +240,7 @@ This section records the usable app that exists today. It is intentionally separ
 
 ### VS Code skills adapter
 
-- [ ] Reuse project/personal Copilot-compatible sources with distinct VS Code attribution.
+- [x] Reuse project/personal Copilot-compatible sources with distinct VS Code attribution.
 - [ ] Parse `chat.agentSkillsLocations` from relevant settings scopes.
 - [ ] Represent user profile association.
 - [ ] Parse extension-contributed `chatSkills` manifests.
@@ -245,9 +249,9 @@ This section records the usable app that exists today. It is intentionally separ
 
 ### Cursor skills adapter
 
-- [ ] Discover `.cursor/skills` project sources.
-- [ ] Discover compatible `.agents/skills` project sources.
-- [ ] Discover `~/.cursor/skills` and other verified shared sources.
+- [x] Discover `.cursor/skills` project sources.
+- [x] Discover compatible `.agents/skills` project sources.
+- [x] Discover `~/.cursor/skills` and other verified shared sources.
 - [ ] Record detected Cursor editor/CLI versions.
 - [ ] Emit adapter-freshness/uncertainty diagnostics.
 - [ ] Add editor/CLI-version fixtures.
@@ -255,8 +259,8 @@ This section records the usable app that exists today. It is intentionally separ
 ### OpenCode skills adapter
 
 - [ ] Discover project `.opencode/skills` up to worktree boundary.
-- [ ] Discover project `.claude/skills` and `.agents/skills` compatibility sources.
-- [ ] Discover global OpenCode, Claude-compatible, and agent-compatible sources.
+- [x] Discover project `.claude/skills` and `.agents/skills` compatibility sources.
+- [x] Discover global OpenCode, Claude-compatible, and agent-compatible sources.
 - [ ] Parse `permission.skill` patterns affecting availability.
 - [ ] Add ancestor, duplicate, permission, and compatibility fixtures.
 
@@ -264,8 +268,8 @@ This section records the usable app that exists today. It is intentionally separ
 
 - [ ] Add optional development-only comparison against `npx skills ls --json`.
 - [ ] Document known output/version differences without parsing human output.
-- [ ] Publish skill occurrences in inventory snapshot.
-- [ ] Add minimal searchable Skills list.
+- [x] Publish skill occurrences in inventory snapshot.
+- [x] Add minimal searchable Skills list.
 - [ ] Add skill detail with occurrences, canonical target, provenance, and diagnostics.
 - [ ] Add redacted/on-demand preview and Reveal in Finder.
 
@@ -278,11 +282,13 @@ This section records the usable app that exists today. It is intentionally separ
 
 ## Phase 3 — static MCP discovery
 
+Review-slice audit: the checked MCP work is a common-schema, read-only implementation. It does not yet provide complete client-schema coverage, precedence, profiles/plugins, or fixtures.
+
 ### Shared MCP parsing
 
 - [ ] Implement client schema adapters over JSON/JSONC/TOML syntax trees.
 - [ ] Normalize stdio/http/SSE/WebSocket/in-process/unknown transports.
-- [ ] Normalize secret-redacted command and remote endpoint descriptors.
+- [x] Normalize secret-redacted command and remote endpoint descriptors.
 - [ ] Capture enable/timeout/tool-filter/trust metadata when present.
 - [ ] Implement endpoint and full-behavior fingerprints.
 - [ ] Add transport-default and invalid-combination diagnostics.
@@ -291,7 +297,7 @@ This section records the usable app that exists today. It is intentionally separ
 
 - [ ] Locate `$CODEX_HOME/config.toml` / `~/.codex/config.toml`.
 - [ ] Locate trusted-workspace `.codex/config.toml`.
-- [ ] Parse `[mcp_servers.<name>]` stdio entries.
+- [x] Parse `[mcp_servers.<name>]` stdio entries.
 - [ ] Parse Streamable HTTP/auth/header entries.
 - [ ] Parse enabled/timeouts/tool filters and safe unknown shapes.
 - [ ] Add trusted/untrusted project fixtures.
@@ -299,9 +305,9 @@ This section records the usable app that exists today. It is intentionally separ
 
 ### Claude Code MCP adapter
 
-- [ ] Parse user-scoped entries in `~/.claude.json`.
+- [x] Parse user-scoped entries in `~/.claude.json`.
 - [ ] Parse private per-project/local entries keyed by canonical project path.
-- [ ] Parse project `.mcp.json`.
+- [x] Parse project `.mcp.json`.
 - [ ] Parse plugin-root `.mcp.json` and inline `plugin.json` entries.
 - [ ] Parse known approval/rejection/disabled settings without exposing secrets.
 - [ ] Represent connector and managed origins.
@@ -309,9 +315,9 @@ This section records the usable app that exists today. It is intentionally separ
 
 ### Cursor MCP adapter
 
-- [ ] Parse global `~/.cursor/mcp.json`.
-- [ ] Parse workspace `.cursor/mcp.json`.
-- [ ] Normalize documented transports and fields.
+- [x] Parse global `~/.cursor/mcp.json`.
+- [x] Parse workspace `.cursor/mcp.json`.
+- [x] Normalize documented transports and fields.
 - [ ] Represent plugin/built-in/runtime-only origins when evidence exists.
 - [ ] Track editor vs CLI observation/adapter behavior.
 - [ ] Add global/project/version fixtures.
@@ -343,7 +349,7 @@ This section records the usable app that exists today. It is intentionally separ
 ### OpenCode MCP adapter
 
 - [ ] Parse remote organization config shape when locally cached/explicitly provided; do not fetch silently.
-- [ ] Parse global `opencode.json` and `.jsonc` variants.
+- [x] Parse global `opencode.json` and `.jsonc` variants.
 - [ ] Parse `OPENCODE_CONFIG` custom file.
 - [ ] Parse project `opencode.json`/`.jsonc` up to Git root.
 - [ ] Parse `.opencode` plugin declarations.
@@ -354,11 +360,11 @@ This section records the usable app that exists today. It is intentionally separ
 
 ### Minimal MCP UI slice
 
-- [ ] Publish static MCP occurrences in inventory snapshot.
-- [ ] Add searchable MCP server table.
+- [x] Publish static MCP occurrences in inventory snapshot.
+- [x] Add searchable MCP server table.
 - [ ] Add normalized redacted MCP detail.
 - [ ] Add source occurrence list and diagnostics.
-- [ ] Ensure all static statuses say configured/unverified rather than connected.
+- [x] Ensure all static statuses say configured/unverified rather than connected.
 
 ### Phase 3 gate
 
@@ -368,6 +374,8 @@ This section records the usable app that exists today. It is intentionally separ
 - [ ] Static discovery launches no MCP process and makes no remote request.
 
 ## Phase 4 — resolution, cache, scan coordination, and watching
+
+Review-slice audit: only the checked lightweight UserDefaults persistence and main-actor publication exist; there is no cache, resolution engine, watcher, or incremental scan system yet.
 
 ### Resolution engine
 
@@ -386,7 +394,7 @@ This section records the usable app that exists today. It is intentionally separ
 
 - [ ] Select sanitized cache technology and record decision.
 - [ ] Implement persistence repository protocol.
-- [ ] Persist workspaces and display preferences.
+- [x] Persist workspaces and display preferences.
 - [ ] Persist sanitized occurrence summaries/fingerprints/timestamps.
 - [ ] Persist adapter verification/version metadata.
 - [ ] Exclude raw bodies/secret-bearing values by schema.
@@ -403,7 +411,7 @@ This section records the usable app that exists today. It is intentionally separ
 - [ ] Retain last complete snapshot on cancellation/failure.
 - [ ] Implement file metadata/content fingerprint reuse.
 - [ ] Reparse only changed sources.
-- [ ] Publish immutable snapshots on `@MainActor`.
+- [x] Publish immutable snapshots on `@MainActor`.
 - [ ] Add scan duration/signpost instrumentation.
 
 ### File watching
@@ -426,9 +434,11 @@ This section records the usable app that exists today. It is intentionally separ
 
 ## Phase 5 — complete macOS inventory UI
 
+Review-slice audit: checked UI items are deliberately minimal native views. Inspector, advanced filtering, comparison, resolution, accessibility acceptance, and production workflows are not done.
+
 ### Shared shell/components
 
-- [ ] Implement production navigation sidebar with lightweight native rows.
+- [x] Implement production navigation sidebar with lightweight native rows.
 - [ ] Implement toolbar, search, inspector, and scan progress/cancel affordances.
 - [ ] Implement reusable status badges with icon/text/accessibility labels.
 - [ ] Implement client/scope/workspace filter controls.
@@ -440,17 +450,17 @@ This section records the usable app that exists today. It is intentionally separ
 ### Overview
 
 - [ ] Add detected/configured client metric.
-- [ ] Add workspace and artifact counts.
+- [x] Add workspace and artifact counts.
 - [ ] Add conflict/invalid/secret-risk/pending/stale counts.
 - [ ] Make metrics navigate to prefiltered results.
 - [ ] Add scan time/duration/accessibility summary.
-- [ ] Add Add Workspace/Rescan/Review Diagnostics actions.
+- [x] Add Add Workspace/Rescan/Review Diagnostics actions.
 
 ### Skills experience
 
 - [ ] Implement skill × client comparison matrix.
-- [ ] Implement skill list fallback/compact layout.
-- [ ] Implement skill search/sort/filter.
+- [x] Implement skill list fallback/compact layout.
+- [x] Implement skill search/sort/filter.
 - [ ] Implement detail summary and occurrence grouping.
 - [ ] Implement canonical/symlink/provenance/drift sections.
 - [ ] Implement diagnostics and supporting-file outline.
@@ -471,15 +481,15 @@ This section records the usable app that exists today. It is intentionally separ
 - [ ] Implement client detail with detection/version/source rules/docs.
 - [ ] Implement client adapter freshness warnings.
 - [ ] Implement workspace add/rename/remove/rescan/per-client enablement.
-- [ ] Confirm removing workspace never deletes source files.
+- [x] Confirm removing workspace never deletes source files.
 - [ ] Implement diagnostics list/group/filter/detail.
 - [ ] Add safe suggested next steps and documentation links.
 
 ### Menus, settings, accessibility
 
-- [ ] Implement app commands and resolve final shortcuts.
+- [x] Implement app commands and resolve final shortcuts.
 - [ ] Provide pointer and keyboard/menu route for every primary action.
-- [ ] Implement General settings.
+- [x] Implement General settings.
 - [ ] Implement Discovery settings.
 - [ ] Implement Privacy & Safety settings.
 - [ ] Implement Advanced/log/cache settings.
