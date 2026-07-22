@@ -464,6 +464,11 @@ Review-slice audit: checked UI items are deliberately minimal native views. Insp
 - [x] Add skill detail view with declared version, metadata, location, actions, and a bounded folder outline.
 - [x] Bundle verified SVG client logos locally from the `svgl-logo-fetch` catalogue, including Microsoft Copilot for Cowork.
 
+### App identity
+
+- [x] Convert the supplied macOS iconset archive into `AppIcon.icns` and bundle it with the review app.
+- [x] Declare `AppIcon` in the packaged app's `Info.plist`.
+
 ### Overview
 
 - [ ] Add detected/configured client metric.
