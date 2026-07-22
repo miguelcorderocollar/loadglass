@@ -56,7 +56,7 @@ struct ProtocolLogo: View {
 
 private enum SVGImage {
     static func load(named name: String) -> NSImage? {
-        guard let url = Bundle.module.url(forResource: name, withExtension: "svg", subdirectory: "Logos") else { return nil }
+        guard let url = Bundle.module.url(forResource: name, withExtension: "svg") else { return nil }
         return NSImage(contentsOf: url)
     }
 }
