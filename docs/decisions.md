@@ -113,3 +113,11 @@ Status: accepted for the review slice.
 The first executable is a native SwiftPM macOS app named `SkillsMCPVisualizer` with bundle identifier `com.skillsmcpvisualizer.app`, targeting macOS 14+. It uses Foundation, SwiftUI, Observation, and OSLog only. Swift 6 strict concurrency checking is enabled by the package toolchain.
 
 The scanner reads known global and explicit-workspace locations for Codex, Claude Code, GitHub Copilot, VS Code, Cursor, and OpenCode. It recognizes `SKILL.md` frontmatter plus JSON, JSONC, and a deliberately limited TOML MCP subset. It does not execute commands or make network requests. Full parser fixture coverage, client-specific precedence, environment overrides, and deterministic identifiers remain Phase 1/2 work; the review build labels its current role as inventory rather than authoritative effective-state resolution.
+
+## ADR-014: Skill compatibility is a client relationship, not a scope
+
+Status: accepted.
+
+Each discovered `SKILL.md` path is represented once, even when several clients recognize it. Its native directory determines a primary client, while clients that also recognize that directory are attached as compatible clients. The UI emphasizes the primary client and presents compatible clients secondarily.
+
+Scope remains independent and answers only where the skill lives: global or workspace. Client filters include both primary and compatible availability.

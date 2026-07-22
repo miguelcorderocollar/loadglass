@@ -11,7 +11,8 @@ struct SkillBrowserView: View {
     private var items: [SkillItem] {
         store.snapshot.skills.filter { item in
             let matchesSearch = search.isEmpty || item.name.localizedCaseInsensitiveContains(search) || item.summary.localizedCaseInsensitiveContains(search) || item.path.localizedCaseInsensitiveContains(search)
-            return matchesSearch && (client == nil || item.client == client) && (scope == nil || item.scope == scope) && (!favoritesOnly || store.isFavorite(item))
+            let matchesClient = client.map { item.supports($0) } ?? true
+            return matchesSearch && matchesClient && (scope == nil || item.scope == scope) && (!favoritesOnly || store.isFavorite(item))
         }
         .sorted { left, right in
             let leftPinned = store.isFavorite(left)
@@ -52,7 +53,7 @@ private struct SkillRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            ClientLogo(client: item.client)
+            ClientLogo(client: item.primaryClient)
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(item.name).font(.headline)
@@ -60,7 +61,8 @@ private struct SkillRow: View {
                 }
                 Text(item.summary).lineLimit(1).foregroundStyle(.secondary)
                 HStack(spacing: 7) {
-                    ClientBadge(client: item.client)
+                    ClientBadge(client: item.primaryClient)
+                    CompatibleClientLogos(clients: item.compatibleClients)
                     ScopeBadge(scope: item.scope)
                     if let version = item.version { Text("v\(version)").font(.caption).foregroundStyle(.secondary) }
                 }
@@ -82,10 +84,14 @@ private struct SkillDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(alignment: .top, spacing: 14) {
-                    ClientLogo(client: skill.client, size: 38)
+                    ClientLogo(client: skill.primaryClient, size: 38)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(skill.name).font(.largeTitle.bold())
                         Text(skill.summary).font(.title3).foregroundStyle(.secondary)
+                        HStack(spacing: 8) {
+                            ClientBadge(client: skill.primaryClient)
+                            CompatibleClientLogos(clients: skill.compatibleClients, logoSize: 18, showsLabel: true)
+                        }
                     }
                     Spacer()
                     Button { store.toggleFavorite(skill) } label: {
@@ -96,7 +102,8 @@ private struct SkillDetailView: View {
 
                 GroupBox("Metadata") {
                     Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 9) {
-                        MetadataRow(label: "Client", value: skill.client.rawValue)
+                        MetadataRow(label: "Primary Client", value: skill.primaryClient.rawValue)
+                        MetadataRow(label: "Compatible Clients", value: skill.compatibleClients.map(\.rawValue).joined(separator: ", ").nilIfEmpty ?? "None detected")
                         MetadataRow(label: "Scope", value: skill.scope.rawValue)
                         MetadataRow(label: "Version", value: skill.version ?? "Not declared")
                         MetadataRow(label: "Status", value: skill.status.rawValue)
@@ -145,6 +152,38 @@ private struct SkillDetailView: View {
             Text("This moves the entire skill folder to the macOS Trash. It can be restored from there.")
         }
     }
+}
+
+private struct CompatibleClientLogos: View {
+    let clients: [AgentClient]
+    var logoSize: CGFloat = 14
+    var showsLabel = false
+
+    var body: some View {
+        if !clients.isEmpty {
+            HStack(spacing: 5) {
+                if showsLabel {
+                    Text("Also available in")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Image(systemName: "plus")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                ForEach(clients) { client in
+                    ClientLogo(client: client, size: logoSize)
+                        .help(client.rawValue)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Also available in \(clients.map(\.rawValue).joined(separator: ", "))")
+        }
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 
 private struct MetadataRow: View {

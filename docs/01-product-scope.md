@@ -59,7 +59,7 @@ Given a client, workspace, and optional profile, calculate what that client is e
 
 - Effective: project definition overrides user definition by name.
 - Shadowed: lower-precedence occurrence remains on disk.
-- Available through a compatibility directory.
+- Available to this client through a skill whose primary client is different.
 - Present but disabled by configuration.
 - Present but not in this client’s discovery paths.
 - Parse failed; effectiveness is unknown.

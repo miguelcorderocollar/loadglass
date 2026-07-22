@@ -107,13 +107,13 @@ private struct OverviewView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Your agent inventory")
                         .font(.largeTitle.bold())
-                    Text("A local, read-only view of skills and MCP server configurations across six developer clients.")
+                    Text("A local, read-only view of skills and MCP server configurations across supported clients.")
                         .font(.title3)
                         .foregroundStyle(.secondary)
                 }
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 14)], spacing: 14) {
-                    MetricCard(title: "Skill occurrences", value: store.snapshot.skills.count, symbol: "sparkles", tint: .purple)
+                    MetricCard(title: "Skills", value: store.snapshot.skills.count, symbol: "sparkles", tint: .purple)
                     MetricCard(title: "MCP configurations", value: store.snapshot.mcps.count, symbol: "point.3.connected.trianglepath.dotted", tint: .blue, usesMCPLogo: true)
                     MetricCard(title: "Active clients", value: store.snapshot.activeClients.count, symbol: "apps.iphone", tint: .orange)
                     MetricCard(title: "Workspaces", value: store.workspaces.count, symbol: "folder", tint: .green)
@@ -133,7 +133,7 @@ private struct OverviewView: View {
                 GroupBox("Clients") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 190))], spacing: 8) {
                         ForEach(AgentClient.allCases) { client in
-                            let skillCount = store.snapshot.skills.filter { $0.client == client }.count
+                            let skillCount = store.snapshot.skills.filter { $0.supports(client) }.count
                             let mcpCount = store.snapshot.mcps.filter { $0.client == client }.count
                             HStack {
                                 ClientLogo(client: client, size: 22)
@@ -199,7 +199,7 @@ private struct ClientRow: View {
     let client: AgentClient
     let snapshot: InventorySnapshot
 
-    private var skillCount: Int { snapshot.skills.lazy.filter { $0.client == client }.count }
+    private var skillCount: Int { snapshot.skills.lazy.filter { $0.supports(client) }.count }
     private var mcpCount: Int { snapshot.mcps.lazy.filter { $0.client == client }.count }
 
     var body: some View {
@@ -208,7 +208,7 @@ private struct ClientRow: View {
                 .frame(width: 30)
             VStack(alignment: .leading) {
                 Text(client.rawValue).font(.headline)
-                Text("\(skillCount) skill occurrences · \(mcpCount) MCP configurations")
+                Text("\(skillCount) available skills · \(mcpCount) MCP configurations")
                     .foregroundStyle(.secondary)
             }
             Spacer()

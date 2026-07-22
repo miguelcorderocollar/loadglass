@@ -211,7 +211,7 @@ A global-only inventory can show occurrences without inventing a workspace-speci
 6. For replacement semantics, select the entire highest-precedence occurrence.
 7. For merge semantics, preserve layers and derive a merged effective entry field by field.
 8. Attach shadow/override edges from every losing occurrence to the effective result.
-9. Compute compatibility-only occurrences separately from native occurrences.
+9. Keep each physical skill occurrence singular, then attach its primary and compatible client relationships.
 10. Produce a concise explanation and an ordered evidence list.
 
 ## Client-specific rules

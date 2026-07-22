@@ -27,13 +27,11 @@ enum AgentClient: String, CaseIterable, Codable, Identifiable, Hashable, Sendabl
 enum InventoryScope: String, Codable, CaseIterable, Sendable {
     case global = "Global"
     case workspace = "Workspace"
-    case compatibility = "Compatibility"
 
     var symbolName: String {
         switch self {
         case .global: "person.crop.circle"
         case .workspace: "folder"
-        case .compatibility: "arrow.triangle.branch"
         }
     }
 }
@@ -73,7 +71,8 @@ struct SkillItem: Identifiable, Hashable, Sendable {
     let name: String
     let summary: String
     let version: String?
-    let client: AgentClient
+    let primaryClient: AgentClient
+    let compatibleClients: [AgentClient]
     let scope: InventoryScope
     let status: ArtifactStatus
     let path: String
@@ -85,7 +84,8 @@ struct SkillItem: Identifiable, Hashable, Sendable {
         name: String,
         summary: String,
         version: String? = nil,
-        client: AgentClient,
+        primaryClient: AgentClient,
+        compatibleClients: [AgentClient] = [],
         scope: InventoryScope,
         status: ArtifactStatus = .available,
         path: String,
@@ -97,13 +97,24 @@ struct SkillItem: Identifiable, Hashable, Sendable {
         self.name = name
         self.summary = summary
         self.version = version
-        self.client = client
+        self.primaryClient = primaryClient
+        self.compatibleClients = compatibleClients
+            .filter { $0 != primaryClient }
+            .uniqued()
         self.scope = scope
         self.status = status
         self.path = path
         self.workspaceName = workspaceName
         self.isSymlink = isSymlink
         self.sourceHint = sourceHint
+    }
+
+    var allClients: [AgentClient] {
+        [primaryClient] + compatibleClients
+    }
+
+    func supports(_ client: AgentClient) -> Bool {
+        primaryClient == client || compatibleClients.contains(client)
     }
 }
 
@@ -195,7 +206,14 @@ struct InventorySnapshot: Sendable {
     var uniqueMCPCount: Int { Set(mcps.map(\.name)).count }
     var activeClients: [AgentClient] {
         AgentClient.allCases.filter { client in
-            skills.contains(where: { $0.client == client }) || mcps.contains(where: { $0.client == client })
+            skills.contains(where: { $0.supports(client) }) || mcps.contains(where: { $0.client == client })
         }
+    }
+}
+
+private extension Sequence where Element: Hashable {
+    func uniqued() -> [Element] {
+        var seen = Set<Element>()
+        return filter { seen.insert($0).inserted }
     }
 }

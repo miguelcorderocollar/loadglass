@@ -10,20 +10,21 @@ struct InventoryScanner {
         var diagnostics: [InventoryDiagnostic] = []
         var sourceCount = 0
 
-        for client in AgentClient.allCases {
-            for source in globalSkillSources(for: client) {
-                scanSkillDirectory(
-                    source.url,
-                    client: client,
-                    scope: source.scope,
-                    workspaceName: nil,
-                    sourceHint: source.hint,
-                    skills: &skills,
-                    diagnostics: &diagnostics,
-                    sourceCount: &sourceCount
-                )
-            }
+        for source in globalSkillSources() {
+            scanSkillDirectory(
+                source.url,
+                primaryClient: source.primaryClient,
+                compatibleClients: source.compatibleClients,
+                scope: source.scope,
+                workspaceName: nil,
+                sourceHint: source.hint,
+                skills: &skills,
+                diagnostics: &diagnostics,
+                sourceCount: &sourceCount
+            )
+        }
 
+        for client in AgentClient.allCases {
             for url in globalMCPConfigSources(for: client) {
                 scanMCPConfig(
                     url,
@@ -42,7 +43,8 @@ struct InventoryScanner {
             let skillsURL = selectedURL.lastPathComponent == "skills" ? selectedURL : selectedURL.appendingPathComponent("skills", isDirectory: true)
             scanSkillDirectory(
                 skillsURL,
-                client: .cowork,
+                primaryClient: .cowork,
+                compatibleClients: [],
                 scope: .global,
                 workspaceName: nil,
                 sourceHint: "Authorized Cowork folder: \(root.path)",
@@ -54,20 +56,21 @@ struct InventoryScanner {
 
         for workspace in workspaces {
             let root = URL(fileURLWithPath: workspace.path, isDirectory: true)
-            for client in AgentClient.allCases {
-                for relativePath in projectSkillPaths(for: client) {
-                    scanSkillDirectory(
-                        root.appendingPathComponent(relativePath, isDirectory: true),
-                        client: client,
-                        scope: .workspace,
-                        workspaceName: workspace.name,
-                        sourceHint: "Workspace: \(workspace.name)",
-                        skills: &skills,
-                        diagnostics: &diagnostics,
-                        sourceCount: &sourceCount
-                    )
-                }
+            for source in projectSkillSources(in: root) {
+                scanSkillDirectory(
+                    source.url,
+                    primaryClient: source.primaryClient,
+                    compatibleClients: source.compatibleClients,
+                    scope: .workspace,
+                    workspaceName: workspace.name,
+                    sourceHint: "\(source.hint) in \(workspace.name)",
+                    skills: &skills,
+                    diagnostics: &diagnostics,
+                    sourceCount: &sourceCount
+                )
+            }
 
+            for client in AgentClient.allCases {
                 for relativePath in projectMCPConfigPaths(for: client) {
                     scanMCPConfig(
                         root.appendingPathComponent(relativePath),
@@ -84,12 +87,12 @@ struct InventoryScanner {
 
         var seenSkillSources = Set<String>()
         let uniqueSkills = skills.filter { skill in
-            seenSkillSources.insert("\(skill.client.rawValue)|\(skill.path)").inserted
+            seenSkillSources.insert(skill.path).inserted
         }
 
         return InventorySnapshot(
             scannedAt: .now,
-            skills: uniqueSkills.sorted { ($0.name, $0.client.rawValue, $0.path) < ($1.name, $1.client.rawValue, $1.path) },
+            skills: uniqueSkills.sorted { ($0.name, $0.primaryClient.rawValue, $0.path) < ($1.name, $1.primaryClient.rawValue, $1.path) },
             mcps: mcps.sorted { ($0.name, $0.client.rawValue, $0.path) < ($1.name, $1.client.rawValue, $1.path) },
             diagnostics: diagnostics.sorted { ($0.severity.rawValue, $0.message) < ($1.severity.rawValue, $1.message) },
             scannedSources: sourceCount
@@ -99,71 +102,40 @@ struct InventoryScanner {
     private struct SkillSource: Sendable {
         let url: URL
         let scope: InventoryScope
+        let primaryClient: AgentClient
+        let compatibleClients: [AgentClient]
         let hint: String
     }
 
-    private func globalSkillSources(for client: AgentClient) -> [SkillSource] {
+    private func globalSkillSources() -> [SkillSource] {
         let home = fileManager.homeDirectoryForCurrentUser
         let configHome = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].map(URL.init(fileURLWithPath:))
             ?? home.appendingPathComponent(".config", isDirectory: true)
-        let shared = SkillSource(url: home.appendingPathComponent(".agents/skills", isDirectory: true), scope: .compatibility, hint: "Shared Agent Skills")
+        let cloudRoots = (try? fileManager.contentsOfDirectory(at: home.appendingPathComponent("Library/CloudStorage", isDirectory: true), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
 
-        switch client {
-        case .copilot:
-            return [
-                SkillSource(url: home.appendingPathComponent(".copilot/skills", isDirectory: true), scope: .global, hint: "Copilot personal skills"),
-                shared
-            ]
-        case .vscode:
-            return [
-                SkillSource(url: home.appendingPathComponent(".copilot/skills", isDirectory: true), scope: .global, hint: "VS Code Copilot personal skills"),
-                SkillSource(url: home.appendingPathComponent(".claude/skills", isDirectory: true), scope: .compatibility, hint: "Claude-compatible skills"),
-                shared
-            ]
-        case .claude:
-            return [SkillSource(url: home.appendingPathComponent(".claude/skills", isDirectory: true), scope: .global, hint: "Claude personal skills")]
-        case .codex:
-            return [
-                SkillSource(url: home.appendingPathComponent(".agents/skills", isDirectory: true), scope: .global, hint: "Codex native user skills"),
-                SkillSource(url: home.appendingPathComponent(".codex/skills", isDirectory: true), scope: .compatibility, hint: "Codex installer skills"),
-                SkillSource(url: URL(fileURLWithPath: "/etc/codex/skills", isDirectory: true), scope: .compatibility, hint: "Codex admin skills")
-            ]
-        case .cursor:
-            return [
-                SkillSource(url: home.appendingPathComponent(".cursor/skills", isDirectory: true), scope: .global, hint: "Cursor personal skills"),
-                shared
-            ]
-        case .opencode:
-            return [
-                SkillSource(url: configHome.appendingPathComponent("opencode/skills", isDirectory: true), scope: .global, hint: "OpenCode global skills"),
-                SkillSource(url: home.appendingPathComponent(".claude/skills", isDirectory: true), scope: .compatibility, hint: "Claude-compatible skills"),
-                shared
-            ]
-        case .cowork:
-            let cloudRoots = (try? fileManager.contentsOfDirectory(at: home.appendingPathComponent("Library/CloudStorage", isDirectory: true), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
-            return [
-                SkillSource(url: home.appendingPathComponent("Documents/Cowork/skills", isDirectory: true), scope: .global, hint: "Cowork personal skills")
-            ] + cloudRoots.map {
-                SkillSource(url: $0.appendingPathComponent("Documents/Cowork/skills", isDirectory: true), scope: .global, hint: "Cowork cloud skills")
-            }
+        return [
+            SkillSource(url: home.appendingPathComponent(".copilot/skills", isDirectory: true), scope: .global, primaryClient: .copilot, compatibleClients: [.vscode], hint: "Copilot personal skills"),
+            SkillSource(url: home.appendingPathComponent(".claude/skills", isDirectory: true), scope: .global, primaryClient: .claude, compatibleClients: [.vscode, .opencode], hint: "Claude personal skills"),
+            SkillSource(url: home.appendingPathComponent(".agents/skills", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [.copilot, .vscode, .cursor, .opencode], hint: "Shared Agent Skills"),
+            SkillSource(url: home.appendingPathComponent(".codex/skills", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [], hint: "Codex installer skills"),
+            SkillSource(url: URL(fileURLWithPath: "/etc/codex/skills", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [], hint: "Codex admin skills"),
+            SkillSource(url: home.appendingPathComponent(".cursor/skills", isDirectory: true), scope: .global, primaryClient: .cursor, compatibleClients: [], hint: "Cursor personal skills"),
+            SkillSource(url: configHome.appendingPathComponent("opencode/skills", isDirectory: true), scope: .global, primaryClient: .opencode, compatibleClients: [], hint: "OpenCode global skills"),
+            SkillSource(url: home.appendingPathComponent("Documents/Cowork/skills", isDirectory: true), scope: .global, primaryClient: .cowork, compatibleClients: [], hint: "Cowork personal skills")
+        ] + cloudRoots.map {
+            SkillSource(url: $0.appendingPathComponent("Documents/Cowork/skills", isDirectory: true), scope: .global, primaryClient: .cowork, compatibleClients: [], hint: "Cowork cloud skills")
         }
     }
 
-    private func projectSkillPaths(for client: AgentClient) -> [String] {
-        return switch client {
-        case .copilot, .vscode:
-            [".github/skills", ".agents/skills", ".claude/skills"]
-        case .claude:
-            [".claude/skills"]
-        case .codex:
-            [".agents/skills"]
-        case .cursor:
-            [".cursor/skills", ".agents/skills"]
-        case .opencode:
-            [".opencode/skills", ".claude/skills", ".agents/skills"]
-        case .cowork:
-            ["Cowork/skills"]
-        }
+    private func projectSkillSources(in root: URL) -> [SkillSource] {
+        [
+            SkillSource(url: root.appendingPathComponent(".github/skills", isDirectory: true), scope: .workspace, primaryClient: .copilot, compatibleClients: [.vscode], hint: "GitHub project skills"),
+            SkillSource(url: root.appendingPathComponent(".claude/skills", isDirectory: true), scope: .workspace, primaryClient: .claude, compatibleClients: [.copilot, .vscode, .opencode], hint: "Claude project skills"),
+            SkillSource(url: root.appendingPathComponent(".agents/skills", isDirectory: true), scope: .workspace, primaryClient: .codex, compatibleClients: [.copilot, .vscode, .cursor, .opencode], hint: "Shared project Agent Skills"),
+            SkillSource(url: root.appendingPathComponent(".cursor/skills", isDirectory: true), scope: .workspace, primaryClient: .cursor, compatibleClients: [], hint: "Cursor project skills"),
+            SkillSource(url: root.appendingPathComponent(".opencode/skills", isDirectory: true), scope: .workspace, primaryClient: .opencode, compatibleClients: [], hint: "OpenCode project skills"),
+            SkillSource(url: root.appendingPathComponent("Cowork/skills", isDirectory: true), scope: .workspace, primaryClient: .cowork, compatibleClients: [], hint: "Cowork workspace skills")
+        ]
     }
 
     private func globalMCPConfigSources(for client: AgentClient) -> [URL] {
@@ -205,7 +177,8 @@ struct InventoryScanner {
 
     private func scanSkillDirectory(
         _ directory: URL,
-        client: AgentClient,
+        primaryClient: AgentClient,
+        compatibleClients: [AgentClient],
         scope: InventoryScope,
         workspaceName: String?,
         sourceHint: String,
@@ -221,7 +194,7 @@ struct InventoryScanner {
             for entry in entries {
                 let skillFile = entry.appendingPathComponent("SKILL.md")
                 guard fileManager.fileExists(atPath: skillFile.path) else { continue }
-                guard let text = boundedText(at: skillFile, client: client, diagnostics: &diagnostics) else { continue }
+                guard let text = boundedText(at: skillFile, client: primaryClient, diagnostics: &diagnostics) else { continue }
                 let metadata = parseSkillMetadata(text)
                 let resourceValues = try? entry.resourceValues(forKeys: [.isSymbolicLinkKey])
                 let displayName = metadata.name.isEmpty ? entry.lastPathComponent : metadata.name
@@ -229,7 +202,7 @@ struct InventoryScanner {
                 if !metadata.isValid {
                     diagnostics.append(InventoryDiagnostic(
                         severity: .warning,
-                        client: client,
+                        client: primaryClient,
                         message: "Skill is missing required name or description frontmatter.",
                         path: skillFile.path
                     ))
@@ -238,7 +211,8 @@ struct InventoryScanner {
                     name: displayName,
                     summary: metadata.description.isEmpty ? "No skill description" : metadata.description,
                     version: metadata.version,
-                    client: client,
+                    primaryClient: primaryClient,
+                    compatibleClients: compatibleClients,
                     scope: scope,
                     status: status,
                     path: skillFile.path,
@@ -248,7 +222,7 @@ struct InventoryScanner {
                 ))
             }
         } catch {
-            diagnostics.append(InventoryDiagnostic(severity: .warning, client: client, message: "Could not read skills directory: \(error.localizedDescription)", path: directory.path))
+            diagnostics.append(InventoryDiagnostic(severity: .warning, client: primaryClient, message: "Could not read skills directory: \(error.localizedDescription)", path: directory.path))
         }
     }
 

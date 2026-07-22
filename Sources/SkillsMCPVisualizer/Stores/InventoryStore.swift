@@ -41,7 +41,7 @@ final class InventoryStore {
             }.value
             snapshot = result
             isScanning = false
-            logger.info("Completed inventory scan with \(result.skills.count, privacy: .public) skill occurrences and \(result.mcps.count, privacy: .public) MCP occurrences")
+            logger.info("Completed inventory scan with \(result.skills.count, privacy: .public) skills and \(result.mcps.count, privacy: .public) MCP occurrences")
         }
     }
 
