@@ -5,6 +5,22 @@ This is the canonical implementation tracker for `/goal` runs.
 Last updated: 2026-07-22
 Current status: review slice implemented; broader roadmap remains in progress.
 
+## Current review slice — implemented and locally verified
+
+This section records the usable app that exists today. It is intentionally separate from phase gates: the broader phases require fixtures, adapter boundaries, provenance, precedence resolution, and security test evidence that are not yet implemented.
+
+- [x] Build a dependency-free native SwiftPM macOS app targeting macOS 14+.
+- [x] Provide Overview, Skills, MCP Servers, Clients, Workspaces, Diagnostics, and Settings views.
+- [x] Persist explicitly selected workspace folders and scan them read-only.
+- [x] Discover skill directories and `SKILL.md` metadata at known global/workspace paths for Codex, Claude Code, GitHub Copilot, VS Code, Cursor, and OpenCode.
+- [x] Discover common MCP JSON, JSONC, and Codex TOML configuration paths for those six clients.
+- [x] Surface scan failures as diagnostics and bound individual configuration reads to 2 MB.
+- [x] Do not execute discovered MCP commands or contact MCP endpoints during scans.
+- [x] Apply baseline redaction to displayed MCP URLs, query strings, and recognizable secret-bearing arguments.
+- [x] Build the app, package and launch a `.app`, and verify the process with `./script/build_and_run.sh --verify`.
+- [x] Run the current Swift Testing domain test with `swift test`.
+- [x] Initialize Git and commit the review slice as `19fa132`.
+
 ## Tracker rules
 
 - Check an item only after implementation and its acceptance evidence exist.
@@ -66,7 +82,7 @@ Current status: review slice implemented; broader roadmap remains in progress.
 ### Build and run
 
 - [x] Create project-local `script/build_and_run.sh` using the macOS skill bootstrap contract.
-- [ ] Implement stop-existing-process behavior.
+- [x] Implement stop-existing-process behavior.
 - [x] Implement build behavior.
 - [x] Implement correct `.app` bundle/launch behavior for the chosen project type.
 - [x] Implement `--verify` process verification.
