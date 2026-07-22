@@ -66,6 +66,9 @@ struct ContentView: View {
                         Label("Rescan Inventory", systemImage: store.isScanning ? "arrow.triangle.2.circlepath.circle.fill" : "arrow.clockwise")
                     }
                     .disabled(store.isScanning)
+                    SettingsLink {
+                        Label("Settings", systemImage: "gearshape")
+                    }
                 }
             }
         }
@@ -366,7 +369,39 @@ struct SettingsView: View {
             }
             .padding(20)
             .tabItem { Label("Privacy", systemImage: "hand.raised") }
+
+            KeybindingsSettingsView()
+                .tabItem { Label("Keybindings", systemImage: "keyboard") }
         }
         .frame(width: 600, height: 420)
+    }
+}
+
+private struct KeybindingsSettingsView: View {
+    private let bindings = [
+        ("Open Settings", "⌘ ,", "Open this preferences window."),
+        ("Rescan Inventory", "⌘ R", "Refresh all known global and selected workspace sources."),
+        ("Add Workspace", "⇧ ⌘ O", "Choose one or more folders to inspect for workspace-level skills and MCP configurations."),
+        ("Open Skill Details", "Click", "Click a skill row to open its separate detail sheet."),
+        ("Open Actions", "Control-click", "Open copy, Finder, favorite, and Trash actions for an item.")
+    ]
+
+    var body: some View {
+        List(bindings, id: \.0) { binding in
+            HStack(alignment: .top, spacing: 14) {
+                Text(binding.1)
+                    .font(.system(.body, design: .monospaced).weight(.medium))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                    .frame(width: 74, alignment: .center)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(binding.0).font(.headline)
+                    Text(binding.2).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        .navigationTitle("Keybindings")
     }
 }

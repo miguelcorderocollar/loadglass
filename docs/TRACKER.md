@@ -515,6 +515,7 @@ Review-slice audit: checked UI items are deliberately minimal native views. Insp
 ### Menus, settings, accessibility
 
 - [x] Implement app commands and resolve final shortcuts.
+- [x] Add a visible native Settings toolbar button and document active keybindings in Settings.
 - [ ] Provide pointer and keyboard/menu route for every primary action.
 - [x] Implement General settings.
 - [ ] Implement Discovery settings.
