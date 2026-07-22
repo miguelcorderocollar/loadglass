@@ -462,7 +462,7 @@ Review-slice audit: checked UI items are deliberately minimal native views. Insp
 - [x] Add Copy Path/Endpoint and Reveal in Finder actions for discovered sources.
 - [x] Add confirmed, recoverable Trash action for skill folders; MCP configuration deletion remains intentionally unsupported pending lossless config editing.
 - [x] Add skill detail view with declared version, metadata, location, actions, and a bounded folder outline.
-- [x] Bundle verified SVG client logos locally (SVGL catalogue; Cowork uses a system icon).
+- [x] Bundle verified SVG client logos locally from the `svgl-logo-fetch` catalogue, including Microsoft Copilot for Cowork.
 
 ### Overview
 

@@ -28,7 +28,7 @@ struct ClientLogo: View {
         case .codex: "openai"
         case .cursor: "cursor"
         case .opencode: "opencode"
-        case .cowork: ""
+        case .cowork: "microsoft-copilot"
         }
     }
 
