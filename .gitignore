@@ -5,3 +5,6 @@ DerivedData/
 *.xcuserstate
 *.swp
 *.log
+.env
+.env.*
+!.env.example

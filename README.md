@@ -1,0 +1,35 @@
+# Skills MCP Visualizer
+
+A native macOS app for inspecting locally installed AI-client skills and MCP configuration in a single, privacy-conscious inventory.
+
+The app reads local configuration and `SKILL.md` metadata. It does not execute MCP servers, send network traffic, or persist raw secret values.
+
+## Requirements
+
+- macOS 14 or later
+- Swift 6 toolchain
+
+## Build and test
+
+```sh
+swift build
+swift test
+```
+
+To launch the debug build:
+
+```sh
+./script/build_and_run.sh
+```
+
+## Project documentation
+
+Detailed product, architecture, UX, and security notes live in [docs](docs/README.md).
+
+## Contributing
+
+Please avoid committing credentials, local configuration, or generated build output. Environment files are ignored by default.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).
