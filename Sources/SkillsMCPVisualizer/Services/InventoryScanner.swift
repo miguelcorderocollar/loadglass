@@ -275,7 +275,7 @@ struct InventoryScanner {
     }
 }
 
-private extension InventoryScanner {
+extension InventoryScanner {
     struct SkillMetadata {
         let name: String
         let description: String
@@ -291,17 +291,59 @@ private extension InventoryScanner {
         var name = ""
         var description = ""
         var version: String?
-        for rawLine in frontmatter {
+        var index = frontmatter.startIndex
+
+        while index < frontmatter.endIndex {
+            let rawLine = frontmatter[index]
+            guard !rawLine.hasPrefix(" "), !rawLine.hasPrefix("\t") else {
+                index = frontmatter.index(after: index)
+                continue
+            }
+
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("name:") {
                 name = scalarValue(String(line.dropFirst("name:".count)))
             } else if line.hasPrefix("description:") {
-                description = scalarValue(String(line.dropFirst("description:".count)))
+                let rawValue = String(line.dropFirst("description:".count)).trimmingCharacters(in: .whitespaces)
+                if isBlockScalar(rawValue) {
+                    let block = multilineValue(in: frontmatter, after: index)
+                    description = normalizedDescription(block.value)
+                    index = block.nextIndex
+                    continue
+                }
+                description = scalarValue(rawValue)
             } else if line.hasPrefix("version:") {
                 version = scalarValue(String(line.dropFirst("version:".count)))
             }
+            index = frontmatter.index(after: index)
         }
         return SkillMetadata(name: name, description: description, version: version)
+    }
+
+    func isBlockScalar(_ value: String) -> Bool {
+        let indicator = value.prefix(1)
+        guard indicator == ">" || indicator == "|" else { return false }
+        return value.dropFirst().allSatisfy { $0 == "+" || $0 == "-" || $0.isNumber }
+    }
+
+    func multilineValue(in lines: ArraySlice<String>, after headerIndex: ArraySlice<String>.Index) -> (value: String, nextIndex: ArraySlice<String>.Index) {
+        var index = lines.index(after: headerIndex)
+        var values: [String] = []
+
+        while index < lines.endIndex {
+            let line = lines[index]
+            if !line.isEmpty && !line.hasPrefix(" ") && !line.hasPrefix("\t") { break }
+            values.append(line.trimmingCharacters(in: .whitespaces))
+            index = lines.index(after: index)
+        }
+
+        return (values.joined(separator: "\n"), index)
+    }
+
+    func normalizedDescription(_ value: String) -> String {
+        value
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
     }
 
     func scalarValue(_ value: String) -> String {

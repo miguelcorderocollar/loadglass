@@ -39,3 +39,29 @@ import Testing
     #expect(AgentClient.allCases.contains(.cowork))
     #expect(AgentClient.cowork.symbolName == "person.3")
 }
+
+@Test func parsesMultilineYAMLDescriptions() {
+    let foldedMetadata = InventoryScanner().parseSkillMetadata("""
+    ---
+    name: svgl-logo-fetch
+    description: >-
+      Fetches real tech company and product brand logos as SVG from the SVGL API
+      (svgl.app), including names such as Figma | Stripe | GitHub.
+    cowork:
+      category: custom
+    ---
+    """)
+
+    let literalMetadata = InventoryScanner().parseSkillMetadata("""
+    ---
+    name: multiline
+    description: |
+      A description with
+      multiple lines.
+    ---
+    """)
+
+    #expect(foldedMetadata.name == "svgl-logo-fetch")
+    #expect(foldedMetadata.description == "Fetches real tech company and product brand logos as SVG from the SVGL API (svgl.app), including names such as Figma | Stripe | GitHub.")
+    #expect(literalMetadata.description == "A description with multiple lines.")
+}
