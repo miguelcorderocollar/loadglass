@@ -25,6 +25,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @Bindable var store: InventoryStore
     @State private var selection: SidebarSection? = .overview
+    @AppStorage("autoRescan") private var autoRescan = true
 
     var body: some View {
         NavigationSplitView {
@@ -60,7 +61,9 @@ struct ContentView: View {
                 }
             }
         }
-        .task { store.scan() }
+        .task {
+            if autoRescan { store.scan() }
+        }
     }
 }
 
@@ -291,6 +294,7 @@ struct EmptyState: View {
 }
 
 struct SettingsView: View {
+    @Bindable var store: InventoryStore
     @AppStorage("autoRescan") private var autoRescan = true
     var body: some View {
         TabView {
@@ -303,15 +307,56 @@ struct SettingsView: View {
             .padding(20)
             .tabItem { Label("General", systemImage: "gear") }
 
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Authorized folders").font(.title2.bold())
+                        Text("Choose the exact Cowork skills folder to grant access, including OneDrive locations.")
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Add Cowork Skills Folder…") { store.chooseCoworkSkillRoot() }
+                }
+
+                if store.authorizedCoworkSkillRoots.isEmpty {
+                    ContentUnavailableView("No authorized Cowork folders", systemImage: "externaldrive.badge.plus", description: Text("Select `…/Cowork/skills` to let the app inspect those skills."))
+                } else {
+                    List {
+                        ForEach(store.authorizedCoworkSkillRoots) { root in
+                            HStack {
+                                Image(systemName: FileManager.default.isReadableFile(atPath: root.path) ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                    .foregroundStyle(FileManager.default.isReadableFile(atPath: root.path) ? .green : .orange)
+                                VStack(alignment: .leading) {
+                                    Text(root.name)
+                                    Text(root.path).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button { store.revealInFinder(path: root.path) } label: { Image(systemName: "folder") }
+                                    .buttonStyle(.borderless)
+                                Button(role: .destructive) { store.removeCoworkSkillRoot(root) } label: { Image(systemName: "minus.circle") }
+                                    .buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                    .frame(minHeight: 130)
+                }
+            }
+            .padding(20)
+            .tabItem { Label("Discovery", systemImage: "folder.badge.gearshape") }
+
             VStack(alignment: .leading, spacing: 10) {
                 Text("Privacy").font(.title2.bold())
                 Text("Inventory data is discovered locally. Secrets are redacted from the MCP summary before it reaches the UI.")
                     .foregroundStyle(.secondary)
+                Text("If macOS denied OneDrive or cloud-folder access, add the exact skills folder under Discovery. If access is still denied, open System Settings and allow the app under Privacy & Security → Files and Folders.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("Open System Settings") { store.openSystemSettings() }
                 Spacer()
             }
             .padding(20)
             .tabItem { Label("Privacy", systemImage: "hand.raised") }
         }
-        .frame(width: 480, height: 240)
+        .frame(width: 600, height: 420)
     }
 }

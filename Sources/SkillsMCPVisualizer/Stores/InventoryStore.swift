@@ -10,16 +10,19 @@ final class InventoryStore {
     private static let workspaceKey = "skills-mcp-visualizer.workspaces"
     private static let favoriteSkillKey = "skills-mcp-visualizer.favorite-skill-paths"
     private static let favoriteMCPKey = "skills-mcp-visualizer.favorite-mcp-keys"
+    private static let coworkRootKey = "skills-mcp-visualizer.authorized-cowork-skill-roots"
 
     private(set) var snapshot: InventorySnapshot = .empty
     private(set) var isScanning = false
     private(set) var scanError: String?
     var workspaces: [Workspace]
+    var authorizedCoworkSkillRoots: [Workspace]
     private(set) var favoriteSkillPaths: Set<String>
     private(set) var favoriteMCPKeys: Set<String>
 
     init() {
         workspaces = Self.loadWorkspaces()
+        authorizedCoworkSkillRoots = Self.loadCoworkSkillRoots()
         favoriteSkillPaths = Set(UserDefaults.standard.stringArray(forKey: Self.favoriteSkillKey) ?? [])
         favoriteMCPKeys = Set(UserDefaults.standard.stringArray(forKey: Self.favoriteMCPKey) ?? [])
     }
@@ -29,11 +32,12 @@ final class InventoryStore {
         isScanning = true
         scanError = nil
         let workspaceSnapshot = workspaces
-        logger.info("Started read-only inventory scan for \(workspaceSnapshot.count, privacy: .public) workspaces")
+        let coworkRootSnapshot = authorizedCoworkSkillRoots
+        logger.info("Started read-only inventory scan for \(workspaceSnapshot.count, privacy: .public) workspaces and \(coworkRootSnapshot.count, privacy: .public) authorized Cowork roots")
 
         Task {
             let result = await Task.detached(priority: .userInitiated) {
-                InventoryScanner().scan(workspaces: workspaceSnapshot)
+                InventoryScanner().scan(workspaces: workspaceSnapshot, authorizedCoworkSkillRoots: coworkRootSnapshot)
             }.value
             snapshot = result
             isScanning = false
@@ -68,6 +72,33 @@ final class InventoryStore {
         scan()
     }
 
+    func chooseCoworkSkillRoot() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Authorize Cowork Skills"
+        panel.message = "Select the Cowork skills folder (for example, OneDrive/Documents/Cowork/skills). The app reads only SKILL.md metadata."
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls {
+            addCoworkSkillRoot(path: url.standardizedFileURL.path)
+        }
+        scan()
+    }
+
+    func addCoworkSkillRoot(path: String) {
+        let standardized = URL(fileURLWithPath: path).standardizedFileURL.path
+        guard !authorizedCoworkSkillRoots.contains(where: { $0.path == standardized }) else { return }
+        authorizedCoworkSkillRoots.append(Workspace(name: URL(fileURLWithPath: standardized).lastPathComponent, path: standardized))
+        persistCoworkSkillRoots()
+    }
+
+    func removeCoworkSkillRoot(_ root: Workspace) {
+        authorizedCoworkSkillRoots.removeAll { $0.id == root.id }
+        persistCoworkSkillRoots()
+        scan()
+    }
+
     func isFavorite(_ skill: SkillItem) -> Bool {
         favoriteSkillPaths.contains(skill.path)
     }
@@ -97,6 +128,10 @@ final class InventoryStore {
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     }
 
+    func openSystemSettings() {
+        NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/System Settings.app"))
+    }
+
     func trashSkill(_ skill: SkillItem) {
         let skillFile = URL(fileURLWithPath: skill.path)
         let directory = skillFile.deletingLastPathComponent()
@@ -119,12 +154,24 @@ final class InventoryStore {
         UserDefaults.standard.set(data, forKey: Self.workspaceKey)
     }
 
+    private func persistCoworkSkillRoots() {
+        guard let data = try? JSONEncoder().encode(authorizedCoworkSkillRoots) else { return }
+        UserDefaults.standard.set(data, forKey: Self.coworkRootKey)
+    }
+
     private func mcpFavoriteKey(_ mcp: MCPItem) -> String {
         "\(mcp.client.rawValue)|\(mcp.name)|\(mcp.path)|\(mcp.workspaceName ?? "")"
     }
 
     private static func loadWorkspaces() -> [Workspace] {
         guard let data = UserDefaults.standard.data(forKey: workspaceKey), let stored = try? JSONDecoder().decode([Workspace].self, from: data) else {
+            return []
+        }
+        return stored.filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    private static func loadCoworkSkillRoots() -> [Workspace] {
+        guard let data = UserDefaults.standard.data(forKey: coworkRootKey), let stored = try? JSONDecoder().decode([Workspace].self, from: data) else {
             return []
         }
         return stored.filter { FileManager.default.fileExists(atPath: $0.path) }

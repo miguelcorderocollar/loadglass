@@ -21,7 +21,7 @@ struct SkillsMCPVisualizerApp: App {
         }
 
         Settings {
-            SettingsView()
+            SettingsView(store: store)
         }
     }
 }

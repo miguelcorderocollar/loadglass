@@ -213,6 +213,8 @@ Review-slice audit: the checked source locations are direct known-path scans onl
 
 - [x] Discover Cowork skills at `~/Documents/Cowork/skills`, immediate `~/Library/CloudStorage/*/Documents/Cowork/skills` roots, and selected-workspace `Cowork/skills`.
 - [x] Attribute discovered Cowork skills distinctly in inventory, filters, and client counts.
+- [x] Add an Authorized Cowork Folders setting that reopens the native folder picker, persists selected roots, exposes readability state, and rescans them without a broad home-folder crawl.
+- [x] Add a privacy/settings recovery route for macOS cloud-folder access and make the scan-on-launch setting effective.
 - [ ] Add Cowork-specific fixtures, configuration discovery, ancestor policy, and provenance semantics.
 
 ### Codex skills adapter

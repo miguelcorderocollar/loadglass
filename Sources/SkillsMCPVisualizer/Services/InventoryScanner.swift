@@ -4,7 +4,7 @@ struct InventoryScanner {
     private let fileManager = FileManager.default
     private let maximumFileSize = 2_000_000
 
-    func scan(workspaces: [Workspace]) -> InventorySnapshot {
+    func scan(workspaces: [Workspace], authorizedCoworkSkillRoots: [Workspace] = []) -> InventorySnapshot {
         var skills: [SkillItem] = []
         var mcps: [MCPItem] = []
         var diagnostics: [InventoryDiagnostic] = []
@@ -37,6 +37,21 @@ struct InventoryScanner {
             }
         }
 
+        for root in authorizedCoworkSkillRoots {
+            let selectedURL = URL(fileURLWithPath: root.path, isDirectory: true)
+            let skillsURL = selectedURL.lastPathComponent == "skills" ? selectedURL : selectedURL.appendingPathComponent("skills", isDirectory: true)
+            scanSkillDirectory(
+                skillsURL,
+                client: .cowork,
+                scope: .global,
+                workspaceName: nil,
+                sourceHint: "Authorized Cowork folder: \(root.path)",
+                skills: &skills,
+                diagnostics: &diagnostics,
+                sourceCount: &sourceCount
+            )
+        }
+
         for workspace in workspaces {
             let root = URL(fileURLWithPath: workspace.path, isDirectory: true)
             for client in AgentClient.allCases {
@@ -67,9 +82,14 @@ struct InventoryScanner {
             }
         }
 
+        var seenSkillSources = Set<String>()
+        let uniqueSkills = skills.filter { skill in
+            seenSkillSources.insert("\(skill.client.rawValue)|\(skill.path)").inserted
+        }
+
         return InventorySnapshot(
             scannedAt: .now,
-            skills: skills.sorted { ($0.name, $0.client.rawValue, $0.path) < ($1.name, $1.client.rawValue, $1.path) },
+            skills: uniqueSkills.sorted { ($0.name, $0.client.rawValue, $0.path) < ($1.name, $1.client.rawValue, $1.path) },
             mcps: mcps.sorted { ($0.name, $0.client.rawValue, $0.path) < ($1.name, $1.client.rawValue, $1.path) },
             diagnostics: diagnostics.sorted { ($0.severity.rawValue, $0.message) < ($1.severity.rawValue, $1.message) },
             scannedSources: sourceCount
