@@ -462,7 +462,8 @@ Review-slice audit: checked UI items are deliberately minimal native views. Insp
 - [x] Add Copy Path/Endpoint and Reveal in Finder actions for discovered sources.
 - [x] Add confirmed, recoverable Trash action for skill folders; MCP configuration deletion remains intentionally unsupported pending lossless config editing.
 - [x] Add skill detail view with declared version, metadata, location, actions, and a bounded folder outline.
-- [x] Bundle verified SVG client logos locally from the `svgl-logo-fetch` catalogue, including Microsoft Copilot for Cowork.
+- [x] Bundle and render verified client SVG logos locally from the `svgl-logo-fetch` catalogue: GitHub Copilot, VS Code, Claude AI, Codex, Cursor, OpenCode, and Microsoft Copilot for Cowork.
+- [x] Bundle and render the Model Context Protocol SVG in the MCP navigation, overview, and server list.
 
 ### App identity
 

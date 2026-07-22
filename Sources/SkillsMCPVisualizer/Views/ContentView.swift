@@ -30,8 +30,16 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             List(SidebarSection.allCases, selection: $selection) { section in
-                Label(section.rawValue, systemImage: section.symbolName)
+                if section == .mcpServers {
+                    HStack(spacing: 8) {
+                        ProtocolLogo(size: 16)
+                        Text(section.rawValue)
+                    }
                     .tag(section)
+                } else {
+                    Label(section.rawValue, systemImage: section.symbolName)
+                        .tag(section)
+                }
             }
             .navigationTitle("Inventory")
             .safeAreaInset(edge: .bottom) {
@@ -103,7 +111,7 @@ private struct OverviewView: View {
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 14)], spacing: 14) {
                     MetricCard(title: "Skill occurrences", value: store.snapshot.skills.count, symbol: "sparkles", tint: .purple)
-                    MetricCard(title: "MCP configurations", value: store.snapshot.mcps.count, symbol: "point.3.connected.trianglepath.dotted", tint: .blue)
+                    MetricCard(title: "MCP configurations", value: store.snapshot.mcps.count, symbol: "point.3.connected.trianglepath.dotted", tint: .blue, usesMCPLogo: true)
                     MetricCard(title: "Active clients", value: store.snapshot.activeClients.count, symbol: "apps.iphone", tint: .orange)
                     MetricCard(title: "Workspaces", value: store.workspaces.count, symbol: "folder", tint: .green)
                 }
@@ -125,8 +133,7 @@ private struct OverviewView: View {
                             let skillCount = store.snapshot.skills.filter { $0.client == client }.count
                             let mcpCount = store.snapshot.mcps.filter { $0.client == client }.count
                             HStack {
-                                Image(systemName: client.symbolName)
-                                    .frame(width: 22)
+                                ClientLogo(client: client, size: 22)
                                 Text(client.rawValue)
                                 Spacer()
                                 Text("\(skillCount) skills · \(mcpCount) MCP")
@@ -149,12 +156,17 @@ private struct MetricCard: View {
     let value: Int
     let symbol: String
     let tint: Color
+    var usesMCPLogo = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: symbol)
-                .font(.title2)
-                .foregroundStyle(tint)
+            if usesMCPLogo {
+                ProtocolLogo(size: 24)
+            } else {
+                Image(systemName: symbol)
+                    .font(.title2)
+                    .foregroundStyle(tint)
+            }
             Text("\(value)")
                 .font(.system(size: 30, weight: .bold, design: .rounded))
             Text(title)
@@ -189,10 +201,8 @@ private struct ClientRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: client.symbolName)
-                .font(.title2)
+            ClientLogo(client: client, size: 28)
                 .frame(width: 30)
-                .foregroundStyle(.tint)
             VStack(alignment: .leading) {
                 Text(client.rawValue).font(.headline)
                 Text("\(skillCount) skill occurrences · \(mcpCount) MCP configurations")

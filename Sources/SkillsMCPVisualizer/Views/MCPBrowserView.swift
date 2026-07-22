@@ -26,6 +26,7 @@ struct MCPBrowserView: View {
             List(items) { item in
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
+                        ProtocolLogo(size: 20)
                         ClientLogo(client: item.client)
                         Label(item.name, systemImage: item.transport.symbolName).font(.headline)
                         if store.isFavorite(item) { Image(systemName: "star.fill").foregroundStyle(.yellow).accessibilityLabel("Favorite") }

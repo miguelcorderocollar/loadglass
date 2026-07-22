@@ -4,9 +4,10 @@ import SwiftUI
 struct ClientLogo: View {
     let client: AgentClient
     var size: CGFloat = 20
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        if let image {
+        if let image = SVGImage.load(named: logoName) {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
@@ -22,18 +23,46 @@ struct ClientLogo: View {
 
     private var logoName: String {
         switch client {
-        case .copilot: "github"
+        case .copilot: colorScheme == .dark ? "github-copilot-dark" : "github-copilot"
         case .vscode: "vscode"
-        case .claude: "anthropic"
-        case .codex: "openai"
-        case .cursor: "cursor"
-        case .opencode: "opencode"
+        case .claude: "claude-ai"
+        case .codex: colorScheme == .dark ? "codex-dark" : "codex"
+        case .cursor: colorScheme == .dark ? "cursor-dark" : "cursor"
+        case .opencode: colorScheme == .dark ? "opencode-dark" : "opencode"
         case .cowork: "microsoft-copilot"
         }
     }
+}
 
-    private var image: NSImage? {
-        guard !logoName.isEmpty, let url = Bundle.module.url(forResource: logoName, withExtension: "svg", subdirectory: "Logos") else { return nil }
+struct ProtocolLogo: View {
+    var size: CGFloat = 20
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        if let image = SVGImage.load(named: "mcp") {
+            Image(nsImage: image)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: size, height: size)
+                .colorInvertIf(colorScheme == .dark)
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: "point.3.connected.trianglepath.dotted")
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+private enum SVGImage {
+    static func load(named name: String) -> NSImage? {
+        guard let url = Bundle.module.url(forResource: name, withExtension: "svg", subdirectory: "Logos") else { return nil }
         return NSImage(contentsOf: url)
+    }
+}
+
+private extension View {
+    @ViewBuilder func colorInvertIf(_ condition: Bool) -> some View {
+        if condition { self.colorInvert() } else { self }
     }
 }
