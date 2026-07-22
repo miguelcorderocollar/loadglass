@@ -1,0 +1,196 @@
+import Foundation
+
+enum AgentClient: String, CaseIterable, Codable, Identifiable, Hashable, Sendable {
+    case copilot = "GitHub Copilot"
+    case vscode = "VS Code"
+    case claude = "Claude Code"
+    case codex = "Codex"
+    case cursor = "Cursor"
+    case opencode = "OpenCode"
+
+    var id: String { rawValue }
+
+    var symbolName: String {
+        switch self {
+        case .copilot: "sparkles"
+        case .vscode: "chevron.left.forwardslash.chevron.right"
+        case .claude: "text.bubble"
+        case .codex: "bolt.horizontal.circle"
+        case .cursor: "cursorarrow.rays"
+        case .opencode: "terminal"
+        }
+    }
+}
+
+enum InventoryScope: String, Codable, CaseIterable, Sendable {
+    case global = "Global"
+    case workspace = "Workspace"
+    case compatibility = "Compatibility"
+
+    var symbolName: String {
+        switch self {
+        case .global: "person.crop.circle"
+        case .workspace: "folder"
+        case .compatibility: "arrow.triangle.branch"
+        }
+    }
+}
+
+enum ArtifactStatus: String, Codable, Sendable {
+    case available = "Available"
+    case configured = "Configured"
+    case disabled = "Disabled"
+    case invalid = "Invalid"
+    case inaccessible = "Inaccessible"
+
+    var symbolName: String {
+        switch self {
+        case .available: "checkmark.circle.fill"
+        case .configured: "gearshape.fill"
+        case .disabled: "pause.circle.fill"
+        case .invalid: "exclamationmark.triangle.fill"
+        case .inaccessible: "lock.fill"
+        }
+    }
+}
+
+struct Workspace: Identifiable, Codable, Hashable, Sendable {
+    let id: UUID
+    var name: String
+    var path: String
+
+    init(id: UUID = UUID(), name: String? = nil, path: String) {
+        self.id = id
+        self.path = path
+        self.name = name ?? URL(fileURLWithPath: path).lastPathComponent
+    }
+}
+
+struct SkillItem: Identifiable, Hashable, Sendable {
+    let id: UUID
+    let name: String
+    let summary: String
+    let client: AgentClient
+    let scope: InventoryScope
+    let status: ArtifactStatus
+    let path: String
+    let workspaceName: String?
+    let isSymlink: Bool
+    let sourceHint: String?
+
+    init(
+        name: String,
+        summary: String,
+        client: AgentClient,
+        scope: InventoryScope,
+        status: ArtifactStatus = .available,
+        path: String,
+        workspaceName: String? = nil,
+        isSymlink: Bool = false,
+        sourceHint: String? = nil
+    ) {
+        self.id = UUID()
+        self.name = name
+        self.summary = summary
+        self.client = client
+        self.scope = scope
+        self.status = status
+        self.path = path
+        self.workspaceName = workspaceName
+        self.isSymlink = isSymlink
+        self.sourceHint = sourceHint
+    }
+}
+
+enum MCPTransport: String, Sendable {
+    case stdio = "stdio"
+    case http = "HTTP"
+    case sse = "SSE"
+    case webSocket = "WebSocket"
+    case unknown = "Unknown"
+
+    var symbolName: String {
+        switch self {
+        case .stdio: "terminal"
+        case .http: "network"
+        case .sse: "dot.radiowaves.left.and.right"
+        case .webSocket: "arrow.left.arrow.right"
+        case .unknown: "questionmark.circle"
+        }
+    }
+}
+
+struct MCPItem: Identifiable, Hashable, Sendable {
+    let id: UUID
+    let name: String
+    let client: AgentClient
+    let scope: InventoryScope
+    let status: ArtifactStatus
+    let transport: MCPTransport
+    let endpoint: String
+    let path: String
+    let workspaceName: String?
+    let details: [String]
+
+    init(
+        name: String,
+        client: AgentClient,
+        scope: InventoryScope,
+        status: ArtifactStatus = .configured,
+        transport: MCPTransport,
+        endpoint: String,
+        path: String,
+        workspaceName: String? = nil,
+        details: [String] = []
+    ) {
+        self.id = UUID()
+        self.name = name
+        self.client = client
+        self.scope = scope
+        self.status = status
+        self.transport = transport
+        self.endpoint = endpoint
+        self.path = path
+        self.workspaceName = workspaceName
+        self.details = details
+    }
+}
+
+enum DiagnosticSeverity: String, Sendable {
+    case warning = "Warning"
+    case error = "Error"
+}
+
+struct InventoryDiagnostic: Identifiable, Hashable, Sendable {
+    let id: UUID
+    let severity: DiagnosticSeverity
+    let client: AgentClient?
+    let message: String
+    let path: String
+
+    init(severity: DiagnosticSeverity, client: AgentClient? = nil, message: String, path: String) {
+        self.id = UUID()
+        self.severity = severity
+        self.client = client
+        self.message = message
+        self.path = path
+    }
+}
+
+struct InventorySnapshot: Sendable {
+    let scannedAt: Date
+    let skills: [SkillItem]
+    let mcps: [MCPItem]
+    let diagnostics: [InventoryDiagnostic]
+    let scannedSources: Int
+
+    static let empty = InventorySnapshot(scannedAt: .now, skills: [], mcps: [], diagnostics: [], scannedSources: 0)
+
+    var uniqueSkillCount: Int { Set(skills.map(\.name)).count }
+    var uniqueMCPCount: Int { Set(mcps.map(\.name)).count }
+    var activeClients: [AgentClient] {
+        AgentClient.allCases.filter { client in
+            skills.contains(where: { $0.client == client }) || mcps.contains(where: { $0.client == client })
+        }
+    }
+}

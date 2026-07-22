@@ -1,0 +1,115 @@
+# Architecture decisions
+
+## ADR-001: Read-only inventory before management
+
+Status: accepted.
+
+The first release discovers, parses, compares, explains, and exports. It does not install, edit, remove, enable, disable, migrate, or relink source configuration.
+
+Why:
+
+- Client formats and precedence differ.
+- Lossless editing of JSONC/TOML plus plugin-managed state is a separate problem.
+- MCP definitions and skill scripts can execute arbitrary code.
+- A trustworthy inventory is useful on its own and creates the test corpus needed for safe management later.
+
+## ADR-002: Adapter-driven discovery and resolution
+
+Status: accepted.
+
+Each client owns path discovery, parsing mappings, precedence, merge/replacement semantics, trust interpretation, and documentation metadata through a stable adapter contract.
+
+The shared domain model does not hardcode one universal scope order.
+
+## ADR-003: Preserve occurrences, derive effective state
+
+Status: accepted.
+
+The app stores every parsed occurrence. Deduplicated definitions and effective winners are derived and always link back to evidence.
+
+This supports auditing, conflict explanation, symlink grouping, and future client behavior changes without rescanning raw source merely to recover discarded data.
+
+## ADR-004: No discovered command or endpoint runs during scanning
+
+Status: accepted.
+
+Filesystem discovery and parsing cannot call an execution interface. Optional MCP probing is a separate post-MVP module requiring explicit consent.
+
+## ADR-005: Secret-free persistent index
+
+Status: accepted.
+
+Secret values are replaced with typed placeholders at the parser boundary. The app does not persist raw config bodies, environment values, header values, URL query values, or OAuth credentials.
+
+## ADR-006: Explicit workspaces, no home-directory repository crawl
+
+Status: accepted.
+
+Global known paths are scanned automatically. Project sources are scanned only for explicit workspaces or user-approved suggestions from known client metadata.
+
+## ADR-007: Matrix before graph
+
+Status: accepted.
+
+The comparison matrix is the first visualization because its correctness, performance, keyboard behavior, and accessibility can be verified directly. A deterministic relationship graph follows once domain resolution is stable.
+
+## ADR-008: Developer ID, non-sandboxed first beta
+
+Status: proposed; confirm before packaging.
+
+Scanning multiple clients’ user configuration roots is materially simpler outside App Sandbox. The app remains read-only and follows least-privilege source rules. An App Store/sandboxed edition would need explicit directory selection, security-scoped bookmarks, and possibly a helper architecture.
+
+Before confirming:
+
+- test all required paths under hardened runtime;
+- document privacy expectations;
+- decide whether Mac App Store distribution is a product requirement;
+- confirm that no entitlement/helper is needed for ordinary user-readable config.
+
+## ADR-009: Parser dependencies selected by a fixture spike
+
+Status: deferred to Phase 1.
+
+Swift has strong JSON support but client files also use JSONC, TOML, and YAML frontmatter. Choose libraries only after testing:
+
+- source-range diagnostics;
+- unknown-field preservation;
+- malformed-input behavior;
+- comments/trailing commas for JSONC;
+- performance on large fixtures;
+- Swift concurrency safety;
+- maintenance and license.
+
+## ADR-010: Sanitized cache technology
+
+Status: deferred to Phase 1.
+
+Candidate approaches are SwiftData, SQLite through a small repository layer, or a compact JSON snapshot plus fingerprint database. The domain and persistence protocols must prevent storage choice from leaking into views or adapters.
+
+Decision criteria:
+
+- deterministic migration/testing;
+- easy cache deletion/rebuild;
+- query speed for matrix/search;
+- no accidental raw-value persistence;
+- stable background-actor behavior.
+
+## ADR-011: Client CLI introspection is optional evidence, not a dependency
+
+Status: accepted.
+
+The app should work when Node, `npx`, or a particular client CLI is absent. Structured CLI output may be used in development tests or explicit runtime verification, but production static inventory comes from documented sources and adapters.
+
+## ADR-012: Runtime state expires
+
+Status: accepted for future probe work.
+
+Connection/capability observations are timestamped evidence and become stale. They do not overwrite static definitions, and a failed probe does not mean the configuration should be deleted.
+
+## ADR-013: First review build uses dependency-free SwiftPM discovery
+
+Status: accepted for the review slice.
+
+The first executable is a native SwiftPM macOS app named `SkillsMCPVisualizer` with bundle identifier `com.skillsmcpvisualizer.app`, targeting macOS 14+. It uses Foundation, SwiftUI, Observation, and OSLog only. Swift 6 strict concurrency checking is enabled by the package toolchain.
+
+The scanner reads known global and explicit-workspace locations for Codex, Claude Code, GitHub Copilot, VS Code, Cursor, and OpenCode. It recognizes `SKILL.md` frontmatter plus JSON, JSONC, and a deliberately limited TOML MCP subset. It does not execute commands or make network requests. Full parser fixture coverage, client-specific precedence, environment overrides, and deterministic identifiers remain Phase 1/2 work; the review build labels its current role as inventory rather than authoritative effective-state resolution.

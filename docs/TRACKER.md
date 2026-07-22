@@ -1,0 +1,639 @@
+# Progress tracker
+
+This is the canonical implementation tracker for `/goal` runs.
+
+Last updated: 2026-07-22
+Current status: review slice implemented; broader roadmap remains in progress.
+
+## Tracker rules
+
+- Check an item only after implementation and its acceptance evidence exist.
+- Keep at most one substantial task in progress in the active execution plan.
+- A phase gate is checked only when every required item in that phase is checked.
+- Do not check optional/stretch items to declare the main phase complete unless the gate explicitly requires them.
+- Update this file in the same change that completes work.
+- Never use a nearly exhausted goal budget as a reason to mark unfinished work complete.
+
+## Planning and research
+
+- [x] Inspect the empty workspace and confirm there are no local repository instructions.
+- [x] Read the macOS SwiftUI scene/layout guidance.
+- [x] Read the macOS build/run/debug bootstrap guidance.
+- [x] Research `vercel-labs/skills` README and current source behavior.
+- [x] Record the inspected Skills CLI package version and commit.
+- [x] Research current skill locations for required clients from primary sources.
+- [x] Research current MCP config sources and precedence for Codex.
+- [x] Research current MCP config sources and precedence for Claude Code.
+- [x] Research current MCP config sources for Cursor.
+- [x] Research current MCP config sources and profiles for VS Code.
+- [x] Research current MCP config sources and precedence for GitHub Copilot CLI.
+- [x] Research current MCP config sources and merge order for OpenCode.
+- [x] Research MCP lifecycle and security requirements for optional probing.
+- [x] Write product scope and success criteria.
+- [x] Write adapter-driven architecture and domain model.
+- [x] Write UX, testing/security, roadmap, and architecture decisions.
+- [x] Create the canonical implementation tracker.
+
+### Planning gate
+
+- [x] Documentation set is sufficient to start Phase 0 without another product-design pass.
+
+## Phase 0 — project bootstrap
+
+### Repository and project choice
+
+- [x] Confirm whether the directory is already inside a parent Git repository.
+- [x] Initialize Git at this repository root if needed; do not create a nested repository.
+- [x] Choose SwiftPM GUI app or Xcode project.
+- [x] Record the project-system decision in `docs/decisions.md`.
+- [x] Confirm product/module names and a provisional bundle identifier.
+- [x] Confirm macOS deployment target.
+- [x] Enable strict Swift concurrency checking.
+- [x] Create `.gitignore` appropriate to the chosen project system.
+
+### Source structure
+
+- [x] Create app entrypoint folder/file.
+- [x] Create Domain module/folder.
+- [x] Create Discovery module/folder and adapter/source/filesystem subfolders.
+- [ ] Create Parsing module/folder.
+- [ ] Create Resolution module/folder.
+- [ ] Create Persistence module/folder.
+- [x] Create UI feature folders.
+- [x] Create unit, fixture, and UI test targets/folders.
+- [x] Ensure no monolithic root view contains service/parser logic.
+
+### Build and run
+
+- [x] Create project-local `script/build_and_run.sh` using the macOS skill bootstrap contract.
+- [ ] Implement stop-existing-process behavior.
+- [x] Implement build behavior.
+- [x] Implement correct `.app` bundle/launch behavior for the chosen project type.
+- [x] Implement `--verify` process verification.
+- [x] Implement `--logs` unified log streaming.
+- [x] Implement `--telemetry` category-filtered streaming.
+- [x] Implement or document `--debug` behavior.
+- [x] Make the script executable.
+- [x] Create `.codex/environments/environment.toml` after the script exists.
+- [x] Point the Codex Run action at `./script/build_and_run.sh`.
+- [x] Run `./script/build_and_run.sh --verify` successfully.
+
+### App shell
+
+- [x] Add primary `WindowGroup` and app activation behavior.
+- [x] Add dedicated `Settings` scene.
+- [x] Add `NavigationSplitView` root with stable selection.
+- [x] Add Overview, Skills, MCP Servers, Clients, Workspaces, and Diagnostics placeholders.
+- [x] Add native app commands/menu placeholders.
+- [ ] Add toolbar and inspector toggle placeholder.
+- [x] Use system-adaptive colors/materials.
+- [x] Add unified logging subsystem and categories.
+- [ ] Add build/version info service.
+
+### Tests and CI
+
+- [x] Add one passing domain unit test.
+- [ ] Add one launch/smoke UI test or documented app smoke test.
+- [x] Add a single local command that runs non-UI tests.
+- [x] Add macOS CI build and non-UI test workflow.
+- [ ] Verify a clean checkout/build path.
+
+### Phase 0 gate
+
+- [ ] App builds, launches, and verifies through the project-local script.
+- [ ] Main window and Settings scene work.
+- [ ] Non-UI tests pass locally and in CI.
+- [ ] Source/module boundaries match the architecture plan.
+
+## Phase 1 — domain, parsers, redaction, and fixtures
+
+### Domain foundation
+
+- [ ] Implement `ClientID`, `WorkspaceID`, `ProfileID`, `SourceID`, and `OccurrenceID`.
+- [ ] Implement client surface/detection/version models.
+- [ ] Implement workspace/profile/source descriptors.
+- [ ] Implement normalized scopes with native scope labels.
+- [ ] Implement origin kinds.
+- [ ] Implement skill occurrence model.
+- [ ] Implement MCP server occurrence model.
+- [ ] Implement normalized transport and endpoint models.
+- [ ] Implement status and diagnostic models.
+- [ ] Implement immutable inventory snapshot.
+- [ ] Implement runtime observation model without enabling probes.
+
+### Privacy types
+
+- [ ] Implement sensitive-key classification.
+- [ ] Implement header/query/env/argument secret classification.
+- [ ] Implement typed redacted scalar/container representation.
+- [ ] Ensure domain occurrence types cannot store raw secret-bearing values.
+- [ ] Add privacy-safe debug descriptions.
+- [ ] Add secret-insensitive canonicalization/fingerprinting.
+- [ ] Add canary-based unit tests for every redaction position.
+
+### Parser dependency spike
+
+- [ ] Create representative YAML frontmatter fixtures.
+- [ ] Create representative TOML fixtures.
+- [ ] Create representative JSONC fixtures.
+- [ ] Evaluate source-range diagnostics.
+- [ ] Evaluate malformed-input behavior and memory bounds.
+- [ ] Evaluate concurrency safety, maintenance, license, and transitive dependencies.
+- [ ] Select parser dependencies/strategy.
+- [ ] Record decision and versions in `docs/decisions.md`.
+
+### Parser implementation
+
+- [ ] Implement parser protocol and result type.
+- [ ] Implement bounded file reader.
+- [ ] Implement strict JSON parser helper.
+- [ ] Implement JSONC parser helper.
+- [ ] Implement TOML parser helper.
+- [ ] Implement YAML frontmatter extraction.
+- [ ] Implement skill validation and safe metadata extraction.
+- [ ] Implement `skills-lock.json` parser.
+- [ ] Implement lockfile provenance join rules.
+- [ ] Implement client-schema extraction helpers.
+- [ ] Preserve safe unknown-field type shapes.
+- [ ] Emit safe source-aware diagnostics.
+
+### Fixture harness
+
+- [ ] Create isolated fake-home fixture service.
+- [ ] Create selected-workspace and Git-root fixtures.
+- [ ] Inject environment/config-home overrides without touching process-global state in parallel tests.
+- [ ] Create symlink, broken-link, loop, and escaping-link fixtures.
+- [ ] Create unreadable/missing/moving-file fixtures.
+- [ ] Create file size/count/depth limit fixtures.
+- [ ] Add golden sanitized snapshot support.
+- [ ] Ensure tests never read actual home/client configuration.
+
+### Phase 1 gate
+
+- [ ] Valid and malformed JSON, JSONC, TOML, and skill YAML fixtures pass.
+- [ ] Serialized snapshots/log output contain no secret canaries.
+- [ ] Fingerprints and IDs are deterministic.
+- [ ] Parser failures are diagnostics, not crashes.
+
+## Phase 2 — skill discovery
+
+### Shared discovery
+
+- [ ] Implement `ClientAdapter` protocol and registry.
+- [ ] Implement injected filesystem protocol.
+- [ ] Implement safe path/environment expansion.
+- [ ] Implement bounded directory enumeration.
+- [ ] Implement symlink canonicalization and loop/escape policy.
+- [ ] Implement skill candidate recognition.
+- [ ] Implement canonical/agent-specific occurrence grouping.
+- [ ] Implement source path deduplication without losing client attribution.
+- [ ] Implement explicit workspace registry and Git boundary resolution.
+
+### Codex skills adapter
+
+- [ ] Discover `.agents/skills` from CWD through repository root.
+- [ ] Discover `~/.agents/skills` native user source.
+- [ ] Discover `$CODEX_HOME/skills` installer-specific source.
+- [ ] Discover `/etc/codex/skills` when readable.
+- [ ] Represent bundled/system/plugin sources when evidence exists.
+- [ ] Label native vs installer-specific path discrepancy.
+- [ ] Add duplicate/symlink/disabled fixture coverage.
+
+### Claude Code skills adapter
+
+- [ ] Discover project `.claude/skills` and parent-to-root sources.
+- [ ] Discover nested skills according to bounded/relevant scope policy.
+- [ ] Discover `$CLAUDE_CONFIG_DIR/skills` / `~/.claude/skills`.
+- [ ] Discover plugin skill manifests/paths when available.
+- [ ] Implement enterprise/personal/project and plugin namespace semantics.
+- [ ] Add nested variant and precedence fixtures.
+
+### GitHub Copilot skills adapter
+
+- [ ] Discover project `.github/skills`, `.agents/skills`, and `.claude/skills`.
+- [ ] Discover parent `.github/skills` behavior.
+- [ ] Discover `~/.copilot/skills` and `~/.agents/skills`.
+- [ ] Discover `COPILOT_SKILLS_DIRS` safely.
+- [ ] Represent plugin, built-in, and remote organization origins.
+- [ ] Implement documented duplicate priority.
+- [ ] Add fixtures for every source kind.
+
+### VS Code skills adapter
+
+- [ ] Reuse project/personal Copilot-compatible sources with distinct VS Code attribution.
+- [ ] Parse `chat.agentSkillsLocations` from relevant settings scopes.
+- [ ] Represent user profile association.
+- [ ] Parse extension-contributed `chatSkills` manifests.
+- [ ] Distinguish local and remote profile sources.
+- [ ] Add workspace/profile/extension fixtures.
+
+### Cursor skills adapter
+
+- [ ] Discover `.cursor/skills` project sources.
+- [ ] Discover compatible `.agents/skills` project sources.
+- [ ] Discover `~/.cursor/skills` and other verified shared sources.
+- [ ] Record detected Cursor editor/CLI versions.
+- [ ] Emit adapter-freshness/uncertainty diagnostics.
+- [ ] Add editor/CLI-version fixtures.
+
+### OpenCode skills adapter
+
+- [ ] Discover project `.opencode/skills` up to worktree boundary.
+- [ ] Discover project `.claude/skills` and `.agents/skills` compatibility sources.
+- [ ] Discover global OpenCode, Claude-compatible, and agent-compatible sources.
+- [ ] Parse `permission.skill` patterns affecting availability.
+- [ ] Add ancestor, duplicate, permission, and compatibility fixtures.
+
+### Development oracle and UI slice
+
+- [ ] Add optional development-only comparison against `npx skills ls --json`.
+- [ ] Document known output/version differences without parsing human output.
+- [ ] Publish skill occurrences in inventory snapshot.
+- [ ] Add minimal searchable Skills list.
+- [ ] Add skill detail with occurrences, canonical target, provenance, and diagnostics.
+- [ ] Add redacted/on-demand preview and Reveal in Finder.
+
+### Phase 2 gate
+
+- [ ] All six client families have global and workspace skill fixtures.
+- [ ] Copies, symlinks, broken links, duplicates, invalid frontmatter, and lock provenance are explained.
+- [ ] Native vs compatibility/installer-specific availability is visible.
+- [ ] Skill scanning executes no scripts or CLIs in production.
+
+## Phase 3 — static MCP discovery
+
+### Shared MCP parsing
+
+- [ ] Implement client schema adapters over JSON/JSONC/TOML syntax trees.
+- [ ] Normalize stdio/http/SSE/WebSocket/in-process/unknown transports.
+- [ ] Normalize secret-redacted command and remote endpoint descriptors.
+- [ ] Capture enable/timeout/tool-filter/trust metadata when present.
+- [ ] Implement endpoint and full-behavior fingerprints.
+- [ ] Add transport-default and invalid-combination diagnostics.
+
+### Codex MCP adapter
+
+- [ ] Locate `$CODEX_HOME/config.toml` / `~/.codex/config.toml`.
+- [ ] Locate trusted-workspace `.codex/config.toml`.
+- [ ] Parse `[mcp_servers.<name>]` stdio entries.
+- [ ] Parse Streamable HTTP/auth/header entries.
+- [ ] Parse enabled/timeouts/tool filters and safe unknown shapes.
+- [ ] Add trusted/untrusted project fixtures.
+- [ ] Attribute shared ChatGPT desktop/CLI/IDE host configuration correctly.
+
+### Claude Code MCP adapter
+
+- [ ] Parse user-scoped entries in `~/.claude.json`.
+- [ ] Parse private per-project/local entries keyed by canonical project path.
+- [ ] Parse project `.mcp.json`.
+- [ ] Parse plugin-root `.mcp.json` and inline `plugin.json` entries.
+- [ ] Parse known approval/rejection/disabled settings without exposing secrets.
+- [ ] Represent connector and managed origins.
+- [ ] Add local/project/user/plugin/connector/approval fixtures.
+
+### Cursor MCP adapter
+
+- [ ] Parse global `~/.cursor/mcp.json`.
+- [ ] Parse workspace `.cursor/mcp.json`.
+- [ ] Normalize documented transports and fields.
+- [ ] Represent plugin/built-in/runtime-only origins when evidence exists.
+- [ ] Track editor vs CLI observation/adapter behavior.
+- [ ] Add global/project/version fixtures.
+
+### VS Code MCP adapter
+
+- [ ] Resolve default local user profile MCP config through app metadata.
+- [ ] Resolve additional local profile MCP configs.
+- [ ] Parse workspace `.vscode/mcp.json` with `servers`, `inputs`, and `sandbox` shape.
+- [ ] Parse user/profile MCP configs.
+- [ ] Parse `devcontainer.json` MCP declarations.
+- [ ] Parse plugin `.mcp.json` / inline `mcpServers` declarations.
+- [ ] Represent extension definition providers as static or runtime-only based on manifest evidence.
+- [ ] Interpret separately stored enable/disable/trust state when safely readable.
+- [ ] Distinguish local and remote user configs.
+- [ ] Add workspace/profile/devcontainer/plugin/extension fixtures.
+
+### GitHub Copilot MCP adapter
+
+- [ ] Parse `$COPILOT_HOME/mcp-config.json` / `~/.copilot/mcp-config.json`.
+- [ ] Discover `.mcp.json` upward to Git root.
+- [ ] Discover `.github/mcp.json` upward to Git root.
+- [ ] Parse plugin-provided MCP declarations.
+- [ ] Represent documented built-in MCP servers.
+- [ ] Parse managed allow/deny policy when safely readable.
+- [ ] Model session override as runtime-only unless explicit session evidence exists.
+- [ ] Add user/workspace/plugin/built-in/policy fixtures.
+
+### OpenCode MCP adapter
+
+- [ ] Parse remote organization config shape when locally cached/explicitly provided; do not fetch silently.
+- [ ] Parse global `opencode.json` and `.jsonc` variants.
+- [ ] Parse `OPENCODE_CONFIG` custom file.
+- [ ] Parse project `opencode.json`/`.jsonc` up to Git root.
+- [ ] Parse `.opencode` plugin declarations.
+- [ ] Represent `OPENCODE_CONFIG_CONTENT` only as runtime evidence; never persist raw content.
+- [ ] Parse macOS managed file/preference sources when readable.
+- [ ] Extract `mcp` entries from each preserved layer.
+- [ ] Add local/remote/enabled/managed fixtures.
+
+### Minimal MCP UI slice
+
+- [ ] Publish static MCP occurrences in inventory snapshot.
+- [ ] Add searchable MCP server table.
+- [ ] Add normalized redacted MCP detail.
+- [ ] Add source occurrence list and diagnostics.
+- [ ] Ensure all static statuses say configured/unverified rather than connected.
+
+### Phase 3 gate
+
+- [ ] All documented static sources for six client families have fixtures.
+- [ ] Every normalized occurrence retains source and client evidence.
+- [ ] Literal-secret canary scan passes across snapshots/logs/UI/export stubs.
+- [ ] Static discovery launches no MCP process and makes no remote request.
+
+## Phase 4 — resolution, cache, scan coordination, and watching
+
+### Resolution engine
+
+- [ ] Implement resolution context `(client, workspace, profile, version, environment)`.
+- [ ] Implement client-loadability filtering.
+- [ ] Implement duplicate matching by name and endpoint where appropriate.
+- [ ] Implement replacement resolution with whole-entry semantics.
+- [ ] Implement per-field merge result/provenance for OpenCode.
+- [ ] Implement skill precedence/compatibility resolution independently from MCP.
+- [ ] Implement managed/policy/trust/permission constraints.
+- [ ] Implement effective/shadowed/merged/disabled/blocked/invalid/unknown states.
+- [ ] Implement ordered human-readable evidence explanations.
+- [ ] Add invariants for determinism and occurrence preservation.
+
+### Persistence and cache
+
+- [ ] Select sanitized cache technology and record decision.
+- [ ] Implement persistence repository protocol.
+- [ ] Persist workspaces and display preferences.
+- [ ] Persist sanitized occurrence summaries/fingerprints/timestamps.
+- [ ] Persist adapter verification/version metadata.
+- [ ] Exclude raw bodies/secret-bearing values by schema.
+- [ ] Add migration/versioning strategy.
+- [ ] Implement exact app-owned cache clear/rebuild.
+- [ ] Add persistence secret-canary and migration tests.
+
+### Scan coordinator
+
+- [ ] Implement actor-owned scan lifecycle.
+- [ ] Implement bounded concurrency/task groups.
+- [ ] Implement source-level progress reporting.
+- [ ] Implement cancellation.
+- [ ] Retain last complete snapshot on cancellation/failure.
+- [ ] Implement file metadata/content fingerprint reuse.
+- [ ] Reparse only changed sources.
+- [ ] Publish immutable snapshots on `@MainActor`.
+- [ ] Add scan duration/signpost instrumentation.
+
+### File watching
+
+- [ ] Watch only successfully scanned known/selected roots.
+- [ ] Debounce/coalesce events.
+- [ ] Map events to source invalidations.
+- [ ] Handle moves/deletes/replacements.
+- [ ] Handle watcher overflow with manual/full rescan fallback.
+- [ ] Stop watchers when workspace is removed or cache is cleared.
+- [ ] Add targeted-rescan tests.
+
+### Phase 4 gate
+
+- [ ] Every visible effective result has source-backed resolution evidence.
+- [ ] OpenCode merge provenance and replacement-client precedence fixtures pass.
+- [ ] Warm and one-file scans reuse cache correctly.
+- [ ] Cancellation and watcher tests retain consistent snapshots.
+- [ ] Cache clear removes only app-owned data and source configs remain untouched.
+
+## Phase 5 — complete macOS inventory UI
+
+### Shared shell/components
+
+- [ ] Implement production navigation sidebar with lightweight native rows.
+- [ ] Implement toolbar, search, inspector, and scan progress/cancel affordances.
+- [ ] Implement reusable status badges with icon/text/accessibility labels.
+- [ ] Implement client/scope/workspace filter controls.
+- [ ] Implement sortable table/list components.
+- [ ] Implement source link/reveal/copy-safe-value actions.
+- [ ] Implement loading, empty, partial-error, permission, and cancelled states.
+- [ ] Preserve per-window selection/filter/inspector state.
+
+### Overview
+
+- [ ] Add detected/configured client metric.
+- [ ] Add workspace and artifact counts.
+- [ ] Add conflict/invalid/secret-risk/pending/stale counts.
+- [ ] Make metrics navigate to prefiltered results.
+- [ ] Add scan time/duration/accessibility summary.
+- [ ] Add Add Workspace/Rescan/Review Diagnostics actions.
+
+### Skills experience
+
+- [ ] Implement skill × client comparison matrix.
+- [ ] Implement skill list fallback/compact layout.
+- [ ] Implement skill search/sort/filter.
+- [ ] Implement detail summary and occurrence grouping.
+- [ ] Implement canonical/symlink/provenance/drift sections.
+- [ ] Implement diagnostics and supporting-file outline.
+- [ ] Implement on-demand redacted preview.
+
+### MCP experience
+
+- [ ] Implement MCP table with transport/endpoint/client/scope/status columns.
+- [ ] Implement effective configuration summary.
+- [ ] Implement occurrence precedence/merge view.
+- [ ] Implement resolution evidence view.
+- [ ] Implement safe env/header/query-key display.
+- [ ] Implement trust/policy/approval evidence.
+- [ ] Reserve runtime section for timestamped observations only.
+
+### Clients, workspaces, diagnostics
+
+- [ ] Implement client detail with detection/version/source rules/docs.
+- [ ] Implement client adapter freshness warnings.
+- [ ] Implement workspace add/rename/remove/rescan/per-client enablement.
+- [ ] Confirm removing workspace never deletes source files.
+- [ ] Implement diagnostics list/group/filter/detail.
+- [ ] Add safe suggested next steps and documentation links.
+
+### Menus, settings, accessibility
+
+- [ ] Implement app commands and resolve final shortcuts.
+- [ ] Provide pointer and keyboard/menu route for every primary action.
+- [ ] Implement General settings.
+- [ ] Implement Discovery settings.
+- [ ] Implement Privacy & Safety settings.
+- [ ] Implement Advanced/log/cache settings.
+- [ ] Add localization catalog and move user-facing strings.
+- [ ] Test keyboard-only navigation.
+- [ ] Add VoiceOver labels/values for matrix and status controls.
+- [ ] Test increased contrast, Dynamic Type, Dark Mode, and Reduce Motion.
+
+### Phase 5 gate
+
+- [ ] First-launch/add-workspace journey passes.
+- [ ] Skill investigation journey passes within three selections from search.
+- [ ] MCP mismatch/shadow explanation journey passes.
+- [ ] Main UI remains responsive during cold and incremental scan.
+- [ ] Accessibility acceptance checks pass without color-only meaning.
+
+## Phase 6 — plugin, extension, profile, and managed coverage
+
+- [ ] Resolve VS Code profile registry paths through stable local metadata.
+- [ ] Show per-profile skills/MCP and local-vs-remote state.
+- [ ] Parse VS Code extension-contributed skills.
+- [ ] Represent VS Code dynamic MCP providers honestly.
+- [ ] Locate Copilot installed plugin registry.
+- [ ] Parse Copilot plugin skills and MCP declarations.
+- [ ] Locate Claude installed/enabled plugin registry.
+- [ ] Parse Claude plugin skills, MCP, version, and enabled state.
+- [ ] Investigate Cursor plugin/built-in on-disk sources.
+- [ ] Implement supported Cursor plugin/built-in indexing or explicit runtime-only gaps.
+- [ ] Investigate Codex plugin/app mapping manifests.
+- [ ] Implement supported Codex plugin skill/MCP indexing or explicit runtime-only gaps.
+- [ ] Parse OpenCode plugin declarations and managed macOS config.
+- [ ] Parse readable enterprise/admin restrictions for each client.
+- [ ] Mark enforced sources non-editable.
+- [ ] Add plugin missing-target/disabled/version fixtures.
+- [ ] Add profile remote/inaccessible fixtures.
+
+### Phase 6 gate
+
+- [ ] Every supported plugin/extension occurrence identifies package, version, manifest/provider, and enabled state when available.
+- [ ] Runtime-only sources are visible as limitations, not silently omitted or fabricated.
+- [ ] Profiles and managed policy influence effective state correctly.
+
+## Phase 7 — graph and sanitized export
+
+### Graph
+
+- [ ] Implement deterministic client → source → artifact layout.
+- [ ] Implement node/edge aggregation limits.
+- [ ] Implement effective/shadowed/blocked edge styles with non-color cues.
+- [ ] Synchronize graph and list selection by domain ID.
+- [ ] Implement isolate/filter/explain-path interactions.
+- [ ] Implement keyboard focus and accessibility-equivalent outline.
+- [ ] Add graph performance and snapshot tests.
+
+### Export
+
+- [ ] Define versioned sanitized export schema.
+- [ ] Implement JSON export.
+- [ ] Implement Markdown summary export.
+- [ ] Add export preview and explicit destination selection.
+- [ ] Export only from sanitized snapshot models.
+- [ ] Run secret-canary scans over every export fixture.
+- [ ] Add optional snapshot comparison/diff design.
+- [ ] Implement snapshot diff only if accepted into release scope.
+
+### Phase 7 gate
+
+- [ ] Every graph relation has source evidence and an accessible text equivalent.
+- [ ] Export contains no raw secret values or unredacted config bodies.
+- [ ] Large graph fixtures remain usable within documented limits.
+
+## Phase 8 — optional MCP capability probe
+
+### Safety gate before implementation
+
+- [ ] Re-review MCP specification lifecycle and current security guidance.
+- [ ] Approve a dedicated process/network threat model.
+- [ ] Confirm feature remains off by default.
+- [ ] Confirm probes are not required for core inventory functionality.
+- [ ] Approve consent UX and definition-fingerprint invalidation.
+
+### Probe implementation
+
+- [ ] Create isolated `MCPProbing` protocol/module unavailable to discovery code.
+- [ ] Implement per-server consent with exact executable/args/cwd/env-key names or remote URL.
+- [ ] Never construct or run a shell command string.
+- [ ] Implement minimal environment policy.
+- [ ] Implement stdio process lifecycle and newline JSON-RPC framing.
+- [ ] Implement stdout/stderr/message/total byte limits.
+- [ ] Implement initialize/initialized/version/capability negotiation.
+- [ ] Implement bounded paginated `tools/list`.
+- [ ] Implement bounded paginated `resources/list` and templates list.
+- [ ] Implement bounded paginated `prompts/list`.
+- [ ] Prohibit tools/call, resources/read, sampling, elicitation, and prompt execution.
+- [ ] Implement cancellation, graceful close, terminate, force-kill, and child-process policy.
+- [ ] Implement Streamable HTTP TLS/redirect/auth-header safeguards.
+- [ ] Defer OAuth token capture/storage behind a separate design.
+- [ ] Persist sanitized timestamped observations only.
+- [ ] Invalidate/stale observations when definition changes or age threshold passes.
+
+### Probe test servers and verification
+
+- [ ] Add benign stdio test server.
+- [ ] Add noisy stdout/stderr test server.
+- [ ] Add malformed JSON-RPC test server.
+- [ ] Add oversized response test server.
+- [ ] Add slow/non-terminating/child-process test server.
+- [ ] Add protocol-version mismatch test server.
+- [ ] Add paginated capability test server.
+- [ ] Add local HTTP redirect/TLS/auth leakage tests.
+- [ ] Verify probe failure never changes static inventory.
+- [ ] Verify no test leaves a process running.
+
+### Phase 8 gate
+
+- [ ] Independent security review approves execution, network, logging, redaction, and process cleanup.
+- [ ] No probe starts without valid consent for the current definition fingerprint.
+- [ ] Forbidden MCP operations are structurally unavailable from the probe API.
+- [ ] Probe observations are timestamped, sanitized, expiring evidence.
+
+## Phase 9 — hardening, packaging, and beta release
+
+### Hardening
+
+- [ ] Profile cold scan with 1/10/50 workspaces.
+- [ ] Profile large skills/MCP inventory fixtures.
+- [ ] Profile incremental scan and graph layout.
+- [ ] Fix main-thread stalls and unbounded concurrency.
+- [ ] Run parser/path/symlink fuzz suites.
+- [ ] Run secret-canary suite across logs/store/UI/export.
+- [ ] Run accessibility audit and UI automation.
+- [ ] Verify no production scan dependency on Node or client CLI.
+
+### Distribution
+
+- [ ] Confirm Developer ID vs App Sandbox decision.
+- [ ] Add required hardened-runtime entitlements only.
+- [ ] Configure signing identities/settings.
+- [ ] Create archive/package script or documented workflow.
+- [ ] Notarize and staple a release candidate.
+- [ ] Verify Gatekeeper on a clean Mac/user account.
+- [ ] Test config access and workspace permissions on clean installation.
+- [ ] Test app upgrade, cache migration, and rollback/rebuild behavior.
+
+### Product release assets
+
+- [ ] Finalize name, icon, bundle ID, and About window.
+- [ ] Add acknowledgements and dependency licenses.
+- [ ] Write privacy/data handling document.
+- [ ] Write user guide and limitations for static/runtime-only sources.
+- [ ] Write changelog and release notes.
+- [ ] Define support/debug report workflow with redaction.
+- [ ] Confirm crash/log policy captures no content by default.
+
+### Final release gate
+
+- [ ] All required gates through Phase 7 pass; Phase 8 passes only if probing ships.
+- [ ] Build/test/secret/security/accessibility suites pass from a clean checkout.
+- [ ] Notarized app passes clean-machine smoke test.
+- [ ] Documentation matches actual supported clients, paths, and limitations.
+- [ ] No known critical data-loss, secret-leak, arbitrary-execution, or incorrect-resolution issue remains.
+- [ ] Tag and publish beta release.
+
+## Post-beta backlog
+
+- [ ] Add safe source comparison/diff history.
+- [ ] Add more clients through the adapter registry.
+- [ ] Explore import/migration previews between clients.
+- [ ] Design lossless config editing with backup/undo/atomic writes.
+- [ ] Design skill install/update/remove around client CLIs or a reviewed library.
+- [ ] Explore sandboxed/Mac App Store architecture with security-scoped bookmarks.
+- [ ] Explore signed adapter metadata updates without remote code execution.
+- [ ] Add team policy/reporting features only after privacy review.
