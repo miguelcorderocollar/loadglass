@@ -8,14 +8,20 @@ import OSLog
 final class InventoryStore {
     private let logger = Logger(subsystem: "com.skillsmcpvisualizer.app", category: "Scan")
     private static let workspaceKey = "skills-mcp-visualizer.workspaces"
+    private static let favoriteSkillKey = "skills-mcp-visualizer.favorite-skill-paths"
+    private static let favoriteMCPKey = "skills-mcp-visualizer.favorite-mcp-keys"
 
     private(set) var snapshot: InventorySnapshot = .empty
     private(set) var isScanning = false
     private(set) var scanError: String?
     var workspaces: [Workspace]
+    private(set) var favoriteSkillPaths: Set<String>
+    private(set) var favoriteMCPKeys: Set<String>
 
     init() {
         workspaces = Self.loadWorkspaces()
+        favoriteSkillPaths = Set(UserDefaults.standard.stringArray(forKey: Self.favoriteSkillKey) ?? [])
+        favoriteMCPKeys = Set(UserDefaults.standard.stringArray(forKey: Self.favoriteMCPKey) ?? [])
     }
 
     func scan() {
@@ -62,9 +68,59 @@ final class InventoryStore {
         scan()
     }
 
+    func isFavorite(_ skill: SkillItem) -> Bool {
+        favoriteSkillPaths.contains(skill.path)
+    }
+
+    func isFavorite(_ mcp: MCPItem) -> Bool {
+        favoriteMCPKeys.contains(mcpFavoriteKey(mcp))
+    }
+
+    func toggleFavorite(_ skill: SkillItem) {
+        if !favoriteSkillPaths.insert(skill.path).inserted { favoriteSkillPaths.remove(skill.path) }
+        UserDefaults.standard.set(Array(favoriteSkillPaths).sorted(), forKey: Self.favoriteSkillKey)
+    }
+
+    func toggleFavorite(_ mcp: MCPItem) {
+        let key = mcpFavoriteKey(mcp)
+        if !favoriteMCPKeys.insert(key).inserted { favoriteMCPKeys.remove(key) }
+        UserDefaults.standard.set(Array(favoriteMCPKeys).sorted(), forKey: Self.favoriteMCPKey)
+    }
+
+    func copyToPasteboard(_ value: String) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(value, forType: .string)
+    }
+
+    func revealInFinder(path: String) {
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+    }
+
+    func trashSkill(_ skill: SkillItem) {
+        let skillFile = URL(fileURLWithPath: skill.path)
+        let directory = skillFile.deletingLastPathComponent()
+        guard skillFile.lastPathComponent == "SKILL.md", FileManager.default.fileExists(atPath: directory.path) else {
+            scanError = "The selected skill folder is no longer available."
+            return
+        }
+        do {
+            _ = try FileManager.default.trashItem(at: directory, resultingItemURL: nil)
+            favoriteSkillPaths.remove(skill.path)
+            UserDefaults.standard.set(Array(favoriteSkillPaths).sorted(), forKey: Self.favoriteSkillKey)
+            scan()
+        } catch {
+            scanError = "Could not move \(skill.name) to the Trash: \(error.localizedDescription)"
+        }
+    }
+
     private func persistWorkspaces() {
         guard let data = try? JSONEncoder().encode(workspaces) else { return }
         UserDefaults.standard.set(data, forKey: Self.workspaceKey)
+    }
+
+    private func mcpFavoriteKey(_ mcp: MCPItem) -> String {
+        "\(mcp.client.rawValue)|\(mcp.name)|\(mcp.path)|\(mcp.workspaceName ?? "")"
     }
 
     private static func loadWorkspaces() -> [Workspace] {

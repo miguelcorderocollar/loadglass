@@ -41,8 +41,8 @@ struct ContentView: View {
             Group {
                 switch selection ?? .overview {
                 case .overview: OverviewView(store: store)
-                case .skills: SkillsView(snapshot: store.snapshot)
-                case .mcpServers: MCPServersView(snapshot: store.snapshot)
+                case .skills: SkillBrowserView(store: store)
+                case .mcpServers: MCPBrowserView(store: store)
                 case .clients: ClientsView(snapshot: store.snapshot)
                 case .workspaces: WorkspacesView(store: store)
                 case .diagnostics: DiagnosticsView(snapshot: store.snapshot)
@@ -164,87 +164,12 @@ private struct MetricCard: View {
     }
 }
 
-private struct SkillsView: View {
-    let snapshot: InventorySnapshot
-    @State private var search = ""
-
-    private var items: [SkillItem] {
-        guard !search.isEmpty else { return snapshot.skills }
-        return snapshot.skills.filter { $0.name.localizedCaseInsensitiveContains(search) || $0.summary.localizedCaseInsensitiveContains(search) || $0.path.localizedCaseInsensitiveContains(search) }
-    }
-
-    var body: some View {
-        List(items) { item in
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Label(item.name, systemImage: "sparkles")
-                        .font(.headline)
-                    Spacer()
-                    ClientBadge(client: item.client)
-                    ScopeBadge(scope: item.scope)
-                }
-                Text(item.summary)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                Text(item.path)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.tertiary)
-                    .textSelection(.enabled)
-            }
-            .padding(.vertical, 4)
-        }
-        .overlay { EmptyState(count: items.count, title: "No skills discovered", message: "Add a workspace or check that your skill directories contain SKILL.md files.", symbol: "sparkles") }
-        .searchable(text: $search, prompt: "Search skills")
-        .navigationTitle("Skills (\(snapshot.skills.count))")
-    }
-}
-
-private struct MCPServersView: View {
-    let snapshot: InventorySnapshot
-    @State private var search = ""
-
-    private var items: [MCPItem] {
-        guard !search.isEmpty else { return snapshot.mcps }
-        return snapshot.mcps.filter { $0.name.localizedCaseInsensitiveContains(search) || $0.endpoint.localizedCaseInsensitiveContains(search) || $0.path.localizedCaseInsensitiveContains(search) }
-    }
-
-    var body: some View {
-        List(items) { item in
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Label(item.name, systemImage: item.transport.symbolName)
-                        .font(.headline)
-                    Spacer()
-                    Text(item.transport.rawValue)
-                        .font(.caption.weight(.medium))
-                        .padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(.blue.opacity(0.13), in: Capsule())
-                    ClientBadge(client: item.client)
-                    ScopeBadge(scope: item.scope)
-                }
-                Text(item.endpoint)
-                    .font(.subheadline.monospaced())
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                Text(item.path)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.tertiary)
-                    .textSelection(.enabled)
-            }
-            .padding(.vertical, 4)
-        }
-        .overlay { EmptyState(count: items.count, title: "No MCP configurations discovered", message: "The scanner checks each supported client's documented configuration locations.", symbol: "point.3.connected.trianglepath.dotted") }
-        .searchable(text: $search, prompt: "Search MCP servers")
-        .navigationTitle("MCP Servers (\(snapshot.mcps.count))")
-    }
-}
-
 private struct ClientsView: View {
     let snapshot: InventorySnapshot
 
     var body: some View {
         List {
-            ForEach([AgentClient.copilot, .vscode, .claude, .codex, .cursor, .opencode], id: \.self) { client in
+            ForEach([AgentClient.copilot, .vscode, .claude, .codex, .cursor, .opencode, .cowork], id: \.self) { client in
                 ClientRow(client: client, snapshot: snapshot)
             }
         }
@@ -334,7 +259,7 @@ private struct DiagnosticsView: View {
     }
 }
 
-private struct ClientBadge: View {
+struct ClientBadge: View {
     let client: AgentClient
     var body: some View {
         Text(client.rawValue)
@@ -344,7 +269,7 @@ private struct ClientBadge: View {
     }
 }
 
-private struct ScopeBadge: View {
+struct ScopeBadge: View {
     let scope: InventoryScope
     var body: some View {
         Label(scope.rawValue, systemImage: scope.symbolName)
@@ -353,7 +278,7 @@ private struct ScopeBadge: View {
     }
 }
 
-private struct EmptyState: View {
+struct EmptyState: View {
     let count: Int
     let title: String
     let message: String

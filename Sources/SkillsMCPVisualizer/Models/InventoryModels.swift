@@ -7,6 +7,7 @@ enum AgentClient: String, CaseIterable, Codable, Identifiable, Hashable, Sendabl
     case codex = "Codex"
     case cursor = "Cursor"
     case opencode = "OpenCode"
+    case cowork = "Cowork"
 
     var id: String { rawValue }
 
@@ -18,6 +19,7 @@ enum AgentClient: String, CaseIterable, Codable, Identifiable, Hashable, Sendabl
         case .codex: "bolt.horizontal.circle"
         case .cursor: "cursorarrow.rays"
         case .opencode: "terminal"
+        case .cowork: "person.3"
         }
     }
 }
@@ -70,6 +72,7 @@ struct SkillItem: Identifiable, Hashable, Sendable {
     let id: UUID
     let name: String
     let summary: String
+    let version: String?
     let client: AgentClient
     let scope: InventoryScope
     let status: ArtifactStatus
@@ -81,6 +84,7 @@ struct SkillItem: Identifiable, Hashable, Sendable {
     init(
         name: String,
         summary: String,
+        version: String? = nil,
         client: AgentClient,
         scope: InventoryScope,
         status: ArtifactStatus = .available,
@@ -92,6 +96,7 @@ struct SkillItem: Identifiable, Hashable, Sendable {
         self.id = UUID()
         self.name = name
         self.summary = summary
+        self.version = version
         self.client = client
         self.scope = scope
         self.status = status

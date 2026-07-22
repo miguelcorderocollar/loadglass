@@ -209,6 +209,12 @@ Review-slice audit: the checked source locations are direct known-path scans onl
 - [ ] Implement source path deduplication without losing client attribution.
 - [ ] Implement explicit workspace registry and Git boundary resolution.
 
+### Cowork skills review slice
+
+- [x] Discover Cowork skills at `~/Documents/Cowork/skills`, immediate `~/Library/CloudStorage/*/Documents/Cowork/skills` roots, and selected-workspace `Cowork/skills`.
+- [x] Attribute discovered Cowork skills distinctly in inventory, filters, and client counts.
+- [ ] Add Cowork-specific fixtures, configuration discovery, ancestor policy, and provenance semantics.
+
 ### Codex skills adapter
 
 - [ ] Discover `.agents/skills` from CWD through repository root.
@@ -446,6 +452,15 @@ Review-slice audit: checked UI items are deliberately minimal native views. Insp
 - [ ] Implement source link/reveal/copy-safe-value actions.
 - [ ] Implement loading, empty, partial-error, permission, and cancelled states.
 - [ ] Preserve per-window selection/filter/inspector state.
+
+### Review-slice interactions
+
+- [x] Add client, scope, and favorites filters above Skills and MCP Servers.
+- [x] Add persistent favorites that sort to the top of Skills and MCP Servers.
+- [x] Add Copy Path/Endpoint and Reveal in Finder actions for discovered sources.
+- [x] Add confirmed, recoverable Trash action for skill folders; MCP configuration deletion remains intentionally unsupported pending lossless config editing.
+- [x] Add skill detail view with declared version, metadata, location, actions, and a bounded folder outline.
+- [x] Bundle verified SVG client logos locally (SVGL catalogue; Cowork uses a system icon).
 
 ### Overview
 

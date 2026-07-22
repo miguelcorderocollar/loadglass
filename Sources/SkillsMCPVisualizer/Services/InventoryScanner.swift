@@ -119,6 +119,13 @@ struct InventoryScanner {
                 SkillSource(url: home.appendingPathComponent(".claude/skills", isDirectory: true), scope: .compatibility, hint: "Claude-compatible skills"),
                 shared
             ]
+        case .cowork:
+            let cloudRoots = (try? fileManager.contentsOfDirectory(at: home.appendingPathComponent("Library/CloudStorage", isDirectory: true), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+            return [
+                SkillSource(url: home.appendingPathComponent("Documents/Cowork/skills", isDirectory: true), scope: .global, hint: "Cowork personal skills")
+            ] + cloudRoots.map {
+                SkillSource(url: $0.appendingPathComponent("Documents/Cowork/skills", isDirectory: true), scope: .global, hint: "Cowork cloud skills")
+            }
         }
     }
 
@@ -134,6 +141,8 @@ struct InventoryScanner {
             [".cursor/skills", ".agents/skills"]
         case .opencode:
             [".opencode/skills", ".claude/skills", ".agents/skills"]
+        case .cowork:
+            ["Cowork/skills"]
         }
     }
 
@@ -157,6 +166,8 @@ struct InventoryScanner {
                 configHome.appendingPathComponent("opencode/opencode.json"),
                 configHome.appendingPathComponent("opencode/opencode.jsonc")
             ]
+        case .cowork:
+            []
         }
     }
 
@@ -168,6 +179,7 @@ struct InventoryScanner {
         case .vscode: [".vscode/mcp.json"]
         case .copilot: [".mcp.json", ".github/mcp.json"]
         case .opencode: ["opencode.json", "opencode.jsonc"]
+        case .cowork: []
         }
     }
 
@@ -205,6 +217,7 @@ struct InventoryScanner {
                 skills.append(SkillItem(
                     name: displayName,
                     summary: metadata.description.isEmpty ? "No skill description" : metadata.description,
+                    version: metadata.version,
                     client: client,
                     scope: scope,
                     status: status,
@@ -272,25 +285,29 @@ private extension InventoryScanner {
     struct SkillMetadata {
         let name: String
         let description: String
+        let version: String?
         var isValid: Bool { !name.isEmpty && !description.isEmpty }
     }
 
     func parseSkillMetadata(_ text: String) -> SkillMetadata {
-        guard text.hasPrefix("---") else { return SkillMetadata(name: "", description: "") }
+        guard text.hasPrefix("---") else { return SkillMetadata(name: "", description: "", version: nil) }
         let lines = text.components(separatedBy: .newlines)
-        guard let closingIndex = lines.dropFirst().firstIndex(of: "---") else { return SkillMetadata(name: "", description: "") }
+        guard let closingIndex = lines.dropFirst().firstIndex(of: "---") else { return SkillMetadata(name: "", description: "", version: nil) }
         let frontmatter = lines[1..<closingIndex]
         var name = ""
         var description = ""
+        var version: String?
         for rawLine in frontmatter {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("name:") {
                 name = scalarValue(String(line.dropFirst("name:".count)))
             } else if line.hasPrefix("description:") {
                 description = scalarValue(String(line.dropFirst("description:".count)))
+            } else if line.hasPrefix("version:") {
+                version = scalarValue(String(line.dropFirst("version:".count)))
             }
         }
-        return SkillMetadata(name: name, description: description)
+        return SkillMetadata(name: name, description: description, version: version)
     }
 
     func scalarValue(_ value: String) -> String {

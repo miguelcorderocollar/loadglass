@@ -10,7 +10,8 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "SkillsMCPVisualizer",
-            path: "Sources/SkillsMCPVisualizer"
+            path: "Sources/SkillsMCPVisualizer",
+            resources: [.process("Resources")]
         ),
         .testTarget(
             name: "SkillsMCPVisualizerTests",

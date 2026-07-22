@@ -17,3 +17,8 @@ import Testing
     #expect(snapshot.uniqueMCPCount == 1)
     #expect(snapshot.activeClients == [.claude, .codex, .cursor])
 }
+
+@Test func coworkIsAFirstClassInventoryClient() {
+    #expect(AgentClient.allCases.contains(.cowork))
+    #expect(AgentClient.cowork.symbolName == "person.3")
+}
