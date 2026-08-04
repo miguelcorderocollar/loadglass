@@ -29,6 +29,8 @@ final class InventoryStore {
     private var watchDebounceTask: Task<Void, Never>?
     private var scanRequestedWhileBusy = false
     private var fileWatcher: InventoryFileWatcher?
+    private var cacheState: InventoryCacheState?
+    private var pendingInvalidatedPaths = Set<String>()
 
     init(cacheRepository: any InventoryCachePersisting = InventoryCacheRepository()) {
         self.cacheRepository = cacheRepository
@@ -37,6 +39,7 @@ final class InventoryStore {
         favoriteSkillPaths = Set(UserDefaults.standard.stringArray(forKey: Self.favoriteSkillKey) ?? [])
         favoriteMCPKeys = Set(UserDefaults.standard.stringArray(forKey: Self.favoriteMCPKey) ?? [])
         if let cached = cacheRepository.load() {
+            cacheState = cached
             snapshot = cached.inventorySnapshot
             cacheSavedAt = cached.savedAt
             lastScanDuration = cached.lastScanDuration
@@ -54,12 +57,20 @@ final class InventoryStore {
         let startedAt = Date()
         let workspaceSnapshot = workspaces
         let coworkRootSnapshot = authorizedCoworkSkillRoots
+        let cacheSnapshot = cacheState
+        let invalidatedPaths = pendingInvalidatedPaths
+        pendingInvalidatedPaths.removeAll()
         logger.info("Started read-only inventory scan for \(workspaceSnapshot.count, privacy: .public) workspaces and \(coworkRootSnapshot.count, privacy: .public) authorized Cowork roots")
 
         scanTask = Task { [workspaceSnapshot, coworkRootSnapshot] in
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    try InventoryScanner().scan(workspaces: workspaceSnapshot, authorizedCoworkSkillRoots: coworkRootSnapshot)
+                    try InventoryScanner().scan(
+                        workspaces: workspaceSnapshot,
+                        authorizedCoworkSkillRoots: coworkRootSnapshot,
+                        cache: cacheSnapshot,
+                        invalidatedPaths: invalidatedPaths
+                    )
                 }.value
                 guard !Task.isCancelled else { return }
                 snapshot = result
@@ -68,6 +79,7 @@ final class InventoryStore {
                 automaticRescanMessage = nil
                 do {
                     try cacheRepository.save(snapshot: result, lastScanDuration: duration)
+                    cacheState = cacheRepository.load()
                     cacheSavedAt = .now
                 } catch {
                     logger.warning("Could not persist sanitized inventory cache: \(error.localizedDescription, privacy: .public)")
@@ -166,14 +178,16 @@ final class InventoryStore {
         paths.append(contentsOf: workspaces.map(\.path))
         paths.append(contentsOf: authorizedCoworkSkillRoots.map(\.path))
         if fileWatcher == nil {
-            fileWatcher = InventoryFileWatcher { [weak self] in
-                self?.scheduleAutomaticRescan()
+            fileWatcher = InventoryFileWatcher(onChangePath: { [weak self] path in
+                self?.scheduleAutomaticRescan(for: path)
             }
+            )
         }
         fileWatcher?.start(paths: paths)
     }
 
-    private func scheduleAutomaticRescan() {
+    private func scheduleAutomaticRescan(for path: String) {
+        pendingInvalidatedPaths.insert(path)
         watchDebounceTask?.cancel()
         automaticRescanMessage = "A known source changed; waiting to rescan…"
         watchDebounceTask = Task { [weak self] in

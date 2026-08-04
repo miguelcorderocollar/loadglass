@@ -22,11 +22,17 @@ struct InventoryScanner {
         self.includeSystemSources = includeSystemSources
     }
 
-    func scan(workspaces: [Workspace], authorizedCoworkSkillRoots: [Workspace] = []) throws -> InventorySnapshot {
+    func scan(
+        workspaces: [Workspace],
+        authorizedCoworkSkillRoots: [Workspace] = [],
+        cache: InventoryCacheState? = nil,
+        invalidatedPaths: Set<String> = []
+    ) throws -> InventorySnapshot {
         var skills: [SkillItem] = []
         var mcps: [MCPItem] = []
         var diagnostics: [InventoryDiagnostic] = []
         var sourceCount = 0
+        let cacheReuse = cache.map { InventoryCacheReuse(state: $0, invalidatedPaths: invalidatedPaths) }
 
         for source in globalSkillSources() {
             try Task.checkCancellation()
@@ -38,6 +44,7 @@ struct InventoryScanner {
                 workspaceName: nil,
                 sourceHint: source.hint,
                 origin: source.origin,
+                cacheReuse: cacheReuse,
                 skills: &skills,
                 diagnostics: &diagnostics,
                 sourceCount: &sourceCount
@@ -52,6 +59,7 @@ struct InventoryScanner {
                     client: client,
                     scope: .global,
                     workspaceName: nil,
+                    cacheReuse: cacheReuse,
                     mcps: &mcps,
                     diagnostics: &diagnostics,
                     sourceCount: &sourceCount
@@ -71,6 +79,7 @@ struct InventoryScanner {
                 workspaceName: nil,
                 sourceHint: "Authorized Cowork folder: \(root.path)",
                 origin: .authorized,
+                cacheReuse: cacheReuse,
                 skills: &skills,
                 diagnostics: &diagnostics,
                 sourceCount: &sourceCount
@@ -90,6 +99,7 @@ struct InventoryScanner {
                     workspaceName: workspace.name,
                     sourceHint: "\(source.hint) in \(workspace.name)",
                     origin: source.origin,
+                    cacheReuse: cacheReuse,
                     skills: &skills,
                     diagnostics: &diagnostics,
                     sourceCount: &sourceCount
@@ -105,6 +115,7 @@ struct InventoryScanner {
                             client: client,
                             scope: .workspace,
                             workspaceName: workspace.name,
+                            cacheReuse: cacheReuse,
                             mcps: &mcps,
                             diagnostics: &diagnostics,
                             sourceCount: &sourceCount
@@ -168,6 +179,7 @@ struct InventoryScanner {
         workspaceName: String?,
         sourceHint: String,
         origin: InventoryOrigin = .native,
+        cacheReuse: InventoryCacheReuse?,
         skills: inout [SkillItem],
         diagnostics: inout [InventoryDiagnostic],
         sourceCount: inout Int
@@ -199,6 +211,11 @@ struct InventoryScanner {
                         diagnostics.append(InventoryDiagnostic(severity: .warning, client: primaryClient, message: "Skipped skill symlink that escapes the approved source root.", path: entry.path))
                         continue
                     }
+                }
+                if let cachedSkills = cacheReuse?.skills(for: skillFile.path, fileManager: fileManager) {
+                    skills.append(contentsOf: cachedSkills)
+                    diagnostics.append(contentsOf: cacheReuse?.diagnostics(for: skillFile.path, fileManager: fileManager) ?? [])
+                    continue
                 }
                 guard let text = boundedText(at: skillFile, client: primaryClient, diagnostics: &diagnostics) else { continue }
                 let metadataResult = parser.parseSkillMetadataResult(text)
@@ -243,6 +260,7 @@ struct InventoryScanner {
         scope: InventoryScope,
         workspaceName: String?,
         origin: InventoryOrigin = .native,
+        cacheReuse: InventoryCacheReuse?,
         mcps: inout [MCPItem],
         diagnostics: inout [InventoryDiagnostic],
         sourceCount: inout Int
@@ -250,6 +268,11 @@ struct InventoryScanner {
         guard fileManager.fileExists(atPath: file.path) else { return }
         try Task.checkCancellation()
         sourceCount += 1
+        if let cachedMCPs = cacheReuse?.mcps(for: file.path, fileManager: fileManager) {
+            mcps.append(contentsOf: cachedMCPs)
+            diagnostics.append(contentsOf: cacheReuse?.diagnostics(for: file.path, fileManager: fileManager) ?? [])
+            return
+        }
         guard let text = boundedText(at: file, client: client, diagnostics: &diagnostics) else { return }
 
         let result = parser.parseMCPConfiguration(

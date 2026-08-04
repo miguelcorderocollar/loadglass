@@ -6,6 +6,23 @@ struct InventoryCacheSourceRecord: Codable, Hashable, Sendable {
     let byteCount: Int64?
     let modifiedAt: Date?
     let fingerprint: String
+
+    static func current(path: String, fileManager: FileManager) -> Self {
+        let url = URL(fileURLWithPath: path)
+        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey])
+        let byteCount = values?.fileSize.map(Int64.init)
+        let modifiedAt = values?.contentModificationDate
+        var components = [path, byteCount.map(String.init) ?? "", modifiedAt.map(String.init) ?? ""]
+        if values?.isRegularFile == true, let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.count <= 2_000_000 {
+            let contentHash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            components.append(contentHash)
+        }
+        return Self(path: path, byteCount: byteCount, modifiedAt: modifiedAt, fingerprint: InventoryFingerprint.make(components))
+    }
+
+    func matchesCurrentFile(using fileManager: FileManager) -> Bool {
+        fingerprint == Self.current(path: path, fileManager: fileManager).fingerprint
+    }
 }
 
 struct InventoryCacheState: Codable, Sendable {
@@ -19,6 +36,39 @@ struct InventoryCacheState: Codable, Sendable {
 
     var inventorySnapshot: InventorySnapshot {
         snapshot.inventorySnapshot()
+    }
+}
+
+struct InventoryCacheReuse: Sendable {
+    private let snapshot: InventorySnapshot
+    private let sourceRecords: [String: InventoryCacheSourceRecord]
+    private let invalidatedPaths: Set<String>
+
+    init(state: InventoryCacheState, invalidatedPaths: Set<String>) {
+        snapshot = state.inventorySnapshot
+        sourceRecords = Dictionary(uniqueKeysWithValues: state.sources.map { ($0.path, $0) })
+        self.invalidatedPaths = invalidatedPaths
+    }
+
+    func skills(for path: String, fileManager: FileManager) -> [SkillItem]? {
+        guard canReuse(path: path, fileManager: fileManager) else { return nil }
+        return snapshot.skills.filter { $0.path == path }
+    }
+
+    func mcps(for path: String, fileManager: FileManager) -> [MCPItem]? {
+        guard canReuse(path: path, fileManager: fileManager) else { return nil }
+        return snapshot.mcps.filter { $0.path == path }
+    }
+
+    func diagnostics(for path: String, fileManager: FileManager) -> [InventoryDiagnostic] {
+        guard canReuse(path: path, fileManager: fileManager) else { return [] }
+        return snapshot.diagnostics.filter { $0.path == path }
+    }
+
+    private func canReuse(path: String, fileManager: FileManager) -> Bool {
+        guard !invalidatedPaths.contains(where: { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }),
+              let record = sourceRecords[path] else { return false }
+        return record.matchesCurrentFile(using: fileManager)
     }
 }
 
@@ -69,16 +119,7 @@ struct InventoryCacheRepository {
     }
 
     private func sourceRecord(for path: String) -> InventoryCacheSourceRecord {
-        let url = URL(fileURLWithPath: path)
-        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey])
-        let byteCount = values?.fileSize.map(Int64.init)
-        let modifiedAt = values?.contentModificationDate
-        var components = [path, byteCount.map(String.init) ?? "", modifiedAt.map(String.init) ?? ""]
-        if values?.isRegularFile == true, let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.count <= 2_000_000 {
-            let contentHash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            components.append(contentHash)
-        }
-        return InventoryCacheSourceRecord(path: path, byteCount: byteCount, modifiedAt: modifiedAt, fingerprint: InventoryFingerprint.make(components))
+        InventoryCacheSourceRecord.current(path: path, fileManager: fileManager)
     }
 
     private static func defaultCacheURL(fileManager: FileManager) -> URL {

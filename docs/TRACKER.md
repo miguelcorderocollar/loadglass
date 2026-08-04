@@ -22,13 +22,14 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Add canonical skill targets and reject broken or escaping skill symlinks with diagnostics.
 - [x] Add a typed parser boundary, six-client schema fixtures/diagnostics, client source registry, and sanitized `skills-lock.json` provenance joins.
 - [x] Add an app-owned versioned sanitized cache with startup restoration, redacted summary handling, source metadata/content fingerprints, and an explicit clear action.
+- [x] Reuse unchanged normalized occurrences by source fingerprint and map watcher events to bounded source invalidation paths.
 
 Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph remain deferred until parser schemas, provenance, and client-specific resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
 
 Remaining priority order:
 
 1. Complete per-client merge/loadability behavior and remaining source fixtures on top of the typed parser/source-registry baseline, including OpenCode layering and profile/plugin/managed evidence.
-2. Add metadata/content reuse and targeted invalidation on top of the current sanitized cache and bounded watcher.
+2. Finish the scan coordinator’s bounded concurrency/progress/signpost guarantees and verify cancellation consistency on top of cache reuse.
 3. Finish the comparison matrix, diagnostics filtering, per-window state restoration, and accessibility acceptance checks.
 4. Add profile/plugin/managed sources only where stable local manifests provide evidence; keep runtime-only providers explicit.
 5. Consider graph visualization after resolution evidence is complete; it is an analytical enhancement, not a prerequisite for the current list/detail/export workflow.
@@ -412,7 +413,7 @@ Review-slice audit: the checked MCP work is a common-schema, read-only implement
 
 ## Phase 4 — resolution, cache, scan coordination, and watching
 
-Review-slice audit: only the checked lightweight UserDefaults persistence and main-actor publication exist; there is no cache, resolution engine, watcher, or incremental scan system yet.
+Review-slice audit: sanitized cache persistence, source fingerprint reuse, bounded watcher invalidation, and main-actor publication are implemented. Resolution semantics, adapter verification metadata, and full scan-coordinator guarantees remain open.
 
 ### Resolution engine
 
@@ -446,8 +447,8 @@ Review-slice audit: only the checked lightweight UserDefaults persistence and ma
 - [ ] Implement source-level progress reporting.
 - [ ] Implement cancellation.
 - [ ] Retain last complete snapshot on cancellation/failure.
-- [ ] Implement file metadata/content fingerprint reuse.
-- [ ] Reparse only changed sources.
+- [x] Implement file metadata/content fingerprint reuse.
+- [x] Reparse only changed sources.
 - [x] Publish immutable snapshots on `@MainActor`.
 - [ ] Add scan duration/signpost instrumentation.
 
@@ -455,19 +456,19 @@ Review-slice audit: only the checked lightweight UserDefaults persistence and ma
 
 - [x] Watch only successfully scanned known/selected roots.
 - [x] Debounce/coalesce events.
-- [ ] Map events to source invalidations.
-- [x] Handle moves/deletes/replacements through a bounded full-rescan fallback; targeted invalidation remains open.
+- [x] Map events to source invalidations.
+- [x] Handle moves/deletes/replacements through bounded source invalidation plus full-rescan fallback.
 - [ ] Handle watcher overflow with manual/full rescan fallback.
 - [x] Stop/rebuild watchers when workspace is removed or watching is disabled.
-- [x] Add watcher lifecycle coverage; targeted-rescan tests remain open.
+- [x] Add watcher lifecycle and targeted-reuse/invalidation coverage.
 
 ### Phase 4 gate
 
 - [ ] Every visible effective result has source-backed resolution evidence.
 - [ ] OpenCode merge provenance and replacement-client precedence fixtures pass.
-- [ ] Warm and one-file scans reuse cache correctly.
+- [x] Warm and one-file scans reuse cache correctly.
 - [ ] Cancellation and watcher tests retain consistent snapshots.
-- [ ] Cache clear removes only app-owned data and source configs remain untouched.
+- [x] Cache clear removes only app-owned data and source configs remain untouched.
 
 ## Phase 5 — complete macOS inventory UI
 

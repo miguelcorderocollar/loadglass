@@ -204,6 +204,35 @@ import Testing
     #expect(skill?.status == .available)
 }
 
+@Test func scannerReparsesSourcesWhenCachedContentChanges() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-reuse-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fileManager.removeItem(at: root) }
+    let cursorDirectory = root.appendingPathComponent(".cursor", isDirectory: true)
+    try fileManager.createDirectory(at: cursorDirectory, withIntermediateDirectories: true)
+    let configURL = cursorDirectory.appendingPathComponent("mcp.json")
+    try Data("{\"mcpServers\":{\"fixture\":{\"command\":\"first-server\"}}}".utf8).write(to: configURL)
+
+    let scanner = InventoryScanner(homeDirectory: root, environment: [:], includeSystemSources: false)
+    let firstSnapshot = try scanner.scan(workspaces: [])
+    let cacheURL = root.appendingPathComponent("inventory-cache.json")
+    let repository = InventoryCacheRepository(cacheURL: cacheURL)
+    try repository.save(snapshot: firstSnapshot, lastScanDuration: nil)
+    guard let cachedState = repository.load() else {
+        Issue.record("Expected the fixture cache to load")
+        return
+    }
+    let reusableMCPs = InventoryCacheReuse(state: cachedState, invalidatedPaths: []).mcps(for: configURL.path, fileManager: fileManager)
+    #expect(reusableMCPs?.first?.endpoint == "first-server")
+    let invalidatedReuse = InventoryCacheReuse(state: cachedState, invalidatedPaths: [cursorDirectory.path])
+    #expect(invalidatedReuse.mcps(for: configURL.path, fileManager: fileManager) == nil)
+
+    try Data("{\"mcpServers\":{\"fixture\":{\"command\":\"second-server\"}}}".utf8).write(to: configURL)
+    let secondSnapshot = try scanner.scan(workspaces: [], cache: cachedState)
+
+    #expect(secondSnapshot.mcps.first(where: { $0.name == "fixture" })?.endpoint == "second-server")
+}
+
 @Test func redactsMCPSecretsAndKeepsSafeKeyEvidence() {
     let parser = InventoryParser()
     let item = parser.makeMCPItem(
@@ -395,6 +424,7 @@ import Testing
 
     try repository.clear()
     #expect(repository.load() == nil)
+    #expect(fileManager.fileExists(atPath: sourceURL.path))
 }
 
 @Test @MainActor func watcherObservesAndStopsKnownRootChanges() async throws {
