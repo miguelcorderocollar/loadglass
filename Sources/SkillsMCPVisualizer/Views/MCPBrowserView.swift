@@ -4,15 +4,24 @@ struct MCPBrowserView: View {
     @Bindable var store: InventoryStore
     @Binding var clientFilter: AgentClient?
     @Binding var riskOnly: Bool
-    @State private var search = ""
-    @State private var scope: InventoryScope?
-    @State private var favoritesOnly = false
+    @SceneStorage("skills-mcp-visualizer.mcp-search") private var search = ""
+    @SceneStorage("skills-mcp-visualizer.mcp-scope") private var scopeRaw = ""
+    @SceneStorage("skills-mcp-visualizer.mcp-favorites-only") private var favoritesOnly = false
     @State private var detailMCP: MCPItem?
+
+    private var selectedScope: InventoryScope? { scopeRaw.isEmpty ? nil : InventoryScope(rawValue: scopeRaw) }
+
+    private var scopeBinding: Binding<InventoryScope?> {
+        Binding(
+            get: { selectedScope },
+            set: { scopeRaw = $0?.rawValue ?? "" }
+        )
+    }
 
     private var items: [MCPItem] {
         store.snapshot.mcps.filter { item in
             let matchesSearch = search.isEmpty || item.name.localizedCaseInsensitiveContains(search) || item.endpoint.localizedCaseInsensitiveContains(search) || item.path.localizedCaseInsensitiveContains(search)
-            return matchesSearch && (clientFilter == nil || item.client == clientFilter) && (scope == nil || item.scope == scope) && (!favoritesOnly || store.isFavorite(item)) && (!riskOnly || item.hasSecretRisk)
+            return matchesSearch && (clientFilter == nil || item.client == clientFilter) && (selectedScope == nil || item.scope == selectedScope) && (!favoritesOnly || store.isFavorite(item)) && (!riskOnly || item.hasSecretRisk)
         }
         .sorted { left, right in
             let leftPinned = store.isFavorite(left)
@@ -24,7 +33,7 @@ struct MCPBrowserView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            InventoryFilterBar(client: $clientFilter, scope: $scope, favoritesOnly: $favoritesOnly, riskOnly: $riskOnly)
+            InventoryFilterBar(client: $clientFilter, scope: scopeBinding, favoritesOnly: $favoritesOnly, riskOnly: $riskOnly)
             List(items) { item in
                 Button { detailMCP = item } label: {
                     MCPRow(item: item, favorite: store.isFavorite(item))

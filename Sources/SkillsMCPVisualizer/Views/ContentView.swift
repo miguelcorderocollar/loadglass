@@ -24,16 +24,39 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 
 struct ContentView: View {
     @Bindable var store: InventoryStore
-    @State private var selection: SidebarSection? = .overview
+    @SceneStorage("skills-mcp-visualizer.sidebar-selection") private var selectionRaw = SidebarSection.overview.rawValue
     @AppStorage("autoRescan") private var autoRescan = true
-    @State private var skillClientFilter: AgentClient?
-    @State private var mcpClientFilter: AgentClient?
-    @State private var mcpRiskOnly = false
-    @State private var showInspector = false
+    @SceneStorage("skills-mcp-visualizer.skill-client-filter") private var skillClientRaw = ""
+    @SceneStorage("skills-mcp-visualizer.mcp-client-filter") private var mcpClientRaw = ""
+    @SceneStorage("skills-mcp-visualizer.mcp-risk-only") private var mcpRiskOnly = false
+    @SceneStorage("skills-mcp-visualizer.inspector-visible") private var showInspector = false
+
+    private var selection: SidebarSection { SidebarSection(rawValue: selectionRaw) ?? .overview }
+
+    private var selectionBinding: Binding<SidebarSection?> {
+        Binding(
+            get: { SidebarSection(rawValue: selectionRaw) },
+            set: { selectionRaw = ($0 ?? .overview).rawValue }
+        )
+    }
+
+    private var skillClientFilter: Binding<AgentClient?> {
+        Binding(
+            get: { skillClientRaw.isEmpty ? nil : AgentClient(rawValue: skillClientRaw) },
+            set: { skillClientRaw = $0?.rawValue ?? "" }
+        )
+    }
+
+    private var mcpClientFilter: Binding<AgentClient?> {
+        Binding(
+            get: { mcpClientRaw.isEmpty ? nil : AgentClient(rawValue: mcpClientRaw) },
+            set: { mcpClientRaw = $0?.rawValue ?? "" }
+        )
+    }
 
     var body: some View {
         NavigationSplitView {
-            List(SidebarSection.allCases, selection: $selection) { section in
+            List(SidebarSection.allCases, selection: selectionBinding) { section in
                 SidebarRow(title: section.rawValue) {
                     if section == .mcpServers {
                         ProtocolLogo(size: 16)
@@ -51,20 +74,20 @@ struct ContentView: View {
             }
         } detail: {
             Group {
-                switch selection ?? .overview {
+                switch selection {
                 case .overview: OverviewView(store: store) { destination, client, risksOnly in
                     if let client {
                         switch destination {
-                        case .skills: skillClientFilter = client
-                        case .mcpServers: mcpClientFilter = client
+                        case .skills: skillClientRaw = client.rawValue
+                        case .mcpServers: mcpClientRaw = client.rawValue
                         default: break
                         }
                     }
                     if destination == .mcpServers { mcpRiskOnly = risksOnly }
-                    selection = destination
+                    selectionRaw = destination.rawValue
                 }
-                case .skills: SkillBrowserView(store: store, clientFilter: $skillClientFilter)
-                case .mcpServers: MCPBrowserView(store: store, clientFilter: $mcpClientFilter, riskOnly: $mcpRiskOnly)
+                case .skills: SkillBrowserView(store: store, clientFilter: skillClientFilter)
+                case .mcpServers: MCPBrowserView(store: store, clientFilter: mcpClientFilter, riskOnly: $mcpRiskOnly)
                 case .clients: ClientsView(snapshot: store.snapshot)
                 case .workspaces: WorkspacesView(store: store)
                 case .diagnostics: DiagnosticsView(snapshot: store.snapshot)
@@ -278,36 +301,94 @@ private struct ClientsView: View {
     let snapshot: InventorySnapshot
 
     var body: some View {
-        List {
-            ForEach([AgentClient.copilot, .vscode, .claude, .codex, .cursor, .opencode, .cowork], id: \.self) { client in
-                ClientRow(client: client, snapshot: snapshot)
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Compare static evidence across supported clients. Counts are occurrences, not connection state.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+
+            Divider()
+
+            ScrollView([.horizontal, .vertical]) {
+                Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 12) {
+                    GridRow {
+                        Text("Client").bold()
+                        Text("Skills").bold()
+                        Text("Global").bold()
+                        Text("Workspace").bold()
+                        Text("MCP").bold()
+                        Text("Risk").bold()
+                        Text("Diagnostics").bold()
+                    }
+                    .accessibilityElement(children: .combine)
+
+                    Divider()
+                        .gridCellUnsizedAxes(.horizontal)
+
+                    ForEach(AgentClient.allCases) { client in
+                        let skills = snapshot.skills.filter { $0.supports(client) }
+                        let mcp = snapshot.mcps.filter { $0.client == client }
+                        let diagnostics = snapshot.diagnostics.filter { $0.client == client }
+                        GridRow {
+                            HStack(spacing: 8) {
+                                ClientLogo(client: client, size: 24)
+                                Text(client.rawValue)
+                            }
+                            Text("\(skills.count)")
+                            Text("\(skills.filter { $0.scope == .global }.count)")
+                            Text("\(skills.filter { $0.scope == .workspace }.count)")
+                            Text("\(mcp.count)")
+                            Text("\(mcp.filter(\.hasSecretRisk).count)")
+                            Text("\(diagnostics.count)")
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(client.rawValue): \(skills.count) skills, \(mcp.count) MCP configurations, \(mcp.filter(\.hasSecretRisk).count) secret-risk values, \(diagnostics.count) diagnostics")
+                    }
+                }
+                .padding(20)
             }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Skill availability by client")
+                    .font(.headline)
+                Text("A check means the discovered skill path is native to or compatible with that client.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ScrollView([.horizontal, .vertical]) {
+                    Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 10) {
+                        GridRow {
+                            Text("Skill").bold()
+                            ForEach(AgentClient.allCases) { client in
+                                Text(client.rawValue).bold()
+                            }
+                        }
+                        ForEach(Array(Set(snapshot.skills.map(\.name))).sorted(), id: \.self) { skillName in
+                            GridRow {
+                                Text(skillName)
+                                ForEach(AgentClient.allCases) { client in
+                                    let available = snapshot.skills.contains { $0.name == skillName && $0.supports(client) }
+                                    Image(systemName: available ? "checkmark.circle.fill" : "minus")
+                                        .foregroundStyle(available ? .green : .secondary)
+                                        .accessibilityLabel("\(client.rawValue): \(available ? "available" : "not detected")")
+                                }
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityLabel("\(skillName): " + AgentClient.allCases.map { client in
+                                let available = snapshot.skills.contains { $0.name == skillName && $0.supports(client) }
+                                return "\(client.rawValue) \(available ? "available" : "not detected")"
+                            }.joined(separator: ", "))
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
         }
         .navigationTitle("Clients")
-    }
-}
-
-private struct ClientRow: View {
-    let client: AgentClient
-    let snapshot: InventorySnapshot
-
-    private var skillCount: Int { snapshot.skills.lazy.filter { $0.supports(client) }.count }
-    private var mcpCount: Int { snapshot.mcps.lazy.filter { $0.client == client }.count }
-
-    var body: some View {
-        HStack(spacing: 14) {
-            ClientLogo(client: client, size: 28)
-                .frame(width: 30)
-            VStack(alignment: .leading) {
-                Text(client.rawValue).font(.headline)
-                Text("\(skillCount) available skills · \(mcpCount) MCP configurations")
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Image(systemName: (skillCount == 0 && mcpCount == 0) ? "circle.dashed" : "checkmark.circle.fill")
-                .foregroundStyle((skillCount == 0 && mcpCount == 0) ? Color.secondary : Color.green)
-        }
-        .padding(.vertical, 6)
     }
 }
 
@@ -346,24 +427,73 @@ private struct WorkspacesView: View {
 
 private struct DiagnosticsView: View {
     let snapshot: InventorySnapshot
+    @SceneStorage("skills-mcp-visualizer.diagnostics-search") private var search = ""
+    @SceneStorage("skills-mcp-visualizer.diagnostics-severity") private var severityRaw = ""
+    @SceneStorage("skills-mcp-visualizer.diagnostics-client") private var clientRaw = ""
+
+    private var filteredDiagnostics: [InventoryDiagnostic] {
+        let severity = severityRaw.isEmpty ? nil : DiagnosticSeverity(rawValue: severityRaw)
+        let client = clientRaw.isEmpty ? nil : AgentClient(rawValue: clientRaw)
+        return snapshot.diagnostics.filter { diagnostic in
+            let matchesSearch = search.isEmpty || diagnostic.message.localizedCaseInsensitiveContains(search) || diagnostic.path.localizedCaseInsensitiveContains(search)
+            let matchesSeverity = severity == nil || diagnostic.severity == severity
+            let matchesClient = client == nil || diagnostic.client == client
+            return matchesSearch && matchesSeverity && matchesClient
+        }
+    }
 
     var body: some View {
-        List(snapshot.diagnostics) { diagnostic in
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: diagnostic.severity == .error ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(diagnostic.severity == .error ? .red : .orange)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(diagnostic.message)
-                    HStack(spacing: 6) {
-                        if let client = diagnostic.client { ClientBadge(client: client) }
-                        Text(diagnostic.path).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                TextField("Filter diagnostics", text: $search)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Filter diagnostics")
+                Picker("Severity", selection: $severityRaw) {
+                    Text("All severities").tag("")
+                    ForEach(DiagnosticSeverity.allCases, id: \.rawValue) { severity in
+                        Text(severity.rawValue).tag(severity.rawValue)
                     }
                 }
+                .frame(width: 150)
+                Picker("Client", selection: $clientRaw) {
+                    Text("All clients").tag("")
+                    ForEach(AgentClient.allCases) { client in
+                        Text(client.rawValue).tag(client.rawValue)
+                    }
+                }
+                .frame(width: 180)
+                if !search.isEmpty || !severityRaw.isEmpty || !clientRaw.isEmpty {
+                    Button("Clear") {
+                        search = ""
+                        severityRaw = ""
+                        clientRaw = ""
+                    }
+                    .buttonStyle(.borderless)
+                }
             }
-            .padding(.vertical, 4)
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            .background(.bar)
+
+            List(filteredDiagnostics) { diagnostic in
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: diagnostic.severity == .error ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(diagnostic.severity == .error ? .red : .orange)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(diagnostic.message)
+                        HStack(spacing: 6) {
+                            if let client = diagnostic.client { ClientBadge(client: client) }
+                            Text(diagnostic.path).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(diagnostic.severity.rawValue): \(diagnostic.message), \(diagnostic.path)")
+            }
+            .overlay { EmptyState(count: filteredDiagnostics.count, title: "No diagnostics match", message: "Try clearing a filter or run a fresh scan.", symbol: "checkmark.seal") }
         }
-        .overlay { EmptyState(count: snapshot.diagnostics.count, title: "No scan diagnostics", message: "Configuration parse and access notices will appear here.", symbol: "checkmark.seal") }
-        .navigationTitle("Diagnostics (\(snapshot.diagnostics.count))")
+        .navigationTitle("Diagnostics (\(filteredDiagnostics.count))")
     }
 }
 

@@ -30,7 +30,7 @@ Remaining priority order:
 
 1. Complete per-client merge/loadability behavior and remaining source fixtures on top of the typed parser/source-registry baseline, including OpenCode layering and profile/plugin/managed evidence.
 2. Finish the scan coordinator’s bounded concurrency/progress/signpost guarantees and verify cancellation consistency on top of cache reuse.
-3. Finish the comparison matrix, diagnostics filtering, per-window state restoration, and accessibility acceptance checks.
+3. Finish formal accessibility acceptance checks and the remaining diagnostics/workspace interaction polish; the comparison matrix, diagnostics filters, and scene state persistence are implemented.
 4. Add profile/plugin/managed sources only where stable local manifests provide evidence; keep runtime-only providers explicit.
 5. Consider graph visualization after resolution evidence is complete; it is an analytical enhancement, not a prerequisite for the current list/detail/export workflow.
 6. Keep Phase 8 probing outside the core release until its separate consent and process/network security review is approved.
@@ -472,7 +472,7 @@ Review-slice audit: sanitized cache persistence, source fingerprint reuse, bound
 
 ## Phase 5 — complete macOS inventory UI
 
-Review-slice audit: checked UI items are deliberately minimal native views. Inspector, advanced filtering, comparison, resolution, accessibility acceptance, and production workflows are not done.
+Review-slice audit: the native UI now includes client totals, skill × client comparison, diagnostics filtering, scene-restored navigation/filter/inspector state, and explicit VoiceOver labels. Formal keyboard/contrast/VoiceOver acceptance runs and deeper resolution workflows remain open.
 
 ### Shared shell/components
 
@@ -483,7 +483,7 @@ Review-slice audit: checked UI items are deliberately minimal native views. Insp
 - [ ] Implement sortable table/list components.
 - [ ] Implement source link/reveal/copy-safe-value actions.
 - [ ] Implement loading, empty, partial-error, permission, and cancelled states.
-- [ ] Preserve per-window selection/filter/inspector state.
+- [x] Preserve per-window selection/filter/inspector state.
 
 ### Review-slice interactions
 
@@ -515,7 +515,7 @@ Review-slice audit: checked UI items are deliberately minimal native views. Insp
 
 ### Skills experience
 
-- [ ] Implement skill × client comparison matrix.
+- [x] Implement skill × client comparison matrix.
 - [x] Implement skill list fallback/compact layout.
 - [x] Implement skill search/sort/filter.
 - [x] Implement detail summary and occurrence grouping.
@@ -539,7 +539,7 @@ Review-slice audit: checked UI items are deliberately minimal native views. Insp
 - [ ] Implement client adapter freshness warnings.
 - [ ] Implement workspace add/rename/remove/rescan/per-client enablement.
 - [x] Confirm removing workspace never deletes source files.
-- [ ] Implement diagnostics list/group/filter/detail.
+- [x] Implement diagnostics list/group/filter/detail.
 - [ ] Add safe suggested next steps and documentation links.
 
 ### Menus, settings, accessibility
@@ -553,7 +553,7 @@ Review-slice audit: checked UI items are deliberately minimal native views. Insp
 - [ ] Implement Advanced/log/cache settings.
 - [ ] Add localization catalog and move user-facing strings.
 - [ ] Test keyboard-only navigation.
-- [ ] Add VoiceOver labels/values for matrix and status controls.
+- [x] Add VoiceOver labels/values for matrix and status controls.
 - [ ] Test increased contrast, Dynamic Type, Dark Mode, and Reduce Motion.
 
 ### Phase 5 gate

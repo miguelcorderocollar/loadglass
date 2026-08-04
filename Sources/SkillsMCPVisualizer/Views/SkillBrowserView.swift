@@ -3,16 +3,25 @@ import SwiftUI
 struct SkillBrowserView: View {
     @Bindable var store: InventoryStore
     @Binding var clientFilter: AgentClient?
-    @State private var search = ""
-    @State private var scope: InventoryScope?
-    @State private var favoritesOnly = false
+    @SceneStorage("skills-mcp-visualizer.skills-search") private var search = ""
+    @SceneStorage("skills-mcp-visualizer.skills-scope") private var scopeRaw = ""
+    @SceneStorage("skills-mcp-visualizer.skills-favorites-only") private var favoritesOnly = false
     @State private var detailSkill: SkillItem?
+
+    private var selectedScope: InventoryScope? { scopeRaw.isEmpty ? nil : InventoryScope(rawValue: scopeRaw) }
+
+    private var scopeBinding: Binding<InventoryScope?> {
+        Binding(
+            get: { selectedScope },
+            set: { scopeRaw = $0?.rawValue ?? "" }
+        )
+    }
 
     private var items: [SkillItem] {
         store.snapshot.skills.filter { item in
             let matchesSearch = search.isEmpty || item.name.localizedCaseInsensitiveContains(search) || item.summary.localizedCaseInsensitiveContains(search) || item.path.localizedCaseInsensitiveContains(search)
             let matchesClient = clientFilter.map { item.supports($0) } ?? true
-            return matchesSearch && matchesClient && (scope == nil || item.scope == scope) && (!favoritesOnly || store.isFavorite(item))
+            return matchesSearch && matchesClient && (selectedScope == nil || item.scope == selectedScope) && (!favoritesOnly || store.isFavorite(item))
         }
         .sorted { left, right in
             let leftPinned = store.isFavorite(left)
@@ -24,7 +33,7 @@ struct SkillBrowserView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            InventoryFilterBar(client: $clientFilter, scope: $scope, favoritesOnly: $favoritesOnly)
+            InventoryFilterBar(client: $clientFilter, scope: scopeBinding, favoritesOnly: $favoritesOnly)
             List(items) { item in
                 Button {
                     detailSkill = item

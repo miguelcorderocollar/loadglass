@@ -279,7 +279,7 @@ struct MCPItem: Identifiable, Hashable, Sendable {
     }
 }
 
-enum DiagnosticSeverity: String, Sendable {
+enum DiagnosticSeverity: String, CaseIterable, Sendable {
     case warning = "Warning"
     case error = "Error"
 }
