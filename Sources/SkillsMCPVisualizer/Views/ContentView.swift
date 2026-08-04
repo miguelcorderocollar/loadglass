@@ -47,7 +47,7 @@ struct ContentView: View {
             }
             .navigationTitle("Inventory")
             .safeAreaInset(edge: .bottom) {
-                ScanStatusView(snapshot: store.snapshot, isScanning: store.isScanning, cancel: store.cancelScan)
+                ScanStatusView(snapshot: store.snapshot, isScanning: store.isScanning, automaticMessage: store.automaticRescanMessage, cancel: store.cancelScan)
                     .padding(12)
             }
         } detail: {
@@ -107,6 +107,7 @@ struct ContentView: View {
 private struct ScanStatusView: View {
     let snapshot: InventorySnapshot
     let isScanning: Bool
+    let automaticMessage: String?
     let cancel: () -> Void
 
     var body: some View {
@@ -126,6 +127,11 @@ private struct ScanStatusView: View {
                 Text("\(snapshot.scannedSources) sources scanned")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                if let automaticMessage {
+                    Text(automaticMessage)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -380,11 +386,16 @@ struct EmptyState: View {
 struct SettingsView: View {
     @Bindable var store: InventoryStore
     @AppStorage("autoRescan") private var autoRescan = true
+    @AppStorage("skills-mcp-visualizer.watch-sources") private var watchSources = true
     var body: some View {
         TabView {
             Form {
                 Toggle("Rescan when the app opens", isOn: $autoRescan)
-                Text("The current review build does not watch files or launch any configured MCP servers.")
+                Toggle("Rescan when known sources change", isOn: $watchSources)
+                    .onChange(of: watchSources) { _, newValue in
+                        store.setWatchingSources(newValue)
+                    }
+                Text("The watcher observes only bounded, known client and selected workspace roots. It never watches the whole home folder or launches configured MCP servers.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

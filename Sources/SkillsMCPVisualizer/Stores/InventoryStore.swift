@@ -12,16 +12,21 @@ final class InventoryStore {
     private static let favoriteSkillKey = "skills-mcp-visualizer.favorite-skill-paths"
     private static let favoriteMCPKey = "skills-mcp-visualizer.favorite-mcp-keys"
     private static let coworkRootKey = "skills-mcp-visualizer.authorized-cowork-skill-roots"
+    private static let watchSourcesKey = "skills-mcp-visualizer.watch-sources"
 
     private(set) var snapshot: InventorySnapshot = .empty
     private(set) var isScanning = false
     private(set) var scanError: String?
     private(set) var lastScanDuration: TimeInterval?
+    private(set) var automaticRescanMessage: String?
     var workspaces: [Workspace]
     var authorizedCoworkSkillRoots: [Workspace]
     private(set) var favoriteSkillPaths: Set<String>
     private(set) var favoriteMCPKeys: Set<String>
     private var scanTask: Task<Void, Never>?
+    private var watchDebounceTask: Task<Void, Never>?
+    private var scanRequestedWhileBusy = false
+    private var fileWatcher: InventoryFileWatcher?
 
     init() {
         workspaces = Self.loadWorkspaces()
@@ -31,7 +36,10 @@ final class InventoryStore {
     }
 
     func scan() {
-        guard !isScanning else { return }
+        guard !isScanning else {
+            scanRequestedWhileBusy = true
+            return
+        }
         isScanning = true
         scanError = nil
         let startedAt = Date()
@@ -47,6 +55,10 @@ final class InventoryStore {
                 guard !Task.isCancelled else { return }
                 snapshot = result
                 lastScanDuration = Date().timeIntervalSince(startedAt)
+                automaticRescanMessage = nil
+                if UserDefaults.standard.object(forKey: Self.watchSourcesKey) as? Bool ?? true {
+                    startWatchingKnownRoots()
+                }
                 logger.info("Completed inventory scan with \(result.skills.count, privacy: .public) skills and \(result.mcps.count, privacy: .public) MCP occurrences")
             } catch is CancellationError {
                 logger.info("Cancelled inventory scan")
@@ -56,12 +68,34 @@ final class InventoryStore {
             }
             isScanning = false
             scanTask = nil
+            if scanRequestedWhileBusy {
+                scanRequestedWhileBusy = false
+                scan()
+            }
         }
     }
 
     func cancelScan() {
         guard isScanning else { return }
         scanTask?.cancel()
+    }
+
+    func setWatchingSources(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: Self.watchSourcesKey)
+        if enabled {
+            startWatchingKnownRoots()
+        } else {
+            fileWatcher?.stop()
+            fileWatcher = nil
+            watchDebounceTask?.cancel()
+            automaticRescanMessage = nil
+        }
+    }
+
+    func stopWatchingSources() {
+        fileWatcher?.stop()
+        fileWatcher = nil
+        watchDebounceTask?.cancel()
     }
 
     func exportJSON() {
@@ -88,6 +122,40 @@ final class InventoryStore {
             try data.write(to: url, options: .atomic)
         } catch {
             scanError = "Could not export the snapshot: \(error.localizedDescription)"
+        }
+    }
+
+    private func startWatchingKnownRoots() {
+        guard !workspaces.isEmpty || !authorizedCoworkSkillRoots.isEmpty || !snapshot.skills.isEmpty || !snapshot.mcps.isEmpty else { return }
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        var paths = [
+            home.appendingPathComponent(".agents").path,
+            home.appendingPathComponent(".claude").path,
+            home.appendingPathComponent(".codex").path,
+            home.appendingPathComponent(".copilot").path,
+            home.appendingPathComponent(".cursor").path,
+            home.appendingPathComponent(".config/opencode").path,
+            home.appendingPathComponent("Library/Application Support/Code/User").path
+        ]
+        paths.append(contentsOf: workspaces.map(\.path))
+        paths.append(contentsOf: authorizedCoworkSkillRoots.map(\.path))
+        if fileWatcher == nil {
+            fileWatcher = InventoryFileWatcher { [weak self] in
+                self?.scheduleAutomaticRescan()
+            }
+        }
+        fileWatcher?.start(paths: paths)
+    }
+
+    private func scheduleAutomaticRescan() {
+        watchDebounceTask?.cancel()
+        automaticRescanMessage = "A known source changed; waiting to rescan…"
+        watchDebounceTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            guard let self else { return }
+            automaticRescanMessage = "Rescanning changed sources…"
+            scan()
         }
     }
 

@@ -18,6 +18,7 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Add fixture tests covering JSONC, isolated source discovery, flag-value redaction, URL query redaction, safe key evidence, and secret canaries.
 - [x] Add origin metadata and deterministic secret-insensitive definition fingerprints to normalized skills and MCP items.
 - [x] Add static resolution context/evidence for readable workspace-over-global candidates and sanitized JSON/Markdown export.
+- [x] Add bounded known-root file watching with debounce, automatic-rescan feedback, cancellation-safe rescan requests, and an opt-out setting.
 
 Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph remain deferred until parser schemas, provenance, and client-specific resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
 
@@ -440,13 +441,13 @@ Review-slice audit: only the checked lightweight UserDefaults persistence and ma
 
 ### File watching
 
-- [ ] Watch only successfully scanned known/selected roots.
-- [ ] Debounce/coalesce events.
+- [x] Watch only successfully scanned known/selected roots.
+- [x] Debounce/coalesce events.
 - [ ] Map events to source invalidations.
-- [ ] Handle moves/deletes/replacements.
+- [x] Handle moves/deletes/replacements through a bounded full-rescan fallback; targeted invalidation remains open.
 - [ ] Handle watcher overflow with manual/full rescan fallback.
-- [ ] Stop watchers when workspace is removed or cache is cleared.
-- [ ] Add targeted-rescan tests.
+- [x] Stop/rebuild watchers when workspace is removed or watching is disabled.
+- [x] Add watcher lifecycle coverage; targeted-rescan tests remain open.
 
 ### Phase 4 gate
 

@@ -198,3 +198,19 @@ import Testing
     #expect(!markdown.contains("first-secret"))
     #expect(json.contains("token=…"))
 }
+
+@Test @MainActor func watcherObservesAndStopsKnownRootChanges() async throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-watch-\(UUID().uuidString)", isDirectory: true)
+    try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fileManager.removeItem(at: root) }
+
+    var eventCount = 0
+    let watcher = InventoryFileWatcher { eventCount += 1 }
+    watcher.start(paths: [root.path])
+    try Data("changed".utf8).write(to: root.appendingPathComponent("source.json"))
+    try await Task.sleep(for: .milliseconds(250))
+    watcher.stop()
+
+    #expect(eventCount > 0)
+}
