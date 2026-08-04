@@ -78,6 +78,11 @@ struct SanitizedSkillExport: Codable, Sendable {
     let canonicalPath: String
     let workspaceName: String?
     let origin: String
+    let lockfile: String?
+    let lockedSource: String?
+    let lockSourceType: String?
+    let lockReference: String?
+    let lockContentHash: String?
     let fingerprint: String
 
     init(skill: SkillItem) {
@@ -92,6 +97,11 @@ struct SanitizedSkillExport: Codable, Sendable {
         canonicalPath = skill.canonicalPath
         workspaceName = skill.workspaceName
         origin = skill.origin.rawValue
+        lockfile = skill.lockfileProvenance?.lockfilePath
+        lockedSource = skill.lockfileProvenance?.source
+        lockSourceType = skill.lockfileProvenance?.sourceType
+        lockReference = skill.lockfileProvenance?.reference
+        lockContentHash = skill.lockfileProvenance?.contentHash
         fingerprint = skill.fingerprint
     }
 }

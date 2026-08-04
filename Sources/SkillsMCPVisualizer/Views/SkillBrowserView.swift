@@ -122,6 +122,13 @@ private struct SkillDetailView: View {
                         MetadataRow(label: "Canonical Target", value: skill.canonicalPath)
                         if let workspace = skill.workspaceName { MetadataRow(label: "Workspace", value: workspace) }
                         if let hint = skill.sourceHint { MetadataRow(label: "Source", value: hint) }
+                        if let provenance = skill.lockfileProvenance {
+                            MetadataRow(label: "Lockfile", value: provenance.lockfilePath)
+                            if let source = provenance.source { MetadataRow(label: "Locked Source", value: source) }
+                            if let sourceType = provenance.sourceType { MetadataRow(label: "Source Type", value: sourceType) }
+                            if let reference = provenance.reference { MetadataRow(label: "Reference", value: reference) }
+                            if let contentHash = provenance.contentHash { MetadataRow(label: "Content Hash", value: contentHash) }
+                        }
                     }
                     .padding(4)
                 }

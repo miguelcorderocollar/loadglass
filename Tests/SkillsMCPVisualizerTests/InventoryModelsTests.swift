@@ -42,7 +42,7 @@ import Testing
 }
 
 @Test func parsesMultilineYAMLDescriptions() {
-    let foldedMetadata = InventoryScanner().parseSkillMetadata("""
+    let foldedMetadata = InventoryParser().parseSkillMetadata("""
     ---
     name: svgl-logo-fetch
     description: >-
@@ -53,7 +53,7 @@ import Testing
     ---
     """)
 
-    let literalMetadata = InventoryScanner().parseSkillMetadata("""
+    let literalMetadata = InventoryParser().parseSkillMetadata("""
     ---
     name: multiline
     description: |
@@ -67,9 +67,146 @@ import Testing
     #expect(literalMetadata.description == "A description with multiple lines.")
 }
 
+@Test func parserReturnsTypedDiagnosticsForMalformedInputs() {
+    let parser = InventoryParser()
+    let invalidSkill = parser.parseSkillMetadataResult("---\nname: missing-description\n---")
+    let invalidJSON = parser.parseMCPConfiguration(
+        "{\"mcpServers\":",
+        client: .cursor,
+        scope: .global,
+        workspaceName: nil,
+        path: "/fixture/mcp.json",
+        origin: .native
+    )
+    let invalidTOML = parser.parseMCPConfiguration(
+        "[mcp_servers.fixture\ncommand = \"fixture-server\"",
+        client: .codex,
+        scope: .global,
+        workspaceName: nil,
+        path: "/fixture/config.toml",
+        origin: .native
+    )
+
+    #expect(invalidSkill.issues.map(\.code) == ["skill.frontmatter.invalid"])
+    #expect(invalidJSON.value.isEmpty)
+    #expect(invalidJSON.issues.map(\.code) == ["mcp.json.invalid"])
+    #expect(invalidTOML.value.isEmpty)
+    #expect(invalidTOML.issues.map(\.code) == ["mcp.toml.no_servers"])
+    #expect(!invalidJSON.issues.map(\.message).joined().contains("fixture-server"))
+}
+
+@Test func clientSchemaFixturesNormalizeAcrossSixFamilies() {
+    let parser = InventoryParser()
+    let clients: [(AgentClient, String, String)] = [
+        (.codex, "[mcp_servers.fixture]\ncommand = \"fixture-server\"", "/fixture/config.toml"),
+        (.claude, "{\"mcpServers\":{\"fixture\":{\"command\":\"fixture-server\"}}}", "/fixture/mcp.json"),
+        (.cursor, "{\"mcpServers\":{\"fixture\":{\"url\":\"https://example.test/mcp\"}}}", "/fixture/mcp.json"),
+        (.vscode, "{\"servers\":{\"fixture\":{\"type\":\"sse\",\"url\":\"https://example.test/events\"}}}", "/fixture/mcp.json"),
+        (.copilot, "{\"mcpServers\":{\"fixture\":{\"command\":\"fixture-server\",\"enabled\":false}}}", "/fixture/mcp.json"),
+        (.opencode, "{\"mcp\":{\"fixture\":{\"type\":\"remote\",\"url\":\"https://example.test/mcp\"}}}", "/fixture/mcp.json")
+    ]
+
+    for (client, text, path) in clients {
+        let result = parser.parseMCPConfiguration(text, client: client, scope: .global, workspaceName: nil, path: path, origin: .native)
+        #expect(result.issues.isEmpty)
+        #expect(result.value.count == 1)
+        #expect(result.value.first?.client == client)
+        #expect(result.value.first?.name == "fixture")
+    }
+}
+
+@Test func parserReportsClientSpecificSchemaDiagnostics() {
+    let parser = InventoryParser()
+    let result = parser.parseMCPConfiguration(
+        "{\"servers\":{\"fixture\":{\"command\":\"fixture-server\"}}}",
+        client: .cursor,
+        scope: .global,
+        workspaceName: nil,
+        path: "/fixture/mcp.json",
+        origin: .native
+    )
+
+    #expect(result.value.count == 1)
+    #expect(result.issues.map(\.code) == ["mcp.cursor.schema.missing_mcpServers"])
+}
+
+@Test func clientSourceRegistryCoversSupportedFamiliesAndOverrides() {
+    let registry = ClientSourceRegistry()
+    let home = URL(fileURLWithPath: "/fixture/home", isDirectory: true)
+    let environment = [
+        "CODEX_HOME": "/fixture/codex",
+        "CLAUDE_CONFIG_DIR": "/fixture/claude",
+        "COPILOT_HOME": "/fixture/copilot",
+        "XDG_CONFIG_HOME": "/fixture/config",
+        "OPENCODE_CONFIG": "/fixture/custom-opencode.json"
+    ]
+    let supported: Set<AgentClient> = [.codex, .claude, .cursor, .vscode, .copilot, .opencode]
+    let mcpSources = registry.globalMCPConfigSources(home: home, environment: environment)
+
+    #expect(Set(mcpSources.keys) == supported.union([.cowork]))
+    #expect(mcpSources[.codex]?.first?.path == "/fixture/codex/config.toml")
+    #expect(mcpSources[.claude]?.first?.path == "/fixture/claude/.claude.json")
+    #expect(mcpSources[.copilot]?.first?.path == "/fixture/copilot/mcp-config.json")
+    #expect(mcpSources[.opencode]?.first?.path == "/fixture/custom-opencode.json")
+
+    let projectSources = registry.projectSkillSources(roots: [URL(fileURLWithPath: "/fixture/repo", isDirectory: true)])
+    #expect(Set(projectSources.map(\.primaryClient)) == Set([AgentClient.codex, .claude, .cursor, .copilot, .opencode, .cowork]))
+    #expect(registry.projectMCPConfigPaths(for: .copilot) == [".mcp.json", ".github/mcp.json"])
+    #expect(registry.projectMCPConfigPaths(for: .cowork).isEmpty)
+}
+
+@Test func skillsLockParserRetainsSafeProvenanceAndRedactsCanaries() {
+    let result = SkillsLockParser().parse("""
+    {
+      "version": 3,
+      "skills": {
+        "release-notes": {
+          "source": "example/repo",
+          "sourceUrl": "https://example.test/skills?token=lock-secret&ref=main",
+          "sourceType": "github",
+          "ref": "v1.2.3",
+          "computedHash": "abc123",
+          "skillPath": "skills/release-notes",
+          "plugin": "release-plugin"
+        }
+      }
+    }
+    """, lockfilePath: "/fixture/.agents/skills-lock.json")
+
+    let provenance = result.value["release-notes"]
+    #expect(result.issues.isEmpty)
+    #expect(provenance?.source == "example/repo")
+    #expect(provenance?.sourceURL == "https://example.test/skills?token=…&ref=…")
+    #expect(provenance?.contentHash == "abc123")
+    #expect(provenance?.pluginName == "release-plugin")
+    #expect(!String(describing: provenance).contains("lock-secret"))
+}
+
+@Test func scannerJoinsSkillsLockProvenanceWithoutMakingItAuthoritative() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-lock-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fileManager.removeItem(at: root) }
+    let skillDirectory = root.appendingPathComponent(".agents/skills/release-notes", isDirectory: true)
+    try fileManager.createDirectory(at: skillDirectory, withIntermediateDirectories: true)
+    try Data("""
+    ---
+    name: release-notes
+    description: Writes release notes
+    ---
+    """.utf8).write(to: skillDirectory.appendingPathComponent("SKILL.md"))
+    try Data("""
+    {"skills":{"release-notes":{"source":"example/repo","computedHash":"abc123"}}}
+    """.utf8).write(to: root.appendingPathComponent(".agents/skills-lock.json"))
+
+    let snapshot = try InventoryScanner(homeDirectory: root, environment: [:], includeSystemSources: false).scan(workspaces: [])
+    let skill = snapshot.skills.first { $0.name == "release-notes" }
+    #expect(skill?.lockfileProvenance?.source == "example/repo")
+    #expect(skill?.status == .available)
+}
+
 @Test func redactsMCPSecretsAndKeepsSafeKeyEvidence() {
-    let scanner = InventoryScanner()
-    let item = scanner.makeMCPItem(
+    let parser = InventoryParser()
+    let item = parser.makeMCPItem(
         name: "remote",
         configuration: [
             "type": "http",
@@ -92,8 +229,8 @@ import Testing
 }
 
 @Test func redactsFlagValuePairsWithoutDroppingCommandShape() {
-    let scanner = InventoryScanner()
-    let redacted = scanner.redactArguments(["server", "--api-key", "literal-secret", "--region=eu"])
+    let parser = InventoryParser()
+    let redacted = parser.redactArguments(["server", "--api-key", "literal-secret", "--region=eu"])
 
     #expect(redacted == ["server", "--api-key", "••••••", "--region=eu"])
     #expect(!redacted.joined(separator: " ").contains("literal-secret"))
@@ -186,8 +323,8 @@ import Testing
 }
 
 @Test func fingerprintsAndExportsRemainSecretInsensitive() throws {
-    let scanner = InventoryScanner()
-    let first = scanner.makeMCPItem(
+    let parser = InventoryParser()
+    let first = parser.makeMCPItem(
         name: "remote",
         configuration: ["type": "http", "url": "https://example.test/mcp?token=first-secret", "headers": ["Authorization": "Bearer first-secret"]],
         client: .codex,
@@ -195,7 +332,7 @@ import Testing
         workspaceName: nil,
         path: "/fixture/config.toml"
     )
-    let second = scanner.makeMCPItem(
+    let second = parser.makeMCPItem(
         name: "remote",
         configuration: ["type": "http", "url": "https://example.test/mcp?token=second-secret", "headers": ["Authorization": "Bearer second-secret"]],
         client: .codex,

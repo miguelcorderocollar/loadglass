@@ -3,7 +3,7 @@
 This is the canonical implementation tracker for `/goal` runs.
 
 Last updated: 2026-08-04
-Current status: static inventory investigation and evidence/export slices strengthened; client-specific merge rules, plugin/profile coverage, graph, and runtime probing remain in progress or intentionally deferred.
+Current status: typed parsing, client source discovery, fixture diagnostics, and lockfile provenance are now in place; client-specific merge rules, plugin/profile coverage, graph, persistence, and runtime probing remain in progress or intentionally deferred.
 
 ## 2026-08-04 execution note
 
@@ -20,12 +20,13 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Add static resolution context/evidence for readable workspace-over-global candidates and sanitized JSON/Markdown export.
 - [x] Add bounded known-root file watching with debounce, automatic-rescan feedback, cancellation-safe rescan requests, and an opt-out setting.
 - [x] Add canonical skill targets and reject broken or escaping skill symlinks with diagnostics.
+- [x] Add a typed parser boundary, six-client schema fixtures/diagnostics, client source registry, and sanitized `skills-lock.json` provenance joins.
 
 Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph remain deferred until parser schemas, provenance, and client-specific resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
 
 Remaining priority order:
 
-1. Finish typed parser/client-adapter boundaries and fixture matrices for the six supported client families, including lockfile provenance and client-specific schema diagnostics.
+1. Complete per-client merge/loadability behavior and remaining source fixtures on top of the typed parser/source-registry baseline, including OpenCode layering and profile/plugin/managed evidence.
 2. Add sanitized rebuildable persistence, metadata/content reuse, and targeted invalidation on top of the current bounded watcher.
 3. Finish the comparison matrix, diagnostics filtering, per-window state restoration, and accessibility acceptance checks.
 4. Add profile/plugin/managed sources only where stable local manifests provide evidence; keep runtime-only providers explicit.
@@ -34,7 +35,7 @@ Remaining priority order:
 
 ## Current review slice — implemented and locally verified
 
-This section records the usable app that exists today. It is intentionally separate from phase gates: the broader phases require fixtures, adapter boundaries, provenance, precedence resolution, and security test evidence that are not yet implemented.
+This section records the usable app that exists today. It is intentionally separate from phase gates: the broader phases require additional per-client fixtures, precedence resolution, persistence, and security test evidence that are not yet implemented.
 
 - [x] Build a dependency-free native SwiftPM macOS app targeting macOS 14+.
 - [x] Provide Overview, Skills, MCP Servers, Clients, Workspaces, Diagnostics, and Settings views.
@@ -99,7 +100,7 @@ This section records the usable app that exists today. It is intentionally separ
 - [x] Create app entrypoint folder/file.
 - [x] Create Domain module/folder.
 - [x] Create Discovery module/folder and adapter/source/filesystem subfolders.
-- [ ] Create Parsing module/folder.
+- [x] Create Parsing module/folder.
 - [ ] Create Resolution module/folder.
 - [ ] Create Persistence module/folder.
 - [x] Create UI feature folders.
@@ -150,7 +151,7 @@ This section records the usable app that exists today. It is intentionally separ
 
 ## Phase 1 — domain, parsers, redaction, and fixtures
 
-Review-slice audit: checked items in this phase are implemented in the current source and exercised by the local app/build. Their fixture, canary, and malformed-input acceptance gates remain intentionally unchecked.
+Review-slice audit: typed parser results, bounded reads, malformed-input diagnostics, and representative six-client fixtures are implemented and exercised locally. The broader privacy, parser dependency, and phase-gate requirements remain intentionally open.
 
 ### Domain foundation
 
@@ -178,27 +179,27 @@ Review-slice audit: checked items in this phase are implemented in the current s
 
 ### Parser dependency spike
 
-- [ ] Create representative YAML frontmatter fixtures.
-- [ ] Create representative TOML fixtures.
-- [ ] Create representative JSONC fixtures.
+- [x] Create representative YAML frontmatter fixtures.
+- [x] Create representative TOML fixtures.
+- [x] Create representative JSONC fixtures.
 - [ ] Evaluate source-range diagnostics.
-- [ ] Evaluate malformed-input behavior and memory bounds.
+- [x] Evaluate malformed-input behavior and memory bounds.
 - [ ] Evaluate concurrency safety, maintenance, license, and transitive dependencies.
 - [ ] Select parser dependencies/strategy.
 - [ ] Record decision and versions in `docs/decisions.md`.
 
 ### Parser implementation
 
-- [ ] Implement parser protocol and result type.
+- [x] Implement parser protocol and result type.
 - [x] Implement bounded file reader.
 - [x] Implement strict JSON parser helper.
 - [x] Implement JSONC parser helper.
 - [x] Implement TOML parser helper.
 - [x] Implement YAML frontmatter extraction.
 - [x] Implement skill validation and safe metadata extraction.
-- [ ] Implement `skills-lock.json` parser.
-- [ ] Implement lockfile provenance join rules.
-- [ ] Implement client-schema extraction helpers.
+- [x] Implement `skills-lock.json` parser.
+- [x] Implement lockfile provenance join rules.
+- [x] Implement client-schema extraction helpers.
 - [ ] Preserve safe unknown-field type shapes.
 - [x] Emit safe source-aware diagnostics.
 
@@ -211,7 +212,7 @@ Review-slice audit: checked items in this phase are implemented in the current s
 - [ ] Create unreadable/missing/moving-file fixtures.
 - [ ] Create file size/count/depth limit fixtures.
 - [ ] Add golden sanitized snapshot support.
-- [ ] Ensure tests never read actual home/client configuration.
+- [x] Ensure tests never read actual home/client configuration.
 
 ### Phase 1 gate
 

@@ -23,6 +23,27 @@ enum AgentClient: String, CaseIterable, Codable, Identifiable, Hashable, Sendabl
         case .cowork: "person.3"
         }
     }
+
+    var schemaSlug: String {
+        switch self {
+        case .copilot: "copilot"
+        case .vscode: "vscode"
+        case .claude: "claude"
+        case .codex: "codex"
+        case .cursor: "cursor"
+        case .opencode: "opencode"
+        case .cowork: "cowork"
+        }
+    }
+
+    var expectedJSONContainer: String? {
+        switch self {
+        case .claude, .cursor, .copilot: "mcpServers"
+        case .vscode: "servers"
+        case .opencode: "mcp"
+        case .codex, .cowork: nil
+        }
+    }
 }
 
 enum InventoryScope: String, Codable, CaseIterable, Sendable {
@@ -81,6 +102,17 @@ enum ArtifactStatus: String, Codable, Sendable {
     }
 }
 
+struct SkillLockProvenance: Hashable, Sendable {
+    let source: String?
+    let sourceURL: String?
+    let sourceType: String?
+    let reference: String?
+    let contentHash: String?
+    let skillPath: String?
+    let pluginName: String?
+    let lockfilePath: String
+}
+
 struct Workspace: Identifiable, Codable, Hashable, Sendable {
     let id: UUID
     var name: String
@@ -109,6 +141,7 @@ struct SkillItem: Identifiable, Hashable, Sendable {
     let sourceHint: String?
     let origin: InventoryOrigin
     let fingerprint: String
+    let lockfileProvenance: SkillLockProvenance?
 
     init(
         name: String,
@@ -124,6 +157,7 @@ struct SkillItem: Identifiable, Hashable, Sendable {
         canonicalPath: String? = nil,
         sourceHint: String? = nil,
         origin: InventoryOrigin = .native,
+        lockfileProvenance: SkillLockProvenance? = nil,
         fingerprint: String? = nil
     ) {
         self.id = UUID()
@@ -142,6 +176,7 @@ struct SkillItem: Identifiable, Hashable, Sendable {
         self.canonicalPath = canonicalPath ?? URL(fileURLWithPath: path).resolvingSymlinksInPath().path
         self.sourceHint = sourceHint
         self.origin = origin
+        self.lockfileProvenance = lockfileProvenance
         self.fingerprint = fingerprint ?? InventoryFingerprint.make([
             "skill",
             name,

@@ -1,0 +1,112 @@
+import Foundation
+
+struct ClientSkillSource: Sendable {
+    let url: URL
+    let scope: InventoryScope
+    let primaryClient: AgentClient
+    let compatibleClients: [AgentClient]
+    let hint: String
+    let origin: InventoryOrigin
+
+    init(
+        url: URL,
+        scope: InventoryScope,
+        primaryClient: AgentClient,
+        compatibleClients: [AgentClient],
+        hint: String,
+        origin: InventoryOrigin = .native
+    ) {
+        self.url = url
+        self.scope = scope
+        self.primaryClient = primaryClient
+        self.compatibleClients = compatibleClients
+        self.hint = hint
+        self.origin = origin
+    }
+}
+
+/// The local, evidence-backed source catalogue. It describes where a client
+/// may load static files; it does not claim that the client is installed or
+/// that a definition is effective at runtime.
+struct ClientSourceRegistry: Sendable {
+    func globalSkillSources(
+        home: URL,
+        environment: [String: String],
+        cloudRoots: [URL],
+        includeSystemSources: Bool
+    ) -> [ClientSkillSource] {
+        let configHome = environment["XDG_CONFIG_HOME"].map(URL.init(fileURLWithPath:))
+            ?? home.appendingPathComponent(".config", isDirectory: true)
+        let copilotHome = environment["COPILOT_HOME"].map(URL.init(fileURLWithPath:))
+            ?? home.appendingPathComponent(".copilot", isDirectory: true)
+        let claudeHome = environment["CLAUDE_CONFIG_DIR"].map(URL.init(fileURLWithPath:))
+            ?? home.appendingPathComponent(".claude", isDirectory: true)
+        let codexHome = environment["CODEX_HOME"].map(URL.init(fileURLWithPath:))
+            ?? home.appendingPathComponent(".codex", isDirectory: true)
+        let configuredCopilotRoots = (environment["COPILOT_SKILLS_DIRS"] ?? "")
+            .split(separator: ":")
+            .map { URL(fileURLWithPath: String($0), isDirectory: true) }
+
+        var sources: [ClientSkillSource] = [
+            ClientSkillSource(url: copilotHome.appendingPathComponent("skills", isDirectory: true), scope: .global, primaryClient: .copilot, compatibleClients: [.vscode], hint: "Copilot personal skills"),
+            ClientSkillSource(url: claudeHome.appendingPathComponent("skills", isDirectory: true), scope: .global, primaryClient: .claude, compatibleClients: [.vscode, .opencode], hint: "Claude personal skills"),
+            ClientSkillSource(url: home.appendingPathComponent(".agents/skills", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [.copilot, .vscode, .cursor, .opencode], hint: "Shared Agent Skills"),
+            ClientSkillSource(url: codexHome.appendingPathComponent("skills", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [], hint: "Codex installer skills", origin: .installer),
+            ClientSkillSource(url: home.appendingPathComponent(".cursor/skills", isDirectory: true), scope: .global, primaryClient: .cursor, compatibleClients: [], hint: "Cursor personal skills"),
+            ClientSkillSource(url: configHome.appendingPathComponent("opencode/skills", isDirectory: true), scope: .global, primaryClient: .opencode, compatibleClients: [], hint: "OpenCode global skills"),
+            ClientSkillSource(url: home.appendingPathComponent("Documents/Cowork/skills", isDirectory: true), scope: .global, primaryClient: .cowork, compatibleClients: [], hint: "Cowork personal skills")
+        ]
+        sources += configuredCopilotRoots.map {
+            ClientSkillSource(url: $0, scope: .global, primaryClient: .copilot, compatibleClients: [.vscode], hint: "Copilot configured skills")
+        }
+        sources += cloudRoots.map {
+            ClientSkillSource(url: $0.appendingPathComponent("Documents/Cowork/skills", isDirectory: true), scope: .global, primaryClient: .cowork, compatibleClients: [], hint: "Cowork cloud skills")
+        }
+        if includeSystemSources {
+            sources.append(ClientSkillSource(url: URL(fileURLWithPath: "/etc/codex/skills", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [], hint: "Codex admin skills", origin: .system))
+        }
+        return sources
+    }
+
+    func projectSkillSources(roots: [URL]) -> [ClientSkillSource] {
+        roots.flatMap { ancestor in
+            [
+                ClientSkillSource(url: ancestor.appendingPathComponent(".github/skills", isDirectory: true), scope: .workspace, primaryClient: .copilot, compatibleClients: [.vscode], hint: "GitHub project skills"),
+                ClientSkillSource(url: ancestor.appendingPathComponent(".claude/skills", isDirectory: true), scope: .workspace, primaryClient: .claude, compatibleClients: [.copilot, .vscode, .opencode], hint: "Claude project skills"),
+                ClientSkillSource(url: ancestor.appendingPathComponent(".agents/skills", isDirectory: true), scope: .workspace, primaryClient: .codex, compatibleClients: [.copilot, .vscode, .cursor, .opencode], hint: "Shared project Agent Skills"),
+                ClientSkillSource(url: ancestor.appendingPathComponent(".cursor/skills", isDirectory: true), scope: .workspace, primaryClient: .cursor, compatibleClients: [], hint: "Cursor project skills"),
+                ClientSkillSource(url: ancestor.appendingPathComponent(".opencode/skills", isDirectory: true), scope: .workspace, primaryClient: .opencode, compatibleClients: [], hint: "OpenCode project skills"),
+                ClientSkillSource(url: ancestor.appendingPathComponent("Cowork/skills", isDirectory: true), scope: .workspace, primaryClient: .cowork, compatibleClients: [], hint: "Cowork workspace skills")
+            ]
+        }
+    }
+
+    func globalMCPConfigSources(home: URL, environment: [String: String]) -> [AgentClient: [URL]] {
+        let configHome = environment["XDG_CONFIG_HOME"].map(URL.init(fileURLWithPath:))
+            ?? home.appendingPathComponent(".config", isDirectory: true)
+        return [
+            .codex: [environment["CODEX_HOME"].map { URL(fileURLWithPath: $0).appendingPathComponent("config.toml") } ?? home.appendingPathComponent(".codex/config.toml")],
+            .claude: [environment["CLAUDE_CONFIG_DIR"].map { URL(fileURLWithPath: $0).appendingPathComponent(".claude.json") } ?? home.appendingPathComponent(".claude.json")],
+            .cursor: [home.appendingPathComponent(".cursor/mcp.json")],
+            .vscode: [home.appendingPathComponent("Library/Application Support/Code/User/mcp.json")],
+            .copilot: [environment["COPILOT_HOME"].map { URL(fileURLWithPath: $0).appendingPathComponent("mcp-config.json") } ?? home.appendingPathComponent(".copilot/mcp-config.json")],
+            .opencode: environment["OPENCODE_CONFIG"].map { [URL(fileURLWithPath: $0)] } ?? [
+                configHome.appendingPathComponent("opencode/opencode.json"),
+                configHome.appendingPathComponent("opencode/opencode.jsonc")
+            ],
+            .cowork: []
+        ]
+    }
+
+    func projectMCPConfigPaths(for client: AgentClient) -> [String] {
+        switch client {
+        case .codex: [".codex/config.toml"]
+        case .claude: [".mcp.json"]
+        case .cursor: [".cursor/mcp.json"]
+        case .vscode: [".vscode/mcp.json"]
+        case .copilot: [".mcp.json", ".github/mcp.json"]
+        case .opencode: ["opencode.json", "opencode.jsonc"]
+        case .cowork: []
+        }
+    }
+}
