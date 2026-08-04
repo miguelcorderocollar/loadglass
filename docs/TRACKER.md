@@ -25,6 +25,7 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Reuse unchanged normalized occurrences by source fingerprint and map watcher events to bounded source invalidation paths.
 - [x] Fix cancellation cleanup/propagation so worker scans stop cooperatively and the last complete snapshot remains visible.
 - [x] Discover local VS Code profile `mcp.json` files under the stable macOS application-data layout; remote and extension providers remain explicit gaps.
+- [x] Audit known local plugin/managed metadata roots; no readable stable manifests were available in the current environment, so plugin/managed indexing stays deferred rather than inferred.
 
 Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph remain deferred until parser schemas, provenance, and client-specific resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
 
