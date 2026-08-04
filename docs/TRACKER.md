@@ -3,7 +3,7 @@
 This is the canonical implementation tracker for `/goal` runs.
 
 Last updated: 2026-08-04
-Current status: static inventory investigation slice strengthened; resolution, plugin/profile coverage, export/graph, and runtime probing remain in progress or intentionally deferred.
+Current status: static inventory investigation and evidence/export slices strengthened; client-specific merge rules, plugin/profile coverage, graph, and runtime probing remain in progress or intentionally deferred.
 
 ## 2026-08-04 execution note
 
@@ -16,8 +16,10 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Add scan cancellation that retains the last complete snapshot, scan duration, and native progress/cancel affordance.
 - [x] Add overview review-signal counts and navigation, a native inspector, safe status badges, build metadata, and Advanced/privacy guidance.
 - [x] Add fixture tests covering JSONC, isolated source discovery, flag-value redaction, URL query redaction, safe key evidence, and secret canaries.
+- [x] Add origin metadata and deterministic secret-insensitive definition fingerprints to normalized skills and MCP items.
+- [x] Add static resolution context/evidence for readable workspace-over-global candidates and sanitized JSON/Markdown export.
 
-Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph/export are also deferred until parser schemas, provenance, and resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
+Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph remain deferred until parser schemas, provenance, and client-specific resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
 
 ## Current review slice — implemented and locally verified
 
@@ -145,7 +147,7 @@ Review-slice audit: checked items in this phase are implemented in the current s
 - [ ] Implement client surface/detection/version models.
 - [ ] Implement workspace/profile/source descriptors.
 - [x] Implement normalized scopes with native scope labels.
-- [ ] Implement origin kinds.
+- [x] Implement origin kinds.
 - [x] Implement skill occurrence model.
 - [x] Implement MCP server occurrence model.
 - [x] Implement normalized transport and endpoint models.
@@ -160,7 +162,7 @@ Review-slice audit: checked items in this phase are implemented in the current s
 - [ ] Implement typed redacted scalar/container representation.
 - [ ] Ensure domain occurrence types cannot store raw secret-bearing values.
 - [ ] Add privacy-safe debug descriptions.
-- [ ] Add secret-insensitive canonicalization/fingerprinting.
+- [x] Add secret-insensitive canonicalization/fingerprinting.
 - [ ] Add canary-based unit tests for every redaction position.
 
 ### Parser dependency spike
@@ -401,16 +403,16 @@ Review-slice audit: only the checked lightweight UserDefaults persistence and ma
 
 ### Resolution engine
 
-- [ ] Implement resolution context `(client, workspace, profile, version, environment)`.
+- [x] Implement resolution context `(client, workspace, profile, version, environment)`.
 - [ ] Implement client-loadability filtering.
-- [ ] Implement duplicate matching by name and endpoint where appropriate.
+- [x] Implement duplicate matching by name for the static resolver; endpoint-specific/client-specific matching remains open.
 - [ ] Implement replacement resolution with whole-entry semantics.
 - [ ] Implement per-field merge result/provenance for OpenCode.
 - [ ] Implement skill precedence/compatibility resolution independently from MCP.
 - [ ] Implement managed/policy/trust/permission constraints.
-- [ ] Implement effective/shadowed/merged/disabled/blocked/invalid/unknown states.
-- [ ] Implement ordered human-readable evidence explanations.
-- [ ] Add invariants for determinism and occurrence preservation.
+- [x] Implement effective/shadowed/disabled/invalid/unknown states for the static resolver; merged/blocked/policy states remain adapter-dependent.
+- [x] Implement ordered human-readable evidence explanations for the static resolver.
+- [x] Add determinism and occurrence-preservation tests for the static resolver.
 
 ### Persistence and cache
 
@@ -588,12 +590,12 @@ Review-slice audit: checked UI items are deliberately minimal native views. Insp
 
 ### Export
 
-- [ ] Define versioned sanitized export schema.
-- [ ] Implement JSON export.
-- [ ] Implement Markdown summary export.
-- [ ] Add export preview and explicit destination selection.
-- [ ] Export only from sanitized snapshot models.
-- [ ] Run secret-canary scans over every export fixture.
+- [x] Define versioned sanitized export schema.
+- [x] Implement JSON export.
+- [x] Implement Markdown summary export.
+- [x] Add explicit destination selection; preview remains open for a later UX pass.
+- [x] Export only from sanitized snapshot models.
+- [x] Run secret-canary scans over export fixtures.
 - [ ] Add optional snapshot comparison/diff design.
 - [ ] Implement snapshot diff only if accepted into release scope.
 

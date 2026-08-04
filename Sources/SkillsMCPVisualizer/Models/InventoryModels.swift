@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 enum AgentClient: String, CaseIterable, Codable, Identifiable, Hashable, Sendable {
     case copilot = "GitHub Copilot"
@@ -32,6 +33,32 @@ enum InventoryScope: String, Codable, CaseIterable, Sendable {
         switch self {
         case .global: "person.crop.circle"
         case .workspace: "folder"
+        }
+    }
+}
+
+enum InventoryOrigin: String, Codable, CaseIterable, Hashable, Sendable {
+    case native = "Native"
+    case compatibility = "Compatibility"
+    case installer = "Installer-specific"
+    case system = "System"
+    case authorized = "Authorized folder"
+    case managed = "Managed"
+    case plugin = "Plugin"
+    case runtimeOnly = "Runtime-only"
+    case unknown = "Unknown"
+
+    var symbolName: String {
+        switch self {
+        case .native: "checkmark.seal"
+        case .compatibility: "arrow.triangle.branch"
+        case .installer: "shippingbox"
+        case .system: "gearshape.2"
+        case .authorized: "lock.open"
+        case .managed: "building.2"
+        case .plugin: "puzzlepiece.extension"
+        case .runtimeOnly: "bolt.horizontal"
+        case .unknown: "questionmark"
         }
     }
 }
@@ -79,6 +106,8 @@ struct SkillItem: Identifiable, Hashable, Sendable {
     let workspaceName: String?
     let isSymlink: Bool
     let sourceHint: String?
+    let origin: InventoryOrigin
+    let fingerprint: String
 
     init(
         name: String,
@@ -91,7 +120,9 @@ struct SkillItem: Identifiable, Hashable, Sendable {
         path: String,
         workspaceName: String? = nil,
         isSymlink: Bool = false,
-        sourceHint: String? = nil
+        sourceHint: String? = nil,
+        origin: InventoryOrigin = .native,
+        fingerprint: String? = nil
     ) {
         self.id = UUID()
         self.name = name
@@ -107,6 +138,16 @@ struct SkillItem: Identifiable, Hashable, Sendable {
         self.workspaceName = workspaceName
         self.isSymlink = isSymlink
         self.sourceHint = sourceHint
+        self.origin = origin
+        self.fingerprint = fingerprint ?? InventoryFingerprint.make([
+            "skill",
+            name,
+            summary,
+            version ?? "",
+            primaryClient.rawValue,
+            scope.rawValue,
+            path
+        ])
     }
 
     var allClients: [AgentClient] {
@@ -151,6 +192,8 @@ struct MCPItem: Identifiable, Hashable, Sendable {
     let headerKeys: [String]
     let queryKeys: [String]
     let hasSecretRisk: Bool
+    let origin: InventoryOrigin
+    let fingerprint: String
 
     init(
         name: String,
@@ -165,7 +208,9 @@ struct MCPItem: Identifiable, Hashable, Sendable {
         environmentKeys: [String] = [],
         headerKeys: [String] = [],
         queryKeys: [String] = [],
-        hasSecretRisk: Bool = false
+        hasSecretRisk: Bool = false,
+        origin: InventoryOrigin = .native,
+        fingerprint: String? = nil
     ) {
         self.id = UUID()
         self.name = name
@@ -181,6 +226,18 @@ struct MCPItem: Identifiable, Hashable, Sendable {
         self.headerKeys = headerKeys
         self.queryKeys = queryKeys
         self.hasSecretRisk = hasSecretRisk
+        self.origin = origin
+        self.fingerprint = fingerprint ?? InventoryFingerprint.make([
+            "mcp",
+            name,
+            client.rawValue,
+            transport.rawValue,
+            endpoint,
+            environmentKeys.sorted().joined(separator: ","),
+            headerKeys.sorted().joined(separator: ","),
+            queryKeys.sorted().joined(separator: ","),
+            details.sorted().joined(separator: "|")
+        ])
     }
 }
 
@@ -239,5 +296,12 @@ private extension Sequence where Element: Hashable {
     func uniqued() -> [Element] {
         var seen = Set<Element>()
         return filter { seen.insert($0).inserted }
+    }
+}
+
+enum InventoryFingerprint {
+    static func make(_ components: [String]) -> String {
+        let input = components.joined(separator: "\u{1F}")
+        return SHA256.hash(data: Data(input.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 }

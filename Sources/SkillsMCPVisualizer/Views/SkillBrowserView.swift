@@ -116,6 +116,8 @@ private struct SkillDetailView: View {
                         MetadataRow(label: "Scope", value: skill.scope.rawValue)
                         MetadataRow(label: "Version", value: skill.version ?? "Not declared")
                         MetadataRow(label: "Status", value: skill.status.rawValue)
+                        MetadataRow(label: "Origin", value: skill.origin.rawValue)
+                        MetadataRow(label: "Fingerprint", value: skill.fingerprint)
                         MetadataRow(label: "Symlink", value: skill.isSymlink ? "Yes" : "No")
                         if let workspace = skill.workspaceName { MetadataRow(label: "Workspace", value: workspace) }
                         if let hint = skill.sourceHint { MetadataRow(label: "Source", value: hint) }

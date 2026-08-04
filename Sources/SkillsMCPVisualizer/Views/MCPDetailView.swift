@@ -13,6 +13,12 @@ struct MCPDetailView: View {
         store.snapshot.diagnostics.filter { $0.path == item.path }
     }
 
+    private var resolution: MCPResolution? {
+        InventoryResolver()
+            .resolveMCP(store.snapshot.mcps, in: ResolutionContext(client: item.client, workspaceName: item.workspaceName))
+            .first { $0.item.id == item.id }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -42,10 +48,27 @@ struct MCPDetailView: View {
                         MCPMetadataRow(label: "Status", value: item.status.rawValue)
                         MCPMetadataRow(label: "Client", value: item.client.rawValue)
                         MCPMetadataRow(label: "Scope", value: item.scope.rawValue)
+                        MCPMetadataRow(label: "Origin", value: item.origin.rawValue)
+                        MCPMetadataRow(label: "Fingerprint", value: item.fingerprint)
                         if let workspaceName = item.workspaceName { MCPMetadataRow(label: "Workspace", value: workspaceName) }
                         MCPMetadataRow(label: "Occurrences", value: "\(occurrences.count)")
                     }
                     .padding(4)
+                }
+
+                if let resolution {
+                    GroupBox("Static resolution evidence") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label(resolution.state.rawValue, systemImage: resolution.state.symbolName)
+                                .font(.headline)
+                            ForEach(resolution.evidence, id: \.self) { evidence in
+                                Label(evidence, systemImage: "text.quote")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(4)
+                    }
                 }
 
                 GroupBox("Redacted endpoint") {

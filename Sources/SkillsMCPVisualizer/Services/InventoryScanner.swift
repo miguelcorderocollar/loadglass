@@ -34,6 +34,7 @@ struct InventoryScanner {
                 scope: source.scope,
                 workspaceName: nil,
                 sourceHint: source.hint,
+                origin: source.origin,
                 skills: &skills,
                 diagnostics: &diagnostics,
                 sourceCount: &sourceCount
@@ -66,6 +67,7 @@ struct InventoryScanner {
                 scope: .global,
                 workspaceName: nil,
                 sourceHint: "Authorized Cowork folder: \(root.path)",
+                origin: .authorized,
                 skills: &skills,
                 diagnostics: &diagnostics,
                 sourceCount: &sourceCount
@@ -84,6 +86,7 @@ struct InventoryScanner {
                     scope: .workspace,
                     workspaceName: workspace.name,
                     sourceHint: "\(source.hint) in \(workspace.name)",
+                    origin: source.origin,
                     skills: &skills,
                     diagnostics: &diagnostics,
                     sourceCount: &sourceCount
@@ -128,6 +131,16 @@ struct InventoryScanner {
         let primaryClient: AgentClient
         let compatibleClients: [AgentClient]
         let hint: String
+        let origin: InventoryOrigin
+
+        init(url: URL, scope: InventoryScope, primaryClient: AgentClient, compatibleClients: [AgentClient], hint: String, origin: InventoryOrigin = .native) {
+            self.url = url
+            self.scope = scope
+            self.primaryClient = primaryClient
+            self.compatibleClients = compatibleClients
+            self.hint = hint
+            self.origin = origin
+        }
     }
 
     private func globalSkillSources() -> [SkillSource] {
@@ -156,7 +169,7 @@ struct InventoryScanner {
             SkillSource(url: $0.appendingPathComponent("Documents/Cowork/skills", isDirectory: true), scope: .global, primaryClient: .cowork, compatibleClients: [], hint: "Cowork cloud skills")
         }
         if includeSystemSources {
-            return sources + [SkillSource(url: URL(fileURLWithPath: "/etc/codex/skills", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [], hint: "Codex admin skills")]
+            return sources + [SkillSource(url: URL(fileURLWithPath: "/etc/codex/skills", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [], hint: "Codex admin skills", origin: .system)]
         }
         return sources
     }
@@ -232,6 +245,7 @@ struct InventoryScanner {
         scope: InventoryScope,
         workspaceName: String?,
         sourceHint: String,
+        origin: InventoryOrigin = .native,
         skills: inout [SkillItem],
         diagnostics: inout [InventoryDiagnostic],
         sourceCount: inout Int
@@ -269,7 +283,8 @@ struct InventoryScanner {
                     path: skillFile.path,
                     workspaceName: workspaceName,
                     isSymlink: resourceValues?.isSymbolicLink ?? false,
-                    sourceHint: sourceHint
+                    sourceHint: sourceHint,
+                    origin: origin
                 ))
             }
         } catch is CancellationError {
@@ -284,6 +299,7 @@ struct InventoryScanner {
         client: AgentClient,
         scope: InventoryScope,
         workspaceName: String?,
+        origin: InventoryOrigin = .native,
         mcps: inout [MCPItem],
         diagnostics: inout [InventoryDiagnostic],
         sourceCount: inout Int
@@ -294,7 +310,7 @@ struct InventoryScanner {
         guard let text = boundedText(at: file, client: client, diagnostics: &diagnostics) else { return }
 
         if file.pathExtension.lowercased() == "toml" {
-            let items = parseTOMLMCP(text, client: client, scope: scope, workspaceName: workspaceName, path: file.path)
+            let items = parseTOMLMCP(text, client: client, scope: scope, workspaceName: workspaceName, path: file.path, origin: origin)
             if items.isEmpty && text.contains("mcp_servers") {
                 diagnostics.append(InventoryDiagnostic(severity: .warning, client: client, message: "No Codex MCP server tables could be parsed.", path: file.path))
             }
@@ -306,7 +322,7 @@ struct InventoryScanner {
             diagnostics.append(InventoryDiagnostic(severity: .error, client: client, message: "Could not parse MCP JSON/JSONC configuration.", path: file.path))
             return
         }
-        mcps.append(contentsOf: parseJSONMCP(object, client: client, scope: scope, workspaceName: workspaceName, path: file.path))
+        mcps.append(contentsOf: parseJSONMCP(object, client: client, scope: scope, workspaceName: workspaceName, path: file.path, origin: origin))
     }
 
     private func directoryExists(_ url: URL) -> Bool {
@@ -456,7 +472,8 @@ extension InventoryScanner {
         client: AgentClient,
         scope: InventoryScope,
         workspaceName: String?,
-        path: String
+        path: String,
+        origin: InventoryOrigin = .native
     ) -> [MCPItem] {
         var result: [MCPItem] = []
         let containers = [root["mcpServers"], root["servers"], root["mcp"]]
@@ -464,7 +481,7 @@ extension InventoryScanner {
             guard let servers = container as? [String: Any] else { continue }
             for (name, rawConfiguration) in servers {
                 guard let configuration = rawConfiguration as? [String: Any] else { continue }
-                result.append(makeMCPItem(name: name, configuration: configuration, client: client, scope: scope, workspaceName: workspaceName, path: path))
+                result.append(makeMCPItem(name: name, configuration: configuration, client: client, scope: scope, workspaceName: workspaceName, path: path, origin: origin))
             }
         }
 
@@ -473,7 +490,7 @@ extension InventoryScanner {
                 guard let project = rawProject as? [String: Any], let servers = project["mcpServers"] as? [String: Any] else { continue }
                 for (name, rawConfiguration) in servers {
                     guard let configuration = rawConfiguration as? [String: Any] else { continue }
-                    result.append(makeMCPItem(name: name, configuration: configuration, client: client, scope: .workspace, workspaceName: URL(fileURLWithPath: projectPath).lastPathComponent, path: path))
+                    result.append(makeMCPItem(name: name, configuration: configuration, client: client, scope: .workspace, workspaceName: URL(fileURLWithPath: projectPath).lastPathComponent, path: path, origin: origin))
                 }
             }
         }
@@ -486,7 +503,8 @@ extension InventoryScanner {
         client: AgentClient,
         scope: InventoryScope,
         workspaceName: String?,
-        path: String
+        path: String,
+        origin: InventoryOrigin = .native
     ) -> MCPItem {
         let rawType = (configuration["type"] as? String)?.lowercased() ?? ""
         let hasURL = configuration["url"] as? String != nil
@@ -537,11 +555,12 @@ extension InventoryScanner {
             environmentKeys: environmentKeys,
             headerKeys: headerKeys,
             queryKeys: queryKeys,
-            hasSecretRisk: hasSecretRisk
+            hasSecretRisk: hasSecretRisk,
+            origin: origin
         )
     }
 
-    func parseTOMLMCP(_ text: String, client: AgentClient, scope: InventoryScope, workspaceName: String?, path: String) -> [MCPItem] {
+    func parseTOMLMCP(_ text: String, client: AgentClient, scope: InventoryScope, workspaceName: String?, path: String, origin: InventoryOrigin = .native) -> [MCPItem] {
         var configurations: [String: [String: String]] = [:]
         var currentName: String?
         for rawLine in text.components(separatedBy: .newlines) {
@@ -573,7 +592,7 @@ extension InventoryScanner {
             if !queryKeys.isEmpty { details.append("Query keys redacted") }
             if hasSecretRisk { details.append("Potential secret-bearing value redacted") }
             if !enabled { details.append("Disabled in configuration") }
-            return MCPItem(name: name, client: client, scope: scope, status: enabled ? .configured : .disabled, transport: transport, endpoint: endpoint.isEmpty ? "No command or URL" : endpoint, path: path, workspaceName: workspaceName, details: details, environmentKeys: environmentKeys, headerKeys: headerKeys, queryKeys: queryKeys, hasSecretRisk: hasSecretRisk)
+            return MCPItem(name: name, client: client, scope: scope, status: enabled ? .configured : .disabled, transport: transport, endpoint: endpoint.isEmpty ? "No command or URL" : endpoint, path: path, workspaceName: workspaceName, details: details, environmentKeys: environmentKeys, headerKeys: headerKeys, queryKeys: queryKeys, hasSecretRisk: hasSecretRisk, origin: origin)
         }
     }
 

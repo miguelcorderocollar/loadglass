@@ -151,3 +151,50 @@ import Testing
     #expect(snapshot.mcps[0].endpoint == "fixture-server --token ••••••")
     #expect(snapshot.diagnostics.isEmpty)
 }
+
+@Test func resolverExplainsWorkspacePrecedenceDeterministically() {
+    let global = MCPItem(name: "github", client: .cursor, scope: .global, transport: .stdio, endpoint: "github", path: "/home/.cursor/mcp.json")
+    let workspace = MCPItem(name: "github", client: .cursor, scope: .workspace, transport: .stdio, endpoint: "github-local", path: "/repo/.cursor/mcp.json", workspaceName: "repo")
+    let otherWorkspace = MCPItem(name: "github", client: .cursor, scope: .workspace, transport: .stdio, endpoint: "github-other", path: "/other/.cursor/mcp.json", workspaceName: "other")
+
+    let results = InventoryResolver().resolveMCP(
+        [global, workspace, otherWorkspace],
+        in: ResolutionContext(client: .cursor, workspaceName: "repo")
+    )
+
+    #expect(results.count == 2)
+    #expect(results.first?.item.id == workspace.id)
+    #expect(results.first?.state == .effective)
+    #expect(results.last?.item.id == global.id)
+    #expect(results.last?.state == .shadowed)
+    #expect(results.last?.evidence.joined(separator: " ").contains("github") == true)
+}
+
+@Test func fingerprintsAndExportsRemainSecretInsensitive() throws {
+    let scanner = InventoryScanner()
+    let first = scanner.makeMCPItem(
+        name: "remote",
+        configuration: ["type": "http", "url": "https://example.test/mcp?token=first-secret", "headers": ["Authorization": "Bearer first-secret"]],
+        client: .codex,
+        scope: .global,
+        workspaceName: nil,
+        path: "/fixture/config.toml"
+    )
+    let second = scanner.makeMCPItem(
+        name: "remote",
+        configuration: ["type": "http", "url": "https://example.test/mcp?token=second-secret", "headers": ["Authorization": "Bearer second-secret"]],
+        client: .codex,
+        scope: .global,
+        workspaceName: nil,
+        path: "/fixture/config.toml"
+    )
+    #expect(first.fingerprint == second.fingerprint)
+
+    let snapshot = InventorySnapshot(scannedAt: .now, skills: [], mcps: [first], diagnostics: [], scannedSources: 1)
+    let export = SanitizedInventoryExport(snapshot: snapshot)
+    let json = String(data: try export.jsonData(), encoding: .utf8) ?? ""
+    let markdown = export.markdown()
+    #expect(!json.contains("first-secret"))
+    #expect(!markdown.contains("first-secret"))
+    #expect(json.contains("token=…"))
+}

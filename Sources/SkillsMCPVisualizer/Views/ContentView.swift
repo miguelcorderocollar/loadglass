@@ -86,6 +86,12 @@ struct ContentView: View {
                     Button { showInspector.toggle() } label: {
                         Label("Inspector", systemImage: "sidebar.right")
                     }
+                    Menu {
+                        Button("Export JSON…", action: store.exportJSON)
+                        Button("Export Markdown…", action: store.exportMarkdown)
+                    } label: {
+                        Label("Export Snapshot", systemImage: "square.and.arrow.up")
+                    }
                 }
             }
         }

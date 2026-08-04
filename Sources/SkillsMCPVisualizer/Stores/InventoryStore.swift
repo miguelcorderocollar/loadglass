@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Observation
 import OSLog
+import UniformTypeIdentifiers
 
 @MainActor
 @Observable
@@ -61,6 +62,33 @@ final class InventoryStore {
     func cancelScan() {
         guard isScanning else { return }
         scanTask?.cancel()
+    }
+
+    func exportJSON() {
+        saveSnapshot(data: try? SanitizedInventoryExport(snapshot: snapshot).jsonData(), fileExtension: "json", contentType: "public.json")
+    }
+
+    func exportMarkdown() {
+        let data = SanitizedInventoryExport(snapshot: snapshot).markdown().data(using: .utf8)
+        saveSnapshot(data: data, fileExtension: "md", contentType: "net.daringfireball.markdown")
+    }
+
+    private func saveSnapshot(data: Data?, fileExtension: String, contentType: String) {
+        guard let data else {
+            scanError = "Could not serialize the sanitized inventory snapshot."
+            return
+        }
+        let panel = NSSavePanel()
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = "skills-mcp-visualizer-snapshot.\(fileExtension)"
+        panel.prompt = "Export Snapshot"
+        panel.allowedContentTypes = [UTType(importedAs: contentType)]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
+            scanError = "Could not export the snapshot: \(error.localizedDescription)"
+        }
     }
 
     func chooseWorkspace() {
