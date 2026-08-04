@@ -105,6 +105,7 @@ struct SkillItem: Identifiable, Hashable, Sendable {
     let path: String
     let workspaceName: String?
     let isSymlink: Bool
+    let canonicalPath: String
     let sourceHint: String?
     let origin: InventoryOrigin
     let fingerprint: String
@@ -120,6 +121,7 @@ struct SkillItem: Identifiable, Hashable, Sendable {
         path: String,
         workspaceName: String? = nil,
         isSymlink: Bool = false,
+        canonicalPath: String? = nil,
         sourceHint: String? = nil,
         origin: InventoryOrigin = .native,
         fingerprint: String? = nil
@@ -137,6 +139,7 @@ struct SkillItem: Identifiable, Hashable, Sendable {
         self.path = path
         self.workspaceName = workspaceName
         self.isSymlink = isSymlink
+        self.canonicalPath = canonicalPath ?? URL(fileURLWithPath: path).resolvingSymlinksInPath().path
         self.sourceHint = sourceHint
         self.origin = origin
         self.fingerprint = fingerprint ?? InventoryFingerprint.make([

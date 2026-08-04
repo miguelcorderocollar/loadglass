@@ -113,6 +113,18 @@ import Testing
     description: Writes release notes
     ---
     """.utf8).write(to: skillDirectory.appendingPathComponent("SKILL.md"))
+    let aliasDirectory = copilotHome.appendingPathComponent("skills/release-notes-alias", isDirectory: true)
+    try fileManager.createSymbolicLink(at: aliasDirectory, withDestinationURL: skillDirectory)
+    let outsideDirectory = fixtureRoot.appendingPathComponent("outside-skill", isDirectory: true)
+    try fileManager.createDirectory(at: outsideDirectory, withIntermediateDirectories: true)
+    try Data("""
+    ---
+    name: escaping-skill
+    description: Must not be read through an escaping link
+    ---
+    """.utf8).write(to: outsideDirectory.appendingPathComponent("SKILL.md"))
+    let escapingDirectory = copilotHome.appendingPathComponent("skills/escaping-skill", isDirectory: true)
+    try fileManager.createSymbolicLink(at: escapingDirectory, withDestinationURL: outsideDirectory)
 
     let cursorDirectory = fixtureRoot.appendingPathComponent(".cursor", isDirectory: true)
     try fileManager.createDirectory(at: cursorDirectory, withIntermediateDirectories: true)
@@ -146,10 +158,13 @@ import Testing
     let snapshot = try scanner.scan(workspaces: [Workspace(path: nestedWorkspace.path)])
 
     #expect(snapshot.skills.contains { $0.name == "release-notes" && $0.primaryClient == .copilot })
+    #expect(snapshot.skills.filter { $0.name == "release-notes" }.count == 2)
+    #expect(snapshot.skills.contains { $0.isSymlink && $0.canonicalPath == skillDirectory.appendingPathComponent("SKILL.md").path })
+    #expect(snapshot.diagnostics.contains { $0.message.contains("escapes the approved source root") })
     #expect(snapshot.skills.contains { $0.name == "ancestor-skill" && $0.scope == .workspace })
     #expect(snapshot.mcps.count == 1)
     #expect(snapshot.mcps[0].endpoint == "fixture-server --token ••••••")
-    #expect(snapshot.diagnostics.isEmpty)
+    #expect(snapshot.diagnostics.count == 1)
 }
 
 @Test func resolverExplainsWorkspacePrecedenceDeterministically() {

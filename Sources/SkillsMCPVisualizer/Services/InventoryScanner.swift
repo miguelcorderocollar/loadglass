@@ -257,11 +257,24 @@ struct InventoryScanner {
             let entries = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles])
             for entry in entries {
                 try Task.checkCancellation()
+                let isSymlink = (try? fileManager.destinationOfSymbolicLink(atPath: entry.path)) != nil || ((try? entry.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) ?? false)
                 let skillFile = entry.appendingPathComponent("SKILL.md")
-                guard fileManager.fileExists(atPath: skillFile.path) else { continue }
+                guard fileManager.fileExists(atPath: skillFile.path) else {
+                    if isSymlink {
+                        diagnostics.append(InventoryDiagnostic(severity: .warning, client: primaryClient, message: "Skipped broken skill symlink.", path: entry.path))
+                    }
+                    continue
+                }
+                if isSymlink {
+                    let resolvedDirectory = entry.resolvingSymlinksInPath().standardizedFileURL.path
+                    let resolvedRoot = directory.resolvingSymlinksInPath().standardizedFileURL.path
+                    guard isPath(resolvedDirectory, inside: resolvedRoot) else {
+                        diagnostics.append(InventoryDiagnostic(severity: .warning, client: primaryClient, message: "Skipped skill symlink that escapes the approved source root.", path: entry.path))
+                        continue
+                    }
+                }
                 guard let text = boundedText(at: skillFile, client: primaryClient, diagnostics: &diagnostics) else { continue }
                 let metadata = parseSkillMetadata(text)
-                let resourceValues = try? entry.resourceValues(forKeys: [.isSymbolicLinkKey])
                 let displayName = metadata.name.isEmpty ? entry.lastPathComponent : metadata.name
                 let status: ArtifactStatus = metadata.isValid ? .available : .invalid
                 if !metadata.isValid {
@@ -282,7 +295,8 @@ struct InventoryScanner {
                     status: status,
                     path: skillFile.path,
                     workspaceName: workspaceName,
-                    isSymlink: resourceValues?.isSymbolicLink ?? false,
+                    isSymlink: isSymlink,
+                    canonicalPath: skillFile.resolvingSymlinksInPath().standardizedFileURL.path,
                     sourceHint: sourceHint,
                     origin: origin
                 ))
@@ -328,6 +342,10 @@ struct InventoryScanner {
     private func directoryExists(_ url: URL) -> Bool {
         var isDirectory: ObjCBool = false
         return fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
+    private func isPath(_ path: String, inside root: String) -> Bool {
+        path == root || path.hasPrefix(root.hasSuffix("/") ? root : root + "/")
     }
 
     private func boundedText(at url: URL, client: AgentClient, diagnostics: inout [InventoryDiagnostic]) -> String? {

@@ -19,6 +19,7 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Add origin metadata and deterministic secret-insensitive definition fingerprints to normalized skills and MCP items.
 - [x] Add static resolution context/evidence for readable workspace-over-global candidates and sanitized JSON/Markdown export.
 - [x] Add bounded known-root file watching with debounce, automatic-rescan feedback, cancellation-safe rescan requests, and an opt-out setting.
+- [x] Add canonical skill targets and reject broken or escaping skill symlinks with diagnostics.
 
 Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph remain deferred until parser schemas, provenance, and client-specific resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
 
@@ -220,7 +221,7 @@ Review-slice audit: the checked source locations are direct known-path scans onl
 - [ ] Implement injected filesystem protocol.
 - [ ] Implement safe path/environment expansion.
 - [ ] Implement bounded directory enumeration.
-- [ ] Implement symlink canonicalization and loop/escape policy.
+- [x] Implement symlink canonicalization and escape policy; loop-specific fixtures remain open.
 - [x] Implement skill candidate recognition.
 - [ ] Implement canonical/agent-specific occurrence grouping.
 - [ ] Implement source path deduplication without losing client attribution.

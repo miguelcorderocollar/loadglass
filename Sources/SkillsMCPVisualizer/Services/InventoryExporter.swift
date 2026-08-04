@@ -75,6 +75,7 @@ struct SanitizedSkillExport: Codable, Sendable {
     let scope: String
     let status: String
     let path: String
+    let canonicalPath: String
     let workspaceName: String?
     let origin: String
     let fingerprint: String
@@ -88,6 +89,7 @@ struct SanitizedSkillExport: Codable, Sendable {
         scope = skill.scope.rawValue
         status = skill.status.rawValue
         path = skill.path
+        canonicalPath = skill.canonicalPath
         workspaceName = skill.workspaceName
         origin = skill.origin.rawValue
         fingerprint = skill.fingerprint
