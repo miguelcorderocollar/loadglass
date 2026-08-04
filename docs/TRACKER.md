@@ -21,13 +21,14 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Add bounded known-root file watching with debounce, automatic-rescan feedback, cancellation-safe rescan requests, and an opt-out setting.
 - [x] Add canonical skill targets and reject broken or escaping skill symlinks with diagnostics.
 - [x] Add a typed parser boundary, six-client schema fixtures/diagnostics, client source registry, and sanitized `skills-lock.json` provenance joins.
+- [x] Add an app-owned versioned sanitized cache with startup restoration, redacted summary handling, source metadata/content fingerprints, and an explicit clear action.
 
 Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph remain deferred until parser schemas, provenance, and client-specific resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
 
 Remaining priority order:
 
 1. Complete per-client merge/loadability behavior and remaining source fixtures on top of the typed parser/source-registry baseline, including OpenCode layering and profile/plugin/managed evidence.
-2. Add sanitized rebuildable persistence, metadata/content reuse, and targeted invalidation on top of the current bounded watcher.
+2. Add metadata/content reuse and targeted invalidation on top of the current sanitized cache and bounded watcher.
 3. Finish the comparison matrix, diagnostics filtering, per-window state restoration, and accessibility acceptance checks.
 4. Add profile/plugin/managed sources only where stable local manifests provide evidence; keep runtime-only providers explicit.
 5. Consider graph visualization after resolution evidence is complete; it is an analytical enhancement, not a prerequisite for the current list/detail/export workflow.
@@ -35,7 +36,7 @@ Remaining priority order:
 
 ## Current review slice — implemented and locally verified
 
-This section records the usable app that exists today. It is intentionally separate from phase gates: the broader phases require additional per-client fixtures, precedence resolution, persistence, and security test evidence that are not yet implemented.
+This section records the usable app that exists today. It is intentionally separate from phase gates: the broader phases require additional per-client fixtures, precedence resolution, cache reuse/invalidation, and security test evidence that are not yet implemented.
 
 - [x] Build a dependency-free native SwiftPM macOS app targeting macOS 14+.
 - [x] Provide Overview, Skills, MCP Servers, Clients, Workspaces, Diagnostics, and Settings views.
@@ -102,7 +103,7 @@ This section records the usable app that exists today. It is intentionally separ
 - [x] Create Discovery module/folder and adapter/source/filesystem subfolders.
 - [x] Create Parsing module/folder.
 - [ ] Create Resolution module/folder.
-- [ ] Create Persistence module/folder.
+- [x] Create Persistence module/folder.
 - [x] Create UI feature folders.
 - [x] Create unit, fixture, and UI test targets/folders.
 - [x] Ensure no monolithic root view contains service/parser logic.
@@ -428,15 +429,15 @@ Review-slice audit: only the checked lightweight UserDefaults persistence and ma
 
 ### Persistence and cache
 
-- [ ] Select sanitized cache technology and record decision.
-- [ ] Implement persistence repository protocol.
+- [x] Select sanitized cache technology and record decision.
+- [x] Implement persistence repository protocol.
 - [x] Persist workspaces and display preferences.
-- [ ] Persist sanitized occurrence summaries/fingerprints/timestamps.
+- [x] Persist sanitized occurrence summaries/fingerprints/timestamps.
 - [ ] Persist adapter verification/version metadata.
-- [ ] Exclude raw bodies/secret-bearing values by schema.
-- [ ] Add migration/versioning strategy.
-- [ ] Implement exact app-owned cache clear/rebuild.
-- [ ] Add persistence secret-canary and migration tests.
+- [x] Exclude raw bodies/secret-bearing values by schema.
+- [x] Add migration/versioning strategy.
+- [x] Implement exact app-owned cache clear/rebuild.
+- [x] Add persistence secret-canary and migration tests.
 
 ### Scan coordinator
 

@@ -80,14 +80,17 @@ struct SanitizedSkillExport: Codable, Sendable {
     let origin: String
     let lockfile: String?
     let lockedSource: String?
+    let lockedSourceURL: String?
     let lockSourceType: String?
     let lockReference: String?
     let lockContentHash: String?
+    let lockSkillPath: String?
+    let lockPluginName: String?
     let fingerprint: String
 
     init(skill: SkillItem) {
         name = skill.name
-        summary = skill.summary
+        summary = skill.summary.safeInventoryText
         version = skill.version
         primaryClient = skill.primaryClient.rawValue
         compatibleClients = skill.compatibleClients.map(\.rawValue)
@@ -99,9 +102,12 @@ struct SanitizedSkillExport: Codable, Sendable {
         origin = skill.origin.rawValue
         lockfile = skill.lockfileProvenance?.lockfilePath
         lockedSource = skill.lockfileProvenance?.source
+        lockedSourceURL = skill.lockfileProvenance?.sourceURL
         lockSourceType = skill.lockfileProvenance?.sourceType
         lockReference = skill.lockfileProvenance?.reference
         lockContentHash = skill.lockfileProvenance?.contentHash
+        lockSkillPath = skill.lockfileProvenance?.skillPath
+        lockPluginName = skill.lockfileProvenance?.pluginName
         fingerprint = skill.fingerprint
     }
 }
@@ -155,8 +161,16 @@ struct SanitizedDiagnosticExport: Codable, Sendable {
 }
 
 private extension String {
+    var safeInventoryText: String {
+        var result = self
+            .replacingOccurrences(of: #"(?i)(bearer\s+)[^\s,]+"#, with: "$1••••••", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)\b(token|secret|password|api[_-]?key|authorization|credential|cookie)\s*=\s*[^,\s]+"#, with: "$1=••••••", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)\bsk-[A-Za-z0-9_-]+"#, with: "••••••", options: .regularExpression)
+        result = result.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " ")
+        return result
+    }
+
     var safeMarkdown: String {
-        replacingOccurrences(of: "\n", with: " ")
-            .replacingOccurrences(of: "\r", with: " ")
+        safeInventoryText
     }
 }

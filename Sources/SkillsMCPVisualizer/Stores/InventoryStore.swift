@@ -14,11 +14,13 @@ final class InventoryStore {
     private static let coworkRootKey = "skills-mcp-visualizer.authorized-cowork-skill-roots"
     private static let watchSourcesKey = "skills-mcp-visualizer.watch-sources"
 
+    private let cacheRepository: any InventoryCachePersisting
     private(set) var snapshot: InventorySnapshot = .empty
     private(set) var isScanning = false
     private(set) var scanError: String?
     private(set) var lastScanDuration: TimeInterval?
     private(set) var automaticRescanMessage: String?
+    private(set) var cacheSavedAt: Date?
     var workspaces: [Workspace]
     var authorizedCoworkSkillRoots: [Workspace]
     private(set) var favoriteSkillPaths: Set<String>
@@ -28,11 +30,18 @@ final class InventoryStore {
     private var scanRequestedWhileBusy = false
     private var fileWatcher: InventoryFileWatcher?
 
-    init() {
+    init(cacheRepository: any InventoryCachePersisting = InventoryCacheRepository()) {
+        self.cacheRepository = cacheRepository
         workspaces = Self.loadWorkspaces()
         authorizedCoworkSkillRoots = Self.loadCoworkSkillRoots()
         favoriteSkillPaths = Set(UserDefaults.standard.stringArray(forKey: Self.favoriteSkillKey) ?? [])
         favoriteMCPKeys = Set(UserDefaults.standard.stringArray(forKey: Self.favoriteMCPKey) ?? [])
+        if let cached = cacheRepository.load() {
+            snapshot = cached.inventorySnapshot
+            cacheSavedAt = cached.savedAt
+            lastScanDuration = cached.lastScanDuration
+            automaticRescanMessage = "Showing sanitized cached inventory from \(cached.savedAt.formatted(date: .abbreviated, time: .shortened)); a fresh scan will verify it."
+        }
     }
 
     func scan() {
@@ -54,8 +63,15 @@ final class InventoryStore {
                 }.value
                 guard !Task.isCancelled else { return }
                 snapshot = result
-                lastScanDuration = Date().timeIntervalSince(startedAt)
+                let duration = Date().timeIntervalSince(startedAt)
+                lastScanDuration = duration
                 automaticRescanMessage = nil
+                do {
+                    try cacheRepository.save(snapshot: result, lastScanDuration: duration)
+                    cacheSavedAt = .now
+                } catch {
+                    logger.warning("Could not persist sanitized inventory cache: \(error.localizedDescription, privacy: .public)")
+                }
                 if UserDefaults.standard.object(forKey: Self.watchSourcesKey) as? Bool ?? true {
                     startWatchingKnownRoots()
                 }
@@ -96,6 +112,16 @@ final class InventoryStore {
         fileWatcher?.stop()
         fileWatcher = nil
         watchDebounceTask?.cancel()
+    }
+
+    func clearCachedInventory() {
+        do {
+            try cacheRepository.clear()
+            cacheSavedAt = nil
+            automaticRescanMessage = "Cached inventory cleared; the current live snapshot is unchanged."
+        } catch {
+            scanError = "Could not clear the cached inventory: \(error.localizedDescription)"
+        }
     }
 
     func exportJSON() {

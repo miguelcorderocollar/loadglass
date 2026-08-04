@@ -351,6 +351,52 @@ import Testing
     #expect(json.contains("token=…"))
 }
 
+@Test func sanitizedCacheRoundTripsAndTracksContentFingerprints() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-cache-\(UUID().uuidString)", isDirectory: true)
+    try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fileManager.removeItem(at: root) }
+
+    let sourceURL = root.appendingPathComponent("mcp.json")
+    try Data("source-one".utf8).write(to: sourceURL)
+    let cacheURL = root.appendingPathComponent("inventory-cache.json")
+    let repository = InventoryCacheRepository(cacheURL: cacheURL)
+    let mcp = MCPItem(
+        name: "remote",
+        client: .cursor,
+        scope: .global,
+        transport: .http,
+        endpoint: "https://example.test/mcp?token=…",
+        path: sourceURL.path,
+        queryKeys: ["token"],
+        hasSecretRisk: true
+    )
+    let snapshot = InventorySnapshot(
+        scannedAt: .now,
+        skills: [SkillItem(name: "release-notes", summary: "Writes release notes with token=literal-secret", primaryClient: .codex, scope: .global, path: root.appendingPathComponent("SKILL.md").path)],
+        mcps: [mcp],
+        diagnostics: [],
+        scannedSources: 1
+    )
+
+    try repository.save(snapshot: snapshot, lastScanDuration: 0.25)
+    let firstState = repository.load()
+    let cacheText = String(data: try Data(contentsOf: cacheURL), encoding: .utf8) ?? ""
+    #expect(firstState?.inventorySnapshot.mcps.first?.endpoint == mcp.endpoint)
+    #expect(firstState?.lastScanDuration == 0.25)
+    #expect(firstState?.sources.count == 2)
+    #expect(!cacheText.contains("literal-secret"))
+    #expect(firstState?.inventorySnapshot.skills.first?.summary.contains("literal-secret") == false)
+
+    let firstFingerprint = firstState?.sources.first(where: { $0.path == sourceURL.path })?.fingerprint
+    try Data("source-two".utf8).write(to: sourceURL)
+    try repository.save(snapshot: snapshot, lastScanDuration: 0.3)
+    #expect(repository.load()?.sources.first(where: { $0.path == sourceURL.path })?.fingerprint != firstFingerprint)
+
+    try repository.clear()
+    #expect(repository.load() == nil)
+}
+
 @Test @MainActor func watcherObservesAndStopsKnownRootChanges() async throws {
     let fileManager = FileManager.default
     let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-watch-\(UUID().uuidString)", isDirectory: true)

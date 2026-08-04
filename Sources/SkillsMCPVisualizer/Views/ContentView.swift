@@ -398,6 +398,19 @@ struct SettingsView: View {
                 Text("The watcher observes only bounded, known client and selected workspace roots. It never watches the whole home folder or launches configured MCP servers.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let cacheSavedAt = store.cacheSavedAt {
+                    HStack {
+                        Label("Sanitized cache saved \(cacheSavedAt.formatted(date: .abbreviated, time: .shortened))", systemImage: "externaldrive")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Clear Cache") { store.clearCachedInventory() }
+                    }
+                    .font(.caption)
+                } else {
+                    Text("No sanitized inventory cache is saved yet.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             .padding(20)
             .tabItem { Label("General", systemImage: "gear") }

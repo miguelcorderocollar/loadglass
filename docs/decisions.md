@@ -82,9 +82,9 @@ Swift has strong JSON support but client files also use JSONC, TOML, and YAML fr
 
 ## ADR-010: Sanitized cache technology
 
-Status: deferred to Phase 1.
+Status: accepted.
 
-Candidate approaches are SwiftData, SQLite through a small repository layer, or a compact JSON snapshot plus fingerprint database. The domain and persistence protocols must prevent storage choice from leaking into views or adapters.
+The first cache uses a compact versioned JSON snapshot plus source fingerprint records behind `InventoryCachePersisting`. It lives in the app-owned Application Support directory, restores only normalized/redacted values, and can be cleared exactly by the app. The source records retain file metadata and content hashes but never raw file contents.
 
 Decision criteria:
 
@@ -93,6 +93,8 @@ Decision criteria:
 - query speed for matrix/search;
 - no accidental raw-value persistence;
 - stable background-actor behavior.
+
+The repository remains replaceable if query scale later justifies SQLite or SwiftData; the current cache is intentionally simple and rebuildable.
 
 ## ADR-011: Client CLI introspection is optional evidence, not a dependency
 
