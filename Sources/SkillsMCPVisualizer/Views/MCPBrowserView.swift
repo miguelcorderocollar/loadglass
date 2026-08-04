@@ -2,15 +2,17 @@ import SwiftUI
 
 struct MCPBrowserView: View {
     @Bindable var store: InventoryStore
+    @Binding var clientFilter: AgentClient?
+    @Binding var riskOnly: Bool
     @State private var search = ""
-    @State private var client: AgentClient?
     @State private var scope: InventoryScope?
     @State private var favoritesOnly = false
+    @State private var detailMCP: MCPItem?
 
     private var items: [MCPItem] {
         store.snapshot.mcps.filter { item in
             let matchesSearch = search.isEmpty || item.name.localizedCaseInsensitiveContains(search) || item.endpoint.localizedCaseInsensitiveContains(search) || item.path.localizedCaseInsensitiveContains(search)
-            return matchesSearch && (client == nil || item.client == client) && (scope == nil || item.scope == scope) && (!favoritesOnly || store.isFavorite(item))
+            return matchesSearch && (clientFilter == nil || item.client == clientFilter) && (scope == nil || item.scope == scope) && (!favoritesOnly || store.isFavorite(item)) && (!riskOnly || item.hasSecretRisk)
         }
         .sorted { left, right in
             let leftPinned = store.isFavorite(left)
@@ -22,23 +24,12 @@ struct MCPBrowserView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            InventoryFilterBar(client: $client, scope: $scope, favoritesOnly: $favoritesOnly)
+            InventoryFilterBar(client: $clientFilter, scope: $scope, favoritesOnly: $favoritesOnly, riskOnly: $riskOnly)
             List(items) { item in
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack {
-                        ProtocolLogo(size: 20)
-                        ClientLogo(client: item.client)
-                        Label(item.name, systemImage: item.transport.symbolName).font(.headline)
-                        if store.isFavorite(item) { Image(systemName: "star.fill").foregroundStyle(.yellow).accessibilityLabel("Favorite") }
-                        Spacer()
-                        Text(item.transport.rawValue).font(.caption.weight(.medium)).padding(.horizontal, 7).padding(.vertical, 3).background(.blue.opacity(0.13), in: Capsule())
-                        ClientBadge(client: item.client)
-                        ScopeBadge(scope: item.scope)
-                    }
-                    Text(item.endpoint).font(.subheadline.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
-                    Text(item.path).font(.caption.monospaced()).foregroundStyle(.tertiary).textSelection(.enabled)
+                Button { detailMCP = item } label: {
+                    MCPRow(item: item, favorite: store.isFavorite(item))
                 }
-                .padding(.vertical, 4)
+                .buttonStyle(.plain)
                 .contextMenu {
                     Button(store.isFavorite(item) ? "Remove Favorite" : "Add to Favorites") { store.toggleFavorite(item) }
                     Button("Copy Configuration Path") { store.copyToPasteboard(item.path) }
@@ -50,5 +41,41 @@ struct MCPBrowserView: View {
         }
         .searchable(text: $search, prompt: "Search MCP servers")
         .navigationTitle("MCP Servers (\(store.snapshot.mcps.count))")
+        .sheet(item: $detailMCP) { item in
+            NavigationStack {
+                MCPDetailView(store: store, item: item)
+            }
+            .frame(minWidth: 660, minHeight: 560)
+        }
+    }
+}
+
+private struct MCPRow: View {
+    let item: MCPItem
+    let favorite: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                ClientLogo(client: item.client)
+                Label(item.name, systemImage: item.transport.symbolName).font(.headline)
+                if favorite { Image(systemName: "star.fill").foregroundStyle(.yellow).accessibilityLabel("Favorite") }
+                Spacer()
+                Text(item.transport.rawValue).font(.caption.weight(.medium)).padding(.horizontal, 7).padding(.vertical, 3).background(.blue.opacity(0.13), in: Capsule())
+                StatusBadge(status: item.status)
+            }
+            Text(item.endpoint).font(.subheadline.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+            HStack(spacing: 8) {
+                ClientBadge(client: item.client)
+                ScopeBadge(scope: item.scope)
+                if item.hasSecretRisk { Label("Redacted", systemImage: "eye.slash") }
+                Text(item.path).font(.caption.monospaced()).foregroundStyle(.tertiary).textSelection(.enabled)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(item.name), \(item.transport.rawValue), \(item.status.rawValue), \(item.client.rawValue)")
     }
 }

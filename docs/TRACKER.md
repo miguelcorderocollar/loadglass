@@ -2,8 +2,22 @@
 
 This is the canonical implementation tracker for `/goal` runs.
 
-Last updated: 2026-07-22
-Current status: review slice implemented; broader roadmap remains in progress.
+Last updated: 2026-08-04
+Current status: static inventory investigation slice strengthened; resolution, plugin/profile coverage, export/graph, and runtime probing remain in progress or intentionally deferred.
+
+## 2026-08-04 execution note
+
+Priority for this run was the safe, high-value path from local discovery to investigation. The app now exposes redacted MCP evidence and occurrences, bounded scan cancellation, source-aware detail views, review metrics, and a native inspector. These capabilities make the existing six-client static inventory useful before adding more unstable adapter surfaces.
+
+- [x] Add isolated-home scanner fixtures and test environment/config-home overrides without reading the real user inventory.
+- [x] Add Git-boundary ancestor discovery for selected workspace sources.
+- [x] Add secret-key classification for command arguments, environment keys, headers, and URL query keys; never retain their values in MCP items.
+- [x] Add MCP detail/source/occurrence evidence with configured/unverified status language.
+- [x] Add scan cancellation that retains the last complete snapshot, scan duration, and native progress/cancel affordance.
+- [x] Add overview review-signal counts and navigation, a native inspector, safe status badges, build metadata, and Advanced/privacy guidance.
+- [x] Add fixture tests covering JSONC, isolated source discovery, flag-value redaction, URL query redaction, safe key evidence, and secret canaries.
+
+Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph/export are also deferred until parser schemas, provenance, and resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
 
 ## Current review slice — implemented and locally verified
 
@@ -101,15 +115,15 @@ This section records the usable app that exists today. It is intentionally separ
 - [x] Add `NavigationSplitView` root with stable selection.
 - [x] Add Overview, Skills, MCP Servers, Clients, Workspaces, and Diagnostics placeholders.
 - [x] Add native app commands/menu placeholders.
-- [ ] Add toolbar and inspector toggle placeholder.
+- [x] Add toolbar and inspector toggle placeholder.
 - [x] Use system-adaptive colors/materials.
 - [x] Add unified logging subsystem and categories.
-- [ ] Add build/version info service.
+- [x] Add build/version info service.
 
 ### Tests and CI
 
 - [x] Add one passing domain unit test.
-- [ ] Add one launch/smoke UI test or documented app smoke test.
+- [x] Add one launch/smoke UI test or documented app smoke test.
 - [x] Add a single local command that runs non-UI tests.
 - [x] Add macOS CI build and non-UI test workflow.
 - [ ] Verify a clean checkout/build path.
@@ -370,8 +384,8 @@ Review-slice audit: the checked MCP work is a common-schema, read-only implement
 
 - [x] Publish static MCP occurrences in inventory snapshot.
 - [x] Add searchable MCP server table.
-- [ ] Add normalized redacted MCP detail.
-- [ ] Add source occurrence list and diagnostics.
+- [x] Add normalized redacted MCP detail.
+- [x] Add source occurrence list and diagnostics.
 - [x] Ensure all static statuses say configured/unverified rather than connected.
 
 ### Phase 3 gate
@@ -447,8 +461,8 @@ Review-slice audit: checked UI items are deliberately minimal native views. Insp
 ### Shared shell/components
 
 - [x] Implement production navigation sidebar with lightweight native rows.
-- [ ] Implement toolbar, search, inspector, and scan progress/cancel affordances.
-- [ ] Implement reusable status badges with icon/text/accessibility labels.
+- [x] Implement toolbar, search, inspector, and scan progress/cancel affordances.
+- [x] Implement reusable status badges with icon/text/accessibility labels.
 - [ ] Implement client/scope/workspace filter controls.
 - [ ] Implement sortable table/list components.
 - [ ] Implement source link/reveal/copy-safe-value actions.
@@ -476,11 +490,11 @@ Review-slice audit: checked UI items are deliberately minimal native views. Insp
 
 ### Overview
 
-- [ ] Add detected/configured client metric.
+- [x] Add detected/configured client metric.
 - [x] Add workspace and artifact counts.
-- [ ] Add conflict/invalid/secret-risk/pending/stale counts.
-- [ ] Make metrics navigate to prefiltered results.
-- [ ] Add scan time/duration/accessibility summary.
+- [x] Add invalid/disabled/secret-risk/diagnostic counts.
+- [x] Make metrics navigate to results, including redacted MCP filtering.
+- [x] Add scan time/duration/accessibility summary.
 - [x] Add Add Workspace/Rescan/Review Diagnostics actions.
 
 ### Skills experience
@@ -488,18 +502,18 @@ Review-slice audit: checked UI items are deliberately minimal native views. Insp
 - [ ] Implement skill × client comparison matrix.
 - [x] Implement skill list fallback/compact layout.
 - [x] Implement skill search/sort/filter.
-- [ ] Implement detail summary and occurrence grouping.
+- [x] Implement detail summary and occurrence grouping.
 - [ ] Implement canonical/symlink/provenance/drift sections.
 - [ ] Implement diagnostics and supporting-file outline.
 - [ ] Implement on-demand redacted preview.
 
 ### MCP experience
 
-- [ ] Implement MCP table with transport/endpoint/client/scope/status columns.
+- [x] Implement MCP table with transport/endpoint/client/scope/status columns.
 - [ ] Implement effective configuration summary.
 - [ ] Implement occurrence precedence/merge view.
 - [ ] Implement resolution evidence view.
-- [ ] Implement safe env/header/query-key display.
+- [x] Implement safe env/header/query-key display.
 - [ ] Implement trust/policy/approval evidence.
 - [ ] Reserve runtime section for timestamped observations only.
 

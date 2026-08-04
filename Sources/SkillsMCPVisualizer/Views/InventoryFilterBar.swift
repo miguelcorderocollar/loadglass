@@ -4,6 +4,7 @@ struct InventoryFilterBar: View {
     @Binding var client: AgentClient?
     @Binding var scope: InventoryScope?
     @Binding var favoritesOnly: Bool
+    var riskOnly: Binding<Bool>? = nil
 
     var body: some View {
         HStack(spacing: 10) {
@@ -31,6 +32,13 @@ struct InventoryFilterBar: View {
                 Label("Favorites only", systemImage: favoritesOnly ? "star.fill" : "star")
             }
             .toggleStyle(.button)
+
+            if let riskOnly {
+                Toggle(isOn: riskOnly) {
+                    Label("Redacted values", systemImage: "eye.slash")
+                }
+                .toggleStyle(.button)
+            }
 
             Spacer()
         }

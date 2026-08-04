@@ -1,17 +1,33 @@
 import Foundation
 
 struct InventoryScanner {
-    private let fileManager = FileManager.default
+    private let fileManager: FileManager
+    private let homeDirectory: URL
+    private let environment: [String: String]
+    private let includeSystemSources: Bool
     private let maximumFileSize = 2_000_000
 
-    func scan(workspaces: [Workspace], authorizedCoworkSkillRoots: [Workspace] = []) -> InventorySnapshot {
+    init(
+        fileManager: FileManager = .default,
+        homeDirectory: URL? = nil,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        includeSystemSources: Bool = true
+    ) {
+        self.fileManager = fileManager
+        self.homeDirectory = homeDirectory ?? fileManager.homeDirectoryForCurrentUser
+        self.environment = environment
+        self.includeSystemSources = includeSystemSources
+    }
+
+    func scan(workspaces: [Workspace], authorizedCoworkSkillRoots: [Workspace] = []) throws -> InventorySnapshot {
         var skills: [SkillItem] = []
         var mcps: [MCPItem] = []
         var diagnostics: [InventoryDiagnostic] = []
         var sourceCount = 0
 
         for source in globalSkillSources() {
-            scanSkillDirectory(
+            try Task.checkCancellation()
+            try scanSkillDirectory(
                 source.url,
                 primaryClient: source.primaryClient,
                 compatibleClients: source.compatibleClients,
@@ -26,7 +42,8 @@ struct InventoryScanner {
 
         for client in AgentClient.allCases {
             for url in globalMCPConfigSources(for: client) {
-                scanMCPConfig(
+                try Task.checkCancellation()
+                try scanMCPConfig(
                     url,
                     client: client,
                     scope: .global,
@@ -39,9 +56,10 @@ struct InventoryScanner {
         }
 
         for root in authorizedCoworkSkillRoots {
+            try Task.checkCancellation()
             let selectedURL = URL(fileURLWithPath: root.path, isDirectory: true)
             let skillsURL = selectedURL.lastPathComponent == "skills" ? selectedURL : selectedURL.appendingPathComponent("skills", isDirectory: true)
-            scanSkillDirectory(
+            try scanSkillDirectory(
                 skillsURL,
                 primaryClient: .cowork,
                 compatibleClients: [],
@@ -55,9 +73,11 @@ struct InventoryScanner {
         }
 
         for workspace in workspaces {
+            try Task.checkCancellation()
             let root = URL(fileURLWithPath: workspace.path, isDirectory: true)
             for source in projectSkillSources(in: root) {
-                scanSkillDirectory(
+                try Task.checkCancellation()
+                try scanSkillDirectory(
                     source.url,
                     primaryClient: source.primaryClient,
                     compatibleClients: source.compatibleClients,
@@ -71,16 +91,19 @@ struct InventoryScanner {
             }
 
             for client in AgentClient.allCases {
-                for relativePath in projectMCPConfigPaths(for: client) {
-                    scanMCPConfig(
-                        root.appendingPathComponent(relativePath),
-                        client: client,
-                        scope: .workspace,
-                        workspaceName: workspace.name,
-                        mcps: &mcps,
-                        diagnostics: &diagnostics,
-                        sourceCount: &sourceCount
-                    )
+                for ancestor in relevantAncestorRoots(for: root) {
+                    for relativePath in projectMCPConfigPaths(for: client) {
+                        try Task.checkCancellation()
+                        try scanMCPConfig(
+                            URL(fileURLWithPath: relativePath, relativeTo: ancestor).standardizedFileURL,
+                            client: client,
+                            scope: .workspace,
+                            workspaceName: workspace.name,
+                            mcps: &mcps,
+                            diagnostics: &diagnostics,
+                            sourceCount: &sourceCount
+                        )
+                    }
                 }
             }
         }
@@ -108,56 +131,70 @@ struct InventoryScanner {
     }
 
     private func globalSkillSources() -> [SkillSource] {
-        let home = fileManager.homeDirectoryForCurrentUser
-        let configHome = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].map(URL.init(fileURLWithPath:))
+        let home = homeDirectory
+        let configHome = environment["XDG_CONFIG_HOME"].map(URL.init(fileURLWithPath:))
             ?? home.appendingPathComponent(".config", isDirectory: true)
         let cloudRoots = (try? fileManager.contentsOfDirectory(at: home.appendingPathComponent("Library/CloudStorage", isDirectory: true), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        let copilotHome = environment["COPILOT_HOME"].map(URL.init(fileURLWithPath:)) ?? home.appendingPathComponent(".copilot", isDirectory: true)
+        let claudeHome = environment["CLAUDE_CONFIG_DIR"].map(URL.init(fileURLWithPath:)) ?? home.appendingPathComponent(".claude", isDirectory: true)
+        let codexHome = environment["CODEX_HOME"].map(URL.init(fileURLWithPath:)) ?? home.appendingPathComponent(".codex", isDirectory: true)
+        let configuredCopilotRoots = (environment["COPILOT_SKILLS_DIRS"] ?? "")
+            .split(separator: ":")
+            .map { URL(fileURLWithPath: String($0), isDirectory: true) }
 
-        return [
-            SkillSource(url: home.appendingPathComponent(".copilot/skills", isDirectory: true), scope: .global, primaryClient: .copilot, compatibleClients: [.vscode], hint: "Copilot personal skills"),
-            SkillSource(url: home.appendingPathComponent(".claude/skills", isDirectory: true), scope: .global, primaryClient: .claude, compatibleClients: [.vscode, .opencode], hint: "Claude personal skills"),
+        let sources: [SkillSource] = [
+            SkillSource(url: copilotHome.appendingPathComponent("skills", isDirectory: true), scope: .global, primaryClient: .copilot, compatibleClients: [.vscode], hint: "Copilot personal skills"),
+            SkillSource(url: claudeHome.appendingPathComponent("skills", isDirectory: true), scope: .global, primaryClient: .claude, compatibleClients: [.vscode, .opencode], hint: "Claude personal skills"),
             SkillSource(url: home.appendingPathComponent(".agents/skills", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [.copilot, .vscode, .cursor, .opencode], hint: "Shared Agent Skills"),
-            SkillSource(url: home.appendingPathComponent(".codex/skills", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [], hint: "Codex installer skills"),
-            SkillSource(url: URL(fileURLWithPath: "/etc/codex/skills", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [], hint: "Codex admin skills"),
+            SkillSource(url: codexHome.appendingPathComponent("skills", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [], hint: "Codex installer skills"),
             SkillSource(url: home.appendingPathComponent(".cursor/skills", isDirectory: true), scope: .global, primaryClient: .cursor, compatibleClients: [], hint: "Cursor personal skills"),
             SkillSource(url: configHome.appendingPathComponent("opencode/skills", isDirectory: true), scope: .global, primaryClient: .opencode, compatibleClients: [], hint: "OpenCode global skills"),
             SkillSource(url: home.appendingPathComponent("Documents/Cowork/skills", isDirectory: true), scope: .global, primaryClient: .cowork, compatibleClients: [], hint: "Cowork personal skills")
-        ] + cloudRoots.map {
+        ] + configuredCopilotRoots.map {
+            SkillSource(url: $0, scope: .global, primaryClient: .copilot, compatibleClients: [.vscode], hint: "Copilot configured skills")
+        } + cloudRoots.map {
             SkillSource(url: $0.appendingPathComponent("Documents/Cowork/skills", isDirectory: true), scope: .global, primaryClient: .cowork, compatibleClients: [], hint: "Cowork cloud skills")
         }
+        if includeSystemSources {
+            return sources + [SkillSource(url: URL(fileURLWithPath: "/etc/codex/skills", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [], hint: "Codex admin skills")]
+        }
+        return sources
     }
 
     private func projectSkillSources(in root: URL) -> [SkillSource] {
-        [
-            SkillSource(url: root.appendingPathComponent(".github/skills", isDirectory: true), scope: .workspace, primaryClient: .copilot, compatibleClients: [.vscode], hint: "GitHub project skills"),
-            SkillSource(url: root.appendingPathComponent(".claude/skills", isDirectory: true), scope: .workspace, primaryClient: .claude, compatibleClients: [.copilot, .vscode, .opencode], hint: "Claude project skills"),
-            SkillSource(url: root.appendingPathComponent(".agents/skills", isDirectory: true), scope: .workspace, primaryClient: .codex, compatibleClients: [.copilot, .vscode, .cursor, .opencode], hint: "Shared project Agent Skills"),
-            SkillSource(url: root.appendingPathComponent(".cursor/skills", isDirectory: true), scope: .workspace, primaryClient: .cursor, compatibleClients: [], hint: "Cursor project skills"),
-            SkillSource(url: root.appendingPathComponent(".opencode/skills", isDirectory: true), scope: .workspace, primaryClient: .opencode, compatibleClients: [], hint: "OpenCode project skills"),
-            SkillSource(url: root.appendingPathComponent("Cowork/skills", isDirectory: true), scope: .workspace, primaryClient: .cowork, compatibleClients: [], hint: "Cowork workspace skills")
-        ]
+        let roots = relevantAncestorRoots(for: root)
+        return roots.flatMap { ancestor in
+            [
+                SkillSource(url: ancestor.appendingPathComponent(".github/skills", isDirectory: true), scope: .workspace, primaryClient: .copilot, compatibleClients: [.vscode], hint: "GitHub project skills"),
+                SkillSource(url: ancestor.appendingPathComponent(".claude/skills", isDirectory: true), scope: .workspace, primaryClient: .claude, compatibleClients: [.copilot, .vscode, .opencode], hint: "Claude project skills"),
+                SkillSource(url: ancestor.appendingPathComponent(".agents/skills", isDirectory: true), scope: .workspace, primaryClient: .codex, compatibleClients: [.copilot, .vscode, .cursor, .opencode], hint: "Shared project Agent Skills"),
+                SkillSource(url: ancestor.appendingPathComponent(".cursor/skills", isDirectory: true), scope: .workspace, primaryClient: .cursor, compatibleClients: [], hint: "Cursor project skills"),
+                SkillSource(url: ancestor.appendingPathComponent(".opencode/skills", isDirectory: true), scope: .workspace, primaryClient: .opencode, compatibleClients: [], hint: "OpenCode project skills"),
+                SkillSource(url: ancestor.appendingPathComponent("Cowork/skills", isDirectory: true), scope: .workspace, primaryClient: .cowork, compatibleClients: [], hint: "Cowork workspace skills")
+            ]
+        }
     }
 
     private func globalMCPConfigSources(for client: AgentClient) -> [URL] {
-        let home = fileManager.homeDirectoryForCurrentUser
-        let configHome = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].map(URL.init(fileURLWithPath:))
+        let home = homeDirectory
+        let configHome = environment["XDG_CONFIG_HOME"].map(URL.init(fileURLWithPath:))
             ?? home.appendingPathComponent(".config", isDirectory: true)
         return switch client {
         case .codex:
-            [home.appendingPathComponent(".codex/config.toml")]
+            [environment["CODEX_HOME"].map { URL(fileURLWithPath: $0).appendingPathComponent("config.toml") } ?? home.appendingPathComponent(".codex/config.toml")]
         case .claude:
-            [home.appendingPathComponent(".claude.json")]
+            [environment["CLAUDE_CONFIG_DIR"].map { URL(fileURLWithPath: $0).appendingPathComponent(".claude.json") } ?? home.appendingPathComponent(".claude.json")]
         case .cursor:
             [home.appendingPathComponent(".cursor/mcp.json")]
         case .vscode:
             [home.appendingPathComponent("Library/Application Support/Code/User/mcp.json")]
         case .copilot:
-            [home.appendingPathComponent(".copilot/mcp-config.json")]
+            [environment["COPILOT_HOME"].map { URL(fileURLWithPath: $0).appendingPathComponent("mcp-config.json") } ?? home.appendingPathComponent(".copilot/mcp-config.json")]
         case .opencode:
-            [
+            (environment["OPENCODE_CONFIG"].map { [URL(fileURLWithPath: $0)] } ?? [
                 configHome.appendingPathComponent("opencode/opencode.json"),
                 configHome.appendingPathComponent("opencode/opencode.jsonc")
-            ]
+            ])
         case .cowork:
             []
         }
@@ -175,6 +212,19 @@ struct InventoryScanner {
         }
     }
 
+    private func relevantAncestorRoots(for root: URL) -> [URL] {
+        var roots: [URL] = []
+        var current = root.standardizedFileURL
+        while true {
+            roots.append(current)
+            let isGitRoot = fileManager.fileExists(atPath: current.appendingPathComponent(".git").path)
+            let parent = current.deletingLastPathComponent()
+            if isGitRoot { return roots }
+            if parent.path == current.path { return [root.standardizedFileURL] }
+            current = parent
+        }
+    }
+
     private func scanSkillDirectory(
         _ directory: URL,
         primaryClient: AgentClient,
@@ -185,13 +235,14 @@ struct InventoryScanner {
         skills: inout [SkillItem],
         diagnostics: inout [InventoryDiagnostic],
         sourceCount: inout Int
-    ) {
+    ) throws {
         guard directoryExists(directory) else { return }
         sourceCount += 1
 
         do {
             let entries = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles])
             for entry in entries {
+                try Task.checkCancellation()
                 let skillFile = entry.appendingPathComponent("SKILL.md")
                 guard fileManager.fileExists(atPath: skillFile.path) else { continue }
                 guard let text = boundedText(at: skillFile, client: primaryClient, diagnostics: &diagnostics) else { continue }
@@ -221,6 +272,8 @@ struct InventoryScanner {
                     sourceHint: sourceHint
                 ))
             }
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             diagnostics.append(InventoryDiagnostic(severity: .warning, client: primaryClient, message: "Could not read skills directory: \(error.localizedDescription)", path: directory.path))
         }
@@ -234,8 +287,9 @@ struct InventoryScanner {
         mcps: inout [MCPItem],
         diagnostics: inout [InventoryDiagnostic],
         sourceCount: inout Int
-    ) {
+    ) throws {
         guard fileManager.fileExists(atPath: file.path) else { return }
+        try Task.checkCancellation()
         sourceCount += 1
         guard let text = boundedText(at: file, client: client, diagnostics: &diagnostics) else { return }
 
@@ -436,6 +490,13 @@ extension InventoryScanner {
     ) -> MCPItem {
         let rawType = (configuration["type"] as? String)?.lowercased() ?? ""
         let hasURL = configuration["url"] as? String != nil
+        let environment = configuration["env"] as? [String: Any] ?? [:]
+        let headers = configuration["headers"] as? [String: Any] ?? [:]
+        let environmentKeys = environment.keys.sorted()
+        let headerKeys = headers.keys.sorted()
+        let url = configuration["url"] as? String
+        let queryKeys = url.map(queryKeys(in:)) ?? []
+        let hasSecretRisk = containsSecretRisk(configuration) || queryKeys.contains(where: isSensitiveKey)
         let transport: MCPTransport
         switch rawType {
         case "http", "streamable-http", "remote": transport = .http
@@ -446,18 +507,20 @@ extension InventoryScanner {
         }
         let enabled = configuration["enabled"] as? Bool ?? true
         let endpoint: String
-        if let url = configuration["url"] as? String {
+        if let url {
             endpoint = redactURL(url)
         } else if let command = configuration["command"] as? String {
-            let args = (configuration["args"] as? [Any] ?? []).compactMap { $0 as? String }.map(redactArgument)
+            let args = redactArguments((configuration["args"] as? [Any] ?? []).compactMap { $0 as? String })
             endpoint = ([command] + args).joined(separator: " ")
         } else {
             endpoint = "No command or URL"
         }
 
         var details: [String] = []
-        if configuration["env"] is [String: Any] { details.append("Environment variables configured") }
-        if configuration["headers"] is [String: Any] { details.append("HTTP headers configured") }
+        if !environmentKeys.isEmpty { details.append("Environment variables configured") }
+        if !headerKeys.isEmpty { details.append("HTTP headers configured") }
+        if !queryKeys.isEmpty { details.append("Query keys redacted") }
+        if hasSecretRisk { details.append("Potential secret-bearing value redacted") }
         if let timeout = configuration["timeout"] { details.append("Timeout: \(timeout)") }
         if !enabled { details.append("Disabled in configuration") }
 
@@ -470,7 +533,11 @@ extension InventoryScanner {
             endpoint: endpoint,
             path: path,
             workspaceName: workspaceName,
-            details: details
+            details: details,
+            environmentKeys: environmentKeys,
+            headerKeys: headerKeys,
+            queryKeys: queryKeys,
+            hasSecretRisk: hasSecretRisk
         )
     }
 
@@ -495,12 +562,18 @@ extension InventoryScanner {
             let url = config["url"].map(unquote)
             let enabled = config["enabled"]?.lowercased() != "false"
             let transport: MCPTransport = url == nil ? .stdio : .http
-            let endpoint = url.map(redactURL) ?? command
+            let endpoint = url.map(redactURL) ?? redactArgument(command)
+            let queryKeys = url.map(queryKeys(in:)) ?? []
+            let environmentKeys = config.keys.filter { $0.lowercased().contains("env") }.sorted()
+            let headerKeys = config.keys.filter { $0.lowercased().contains("header") }.sorted()
+            let hasSecretRisk = config.values.contains { containsSecretMarker(unquote($0)) } || environmentKeys.contains(where: isSensitiveKey) || headerKeys.contains(where: isSensitiveKey) || queryKeys.contains(where: isSensitiveKey)
             var details: [String] = []
-            if config["env"] != nil || config["env_vars"] != nil { details.append("Environment references configured") }
-            if config["http_headers"] != nil || config["env_http_headers"] != nil { details.append("HTTP headers configured") }
+            if !environmentKeys.isEmpty { details.append("Environment references configured") }
+            if !headerKeys.isEmpty { details.append("HTTP headers configured") }
+            if !queryKeys.isEmpty { details.append("Query keys redacted") }
+            if hasSecretRisk { details.append("Potential secret-bearing value redacted") }
             if !enabled { details.append("Disabled in configuration") }
-            return MCPItem(name: name, client: client, scope: scope, status: enabled ? .configured : .disabled, transport: transport, endpoint: endpoint.isEmpty ? "No command or URL" : endpoint, path: path, workspaceName: workspaceName, details: details)
+            return MCPItem(name: name, client: client, scope: scope, status: enabled ? .configured : .disabled, transport: transport, endpoint: endpoint.isEmpty ? "No command or URL" : endpoint, path: path, workspaceName: workspaceName, details: details, environmentKeys: environmentKeys, headerKeys: headerKeys, queryKeys: queryKeys, hasSecretRisk: hasSecretRisk)
         }
     }
 
@@ -512,15 +585,65 @@ extension InventoryScanner {
         guard var components = URLComponents(string: value) else { return redactArgument(value) }
         components.user = nil
         components.password = nil
-        if components.query != nil { components.query = "…" }
-        return components.string ?? "Remote MCP endpoint"
+        if let queryItems = components.queryItems, !queryItems.isEmpty {
+            components.queryItems = queryItems.map { URLQueryItem(name: $0.name, value: "…") }
+        }
+        return (components.string ?? "Remote MCP endpoint").replacingOccurrences(of: "%E2%80%A6", with: "…")
     }
 
     func redactArgument(_ value: String) -> String {
         let lower = value.lowercased()
-        if lower.contains("authorization") || lower.contains("bearer ") || lower.contains("token=") || lower.contains("api_key") || lower.contains("secret") || lower.hasPrefix("sk-") {
+        if let separator = value.firstIndex(of: "="), isSensitiveKey(String(value[..<separator])) {
+            return "\(value[..<separator])=••••••"
+        }
+        if containsSecretMarker(value) || lower.hasPrefix("sk-") {
             return "••••••"
         }
         return value
+    }
+
+    func redactArguments(_ values: [String]) -> [String] {
+        var result: [String] = []
+        var redactNext = false
+        for value in values {
+            if redactNext {
+                result.append("••••••")
+                redactNext = false
+            } else {
+                result.append(redactArgument(value))
+                redactNext = isSensitiveKey(value) && !value.contains("=")
+            }
+        }
+        return result
+    }
+
+    func queryKeys(in value: String) -> [String] {
+        guard let components = URLComponents(string: value) else { return [] }
+        return Array(Set(components.queryItems?.map(\.name) ?? [])).sorted()
+    }
+
+    func isSensitiveKey(_ key: String) -> Bool {
+        let normalized = key.lowercased().filter { $0.isLetter || $0.isNumber }
+        return normalized.contains("token") || normalized.contains("secret") || normalized.contains("password") || normalized.contains("apikey") || normalized.contains("authorization") || normalized.contains("credential") || normalized.contains("cookie") || normalized.contains("privatekey")
+    }
+
+    func containsSecretMarker(_ value: String) -> Bool {
+        let lower = value.lowercased()
+        return lower.contains("bearer ") || lower.contains("token=") || lower.contains("api_key=") || lower.contains("apikey=") || lower.contains("secret=") || lower.hasPrefix("sk-")
+    }
+
+    func containsSecretRisk(_ value: Any) -> Bool {
+        if let dictionary = value as? [String: Any] {
+            return dictionary.contains { key, value in
+                isSensitiveKey(key) || containsSecretRisk(value)
+            }
+        }
+        if let array = value as? [Any] {
+            return array.contains(where: containsSecretRisk)
+        }
+        if let string = value as? String {
+            return containsSecretMarker(string)
+        }
+        return false
     }
 }

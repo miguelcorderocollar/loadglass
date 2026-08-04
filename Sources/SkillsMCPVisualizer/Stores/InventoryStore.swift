@@ -15,10 +15,12 @@ final class InventoryStore {
     private(set) var snapshot: InventorySnapshot = .empty
     private(set) var isScanning = false
     private(set) var scanError: String?
+    private(set) var lastScanDuration: TimeInterval?
     var workspaces: [Workspace]
     var authorizedCoworkSkillRoots: [Workspace]
     private(set) var favoriteSkillPaths: Set<String>
     private(set) var favoriteMCPKeys: Set<String>
+    private var scanTask: Task<Void, Never>?
 
     init() {
         workspaces = Self.loadWorkspaces()
@@ -31,18 +33,34 @@ final class InventoryStore {
         guard !isScanning else { return }
         isScanning = true
         scanError = nil
+        let startedAt = Date()
         let workspaceSnapshot = workspaces
         let coworkRootSnapshot = authorizedCoworkSkillRoots
         logger.info("Started read-only inventory scan for \(workspaceSnapshot.count, privacy: .public) workspaces and \(coworkRootSnapshot.count, privacy: .public) authorized Cowork roots")
 
-        Task {
-            let result = await Task.detached(priority: .userInitiated) {
-                InventoryScanner().scan(workspaces: workspaceSnapshot, authorizedCoworkSkillRoots: coworkRootSnapshot)
-            }.value
-            snapshot = result
+        scanTask = Task { [workspaceSnapshot, coworkRootSnapshot] in
+            do {
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try InventoryScanner().scan(workspaces: workspaceSnapshot, authorizedCoworkSkillRoots: coworkRootSnapshot)
+                }.value
+                guard !Task.isCancelled else { return }
+                snapshot = result
+                lastScanDuration = Date().timeIntervalSince(startedAt)
+                logger.info("Completed inventory scan with \(result.skills.count, privacy: .public) skills and \(result.mcps.count, privacy: .public) MCP occurrences")
+            } catch is CancellationError {
+                logger.info("Cancelled inventory scan")
+            } catch {
+                scanError = "Inventory scan failed: \(error.localizedDescription)"
+                logger.error("Inventory scan failed: \(error.localizedDescription, privacy: .public)")
+            }
             isScanning = false
-            logger.info("Completed inventory scan with \(result.skills.count, privacy: .public) skills and \(result.mcps.count, privacy: .public) MCP occurrences")
+            scanTask = nil
         }
+    }
+
+    func cancelScan() {
+        guard isScanning else { return }
+        scanTask?.cancel()
     }
 
     func chooseWorkspace() {

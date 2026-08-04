@@ -26,6 +26,10 @@ struct ContentView: View {
     @Bindable var store: InventoryStore
     @State private var selection: SidebarSection? = .overview
     @AppStorage("autoRescan") private var autoRescan = true
+    @State private var skillClientFilter: AgentClient?
+    @State private var mcpClientFilter: AgentClient?
+    @State private var mcpRiskOnly = false
+    @State private var showInspector = false
 
     var body: some View {
         NavigationSplitView {
@@ -43,15 +47,25 @@ struct ContentView: View {
             }
             .navigationTitle("Inventory")
             .safeAreaInset(edge: .bottom) {
-                ScanStatusView(snapshot: store.snapshot, isScanning: store.isScanning)
+                ScanStatusView(snapshot: store.snapshot, isScanning: store.isScanning, cancel: store.cancelScan)
                     .padding(12)
             }
         } detail: {
             Group {
                 switch selection ?? .overview {
-                case .overview: OverviewView(store: store)
-                case .skills: SkillBrowserView(store: store)
-                case .mcpServers: MCPBrowserView(store: store)
+                case .overview: OverviewView(store: store) { destination, client, risksOnly in
+                    if let client {
+                        switch destination {
+                        case .skills: skillClientFilter = client
+                        case .mcpServers: mcpClientFilter = client
+                        default: break
+                        }
+                    }
+                    if destination == .mcpServers { mcpRiskOnly = risksOnly }
+                    selection = destination
+                }
+                case .skills: SkillBrowserView(store: store, clientFilter: $skillClientFilter)
+                case .mcpServers: MCPBrowserView(store: store, clientFilter: $mcpClientFilter, riskOnly: $mcpRiskOnly)
                 case .clients: ClientsView(snapshot: store.snapshot)
                 case .workspaces: WorkspacesView(store: store)
                 case .diagnostics: DiagnosticsView(snapshot: store.snapshot)
@@ -69,11 +83,17 @@ struct ContentView: View {
                     SettingsLink {
                         Label("Settings", systemImage: "gearshape")
                     }
+                    Button { showInspector.toggle() } label: {
+                        Label("Inspector", systemImage: "sidebar.right")
+                    }
                 }
             }
         }
         .task {
             if autoRescan { store.scan() }
+        }
+        .inspector(isPresented: $showInspector) {
+            InventoryInspectorView(snapshot: store.snapshot, isScanning: store.isScanning, lastScanDuration: store.lastScanDuration)
         }
     }
 }
@@ -81,12 +101,19 @@ struct ContentView: View {
 private struct ScanStatusView: View {
     let snapshot: InventorySnapshot
     let isScanning: Bool
+    let cancel: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if isScanning {
-                ProgressView("Scanning sources…")
-                    .controlSize(.small)
+                HStack(spacing: 8) {
+                    ProgressView("Scanning sources…")
+                        .controlSize(.small)
+                    Spacer()
+                    Button("Cancel", action: cancel)
+                        .buttonStyle(.borderless)
+                        .font(.caption)
+                }
             } else {
                 Label("Read-only inventory", systemImage: "lock.shield")
                     .font(.caption.weight(.medium))
@@ -100,6 +127,7 @@ private struct ScanStatusView: View {
 
 private struct OverviewView: View {
     @Bindable var store: InventoryStore
+    let onNavigate: (SidebarSection, AgentClient?, Bool) -> Void
 
     var body: some View {
         ScrollView {
@@ -113,10 +141,43 @@ private struct OverviewView: View {
                 }
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 14)], spacing: 14) {
-                    MetricCard(title: "Skills", value: store.snapshot.skills.count, symbol: "sparkles", tint: .purple)
-                    MetricCard(title: "MCP configurations", value: store.snapshot.mcps.count, symbol: "point.3.connected.trianglepath.dotted", tint: .blue, usesMCPLogo: true)
-                    MetricCard(title: "Active clients", value: store.snapshot.activeClients.count, symbol: "apps.iphone", tint: .orange)
-                    MetricCard(title: "Workspaces", value: store.workspaces.count, symbol: "folder", tint: .green)
+                    Button { onNavigate(.skills, nil, false) } label: {
+                        MetricCard(title: "Skills", value: store.snapshot.uniqueSkillCount, symbol: "sparkles", tint: .purple)
+                    }
+                    .buttonStyle(.plain)
+                    Button { onNavigate(.mcpServers, nil, false) } label: {
+                        MetricCard(title: "MCP configurations", value: store.snapshot.uniqueMCPCount, symbol: "point.3.connected.trianglepath.dotted", tint: .blue, usesMCPLogo: true)
+                    }
+                    .buttonStyle(.plain)
+                    Button { onNavigate(.clients, nil, false) } label: {
+                        MetricCard(title: "Active clients", value: store.snapshot.activeClients.count, symbol: "apps.iphone", tint: .orange)
+                    }
+                    .buttonStyle(.plain)
+                    Button { onNavigate(.workspaces, nil, false) } label: {
+                        MetricCard(title: "Workspaces", value: store.workspaces.count, symbol: "folder", tint: .green)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                GroupBox("Review signals") {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 14)], spacing: 14) {
+                        Button { onNavigate(.diagnostics, nil, false) } label: {
+                            MetricCard(title: "Diagnostics", value: store.snapshot.diagnostics.count, symbol: "exclamationmark.triangle", tint: .orange)
+                        }
+                        .buttonStyle(.plain)
+                        Button { onNavigate(.diagnostics, nil, false) } label: {
+                            MetricCard(title: "Invalid artifacts", value: store.snapshot.invalidCount, symbol: "xmark.octagon", tint: .red)
+                        }
+                        .buttonStyle(.plain)
+                        Button { onNavigate(.mcpServers, nil, true) } label: {
+                            MetricCard(title: "Secret-risk values", value: store.snapshot.secretRiskCount, symbol: "eye.slash", tint: .orange)
+                        }
+                        .buttonStyle(.plain)
+                        Button { onNavigate(.mcpServers, nil, false) } label: {
+                            MetricCard(title: "Disabled artifacts", value: store.snapshot.disabledCount, symbol: "pause.circle", tint: .secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
 
                 GroupBox("Safety boundary") {
@@ -147,6 +208,10 @@ private struct OverviewView: View {
                     }
                     .padding(4)
                 }
+
+                Text("Last scan: \(store.snapshot.scannedAt.formatted(date: .abbreviated, time: .shortened)) · \(store.snapshot.scannedSources) sources read · static results are unverified")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             .padding(28)
         }
@@ -372,6 +437,16 @@ struct SettingsView: View {
 
             KeybindingsSettingsView()
                 .tabItem { Label("Keybindings", systemImage: "keyboard") }
+
+            Form {
+                LabeledContent("Version", value: BuildInfo.version)
+                LabeledContent("Build", value: BuildInfo.build)
+                Text("Runtime MCP probing, config editing, and network access are intentionally not part of this build. Static sources are shown with evidence and redaction instead.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(20)
+            .tabItem { Label("Advanced", systemImage: "slider.horizontal.3") }
         }
         .frame(width: 600, height: 420)
     }

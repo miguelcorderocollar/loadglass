@@ -2,8 +2,8 @@ import SwiftUI
 
 struct SkillBrowserView: View {
     @Bindable var store: InventoryStore
+    @Binding var clientFilter: AgentClient?
     @State private var search = ""
-    @State private var client: AgentClient?
     @State private var scope: InventoryScope?
     @State private var favoritesOnly = false
     @State private var detailSkill: SkillItem?
@@ -11,7 +11,7 @@ struct SkillBrowserView: View {
     private var items: [SkillItem] {
         store.snapshot.skills.filter { item in
             let matchesSearch = search.isEmpty || item.name.localizedCaseInsensitiveContains(search) || item.summary.localizedCaseInsensitiveContains(search) || item.path.localizedCaseInsensitiveContains(search)
-            let matchesClient = client.map { item.supports($0) } ?? true
+            let matchesClient = clientFilter.map { item.supports($0) } ?? true
             return matchesSearch && matchesClient && (scope == nil || item.scope == scope) && (!favoritesOnly || store.isFavorite(item))
         }
         .sorted { left, right in
@@ -24,7 +24,7 @@ struct SkillBrowserView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            InventoryFilterBar(client: $client, scope: $scope, favoritesOnly: $favoritesOnly)
+            InventoryFilterBar(client: $clientFilter, scope: $scope, favoritesOnly: $favoritesOnly)
             List(items) { item in
                 Button {
                     detailSkill = item
@@ -64,6 +64,7 @@ private struct SkillRow: View {
                     ClientBadge(client: item.primaryClient)
                     CompatibleClientLogos(clients: item.compatibleClients)
                     ScopeBadge(scope: item.scope)
+                    StatusBadge(status: item.status)
                     if let version = item.version { Text("v\(version)").font(.caption).foregroundStyle(.secondary) }
                 }
             }
@@ -79,6 +80,13 @@ private struct SkillDetailView: View {
     @State private var confirmTrash = false
 
     private var folderNodes: [FolderNode] { FolderOutline.load(forSkillAt: skill.path) }
+    private var occurrences: [SkillItem] {
+        store.snapshot.skills.filter { $0.name.caseInsensitiveCompare(skill.name) == .orderedSame }
+    }
+    private var relatedDiagnostics: [InventoryDiagnostic] {
+        let folderPath = URL(fileURLWithPath: skill.path).deletingLastPathComponent().path
+        return store.snapshot.diagnostics.filter { $0.path == skill.path || $0.path == folderPath }
+    }
 
     var body: some View {
         ScrollView {
@@ -91,6 +99,7 @@ private struct SkillDetailView: View {
                         HStack(spacing: 8) {
                             ClientBadge(client: skill.primaryClient)
                             CompatibleClientLogos(clients: skill.compatibleClients, logoSize: 18, showsLabel: true)
+                            StatusBadge(status: skill.status, emphasis: true)
                         }
                     }
                     Spacer()
@@ -112,6 +121,41 @@ private struct SkillDetailView: View {
                         if let hint = skill.sourceHint { MetadataRow(label: "Source", value: hint) }
                     }
                     .padding(4)
+                }
+
+                GroupBox("Occurrences") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("This name appears in \(occurrences.count) discovered location\(occurrences.count == 1 ? "" : "s").")
+                            .foregroundStyle(.secondary)
+                        ForEach(occurrences) { occurrence in
+                            HStack(alignment: .top, spacing: 8) {
+                                ClientLogo(client: occurrence.primaryClient, size: 18)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(occurrence.path).font(.caption.monospaced()).textSelection(.enabled)
+                                    HStack(spacing: 8) {
+                                        ScopeBadge(scope: occurrence.scope)
+                                        StatusBadge(status: occurrence.status)
+                                        if occurrence.isSymlink { Label("Symlink", systemImage: "link") }
+                                    }
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    .padding(4)
+                }
+
+                if !relatedDiagnostics.isEmpty {
+                    GroupBox("Supporting diagnostics") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(relatedDiagnostics) { diagnostic in
+                                Label(diagnostic.message, systemImage: diagnostic.severity == .error ? "xmark.octagon" : "exclamationmark.triangle")
+                                    .font(.caption)
+                            }
+                        }
+                        .padding(4)
+                    }
                 }
 
                 GroupBox("Location") {

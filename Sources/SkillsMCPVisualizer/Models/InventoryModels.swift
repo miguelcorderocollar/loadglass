@@ -38,7 +38,7 @@ enum InventoryScope: String, Codable, CaseIterable, Sendable {
 
 enum ArtifactStatus: String, Codable, Sendable {
     case available = "Available"
-    case configured = "Configured"
+    case configured = "Configured / unverified"
     case disabled = "Disabled"
     case invalid = "Invalid"
     case inaccessible = "Inaccessible"
@@ -118,7 +118,7 @@ struct SkillItem: Identifiable, Hashable, Sendable {
     }
 }
 
-enum MCPTransport: String, Sendable {
+enum MCPTransport: String, Codable, Hashable, Sendable {
     case stdio = "stdio"
     case http = "HTTP"
     case sse = "SSE"
@@ -147,6 +147,10 @@ struct MCPItem: Identifiable, Hashable, Sendable {
     let path: String
     let workspaceName: String?
     let details: [String]
+    let environmentKeys: [String]
+    let headerKeys: [String]
+    let queryKeys: [String]
+    let hasSecretRisk: Bool
 
     init(
         name: String,
@@ -157,7 +161,11 @@ struct MCPItem: Identifiable, Hashable, Sendable {
         endpoint: String,
         path: String,
         workspaceName: String? = nil,
-        details: [String] = []
+        details: [String] = [],
+        environmentKeys: [String] = [],
+        headerKeys: [String] = [],
+        queryKeys: [String] = [],
+        hasSecretRisk: Bool = false
     ) {
         self.id = UUID()
         self.name = name
@@ -169,6 +177,10 @@ struct MCPItem: Identifiable, Hashable, Sendable {
         self.path = path
         self.workspaceName = workspaceName
         self.details = details
+        self.environmentKeys = environmentKeys
+        self.headerKeys = headerKeys
+        self.queryKeys = queryKeys
+        self.hasSecretRisk = hasSecretRisk
     }
 }
 
@@ -208,6 +220,18 @@ struct InventorySnapshot: Sendable {
         AgentClient.allCases.filter { client in
             skills.contains(where: { $0.supports(client) }) || mcps.contains(where: { $0.client == client })
         }
+    }
+
+    var invalidCount: Int {
+        skills.filter { $0.status == .invalid }.count + mcps.filter { $0.status == .invalid }.count
+    }
+
+    var disabledCount: Int {
+        skills.filter { $0.status == .disabled }.count + mcps.filter { $0.status == .disabled }.count
+    }
+
+    var secretRiskCount: Int {
+        mcps.filter(\.hasSecretRisk).count
     }
 }
 
