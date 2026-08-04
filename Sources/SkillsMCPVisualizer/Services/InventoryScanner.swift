@@ -151,7 +151,7 @@ struct InventoryScanner {
     }
 
     private func globalMCPConfigSources(for client: AgentClient) -> [URL] {
-        sourceRegistry.globalMCPConfigSources(home: homeDirectory, environment: environment)[client] ?? []
+        sourceRegistry.globalMCPConfigSources(home: homeDirectory, environment: environment, fileManager: fileManager)[client] ?? []
     }
 
     private func projectMCPConfigPaths(for client: AgentClient) -> [String] {

@@ -81,14 +81,19 @@ struct ClientSourceRegistry: Sendable {
         }
     }
 
-    func globalMCPConfigSources(home: URL, environment: [String: String]) -> [AgentClient: [URL]] {
+    func globalMCPConfigSources(home: URL, environment: [String: String], fileManager: FileManager = .default) -> [AgentClient: [URL]] {
         let configHome = environment["XDG_CONFIG_HOME"].map(URL.init(fileURLWithPath:))
             ?? home.appendingPathComponent(".config", isDirectory: true)
+        let vscodeUserDirectory = home.appendingPathComponent("Library/Application Support/Code/User", isDirectory: true)
+        let vscodeProfilesDirectory = vscodeUserDirectory.appendingPathComponent("profiles", isDirectory: true)
+        let vscodeProfileConfigs = ((try? fileManager.contentsOfDirectory(at: vscodeProfilesDirectory, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? [])
+            .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+            .map { $0.appendingPathComponent("mcp.json") }
         return [
             .codex: [environment["CODEX_HOME"].map { URL(fileURLWithPath: $0).appendingPathComponent("config.toml") } ?? home.appendingPathComponent(".codex/config.toml")],
             .claude: [environment["CLAUDE_CONFIG_DIR"].map { URL(fileURLWithPath: $0).appendingPathComponent(".claude.json") } ?? home.appendingPathComponent(".claude.json")],
             .cursor: [home.appendingPathComponent(".cursor/mcp.json")],
-            .vscode: [home.appendingPathComponent("Library/Application Support/Code/User/mcp.json")],
+            .vscode: [vscodeUserDirectory.appendingPathComponent("mcp.json")] + vscodeProfileConfigs,
             .copilot: [environment["COPILOT_HOME"].map { URL(fileURLWithPath: $0).appendingPathComponent("mcp-config.json") } ?? home.appendingPathComponent(".copilot/mcp-config.json")],
             .opencode: environment["OPENCODE_CONFIG"].map { [URL(fileURLWithPath: $0)] } ?? [
                 configHome.appendingPathComponent("opencode/opencode.json"),

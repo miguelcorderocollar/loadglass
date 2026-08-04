@@ -130,7 +130,7 @@ import Testing
     #expect(result.issues.map(\.code) == ["mcp.cursor.schema.missing_mcpServers"])
 }
 
-@Test func clientSourceRegistryCoversSupportedFamiliesAndOverrides() {
+@Test func clientSourceRegistryCoversSupportedFamiliesAndOverrides() throws {
     let registry = ClientSourceRegistry()
     let home = URL(fileURLWithPath: "/fixture/home", isDirectory: true)
     let environment = [
@@ -153,6 +153,13 @@ import Testing
     #expect(Set(projectSources.map(\.primaryClient)) == Set([AgentClient.codex, .claude, .cursor, .copilot, .opencode, .cowork]))
     #expect(registry.projectMCPConfigPaths(for: .copilot) == [".mcp.json", ".github/mcp.json"])
     #expect(registry.projectMCPConfigPaths(for: .cowork).isEmpty)
+
+    let profileHome = FileManager.default.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-vscode-profile-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: profileHome) }
+    let profileDirectory = profileHome.appendingPathComponent("Library/Application Support/Code/User/profiles/profile-one", isDirectory: true)
+    try FileManager.default.createDirectory(at: profileDirectory, withIntermediateDirectories: true)
+    let profileSources = registry.globalMCPConfigSources(home: profileHome, environment: [:], fileManager: .default)[.vscode] ?? []
+    #expect(profileSources.contains { $0.path.hasSuffix("profiles/profile-one/mcp.json") })
 }
 
 @Test func skillsLockParserRetainsSafeProvenanceAndRedactsCanaries() {

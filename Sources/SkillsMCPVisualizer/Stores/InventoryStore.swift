@@ -63,16 +63,29 @@ final class InventoryStore {
         logger.info("Started read-only inventory scan for \(workspaceSnapshot.count, privacy: .public) workspaces and \(coworkRootSnapshot.count, privacy: .public) authorized Cowork roots")
 
         scanTask = Task { [workspaceSnapshot, coworkRootSnapshot] in
+            defer {
+                isScanning = false
+                scanTask = nil
+                if scanRequestedWhileBusy {
+                    scanRequestedWhileBusy = false
+                    scan()
+                }
+            }
             do {
-                let result = try await Task.detached(priority: .userInitiated) {
+                let worker = Task.detached(priority: .userInitiated) {
                     try InventoryScanner().scan(
                         workspaces: workspaceSnapshot,
                         authorizedCoworkSkillRoots: coworkRootSnapshot,
                         cache: cacheSnapshot,
                         invalidatedPaths: invalidatedPaths
                     )
-                }.value
-                guard !Task.isCancelled else { return }
+                }
+                let result = try await withTaskCancellationHandler {
+                    try await worker.value
+                } onCancel: {
+                    worker.cancel()
+                }
+                try Task.checkCancellation()
                 snapshot = result
                 let duration = Date().timeIntervalSince(startedAt)
                 lastScanDuration = duration
@@ -93,12 +106,6 @@ final class InventoryStore {
             } catch {
                 scanError = "Inventory scan failed: \(error.localizedDescription)"
                 logger.error("Inventory scan failed: \(error.localizedDescription, privacy: .public)")
-            }
-            isScanning = false
-            scanTask = nil
-            if scanRequestedWhileBusy {
-                scanRequestedWhileBusy = false
-                scan()
             }
         }
     }
