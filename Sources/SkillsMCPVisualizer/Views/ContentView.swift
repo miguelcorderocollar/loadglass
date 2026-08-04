@@ -34,17 +34,16 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             List(SidebarSection.allCases, selection: $selection) { section in
-                if section == .mcpServers {
-                    HStack(spacing: 8) {
+                SidebarRow(title: section.rawValue) {
+                    if section == .mcpServers {
                         ProtocolLogo(size: 16)
-                        Text(section.rawValue)
+                    } else {
+                        Image(systemName: section.symbolName)
                     }
-                    .tag(section)
-                } else {
-                    Label(section.rawValue, systemImage: section.symbolName)
-                        .tag(section)
                 }
+                .tag(section)
             }
+            .listStyle(.sidebar)
             .navigationTitle("Inventory")
             .safeAreaInset(edge: .bottom) {
                 ScanStatusView(snapshot: store.snapshot, isScanning: store.isScanning, automaticMessage: store.automaticRescanMessage, cancel: store.cancelScan)
@@ -101,6 +100,22 @@ struct ContentView: View {
         .inspector(isPresented: $showInspector) {
             InventoryInspectorView(snapshot: store.snapshot, isScanning: store.isScanning, lastScanDuration: store.lastScanDuration)
         }
+    }
+}
+
+private struct SidebarRow<Icon: View>: View {
+    let title: String
+    @ViewBuilder let icon: () -> Icon
+
+    var body: some View {
+        HStack(spacing: 10) {
+            icon()
+                .frame(width: 18, height: 18)
+
+            Text(title)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .contentShape(Rectangle())
     }
 }
 
