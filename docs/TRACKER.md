@@ -23,6 +23,15 @@ Priority for this run was the safe, high-value path from local discovery to inve
 
 Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph remain deferred until parser schemas, provenance, and client-specific resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
 
+Remaining priority order:
+
+1. Finish typed parser/client-adapter boundaries and fixture matrices for the six supported client families, including lockfile provenance and client-specific schema diagnostics.
+2. Add sanitized rebuildable persistence, metadata/content reuse, and targeted invalidation on top of the current bounded watcher.
+3. Finish the comparison matrix, diagnostics filtering, per-window state restoration, and accessibility acceptance checks.
+4. Add profile/plugin/managed sources only where stable local manifests provide evidence; keep runtime-only providers explicit.
+5. Consider graph visualization after resolution evidence is complete; it is an analytical enhancement, not a prerequisite for the current list/detail/export workflow.
+6. Keep Phase 8 probing outside the core release until its separate consent and process/network security review is approved.
+
 ## Current review slice — implemented and locally verified
 
 This section records the usable app that exists today. It is intentionally separate from phase gates: the broader phases require fixtures, adapter boundaries, provenance, precedence resolution, and security test evidence that are not yet implemented.
