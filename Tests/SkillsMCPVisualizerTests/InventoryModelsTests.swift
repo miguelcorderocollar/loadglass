@@ -637,6 +637,7 @@ private final class ScanProgressGate: @unchecked Sendable {
     )
     #expect(marketplace.value?.marketplace.name == "fixture-marketplace")
     #expect(marketplace.value?.marketplace.pluginNames == ["fixture-plugin", "remote-plugin"])
+    #expect(marketplace.value?.marketplace.catalogLoaded == true)
     #expect(marketplace.value?.plugins.first?.sourceKind == .local)
     #expect(marketplace.value?.plugins.last?.sourceKind == .npm)
 }
@@ -655,7 +656,7 @@ private final class ScanProgressGate: @unchecked Sendable {
     try fileManager.createDirectory(at: marketplaceDirectory, withIntermediateDirectories: true)
     try fileManager.createDirectory(at: codexPlugin.appendingPathComponent(".codex-plugin", isDirectory: true), withIntermediateDirectories: true)
     try fileManager.createDirectory(at: codexPlugin.appendingPathComponent("skills", isDirectory: true), withIntermediateDirectories: true)
-    try fileManager.createDirectory(at: copilotPlugin, withIntermediateDirectories: true)
+    try fileManager.createDirectory(at: copilotPlugin.appendingPathComponent("skills/copilot-skill", isDirectory: true), withIntermediateDirectories: true)
     try fileManager.createDirectory(at: vscodePlugin, withIntermediateDirectories: true)
     try fileManager.createDirectory(at: openCodePlugins, withIntermediateDirectories: true)
     try fileManager.createDirectory(at: vscodeSettingsDirectory, withIntermediateDirectories: true)
@@ -669,6 +670,15 @@ private final class ScanProgressGate: @unchecked Sendable {
     try Data("""
     {"name":"copilot-fixture","description":"Copilot fixture","mcpServers":".mcp.json"}
     """.utf8).write(to: copilotPlugin.appendingPathComponent("plugin.json"))
+    try Data(#"{"mcpServers":{"copilot-mcp":{"command":"copilot-mcp"}}}"#.utf8).write(to: copilotPlugin.appendingPathComponent(".mcp.json"))
+    try Data("""
+    ---
+    name: copilot-skill
+    description: Bundled fixture skill
+    ---
+
+    # Copilot fixture
+    """.utf8).write(to: copilotPlugin.appendingPathComponent("skills/copilot-skill/SKILL.md"))
     try Data("""
     {"name":"vscode-fixture","description":"VS Code fixture"}
     """.utf8).write(to: vscodePlugin.appendingPathComponent("plugin.json"))
@@ -679,8 +689,19 @@ private final class ScanProgressGate: @unchecked Sendable {
     let snapshot = try InventoryScanner(homeDirectory: root, environment: [:], includeSystemSources: false).scan(workspaces: [])
     #expect(snapshot.marketplaces.contains { $0.name == "fixture-marketplace" && $0.client == .codex })
     #expect(snapshot.marketplaces.contains { $0.name == "fixture-marketplace" && $0.client == .vscode && !$0.isLocal })
+    #expect(snapshot.marketplaces.contains { $0.name == "fixture-marketplace" && $0.client == .vscode && !$0.catalogLoaded })
     #expect(snapshot.plugins.contains { $0.name == "codex-fixture" && !$0.isInstalled && $0.marketplaceName == "fixture-marketplace" })
     #expect(snapshot.plugins.contains { $0.name == "copilot-fixture" && $0.supports(.vscode) })
+    let installedCopilot = try #require(snapshot.plugins.first { $0.name == "copilot-fixture" && $0.isInstalled })
+    #expect(installedCopilot.marketplaceName == "fixture-marketplace")
+    let bundledSkill = try #require(snapshot.skills.first { $0.name == "copilot-skill" })
+    #expect(bundledSkill.origin == .plugin)
+    #expect(snapshot.activePlugins(containing: bundledSkill).contains { $0.id == installedCopilot.id })
+    let bundledMCP = try #require(snapshot.mcps.first { $0.name == "copilot-mcp" })
+    #expect(bundledMCP.origin == .plugin)
+    #expect(snapshot.activePlugins(containing: bundledMCP).contains { $0.id == installedCopilot.id })
+    #expect(snapshot.bundledSkills(for: installedCopilot).contains { $0.id == bundledSkill.id })
+    #expect(snapshot.bundledMCPs(for: installedCopilot).contains { $0.id == bundledMCP.id })
     #expect(snapshot.plugins.contains { $0.name == "vscode-fixture" && $0.status == .disabled })
     #expect(snapshot.plugins.contains { $0.name == "fixture" && $0.primaryClient == .opencode })
     #expect(snapshot.plugins.contains { $0.name == "opencode-fixture@1.0.0" && $0.sourceKind == .npm })

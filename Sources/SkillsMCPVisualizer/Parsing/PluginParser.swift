@@ -137,6 +137,7 @@ extension InventoryParser {
             path: path,
             source: source.map(redactPluginSource),
             pluginNames: plugins.map(\.name),
+            catalogLoaded: isLocal,
             isLocal: isLocal,
             isRegistered: isRegistered,
             origin: origin

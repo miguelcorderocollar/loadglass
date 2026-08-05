@@ -6,7 +6,7 @@ struct SkillBrowserView: View {
     @SceneStorage("skills-mcp-visualizer.skills-search") private var search = ""
     @SceneStorage("skills-mcp-visualizer.skills-scope") private var scopeRaw = ""
     @SceneStorage("skills-mcp-visualizer.skills-favorites-only") private var favoritesOnly = false
-    @State private var detailSkill: SkillItem?
+    @State private var selectedSkillID: UUID?
 
     private var selectedScope: InventoryScope? { scopeRaw.isEmpty ? nil : InventoryScope(rawValue: scopeRaw) }
 
@@ -32,27 +32,34 @@ struct SkillBrowserView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            InventoryFilterBar(client: $clientFilter, scope: scopeBinding, favoritesOnly: $favoritesOnly)
-            List(items) { item in
-                Button {
-                    detailSkill = item
-                } label: {
-                    SkillRow(item: item, favorite: store.isFavorite(item))
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                InventoryFilterBar(client: $clientFilter, scope: scopeBinding, favoritesOnly: $favoritesOnly)
+                List(selection: $selectedSkillID) {
+                    ForEach(items) { item in
+                        SkillRow(item: item, favorite: store.isFavorite(item))
+                            .tag(item.id)
+                            .contextMenu { SkillActions(skill: item, store: store) }
+                    }
                 }
-                .buttonStyle(.plain)
-                .contextMenu { SkillActions(skill: item, store: store) }
+                .listStyle(.inset)
+                .overlay { EmptyState(count: items.count, title: "No skills match", message: "Adjust the filters, add a workspace, or check that skill folders contain SKILL.md.", symbol: "sparkles") }
             }
-            .overlay { EmptyState(count: items.count, title: "No skills match", message: "Adjust the filters, add a workspace, or check that skill folders contain SKILL.md.", symbol: "sparkles") }
+            .frame(maxWidth: .infinity)
+
+            if let selectedSkill {
+                Divider()
+                SkillDetailView(skill: selectedSkill, store: store)
+                    .frame(minWidth: 390, idealWidth: 520, maxWidth: 680)
+            }
         }
         .searchable(text: $search, prompt: "Search skills")
         .navigationTitle("Skills (\(store.snapshot.skills.count))")
-        .sheet(item: $detailSkill) { skill in
-            NavigationStack {
-                SkillDetailView(skill: skill, store: store)
-            }
-            .frame(minWidth: 620, minHeight: 560)
-        }
+    }
+
+    private var selectedSkill: SkillItem? {
+        guard let selectedSkillID else { return nil }
+        return items.first { $0.id == selectedSkillID } ?? store.snapshot.skills.first { $0.id == selectedSkillID }
     }
 }
 
@@ -83,7 +90,6 @@ private struct SkillRow: View {
 }
 
 private struct SkillDetailView: View {
-    @Environment(\.dismiss) private var dismiss
     let skill: SkillItem
     @Bindable var store: InventoryStore
     @State private var confirmTrash = false
@@ -97,6 +103,10 @@ private struct SkillDetailView: View {
     private var relatedDiagnostics: [InventoryDiagnostic] {
         let folderPath = URL(fileURLWithPath: skill.path).deletingLastPathComponent().path
         return store.snapshot.diagnostics.filter { $0.path == skill.path || $0.path == folderPath }
+    }
+
+    private var relatedPlugins: [PluginItem] {
+        store.snapshot.activePlugins(containing: skill)
     }
 
     var body: some View {
@@ -142,6 +152,21 @@ private struct SkillDetailView: View {
                         }
                     }
                     .padding(4)
+                }
+
+                GroupBox("Related active plugins") {
+                    if relatedPlugins.isEmpty {
+                        Text("This skill is not currently linked to an active installed plugin.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(relatedPlugins) { plugin in
+                                InventoryRelationshipRow(name: plugin.name, detail: plugin.path, symbol: "puzzlepiece.extension")
+                            }
+                        }
+                        .padding(4)
+                    }
                 }
 
                 GroupBox("Canonical target and provenance") {
@@ -290,11 +315,6 @@ private struct SkillDetailView: View {
             .padding(28)
         }
         .navigationTitle(skill.name)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Done") { dismiss() }
-            }
-        }
         .confirmationDialog("Move \(skill.name) to the Trash?", isPresented: $confirmTrash, titleVisibility: .visible) {
             Button("Move to Trash", role: .destructive) { store.trashSkill(skill) }
         } message: {

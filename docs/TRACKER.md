@@ -3,7 +3,7 @@
 This is the canonical implementation tracker for `/goal` runs.
 
 Last updated: 2026-08-05
-Current status: typed parsing, client source discovery, plugin/marketplace evidence, fixture diagnostics, lockfile provenance, OpenCode field-level merge evidence, and a static client-adapter loadability registry are now in place; bundled child-artifact attribution, policy coverage, graph, and runtime probing remain in progress or intentionally deferred.
+Current status: typed parsing, client source discovery, plugin/marketplace evidence, installed-vs-catalog filtering, marketplace membership, bundled child-artifact relationships, fixture diagnostics, lockfile provenance, OpenCode field-level merge evidence, and a static client-adapter loadability registry are now in place; policy coverage, graph, and runtime probing remain in progress or intentionally deferred.
 
 ## Plugin and marketplace research — 2026-08-05
 
@@ -25,7 +25,10 @@ Implemented in this slice:
 - [x] Parse JSON/JSONC plugin manifests and marketplace catalogs with bounded reads and typed diagnostics.
 - [x] Discover known local plugin roots and settings for Codex, Claude Code, Copilot CLI, VS Code, and OpenCode; preserve Cursor/Cowork remote-only limitations.
 - [x] Add Plugins & Marketplaces UI, client-detail support notes, sanitized export, versioned cache round-trip, and fixture coverage.
-- [ ] Attribute bundled plugin skills and MCP entries as child occurrences; this remains a follow-up because each client’s component paths and activation/precedence rules differ.
+- [x] Distinguish installed plugins from catalog-only entries by default, retain known catalog totals versus unfetched totals, and provide separate Plugins/Marketplaces/All views with client, scope, marketplace, capability, search, and catalog filters.
+- [x] Match installed Claude/Copilot marketplace paths and show every catalog plugin inside its marketplace, including installed state.
+- [x] Attribute local bundled `SKILL.md` and plugin MCP configuration occurrences to active installed plugins; show the relationship in both plugin details and skill/MCP details. Catalog-only entries never create active child occurrences.
+- [x] Replace skill/MCP popups with conditional right-side details panes; the pane is absent until an item is selected, and nested browser lists use native inset styling so the root sidebar remains visible.
 
 ## 2026-08-04 execution note
 
@@ -57,14 +60,14 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Add client detail evidence with static source rules, observed paths, version/runtime boundaries, suggested next steps, and official documentation links.
 - [x] Add deterministic mid-scan cancellation coverage with a bounded fixture and progress gate; full UI automation remains blocked by the local accessibility bridge.
 
-Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Bundled plugin child artifacts, profiles, managed policy, and graph remain deferred where stable local evidence or client-specific resolution is still missing; the implemented plugin surface labels those gaps rather than implying runtime support.
+Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Profiles, managed policy, remote-only catalog contents, and graph remain deferred where stable local evidence or client-specific resolution is still missing; the implemented plugin surface labels those gaps rather than implying runtime support.
 
 Remaining priority order:
 
-1. Complete per-client loadability/replacement behavior and remaining source fixtures on top of the typed parser/source-registry baseline; plugin/marketplace package evidence is implemented, while bundled child artifacts and managed state remain conditional on stable manifests.
+1. Complete per-client loadability/replacement behavior and remaining source fixtures on top of the typed parser/source-registry baseline; local plugin/catalog and bundled-child evidence is implemented, while managed and remote-only state remains conditional on stable local manifests.
 2. Verify cancellation consistency under UI automation; bounded sequential scanning, source progress, and signposts are implemented, while parallel task groups remain intentionally unnecessary for this read-only workload.
 3. Finish formal accessibility acceptance checks and the remaining diagnostics/workspace interaction polish; the comparison matrix, diagnostics filters, and scene state persistence are implemented.
-4. Add profile/managed sources and bundled plugin child artifacts only where stable local manifests provide evidence; keep runtime-only providers explicit.
+4. Add profile/managed sources only where stable local manifests provide evidence; keep runtime-only providers explicit.
 5. Consider graph visualization after resolution evidence is complete; it is an analytical enhancement, not a prerequisite for the current list/detail/export workflow.
 6. Keep Phase 8 probing outside the core release until its separate consent and process/network security review is approved.
 
@@ -605,7 +608,7 @@ The implemented review slice covers the primary list/detail journeys and static 
 
 ## Phase 6 — plugin, extension, profile, and managed coverage
 
-This phase is partially implemented. Stable local plugin manifests/catalogs now produce static package evidence; bundled child artifacts, profile registries, managed policy, and runtime-only providers remain explicit follow-ups.
+This phase is partially implemented. Stable local plugin manifests/catalogs now produce static package evidence, installed-vs-catalog filtering, marketplace membership, and local bundled skill/MCP relationships; profile registries, managed policy, and runtime-only providers remain explicit follow-ups.
 
 - [ ] Resolve VS Code profile registry paths through stable local metadata.
 - [ ] Show per-profile skills/MCP and local-vs-remote state.
@@ -620,6 +623,8 @@ This phase is partially implemented. Stable local plugin manifests/catalogs now 
 - [x] Investigate Codex plugin/app mapping manifests and local marketplace roots.
 - [x] Implement Codex local plugin manifest/catalog indexing and explicit workspace/runtime gaps.
 - [x] Parse OpenCode local plugin files and config package references; record that its ecosystem is not a local marketplace registry.
+- [x] Keep catalog-only plugins out of the default installed view while exposing the catalog total and marketplace membership when known.
+- [x] Show local bundled skill/MCP relationships for active installed plugins in both directions; catalog-only entries do not create active child occurrences.
 - [ ] Parse readable enterprise/admin restrictions for each client.
 - [ ] Mark enforced sources non-editable.
 - [x] Add plugin catalog-only/installed/disabled/version fixtures.
@@ -629,6 +634,7 @@ This phase is partially implemented. Stable local plugin manifests/catalogs now 
 
 - [x] Every supported plugin occurrence identifies package, version, manifest/provider, and enabled state when available.
 - [x] Runtime-only sources are visible as limitations, not silently omitted or fabricated.
+- [x] Installed-vs-catalog state, marketplace plugin membership, and conditional list/detail panes are visible in the static UI.
 - [ ] Profiles and managed policy influence effective state correctly.
 
 ## Phase 7 — graph and sanitized export

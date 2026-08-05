@@ -112,6 +112,8 @@ struct InventoryScanner {
                     scope: source.scope,
                     workspaceName: nil,
                     plugins: &plugins,
+                    skills: &skills,
+                    mcps: &mcps,
                     marketplaces: &marketplaces,
                     diagnostics: &diagnostics,
                     sourceCount: &sourceCount
@@ -137,6 +139,8 @@ struct InventoryScanner {
                     sourceKind: .local,
                     origin: source.origin,
                     plugins: &plugins,
+                    skills: &skills,
+                    mcps: &mcps,
                     diagnostics: &diagnostics,
                     sourceCount: &sourceCount
                 )
@@ -152,6 +156,8 @@ struct InventoryScanner {
                     sourceKind: .local,
                     origin: source.origin,
                     plugins: &plugins,
+                    skills: &skills,
+                    mcps: &mcps,
                     diagnostics: &diagnostics,
                     sourceCount: &sourceCount
                 )
@@ -169,6 +175,8 @@ struct InventoryScanner {
                     workspaceName: nil,
                     hint: marketplaceSource.hint,
                     plugins: &plugins,
+                    skills: &skills,
+                    mcps: &mcps,
                     marketplaces: &marketplaces,
                     diagnostics: &diagnostics,
                     sourceCount: &sourceCount
@@ -183,6 +191,8 @@ struct InventoryScanner {
                     isLocal: true,
                     isRegistered: true,
                     plugins: &plugins,
+                    skills: &skills,
+                    mcps: &mcps,
                     marketplaces: &marketplaces,
                     diagnostics: &diagnostics,
                     sourceCount: &sourceCount
@@ -273,6 +283,8 @@ struct InventoryScanner {
                     isLocal: true,
                     isRegistered: true,
                     plugins: &plugins,
+                    skills: &skills,
+                    mcps: &mcps,
                     marketplaces: &marketplaces,
                     diagnostics: &diagnostics,
                     sourceCount: &sourceCount
@@ -303,6 +315,8 @@ struct InventoryScanner {
                         sourceKind: .local,
                         origin: .plugin,
                         plugins: &plugins,
+                        skills: &skills,
+                        mcps: &mcps,
                         diagnostics: &diagnostics,
                         sourceCount: &sourceCount
                     )
@@ -499,15 +513,19 @@ struct InventoryScanner {
         isInstalled: Bool = true,
         origin: InventoryOrigin,
         plugins: inout [PluginItem],
+        skills: inout [SkillItem],
+        mcps: inout [MCPItem],
         diagnostics: inout [InventoryDiagnostic],
         sourceCount: inout Int
     ) throws {
         guard directoryExists(directory) else { return }
         sourceCount += 1
         let manifests = try boundedPluginManifestPaths(in: directory, maximumDepth: 6)
+        var scannedBundledRoots = Set<String>()
         for manifest in manifests {
             try Task.checkCancellation()
             let pluginRoot = pluginRoot(for: manifest)
+            let effectiveMarketplaceName = marketplaceName ?? inferredMarketplaceName(for: pluginRoot, client: client)
             guard let text = boundedText(at: manifest, client: client, diagnostics: &diagnostics) else { continue }
             let result = parser.parsePluginManifest(
                 text,
@@ -517,7 +535,7 @@ struct InventoryScanner {
                 workspaceName: workspaceName,
                 pluginRoot: pluginRoot.path,
                 manifestPath: manifest.path,
-                marketplaceName: marketplaceName,
+                marketplaceName: effectiveMarketplaceName,
                 source: source,
                 sourceKind: sourceKind,
                 isInstalled: isInstalled,
@@ -529,6 +547,41 @@ struct InventoryScanner {
             guard var item = result.value else { continue }
             item = addCompanionCapabilities(item, pluginRoot: pluginRoot)
             plugins.append(item)
+
+            // Bundled components are only active evidence when the plugin itself is installed.
+            // Catalog source folders may be readable locally, but they must not create active
+            // skill/MCP occurrences merely because a marketplace entry points at them.
+            guard isInstalled, scannedBundledRoots.insert(pluginRoot.standardizedFileURL.path).inserted else { continue }
+            let bundledSkillsRoot = pluginRoot.appendingPathComponent("skills", isDirectory: true)
+            try scanSkillDirectory(
+                bundledSkillsRoot,
+                primaryClient: client,
+                compatibleClients: compatibleClients,
+                scope: scope,
+                workspaceName: workspaceName,
+                sourceHint: "Bundled by plugin \(item.name)",
+                origin: .plugin,
+                cacheReuse: nil,
+                skills: &skills,
+                diagnostics: &diagnostics,
+                sourceCount: &sourceCount
+            )
+            for configName in [".mcp.json", "mcp.json"] {
+                let config = pluginRoot.appendingPathComponent(configName)
+                guard fileManager.fileExists(atPath: config.path) else { continue }
+                try scanMCPConfig(
+                    config,
+                    client: client,
+                    scope: scope,
+                    workspaceName: workspaceName,
+                    origin: .plugin,
+                    sourcePrecedence: 0,
+                    cacheReuse: nil,
+                    mcps: &mcps,
+                    diagnostics: &diagnostics,
+                    sourceCount: &sourceCount
+                )
+            }
         }
     }
 
@@ -613,6 +666,8 @@ struct InventoryScanner {
         scope: InventoryScope,
         workspaceName: String?,
         plugins: inout [PluginItem],
+        skills: inout [SkillItem],
+        mcps: inout [MCPItem],
         marketplaces: inout [MarketplaceItem],
         diagnostics: inout [InventoryDiagnostic],
         sourceCount: inout Int
@@ -649,6 +704,8 @@ struct InventoryScanner {
                     sourceKind: .local,
                     origin: .plugin,
                     plugins: &plugins,
+                    skills: &skills,
+                    mcps: &mcps,
                     diagnostics: &diagnostics,
                     sourceCount: &sourceCount
                 )
@@ -702,6 +759,8 @@ struct InventoryScanner {
         workspaceName: String?,
         hint: String,
         plugins: inout [PluginItem],
+        skills: inout [SkillItem],
+        mcps: inout [MCPItem],
         marketplaces: inout [MarketplaceItem],
         diagnostics: inout [InventoryDiagnostic],
         sourceCount: inout Int
@@ -709,7 +768,7 @@ struct InventoryScanner {
         guard directoryExists(directory) else { return }
         let files = try boundedFiles(in: directory, names: ["marketplace.json"], maximumDepth: 4)
         for file in files {
-            try scanMarketplace(file, client: client, scope: scope, workspaceName: workspaceName, source: nil, isLocal: true, isRegistered: true, plugins: &plugins, marketplaces: &marketplaces, diagnostics: &diagnostics, sourceCount: &sourceCount)
+            try scanMarketplace(file, client: client, scope: scope, workspaceName: workspaceName, source: nil, isLocal: true, isRegistered: true, plugins: &plugins, skills: &skills, mcps: &mcps, marketplaces: &marketplaces, diagnostics: &diagnostics, sourceCount: &sourceCount)
         }
     }
 
@@ -722,6 +781,8 @@ struct InventoryScanner {
         isLocal: Bool,
         isRegistered: Bool,
         plugins: inout [PluginItem],
+        skills: inout [SkillItem],
+        mcps: inout [MCPItem],
         marketplaces: inout [MarketplaceItem],
         diagnostics: inout [InventoryDiagnostic],
         sourceCount: inout Int
@@ -761,6 +822,8 @@ struct InventoryScanner {
                 isInstalled: false,
                 origin: .plugin,
                 plugins: &plugins,
+                skills: &skills,
+                mcps: &mcps,
                 diagnostics: &diagnostics,
                 sourceCount: &sourceCount
             )
@@ -859,6 +922,19 @@ struct InventoryScanner {
         return trimmed.isEmpty ? "Registered marketplace" : trimmed
     }
 
+    private func inferredMarketplaceName(for pluginRoot: URL, client: AgentClient) -> String? {
+        let components = pluginRoot.standardizedFileURL.pathComponents
+        let marker: String
+        switch client {
+        case .claude: marker = "cache"
+        case .copilot: marker = "installed-plugins"
+        default: return nil
+        }
+        guard let index = components.lastIndex(of: marker), components.count > index + 1 else { return nil }
+        let name = components[index + 1]
+        return name.isEmpty ? nil : name
+    }
+
     private func mergePlugins(_ values: [PluginItem]) -> [PluginItem] {
         var merged: [String: PluginItem] = [:]
         for value in values {
@@ -875,9 +951,12 @@ struct InventoryScanner {
     private func mergeMarketplaces(_ values: [MarketplaceItem]) -> [MarketplaceItem] {
         var merged: [String: MarketplaceItem] = [:]
         for value in values {
-            let key = "\(value.client.rawValue)|\(value.scope.rawValue)|\(value.name)|\(value.source ?? value.path)"
-            if let existing = merged[key], existing.pluginNames.count >= value.pluginNames.count { continue }
-            merged[key] = value
+            let key = "\(value.client.rawValue)|\(value.scope.rawValue)|\(value.name.lowercased())"
+            if let existing = merged[key] {
+                merged[key] = existing.merged(with: value)
+            } else {
+                merged[key] = value
+            }
         }
         return Array(merged.values)
     }

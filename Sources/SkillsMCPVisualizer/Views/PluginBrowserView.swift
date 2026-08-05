@@ -2,79 +2,202 @@ import SwiftUI
 
 struct PluginBrowserView: View {
     @Bindable var store: InventoryStore
-    @State private var query = ""
+    @SceneStorage("skills-mcp-visualizer.plugin-search") private var query = ""
+    @SceneStorage("skills-mcp-visualizer.plugin-mode") private var modeRaw = PluginBrowserMode.plugins.rawValue
+    @SceneStorage("skills-mcp-visualizer.plugin-client") private var clientRaw = ""
+    @SceneStorage("skills-mcp-visualizer.plugin-scope") private var scopeRaw = ""
+    @SceneStorage("skills-mcp-visualizer.plugin-marketplace") private var marketplaceRaw = ""
+    @SceneStorage("skills-mcp-visualizer.plugin-capability") private var capabilityRaw = ""
+    @SceneStorage("skills-mcp-visualizer.plugin-show-catalog") private var showCatalogEntries = false
     @State private var selectedPluginID: UUID?
     @State private var selectedMarketplaceID: UUID?
 
+    private var mode: PluginBrowserMode {
+        PluginBrowserMode(rawValue: modeRaw) ?? .plugins
+    }
+
+    private var selectedClient: AgentClient? {
+        clientRaw.isEmpty ? nil : AgentClient(rawValue: clientRaw)
+    }
+
+    private var selectedScope: InventoryScope? {
+        scopeRaw.isEmpty ? nil : InventoryScope(rawValue: scopeRaw)
+    }
+
+    private var selectedCapability: PluginCapability? {
+        capabilityRaw.isEmpty ? nil : PluginCapability(rawValue: capabilityRaw)
+    }
+
     private var filteredPlugins: [PluginItem] {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return store.snapshot.plugins }
+        let normalizedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return store.snapshot.plugins.filter { plugin in
-            [plugin.name, plugin.summary, plugin.primaryClient.rawValue, plugin.marketplaceName ?? "", plugin.source ?? ""]
-                .joined(separator: " ")
-                .localizedCaseInsensitiveContains(query)
+            let matchesQuery = normalizedQuery.isEmpty || [
+                plugin.name,
+                plugin.summary,
+                plugin.primaryClient.rawValue,
+                plugin.marketplaceName ?? "",
+                plugin.source ?? ""
+            ].joined(separator: " ").localizedCaseInsensitiveContains(normalizedQuery)
+            let matchesClient = selectedClient.map(plugin.supports) ?? true
+            let matchesScope = selectedScope.map { plugin.scope == $0 } ?? true
+            let matchesMarketplace = marketplaceRaw.isEmpty
+                || (marketplaceRaw == "__direct__" ? plugin.marketplaceName == nil : plugin.marketplaceName == marketplaceRaw)
+            let matchesCapability = selectedCapability.map { plugin.capabilities.contains($0) } ?? true
+            let matchesInstallState = showCatalogEntries || plugin.isInstalled
+            return matchesQuery && matchesClient && matchesScope && matchesMarketplace && matchesCapability && matchesInstallState
+        }
+        .sorted { left, right in
+            if left.isInstalled != right.isInstalled { return left.isInstalled }
+            if left.isActive != right.isActive { return left.isActive }
+            return left.name.localizedStandardCompare(right.name) == .orderedAscending
         }
     }
 
     private var filteredMarketplaces: [MarketplaceItem] {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return store.snapshot.marketplaces }
+        let normalizedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return store.snapshot.marketplaces.filter { marketplace in
-            [marketplace.name, marketplace.owner ?? "", marketplace.client.rawValue, marketplace.source ?? ""]
-                .joined(separator: " ")
-                .localizedCaseInsensitiveContains(query)
+            let matchesQuery = normalizedQuery.isEmpty || [
+                marketplace.name,
+                marketplace.owner ?? "",
+                marketplace.client.rawValue,
+                marketplace.source ?? ""
+            ].joined(separator: " ").localizedCaseInsensitiveContains(normalizedQuery)
+            let matchesClient = selectedClient.map { marketplace.client == $0 } ?? true
+            let matchesScope = selectedScope.map { marketplace.scope == $0 } ?? true
+            return matchesQuery && matchesClient && matchesScope
         }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     private var selectedPlugin: PluginItem? {
         guard let selectedPluginID else { return nil }
-        return store.snapshot.plugins.first { $0.id == selectedPluginID }
+        return filteredPluginForSelection(id: selectedPluginID)
     }
 
     private var selectedMarketplace: MarketplaceItem? {
         guard let selectedMarketplaceID else { return nil }
-        return store.snapshot.marketplaces.first { $0.id == selectedMarketplaceID }
+        return filteredMarketplaces.first { $0.id == selectedMarketplaceID }
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            List(selection: selectionBinding) {
-                Section("Plugins · \(filteredPlugins.count)") {
-                    ForEach(filteredPlugins) { plugin in
-                        PluginRow(plugin: plugin)
-                            .tag(PluginSelection.plugin(plugin.id))
+        VStack(spacing: 0) {
+            PluginFilterBar(
+                mode: modeBinding,
+                client: clientBinding,
+                scope: scopeBinding,
+                marketplace: marketplaceBinding,
+                capability: capabilityBinding,
+                marketplaceNames: marketplaceNames,
+                showCatalogEntries: $showCatalogEntries,
+                installedPluginCount: installedPluginCount,
+                catalogPluginCount: catalogPluginCount
+            )
+
+            HStack(spacing: 0) {
+                List(selection: selectionBinding) {
+                    if mode != .marketplaces {
+                        Section {
+                            ForEach(filteredPlugins) { plugin in
+                                PluginRow(plugin: plugin)
+                                    .tag(PluginSelection.plugin(plugin.id))
+                            }
+                        } header: {
+                            Text(pluginSectionTitle)
+                        }
+                    }
+
+                    if mode != .plugins {
+                        Section("Marketplaces · (filteredMarketplaces.count)") {
+                            ForEach(filteredMarketplaces) { marketplace in
+                                MarketplaceRow(
+                                    marketplace: marketplace,
+                                    installedCount: installedPluginCount(in: marketplace)
+                                )
+                                .tag(PluginSelection.marketplace(marketplace.id))
+                            }
+                        }
                     }
                 }
+                .listStyle(.inset)
+                .frame(minWidth: 340, idealWidth: 430)
 
-                Section("Marketplaces · \(filteredMarketplaces.count)") {
-                    ForEach(filteredMarketplaces) { marketplace in
-                        MarketplaceRow(marketplace: marketplace)
-                            .tag(PluginSelection.marketplace(marketplace.id))
-                    }
-                }
-            }
-            .listStyle(.sidebar)
-            .frame(minWidth: 340, idealWidth: 390)
-
-            Divider()
-
-            Group {
                 if let selectedPlugin {
-                    PluginDetail(plugin: selectedPlugin) { path in
-                        store.revealInFinder(path: path)
-                    }
+                    Divider()
+                    PluginDetail(
+                        plugin: selectedPlugin,
+                        snapshot: store.snapshot,
+                        reveal: { store.revealInFinder(path: $0) }
+                    )
+                    .frame(minWidth: 390, idealWidth: 500, maxWidth: 650)
                 } else if let selectedMarketplace {
-                    MarketplaceDetail(marketplace: selectedMarketplace) { path in
-                        store.revealInFinder(path: path)
-                    }
-                } else {
-                    PluginEmptyState(snapshot: store.snapshot)
+                    Divider()
+                    MarketplaceDetail(
+                        marketplace: selectedMarketplace,
+                        plugins: marketplacePlugins(for: selectedMarketplace),
+                        installedCount: installedPluginCount(in: selectedMarketplace),
+                        selectPlugin: selectPlugin,
+                        reveal: { store.revealInFinder(path: $0) }
+                    )
+                    .frame(minWidth: 390, idealWidth: 500, maxWidth: 650)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .navigationTitle("Plugins & Marketplaces")
         .searchable(text: $query, placement: .toolbar, prompt: "Search plugins and marketplaces")
+        .onChange(of: modeRaw) { _, newValue in
+            if newValue == PluginBrowserMode.plugins.rawValue { selectedMarketplaceID = nil }
+            if newValue == PluginBrowserMode.marketplaces.rawValue { selectedPluginID = nil }
+        }
+    }
+
+    private var pluginSectionTitle: String {
+        if showCatalogEntries {
+            return "Plugins · \(filteredPlugins.count) shown · \(installedPluginCount) installed · \(catalogPluginCount) catalog"
+        }
+        return "Plugins · \(filteredPlugins.count) installed · \(catalogPluginCount) catalog total"
+    }
+
+    private var installedPluginCount: Int {
+        store.snapshot.plugins.filter { $0.isInstalled }.count
+    }
+
+    private var catalogPluginCount: Int {
+        store.snapshot.plugins.count
+    }
+
+    private var marketplaceNames: [String] {
+        Array(Set(store.snapshot.marketplaces.map(\.name))).sorted {
+            $0.localizedStandardCompare($1) == .orderedAscending
+        }
+    }
+
+    private func installedPluginCount(in marketplace: MarketplaceItem) -> Int {
+        let plugins = marketplacePlugins(for: marketplace)
+        return plugins.filter(\.isInstalled).count
+    }
+
+    private func marketplacePlugins(for marketplace: MarketplaceItem) -> [PluginItem] {
+        let matching = store.snapshot.plugins.filter {
+            $0.primaryClient == marketplace.client
+                && $0.scope == marketplace.scope
+                && $0.marketplaceName?.caseInsensitiveCompare(marketplace.name) == .orderedSame
+        }
+        guard marketplace.catalogLoaded else { return matching.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
+        let byName = Dictionary(grouping: matching, by: { $0.name.lowercased() })
+        return marketplace.pluginNames.compactMap { byName[$0.lowercased()]?.first }
+    }
+
+    private func filteredPluginForSelection(id: UUID) -> PluginItem? {
+        if let item = filteredPlugins.first(where: { $0.id == id }) { return item }
+        guard showCatalogEntries else { return nil }
+        return store.snapshot.plugins.first { $0.id == id }
+    }
+
+    private func selectPlugin(_ plugin: PluginItem) {
+        modeRaw = PluginBrowserMode.plugins.rawValue
+        showCatalogEntries = true
+        selectedMarketplaceID = nil
+        selectedPluginID = plugin.id
     }
 
     private var selectionBinding: Binding<PluginSelection?> {
@@ -99,11 +222,119 @@ struct PluginBrowserView: View {
             }
         )
     }
+
+    private var modeBinding: Binding<PluginBrowserMode> {
+        Binding(get: { mode }, set: { modeRaw = $0.rawValue })
+    }
+
+    private var clientBinding: Binding<AgentClient?> {
+        Binding(get: { selectedClient }, set: { clientRaw = $0?.rawValue ?? "" })
+    }
+
+    private var scopeBinding: Binding<InventoryScope?> {
+        Binding(get: { selectedScope }, set: { scopeRaw = $0?.rawValue ?? "" })
+    }
+
+    private var marketplaceBinding: Binding<String?> {
+        Binding(get: { marketplaceRaw.isEmpty ? nil : marketplaceRaw }, set: { marketplaceRaw = $0 ?? "" })
+    }
+
+    private var capabilityBinding: Binding<PluginCapability?> {
+        Binding(get: { selectedCapability }, set: { capabilityRaw = $0?.rawValue ?? "" })
+    }
+}
+
+private enum PluginBrowserMode: String, CaseIterable, Identifiable {
+    case plugins = "Plugins"
+    case marketplaces = "Marketplaces"
+    case all = "All"
+
+    var id: String { rawValue }
 }
 
 private enum PluginSelection: Hashable {
     case plugin(UUID)
     case marketplace(UUID)
+}
+
+private struct PluginFilterBar: View {
+    @Binding var mode: PluginBrowserMode
+    @Binding var client: AgentClient?
+    @Binding var scope: InventoryScope?
+    @Binding var marketplace: String?
+    @Binding var capability: PluginCapability?
+    let marketplaceNames: [String]
+    @Binding var showCatalogEntries: Bool
+    let installedPluginCount: Int
+    let catalogPluginCount: Int
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                Picker("View", selection: $mode) {
+                    ForEach(PluginBrowserMode.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 245)
+
+                Picker("Client", selection: $client) {
+                    Text("All clients").tag(AgentClient?.none)
+                    Divider()
+                    ForEach(AgentClient.allCases) { client in
+                        Text(client.rawValue).tag(AgentClient?.some(client))
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 150)
+
+                Picker("Scope", selection: $scope) {
+                    Text("All scopes").tag(InventoryScope?.none)
+                    Divider()
+                    ForEach(InventoryScope.allCases, id: \.self) { scope in
+                        Text(scope.rawValue).tag(InventoryScope?.some(scope))
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 130)
+
+                Picker("Marketplace", selection: $marketplace) {
+                    Text("All marketplaces").tag(String?.none)
+                    Divider()
+                    Text("Direct / local").tag(String?.some("__direct__"))
+                    ForEach(marketplaceNames, id: \.self) { name in
+                        Text(name).tag(String?.some(name))
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 150)
+                .onAppear { }
+
+                Picker("Capability", selection: $capability) {
+                    Text("All capabilities").tag(PluginCapability?.none)
+                    Divider()
+                    ForEach(PluginCapability.allCases, id: \.self) { capability in
+                        Text(capability.rawValue).tag(PluginCapability?.some(capability))
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 155)
+
+                Toggle(isOn: $showCatalogEntries) {
+                    Label(
+                        showCatalogEntries ? "All entries" : "Installed only",
+                        systemImage: showCatalogEntries ? "rectangle.stack" : "checkmark.circle"
+                    )
+                }
+                .toggleStyle(.button)
+                .help("Installed: \(installedPluginCount) · catalog entries: \(catalogPluginCount)")
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+        }
+        .background(.bar)
+    }
 }
 
 private struct PluginRow: View {
@@ -119,22 +350,26 @@ private struct PluginRow: View {
                     Text(plugin.name)
                         .font(.headline)
                         .lineLimit(1)
-                    if !plugin.isInstalled {
-                        Text("Catalog")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(.quaternary, in: Capsule())
-                    }
+                    Text(plugin.isInstalled ? "Installed" : "Catalog")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(plugin.isInstalled ? .green : .secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(.quaternary, in: Capsule())
                 }
-                Text(plugin.primaryClient.rawValue + (plugin.marketplaceName.map { " · \($0)" } ?? ""))
+                Text(plugin.primaryClient.rawValue + (plugin.marketplaceName.map { " · \($0)" } ?? "Direct/local"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     StatusBadge(status: plugin.status)
                     if let version = plugin.version { Text("v\(version)").font(.caption2).foregroundStyle(.secondary) }
+                    if !plugin.capabilities.isEmpty {
+                        Text(plugin.capabilities.map(\.rawValue).joined(separator: " · "))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
         }
@@ -146,6 +381,7 @@ private struct PluginRow: View {
 
 private struct MarketplaceRow: View {
     let marketplace: MarketplaceItem
+    let installedCount: Int
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -156,14 +392,14 @@ private struct MarketplaceRow: View {
                 Text(marketplace.name)
                     .font(.headline)
                     .lineLimit(1)
-                Text("\(marketplace.client.rawValue) · \(marketplace.pluginNames.count) plugin entries")
+                Text(marketplaceSummary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     StatusBadge(status: marketplace.status)
                     if !marketplace.isLocal {
-                        Text("Not fetched")
+                        Text("Registered")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -172,39 +408,24 @@ private struct MarketplaceRow: View {
         }
         .padding(.vertical, 3)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Marketplace \(marketplace.name), \(marketplace.pluginNames.count) plugin entries, \(marketplace.status.rawValue)")
+        .accessibilityLabel("Marketplace \(marketplace.name), \(marketplaceSummary), \(marketplace.status.rawValue)")
     }
-}
 
-private struct PluginEmptyState: View {
-    let snapshot: InventorySnapshot
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Image(systemName: "puzzlepiece.extension")
-                .font(.system(size: 34))
-                .foregroundStyle(.purple)
-            Text("Plugin evidence")
-                .font(.title.bold())
-            Text("The scanner reads local plugin manifests, marketplace catalogs, and registered remote references without executing plugin code or refreshing a marketplace.")
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("\(snapshot.plugins.count) plugins · \(snapshot.marketplaces.count) marketplaces")
-                .font(.headline)
-            if snapshot.plugins.isEmpty && snapshot.marketplaces.isEmpty {
-                Text("No local plugin or marketplace evidence was found for the known client paths.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
+    private var marketplaceSummary: String {
+        if let total = marketplace.catalogPluginCount {
+            return "\(marketplace.client.rawValue) · \(installedCount) installed of \(total) catalog plugins"
         }
-        .padding(34)
-        .frame(maxWidth: 560, alignment: .leading)
+        return "\(marketplace.client.rawValue) · \(installedCount) installed · catalog not fetched"
     }
 }
 
 private struct PluginDetail: View {
     let plugin: PluginItem
+    let snapshot: InventorySnapshot
     let reveal: (String) -> Void
+
+    private var bundledSkills: [SkillItem] { snapshot.bundledSkills(for: plugin) }
+    private var bundledMCPs: [MCPItem] { snapshot.bundledMCPs(for: plugin) }
 
     var body: some View {
         ScrollView {
@@ -217,7 +438,7 @@ private struct PluginDetail: View {
                         DetailLine(label: "Version", value: plugin.version ?? "Not declared")
                         DetailLine(label: "Marketplace", value: plugin.marketplaceName ?? "Direct/local")
                         DetailLine(label: "Source kind", value: plugin.sourceKind.rawValue)
-                        DetailLine(label: "State", value: plugin.isInstalled ? "Installed locally" : "Catalog entry only")
+                        DetailLine(label: "State", value: plugin.isActive ? "Installed and active" : (plugin.isInstalled ? "Installed but disabled" : "Catalog entry only"))
                     }
                     .padding(4)
                 }
@@ -232,6 +453,31 @@ private struct PluginDetail: View {
                             ForEach(plugin.capabilities, id: \.self) { capability in
                                 Label(capability.rawValue, systemImage: capability.symbolName)
                                     .font(.caption)
+                            }
+                        }
+                    }
+                }
+
+                GroupBox("Active bundled components") {
+                    if !plugin.isActive {
+                        Text("This plugin is not active, so no active skill or MCP relationship is reported.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if bundledSkills.isEmpty && bundledMCPs.isEmpty {
+                        Text("No bundled SKILL.md or MCP configuration was found under this plugin root.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        if !bundledSkills.isEmpty {
+                            Text("Skills").font(.caption.weight(.semibold))
+                            ForEach(bundledSkills) { skill in
+                                InventoryRelationshipRow(name: skill.name, detail: skill.path, symbol: "sparkles")
+                            }
+                        }
+                        if !bundledMCPs.isEmpty {
+                            Text("MCP servers").font(.caption.weight(.semibold))
+                            ForEach(bundledMCPs) { mcp in
+                                InventoryRelationshipRow(name: mcp.name, detail: mcp.path, symbol: "point.3.connected.trianglepath.dotted")
                             }
                         }
                     }
@@ -268,7 +514,7 @@ private struct PluginDetail: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(plugin.name)
                     .font(.largeTitle.bold())
-                Text("Plugin occurrence")
+                Text(plugin.isInstalled ? "Installed plugin" : "Marketplace catalog entry")
                     .foregroundStyle(.secondary)
             }
             Spacer()
@@ -279,6 +525,9 @@ private struct PluginDetail: View {
 
 private struct MarketplaceDetail: View {
     let marketplace: MarketplaceItem
+    let plugins: [PluginItem]
+    let installedCount: Int
+    let selectPlugin: (PluginItem) -> Void
     let reveal: (String) -> Void
 
     var body: some View {
@@ -291,7 +540,7 @@ private struct MarketplaceDetail: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(marketplace.name)
                             .font(.largeTitle.bold())
-                        Text("Marketplace catalog")
+                        Text(marketplace.isLocal ? "Local marketplace catalog" : "Registered marketplace reference")
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -304,29 +553,97 @@ private struct MarketplaceDetail: View {
                         DetailLine(label: "Scope", value: marketplace.scope.rawValue)
                         DetailLine(label: "Owner", value: marketplace.owner ?? "Not declared")
                         DetailLine(label: "Version", value: marketplace.version ?? "Not declared")
-                        DetailLine(label: "State", value: marketplace.isLocal ? "Local catalog read" : "Registered reference; not fetched")
+                        DetailLine(label: "Installed", value: "\(installedCount)")
+                        DetailLine(label: "Catalog total", value: marketplace.catalogPluginCount.map(String.init) ?? "Not fetched")
+                        DetailLine(label: "State", value: marketplace.catalogLoaded ? "Local catalog read" : "Registered reference; catalog not fetched")
                         if let source = marketplace.source { DetailLine(label: "Source", value: source) }
                     }
                     .padding(4)
                 }
 
-                GroupBox("Plugins (\(marketplace.pluginNames.count))") {
-                    if marketplace.pluginNames.isEmpty {
-                        Text("The catalog is registered, but its plugin entries are not available locally.")
+                GroupBox("Plugins inside marketplace") {
+                    if !marketplace.catalogLoaded {
+                        Text("The marketplace is registered, but its catalog has not been fetched or is not available locally. Installed plugins that identify this marketplace are shown below when possible.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if marketplace.pluginNames.isEmpty {
+                        Text("The catalog contains zero plugin entries.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
-                        Text(marketplace.pluginNames.joined(separator: ", "))
-                            .textSelection(.enabled)
+                        VStack(alignment: .leading, spacing: 7) {
+                            ForEach(marketplace.pluginNames, id: \.self) { name in
+                                if let plugin = plugins.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                                    Button { selectPlugin(plugin) } label: {
+                                        MarketplacePluginRow(plugin: plugin)
+                                    }
+                                    .buttonStyle(.plain)
+                                } else {
+                                    MarketplacePluginRow(name: name)
+                                }
+                            }
+                        }
                     }
                 }
 
                 GroupBox("Static evidence") {
-                    EvidencePath(label: "Catalog", path: marketplace.path, reveal: reveal)
+                    EvidencePath(label: "Catalog / registration", path: marketplace.path, reveal: reveal)
                         .padding(4)
                 }
             }
             .padding(26)
+        }
+    }
+}
+
+private struct MarketplacePluginRow: View {
+    let name: String
+    let isInstalled: Bool
+    let status: ArtifactStatus?
+
+    init(plugin: PluginItem) {
+        name = plugin.name
+        isInstalled = plugin.isInstalled
+        status = plugin.status
+    }
+
+    init(name: String) {
+        self.name = name
+        isInstalled = false
+        status = nil
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "puzzlepiece.extension")
+                .foregroundStyle(.purple)
+            Text(name)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(isInstalled ? "Installed" : "Catalog")
+                .font(.caption)
+                .foregroundStyle(isInstalled ? .green : .secondary)
+            if let status {
+                StatusBadge(status: status)
+            }
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+    }
+}
+
+struct InventoryRelationshipRow: View {
+    let name: String
+    let detail: String
+    let symbol: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: symbol)
+                .frame(width: 16)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.caption.weight(.medium))
+                Text(detail).font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+            }
         }
     }
 }

@@ -205,7 +205,7 @@ private struct OverviewView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Your agent inventory")
                         .font(.largeTitle.bold())
-                    Text("A local, read-only view of skills and MCP server configurations across supported clients.")
+                    Text("A local, read-only view of skills, MCP configurations, plugins, and marketplace catalogs across supported clients.")
                         .font(.title3)
                         .foregroundStyle(.secondary)
                 }
@@ -220,7 +220,7 @@ private struct OverviewView: View {
                     }
                     .buttonStyle(.plain)
                     Button { onNavigate(.plugins, nil, false) } label: {
-                        MetricCard(title: "Plugins", value: store.snapshot.plugins.count, symbol: "puzzlepiece.extension", tint: .purple)
+                        MetricCard(title: "Installed plugins", value: store.snapshot.plugins.filter(\.isInstalled).count, symbol: "puzzlepiece.extension", tint: .purple)
                     }
                     .buttonStyle(.plain)
                     Button { onNavigate(.clients, nil, false) } label: {
@@ -372,13 +372,13 @@ private struct ClientsView: View {
                             Text("\(skills.filter { $0.scope == .global }.count)")
                             Text("\(skills.filter { $0.scope == .workspace }.count)")
                             Text("\(mcp.count)")
-                            Text("\(plugins.count)")
-                            Text("\(marketplaces.count)")
+                            Text("\(plugins.filter(\.isInstalled).count)/\(plugins.count)")
+                            Text("\(marketplaces.filter(\.catalogLoaded).count)/\(marketplaces.count)")
                             Text("\(mcp.filter(\.hasSecretRisk).count)")
                             Text("\(diagnostics.count)")
                         }
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(client.rawValue): \(skills.count) skills, \(mcp.count) MCP configurations, \(plugins.count) plugins, \(marketplaces.count) marketplaces, \(mcp.filter(\.hasSecretRisk).count) secret-risk values, \(diagnostics.count) diagnostics")
+                        .accessibilityLabel("\(client.rawValue): \(skills.count) skills, \(mcp.count) MCP configurations, \(plugins.filter(\.isInstalled).count) installed of \(plugins.count) plugin evidence, \(marketplaces.filter(\.catalogLoaded).count) catalogs of \(marketplaces.count) marketplace references, \(mcp.filter(\.hasSecretRisk).count) secret-risk values, \(diagnostics.count) diagnostics")
                     }
                 }
                 .padding(20)
@@ -476,8 +476,8 @@ private struct ClientDetailView: View {
                         Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 9) {
                             ClientDetailRow(label: "Skills", value: "\(skills.count)")
                             ClientDetailRow(label: "MCP configurations", value: "\(mcps.count)")
-                            ClientDetailRow(label: "Plugins", value: "\(snapshot.plugins.filter { $0.supports(client) }.count)")
-                            ClientDetailRow(label: "Marketplaces", value: "\(snapshot.marketplaces.filter { $0.client == client }.count)")
+                            ClientDetailRow(label: "Plugins", value: "\(snapshot.plugins.filter { $0.supports(client) && $0.isInstalled }.count) installed · \(snapshot.plugins.filter { $0.supports(client) }.count) evidence")
+                            ClientDetailRow(label: "Marketplaces", value: "\(snapshot.marketplaces.filter { $0.client == client && $0.catalogLoaded }.count) catalogs · \(snapshot.marketplaces.filter { $0.client == client }.count) refs")
                             ClientDetailRow(label: "Diagnostics", value: "\(diagnostics.count)")
                             ClientDetailRow(label: "Version", value: profile.versionNote)
                             ClientDetailRow(label: "Runtime", value: "Not probed")

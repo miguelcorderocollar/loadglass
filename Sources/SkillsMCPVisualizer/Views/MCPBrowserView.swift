@@ -7,7 +7,7 @@ struct MCPBrowserView: View {
     @SceneStorage("skills-mcp-visualizer.mcp-search") private var search = ""
     @SceneStorage("skills-mcp-visualizer.mcp-scope") private var scopeRaw = ""
     @SceneStorage("skills-mcp-visualizer.mcp-favorites-only") private var favoritesOnly = false
-    @State private var detailMCP: MCPItem?
+    @State private var selectedMCPID: UUID?
 
     private var selectedScope: InventoryScope? { scopeRaw.isEmpty ? nil : InventoryScope(rawValue: scopeRaw) }
 
@@ -32,30 +32,39 @@ struct MCPBrowserView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            InventoryFilterBar(client: $clientFilter, scope: scopeBinding, favoritesOnly: $favoritesOnly, riskOnly: $riskOnly)
-            List(items) { item in
-                Button { detailMCP = item } label: {
-                    MCPRow(item: item, favorite: store.isFavorite(item))
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                InventoryFilterBar(client: $clientFilter, scope: scopeBinding, favoritesOnly: $favoritesOnly, riskOnly: $riskOnly)
+                List(selection: $selectedMCPID) {
+                    ForEach(items) { item in
+                        MCPRow(item: item, favorite: store.isFavorite(item))
+                            .tag(item.id)
+                            .contextMenu {
+                                Button(store.isFavorite(item) ? "Remove Favorite" : "Add to Favorites") { store.toggleFavorite(item) }
+                                Button("Copy Configuration Path") { store.copyToPasteboard(item.path) }
+                                Button("Copy Endpoint") { store.copyToPasteboard(item.endpoint) }
+                                Button("Reveal Configuration in Finder") { store.revealInFinder(path: item.path) }
+                            }
+                    }
                 }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    Button(store.isFavorite(item) ? "Remove Favorite" : "Add to Favorites") { store.toggleFavorite(item) }
-                    Button("Copy Configuration Path") { store.copyToPasteboard(item.path) }
-                    Button("Copy Endpoint") { store.copyToPasteboard(item.endpoint) }
-                    Button("Reveal Configuration in Finder") { store.revealInFinder(path: item.path) }
-                }
+                .listStyle(.inset)
+                .overlay { EmptyState(count: items.count, title: "No MCP configurations match", message: "Adjust the filters or add a workspace with MCP configuration.", symbol: "point.3.connected.trianglepath.dotted") }
             }
-            .overlay { EmptyState(count: items.count, title: "No MCP configurations match", message: "Adjust the filters or add a workspace with MCP configuration.", symbol: "point.3.connected.trianglepath.dotted") }
+            .frame(maxWidth: .infinity)
+
+            if let selectedMCP {
+                Divider()
+                MCPDetailView(store: store, item: selectedMCP)
+                    .frame(minWidth: 390, idealWidth: 520, maxWidth: 680)
+            }
         }
         .searchable(text: $search, prompt: "Search MCP servers")
         .navigationTitle("MCP Servers (\(store.snapshot.mcps.count))")
-        .sheet(item: $detailMCP) { item in
-            NavigationStack {
-                MCPDetailView(store: store, item: item)
-            }
-            .frame(minWidth: 660, minHeight: 560)
-        }
+    }
+
+    private var selectedMCP: MCPItem? {
+        guard let selectedMCPID else { return nil }
+        return items.first { $0.id == selectedMCPID } ?? store.snapshot.mcps.first { $0.id == selectedMCPID }
     }
 }
 

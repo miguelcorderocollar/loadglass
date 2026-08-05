@@ -206,6 +206,10 @@ struct PluginItem: Identifiable, Hashable, Sendable {
 
     var allClients: [AgentClient] { [primaryClient] + compatibleClients }
 
+    var isActive: Bool {
+        isInstalled && enabled != false && status == .available
+    }
+
     func supports(_ client: AgentClient) -> Bool {
         primaryClient == client || compatibleClients.contains(client)
     }
@@ -245,6 +249,7 @@ struct MarketplaceItem: Identifiable, Hashable, Sendable {
     let path: String
     let source: String?
     let pluginNames: [String]
+    let catalogLoaded: Bool
     let isLocal: Bool
     let isRegistered: Bool
     let origin: InventoryOrigin
@@ -260,6 +265,7 @@ struct MarketplaceItem: Identifiable, Hashable, Sendable {
         path: String,
         source: String? = nil,
         pluginNames: [String] = [],
+        catalogLoaded: Bool? = nil,
         isLocal: Bool = true,
         isRegistered: Bool = true,
         origin: InventoryOrigin = .plugin,
@@ -275,6 +281,7 @@ struct MarketplaceItem: Identifiable, Hashable, Sendable {
         self.path = path
         self.source = source
         self.pluginNames = pluginNames.uniqued().sorted()
+        self.catalogLoaded = catalogLoaded ?? isLocal
         self.isLocal = isLocal
         self.isRegistered = isRegistered
         self.origin = origin
@@ -286,6 +293,30 @@ struct MarketplaceItem: Identifiable, Hashable, Sendable {
             path,
             source ?? ""
         ])
+    }
+
+    var catalogPluginCount: Int? {
+        catalogLoaded ? pluginNames.count : nil
+    }
+
+    func merged(with other: MarketplaceItem) -> MarketplaceItem {
+        let preferredCatalog = catalogLoaded || !other.catalogLoaded ? self : other
+        return MarketplaceItem(
+            name: name,
+            owner: owner ?? other.owner,
+            version: version ?? other.version,
+            client: client,
+            scope: scope,
+            status: status,
+            path: preferredCatalog.path,
+            source: source ?? other.source,
+            pluginNames: catalogLoaded && pluginNames.count >= other.pluginNames.count ? pluginNames : other.pluginNames,
+            catalogLoaded: catalogLoaded || other.catalogLoaded,
+            isLocal: isLocal || other.isLocal,
+            isRegistered: isRegistered || other.isRegistered,
+            origin: origin,
+            fingerprint: preferredCatalog.fingerprint
+        )
     }
 }
 

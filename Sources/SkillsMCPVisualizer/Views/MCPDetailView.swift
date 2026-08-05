@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct MCPDetailView: View {
-    @Environment(\.dismiss) private var dismiss
     @Bindable var store: InventoryStore
     let item: MCPItem
 
@@ -36,6 +35,10 @@ struct MCPDetailView: View {
         return InventoryResolver()
             .resolveOpenCodeMCP(occurrences, in: ResolutionContext(client: .opencode, workspaceName: item.workspaceName))
             .first
+    }
+
+    private var relatedPlugins: [PluginItem] {
+        store.snapshot.activePlugins(containing: item)
     }
 
     var body: some View {
@@ -73,6 +76,21 @@ struct MCPDetailView: View {
                         MCPMetadataRow(label: "Occurrences", value: "\(occurrences.count)")
                     }
                     .padding(4)
+                }
+
+                GroupBox("Related active plugins") {
+                    if relatedPlugins.isEmpty {
+                        Text("This MCP server is not currently linked to an active installed plugin.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(relatedPlugins) { plugin in
+                                InventoryRelationshipRow(name: plugin.name, detail: plugin.path, symbol: "puzzlepiece.extension")
+                            }
+                        }
+                        .padding(4)
+                    }
                 }
 
                 if let effectiveOccurrence {
@@ -241,11 +259,6 @@ struct MCPDetailView: View {
             .padding(28)
         }
         .navigationTitle(item.name)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Done") { dismiss() }
-            }
-        }
     }
 }
 

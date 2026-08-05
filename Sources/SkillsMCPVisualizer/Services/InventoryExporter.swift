@@ -13,7 +13,7 @@ struct SanitizedInventoryExport: Codable, Sendable {
     let diagnostics: [SanitizedDiagnosticExport]
 
     init(snapshot: InventorySnapshot) {
-        schemaVersion = 1
+        schemaVersion = 2
         generatedAt = .now
         scannedAt = snapshot.scannedAt
         scannedSources = snapshot.scannedSources
@@ -74,7 +74,8 @@ struct SanitizedInventoryExport: Codable, Sendable {
             lines.append("No marketplaces found.")
         } else {
             lines.append(contentsOf: marketplaces.map { marketplace in
-                "- **\(marketplace.name.safeMarkdown)** — \(marketplace.client) · \(marketplace.pluginNames.count) plugin entries · \(marketplace.path.safeMarkdown)"
+                let pluginCount = marketplace.catalogLoaded ? "\(marketplace.pluginNames.count) catalog plugin entries" : "catalog plugin count unavailable"
+                return "- **\(marketplace.name.safeMarkdown)** — \(marketplace.client) · \(pluginCount) · \(marketplace.path.safeMarkdown)"
             })
         }
         lines += ["", "## Diagnostics (\(diagnostics.count))", ""]
@@ -222,6 +223,7 @@ struct SanitizedMarketplaceExport: Codable, Sendable {
     let path: String
     let source: String?
     let pluginNames: [String]
+    let catalogLoaded: Bool
     let isLocal: Bool
     let isRegistered: Bool
     let origin: String
@@ -237,6 +239,7 @@ struct SanitizedMarketplaceExport: Codable, Sendable {
         path = marketplace.path
         source = marketplace.source?.safeInventoryText
         pluginNames = marketplace.pluginNames
+        catalogLoaded = marketplace.catalogLoaded
         isLocal = marketplace.isLocal
         isRegistered = marketplace.isRegistered
         origin = marketplace.origin.rawValue

@@ -26,7 +26,7 @@ struct InventoryCacheSourceRecord: Codable, Hashable, Sendable {
 }
 
 struct InventoryCacheState: Codable, Sendable {
-    static let currentSchemaVersion = 2
+    static let currentSchemaVersion = 3
 
     let schemaVersion: Int
     let savedAt: Date
@@ -254,6 +254,7 @@ private extension SanitizedInventoryExport {
                 path: marketplace.path,
                 source: marketplace.source,
                 pluginNames: marketplace.pluginNames,
+                catalogLoaded: marketplace.catalogLoaded,
                 isLocal: marketplace.isLocal,
                 isRegistered: marketplace.isRegistered,
                 origin: origin,
