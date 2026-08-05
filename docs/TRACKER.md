@@ -32,6 +32,7 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Filter adapter-unknown and invalid MCP definitions out of the effective static result while retaining them as visible evidence.
 - [x] Add workspace rename and per-client discovery enablement with backwards-compatible persistence and scanner fixtures.
 - [x] Add an on-demand bounded SKILL.md preview that redacts recognizable secret values and is never persisted.
+- [x] Add client detail evidence with static source rules, observed paths, version/runtime boundaries, suggested next steps, and official documentation links.
 
 Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph remain deferred until parser schemas, provenance, and client-specific resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
 
@@ -544,12 +545,12 @@ Review-slice audit: the native UI now includes client totals, skill × client co
 
 ### Clients, workspaces, diagnostics
 
-- [ ] Implement client detail with detection/version/source rules/docs.
+- [x] Implement client detail with detection/version/source rules/docs; client installation/version probing remains intentionally disabled.
 - [ ] Implement client adapter freshness warnings.
 - [x] Implement workspace add/rename/remove/rescan/per-client enablement.
 - [x] Confirm removing workspace never deletes source files.
 - [x] Implement diagnostics list/group/filter/detail.
-- [ ] Add safe suggested next steps and documentation links.
+- [x] Add safe suggested next steps and documentation links.
 
 ### Menus, settings, accessibility
 

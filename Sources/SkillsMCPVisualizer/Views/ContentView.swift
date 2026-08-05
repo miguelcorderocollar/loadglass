@@ -317,6 +317,7 @@ private struct MetricCard: View {
 
 private struct ClientsView: View {
     let snapshot: InventorySnapshot
+    @State private var detailClient: AgentClient?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -349,10 +350,13 @@ private struct ClientsView: View {
                         let mcp = snapshot.mcps.filter { $0.client == client }
                         let diagnostics = snapshot.diagnostics.filter { $0.client == client }
                         GridRow {
-                            HStack(spacing: 8) {
-                                ClientLogo(client: client, size: 24)
-                                Text(client.rawValue)
+                            Button { detailClient = client } label: {
+                                HStack(spacing: 8) {
+                                    ClientLogo(client: client, size: 24)
+                                    Text(client.rawValue)
+                                }
                             }
+                            .buttonStyle(.plain)
                             Text("\(skills.count)")
                             Text("\(skills.filter { $0.scope == .global }.count)")
                             Text("\(skills.filter { $0.scope == .workspace }.count)")
@@ -407,6 +411,138 @@ private struct ClientsView: View {
             .padding(.vertical, 14)
         }
         .navigationTitle("Clients")
+        .sheet(item: $detailClient) { client in
+            ClientDetailView(client: client, snapshot: snapshot)
+                .frame(minWidth: 640, minHeight: 560)
+        }
+    }
+}
+
+private struct ClientDetailView: View {
+    @Environment(\.dismiss) private var dismiss
+    let client: AgentClient
+    let snapshot: InventorySnapshot
+    private let registry = ClientAdapterRegistry()
+    private let sourceRegistry = ClientSourceRegistry()
+
+    private var profile: StaticClientProfile { registry.profile(for: client) }
+    private var skills: [SkillItem] { snapshot.skills.filter { $0.supports(client) } }
+    private var mcps: [MCPItem] { snapshot.mcps.filter { $0.client == client } }
+    private var diagnostics: [InventoryDiagnostic] { snapshot.diagnostics.filter { $0.client == client } }
+    private var observedPaths: [String] {
+        Set(skills.map(\.path) + mcps.map(\.path)).sorted()
+    }
+    private var candidatePaths: [String] {
+        let global = sourceRegistry.globalMCPConfigSources(
+            home: FileManager.default.homeDirectoryForCurrentUser,
+            environment: ProcessInfo.processInfo.environment
+        )[client, default: []].map(\.path)
+        let project = sourceRegistry.projectMCPConfigPaths(for: client).map { "Workspace root/\($0)" }
+        return Array(Set(global + project)).sorted()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 14) {
+                ClientLogo(client: client, size: 42)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(client.rawValue).font(.largeTitle.bold())
+                    Text("Static source and adapter evidence")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Done") { dismiss() }
+                    .buttonStyle(.bordered)
+            }
+            .padding(24)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    GroupBox("Evidence summary") {
+                        Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 9) {
+                            ClientDetailRow(label: "Skills", value: "\(skills.count)")
+                            ClientDetailRow(label: "MCP configurations", value: "\(mcps.count)")
+                            ClientDetailRow(label: "Diagnostics", value: "\(diagnostics.count)")
+                            ClientDetailRow(label: "Version", value: profile.versionNote)
+                            ClientDetailRow(label: "Runtime", value: "Not probed")
+                        }
+                        .padding(4)
+                    }
+
+                    GroupBox("Known static source rules") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(candidatePaths, id: \.self) { path in
+                                Label(path, systemImage: "doc.text")
+                                    .font(.caption.monospaced())
+                                    .textSelection(.enabled)
+                            }
+                            if candidatePaths.isEmpty {
+                                Text("No stable local configuration path is defined for this client.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(4)
+                    }
+
+                    GroupBox("Observed source evidence") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(observedPaths, id: \.self) { path in
+                                Label(path, systemImage: "checkmark.circle")
+                                    .font(.caption.monospaced())
+                                    .textSelection(.enabled)
+                            }
+                            if observedPaths.isEmpty {
+                                Text("No readable static occurrence was found for this client.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(4)
+                    }
+
+                    GroupBox("Suggested next steps") {
+                        VStack(alignment: .leading, spacing: 7) {
+                            if observedPaths.isEmpty {
+                                Label("Add a workspace or configure a known local source, then rescan.", systemImage: "arrow.clockwise")
+                            } else if !diagnostics.isEmpty {
+                                Label("Review this client’s diagnostics before treating any definition as loadable.", systemImage: "exclamationmark.triangle")
+                            } else {
+                                Label("Open an occurrence to inspect precedence, redaction, and static loadability evidence.", systemImage: "magnifyingglass")
+                            }
+                            Text(profile.limitation)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(4)
+                    }
+
+                    if let documentationURL = profile.documentationURL {
+                        GroupBox("Documentation") {
+                            Link(destination: documentationURL) {
+                                Label("Open official \(client.rawValue) documentation", systemImage: "arrow.up.right.square")
+                            }
+                            .padding(4)
+                        }
+                    }
+                }
+                .padding(24)
+            }
+        }
+        .navigationTitle(client.rawValue)
+    }
+}
+
+private struct ClientDetailRow: View {
+    let label: String
+    let value: String
+
+    var body: some View {
+        GridRow {
+            Text(label).foregroundStyle(.secondary)
+            Text(value).textSelection(.enabled)
+        }
     }
 }
 

@@ -37,6 +37,13 @@ struct StaticClientAdapter: ClientAdapter, Hashable, Sendable {
     let supportedTransports: Set<MCPTransport>
 }
 
+struct StaticClientProfile: Hashable, Sendable {
+    let client: AgentClient
+    let documentationURL: URL?
+    let versionNote: String
+    let limitation: String
+}
+
 struct ClientAdapterRegistry: Sendable {
     private let adapters: [AgentClient: StaticClientAdapter]
 
@@ -54,6 +61,25 @@ struct ClientAdapterRegistry: Sendable {
 
     func adapter(for client: AgentClient) -> StaticClientAdapter {
         adapters[client] ?? StaticClientAdapter(client: client, expectedJSONContainer: nil, supportedTransports: [])
+    }
+
+    func profile(for client: AgentClient) -> StaticClientProfile {
+        switch client {
+        case .codex:
+            StaticClientProfile(client: client, documentationURL: URL(string: "https://developers.openai.com/codex/mcp"), versionNote: "Version is not probed in static-only mode.", limitation: "Codex project trust and runtime approval state are not readable from the normalized snapshot.")
+        case .claude:
+            StaticClientProfile(client: client, documentationURL: URL(string: "https://docs.anthropic.com/en/docs/claude-code/mcp"), versionNote: "Version is not probed in static-only mode.", limitation: "Claude approval, connector, and plugin state require client-specific metadata that is not always local.")
+        case .cursor:
+            StaticClientProfile(client: client, documentationURL: URL(string: "https://docs.cursor.com/context/mcp"), versionNote: "Version is not probed in static-only mode.", limitation: "Cursor editor/CLI runtime behavior and built-in providers are not inferred from static files.")
+        case .vscode:
+            StaticClientProfile(client: client, documentationURL: URL(string: "https://code.visualstudio.com/docs/copilot/chat/mcp-servers"), versionNote: "Version and profile metadata are not probed in static-only mode.", limitation: "Remote, extension-contributed, and dev-container providers remain explicit gaps unless a readable local manifest exists.")
+        case .copilot:
+            StaticClientProfile(client: client, documentationURL: URL(string: "https://docs.github.com/en/copilot/customizing-copilot/extending-copilot-chat-with-mcp"), versionNote: "Version is not probed in static-only mode.", limitation: "Copilot managed policy, session overrides, and installed plugin registries are not inferred.")
+        case .opencode:
+            StaticClientProfile(client: client, documentationURL: URL(string: "https://opencode.ai/docs/mcp/"), versionNote: "Version is not probed in static-only mode.", limitation: "Remote organization and runtime content sources are shown only when explicit local evidence exists.")
+        case .cowork:
+            StaticClientProfile(client: client, documentationURL: nil, versionNote: "Version is not probed.", limitation: "Cowork skills are read only from standard or explicitly authorized folders; no runtime provider is inferred.")
+        }
     }
 }
 
