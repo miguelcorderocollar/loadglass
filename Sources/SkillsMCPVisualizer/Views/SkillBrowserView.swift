@@ -87,6 +87,8 @@ private struct SkillDetailView: View {
     let skill: SkillItem
     @Bindable var store: InventoryStore
     @State private var confirmTrash = false
+    @State private var preview: RedactedSkillPreview?
+    @State private var previewError: String?
 
     private var folderNodes: [FolderNode] { FolderOutline.load(forSkillAt: skill.path) }
     private var occurrences: [SkillItem] {
@@ -137,6 +139,89 @@ private struct SkillDetailView: View {
                             if let sourceType = provenance.sourceType { MetadataRow(label: "Source Type", value: sourceType) }
                             if let reference = provenance.reference { MetadataRow(label: "Reference", value: reference) }
                             if let contentHash = provenance.contentHash { MetadataRow(label: "Content Hash", value: contentHash) }
+                        }
+                    }
+                    .padding(4)
+                }
+
+                GroupBox("Canonical target and provenance") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        MetadataRow(label: "Discovered path", value: skill.path)
+                        MetadataRow(label: "Canonical target", value: skill.canonicalPath)
+                        MetadataRow(label: "Symlink", value: skill.isSymlink ? "Yes — target tracked" : "No")
+                        MetadataRow(label: "Origin", value: skill.origin.rawValue)
+                        if let source = skill.sourceHint {
+                            MetadataRow(label: "Source", value: source)
+                        }
+                        if let lockfile = skill.lockfileProvenance {
+                            MetadataRow(label: "Lock provenance", value: lockfile.lockfilePath)
+                            if let reference = lockfile.reference {
+                                MetadataRow(label: "Locked reference", value: reference)
+                            }
+                            if let contentHash = lockfile.contentHash {
+                                MetadataRow(label: "Locked content hash", value: contentHash)
+                            }
+                        } else {
+                            Text("No skills-lock provenance was found for this occurrence.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(4)
+                }
+
+                GroupBox("On-demand redacted preview") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("The preview reads only this SKILL.md file when requested, caps the read at 128 KB, and redacts recognizable secret values before display. It is not persisted.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        HStack {
+                            Button(preview == nil ? "Show Redacted Preview" : "Hide Preview") {
+                                if preview == nil {
+                                    do {
+                                        preview = try SkillPreviewLoader.load(path: skill.path)
+                                        previewError = nil
+                                    } catch {
+                                        previewError = "Could not read the skill preview: \(error.localizedDescription)"
+                                    }
+                                } else {
+                                    preview = nil
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            if preview != nil {
+                                Button("Clear Preview") {
+                                    preview = nil
+                                    previewError = nil
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                        if let preview {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(preview.wasTruncated ? "Preview truncated at 128 KB." : "Full SKILL.md loaded within the preview limit.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                if preview.redactedValueCount > 0 {
+                                    Label("Recognizable secret values were redacted.", systemImage: "lock.shield")
+                                        .font(.caption)
+                                        .foregroundStyle(.orange)
+                                }
+                                ScrollView {
+                                    Text(preview.text)
+                                        .font(.caption.monospaced())
+                                        .textSelection(.enabled)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .frame(maxHeight: 260)
+                                .padding(8)
+                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                            }
+                        }
+                        if let previewError {
+                            Label(previewError, systemImage: "exclamationmark.triangle")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
                         }
                     }
                     .padding(4)

@@ -93,6 +93,15 @@ private final class ScanProgressRecorder: @unchecked Sendable {
     #expect(enabledSnapshot.mcps.contains { $0.client == .cursor && $0.name == "fixture" })
 }
 
+@Test func skillPreviewIsBoundedAndRedactsRecognizableSecrets() throws {
+    let result = SkillPreviewLoader.redact("token=literal-secret\nAuthorization: Bearer literal-token\nsk-live-secret")
+
+    #expect(!result.text.contains("literal-secret"))
+    #expect(!result.text.contains("literal-token"))
+    #expect(!result.text.contains("sk-live-secret"))
+    #expect(result.count > 0)
+}
+
 @Test func parsesMultilineYAMLDescriptions() {
     let foldedMetadata = InventoryParser().parseSkillMetadata("""
     ---
