@@ -66,19 +66,19 @@ Before confirming:
 - decide whether Mac App Store distribution is a product requirement;
 - confirm that no entitlement/helper is needed for ordinary user-readable config.
 
-## ADR-009: Parser dependencies selected by a fixture spike
+## ADR-009: Dependency-free parser boundary for static inventory
 
-Status: deferred to Phase 1.
+Status: accepted for the current release scope.
 
-Swift has strong JSON support but client files also use JSONC, TOML, and YAML frontmatter. Choose libraries only after testing:
+Swift has strong JSON support but client files also use JSONC, TOML, and YAML frontmatter. The current release keeps a dependency-free, bounded parser boundary because it only needs normalized read-only evidence:
 
-- source-range diagnostics;
-- unknown-field preservation;
-- malformed-input behavior;
-- comments/trailing commas for JSONC;
-- performance on large fixtures;
-- Swift concurrency safety;
-- maintenance and license.
+- source-range diagnostics and lossless syntax-tree editing are deferred;
+- unknown fields are ignored or redacted at the normalized boundary;
+- malformed-input behavior and JSONC comments/trailing commas are covered by fixtures;
+- bounded reads keep large-file behavior explicit;
+- Foundation types avoid transitive dependency and concurrency risk.
+
+If lossless editing or source-range diagnostics enter scope, revisit this decision before adding a parser dependency.
 
 ## ADR-010: Sanitized cache technology
 
@@ -114,7 +114,7 @@ Status: accepted for the review slice.
 
 The first executable is a native SwiftPM macOS app named `SkillsMCPVisualizer` with bundle identifier `com.skillsmcpvisualizer.app`, targeting macOS 14+. It uses Foundation, SwiftUI, Observation, and OSLog only. Swift 6 strict concurrency checking is enabled by the package toolchain.
 
-The scanner reads known global and explicit-workspace locations for Codex, Claude Code, GitHub Copilot, VS Code, Cursor, and OpenCode. It recognizes `SKILL.md` frontmatter plus JSON, JSONC, and a deliberately limited TOML MCP subset. It does not execute commands or make network requests. Full parser fixture coverage, client-specific precedence, environment overrides, and deterministic identifiers remain Phase 1/2 work; the review build labels its current role as inventory rather than authoritative effective-state resolution.
+The scanner reads known global and explicit-workspace locations for Codex, Claude Code, GitHub Copilot, VS Code, Cursor, and OpenCode. It recognizes `SKILL.md` frontmatter plus JSON, JSONC, and a deliberately limited TOML MCP subset. It does not execute commands or make network requests. The review build now includes representative parser fixtures, environment overrides, client-specific static precedence, adapter loadability diagnostics, and sanitized deterministic fingerprints; it still labels its role as inventory rather than authoritative runtime state.
 
 ## ADR-014: Skill compatibility is a client relationship, not a scope
 

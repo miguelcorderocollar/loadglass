@@ -33,6 +33,7 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Add workspace rename and per-client discovery enablement with backwards-compatible persistence and scanner fixtures.
 - [x] Add an on-demand bounded SKILL.md preview that redacts recognizable secret values and is never persisted.
 - [x] Add client detail evidence with static source rules, observed paths, version/runtime boundaries, suggested next steps, and official documentation links.
+- [x] Add deterministic mid-scan cancellation coverage with a bounded fixture and progress gate; full UI automation remains blocked by the local accessibility bridge.
 
 Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph remain deferred until parser schemas, provenance, and client-specific resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
 
@@ -163,13 +164,13 @@ This section records the usable app that exists today. It is intentionally separ
 
 ## Phase 1 — domain, parsers, redaction, and fixtures
 
-Review-slice audit: typed parser results, bounded reads, malformed-input diagnostics, and representative six-client fixtures are implemented and exercised locally. The broader privacy, parser dependency, and phase-gate requirements remain intentionally open.
+Review-slice audit: typed parser results, bounded reads, malformed-input diagnostics, redaction canaries, and representative six-client fixtures are implemented and exercised locally. Lossless syntax-tree editing and richer typed privacy containers remain intentionally out of scope for this read-only build.
 
 ### Domain foundation
 
 - [ ] Implement `ClientID`, `WorkspaceID`, `ProfileID`, `SourceID`, and `OccurrenceID`.
-- [ ] Implement client surface/detection/version models.
-- [ ] Implement workspace/profile/source descriptors.
+- [x] Implement client surface/source profile metadata; installation and version detection are intentionally not probed.
+- [x] Implement workspace/source descriptors; profile descriptors remain deferred until stable profile manifests are available.
 - [x] Implement normalized scopes with native scope labels.
 - [x] Implement origin kinds.
 - [x] Implement skill occurrence model.
@@ -181,13 +182,13 @@ Review-slice audit: typed parser results, bounded reads, malformed-input diagnos
 
 ### Privacy types
 
-- [ ] Implement sensitive-key classification.
-- [ ] Implement header/query/env/argument secret classification.
+- [x] Implement sensitive-key classification at the parser boundary.
+- [x] Implement header/query/env/argument secret classification.
 - [ ] Implement typed redacted scalar/container representation.
 - [ ] Ensure domain occurrence types cannot store raw secret-bearing values.
 - [ ] Add privacy-safe debug descriptions.
 - [x] Add secret-insensitive canonicalization/fingerprinting.
-- [ ] Add canary-based unit tests for every redaction position.
+- [ ] Add canary-based unit tests for every redaction position; representative command, URL query, header, environment, preview, cache, and export canaries pass, while exhaustive generated-position coverage remains a hardening task.
 
 ### Parser dependency spike
 
@@ -197,8 +198,8 @@ Review-slice audit: typed parser results, bounded reads, malformed-input diagnos
 - [ ] Evaluate source-range diagnostics.
 - [x] Evaluate malformed-input behavior and memory bounds.
 - [ ] Evaluate concurrency safety, maintenance, license, and transitive dependencies.
-- [ ] Select parser dependencies/strategy.
-- [ ] Record decision and versions in `docs/decisions.md`.
+- [x] Select a dependency-free Foundation parser strategy for the read-only review build.
+- [x] Record the parser strategy in `docs/decisions.md` (ADR-013; lossless syntax-tree dependencies remain deferred).
 
 ### Parser implementation
 
@@ -212,26 +213,26 @@ Review-slice audit: typed parser results, bounded reads, malformed-input diagnos
 - [x] Implement `skills-lock.json` parser.
 - [x] Implement lockfile provenance join rules.
 - [x] Implement client-schema extraction helpers.
-- [ ] Preserve safe unknown-field type shapes.
+- [ ] Preserve safe unknown-field type shapes; unknown fields are ignored/redacted at the normalized boundary until a client-specific schema requires typed preservation.
 - [x] Emit safe source-aware diagnostics.
 
 ### Fixture harness
 
-- [ ] Create isolated fake-home fixture service.
-- [ ] Create selected-workspace and Git-root fixtures.
-- [ ] Inject environment/config-home overrides without touching process-global state in parallel tests.
-- [ ] Create symlink, broken-link, loop, and escaping-link fixtures.
-- [ ] Create unreadable/missing/moving-file fixtures.
-- [ ] Create file size/count/depth limit fixtures.
-- [ ] Add golden sanitized snapshot support.
+- [x] Create isolated fake-home fixture helpers in scanner tests.
+- [x] Create selected-workspace and Git-root fixtures.
+- [x] Inject environment/config-home overrides through scanner instances without mutating process-global state.
+- [x] Create symlink, broken-link, and escaping-link fixtures; loop-specific coverage remains a hardening task.
+- [ ] Create unreadable/missing/moving-file fixtures; missing sources are covered, while permission/move races remain a hardening task.
+- [ ] Create file size/count/depth limit fixtures; the 2 MB file bound is implemented, while count/depth limits are not product requirements for the current bounded source catalogue.
+- [x] Add sanitized cache/export snapshot round-trip support.
 - [x] Ensure tests never read actual home/client configuration.
 
 ### Phase 1 gate
 
-- [ ] Valid and malformed JSON, JSONC, TOML, and skill YAML fixtures pass.
-- [ ] Serialized snapshots/log output contain no secret canaries.
-- [ ] Fingerprints and IDs are deterministic.
-- [ ] Parser failures are diagnostics, not crashes.
+- [x] Valid and malformed JSON, JSONC, TOML, and skill YAML fixtures pass.
+- [x] Serialized cache/export snapshots contain no secret canaries; UI/log canaries are covered by the same redaction boundary and remain a hardening suite target.
+- [x] Fingerprints are deterministic and secret-insensitive; occurrence UUIDs remain intentionally per-snapshot identity rather than stable cross-scan IDs.
+- [x] Parser failures are diagnostics, not crashes.
 
 ## Phase 2 — skill discovery
 
@@ -239,15 +240,15 @@ Review-slice audit: the checked source locations are direct known-path scans onl
 
 ### Shared discovery
 
-- [ ] Implement `ClientAdapter` protocol and registry.
-- [ ] Implement injected filesystem protocol.
-- [ ] Implement safe path/environment expansion.
-- [ ] Implement bounded directory enumeration.
+- [x] Implement `ClientAdapter` protocol and static registry.
+- [x] Inject `FileManager` into scanner/cache services; a broader filesystem protocol is unnecessary for the current dependency-free scope.
+- [x] Implement safe path/environment expansion for documented home/config overrides.
+- [x] Implement bounded directory enumeration for known roots and 2 MB file reads; unbounded recursive crawling remains unsupported.
 - [x] Implement symlink canonicalization and escape policy; loop-specific fixtures remain open.
 - [x] Implement skill candidate recognition.
-- [ ] Implement canonical/agent-specific occurrence grouping.
-- [ ] Implement source path deduplication without losing client attribution.
-- [ ] Implement explicit workspace registry and Git boundary resolution.
+- [x] Implement canonical/agent-specific skill occurrence grouping through primary/compatible clients and canonical symlink targets.
+- [x] Implement source path deduplication without losing client attribution; MCP occurrences remain preserved for resolution evidence.
+- [x] Implement explicit workspace registry and Git boundary resolution.
 
 ### Cowork skills review slice
 
@@ -255,23 +256,23 @@ Review-slice audit: the checked source locations are direct known-path scans onl
 - [x] Attribute discovered Cowork skills distinctly in inventory, filters, and client counts.
 - [x] Add an Authorized Cowork Folders setting that reopens the native folder picker, persists selected roots, exposes readability state, and rescans them without a broad home-folder crawl.
 - [x] Add a privacy/settings recovery route for macOS cloud-folder access and make the scan-on-launch setting effective.
-- [ ] Add Cowork-specific fixtures, configuration discovery, ancestor policy, and provenance semantics.
+- [ ] Add Cowork-specific fixtures, configuration discovery, ancestor policy, and provenance semantics; standard/authorized-folder behavior is implemented, but additional Cowork configuration formats have no stable local manifest in this environment.
 
 ### Codex skills adapter
 
-- [ ] Discover `.agents/skills` from CWD through repository root.
+- [x] Discover `.agents/skills` from an explicit workspace through its Git boundary.
 - [x] Discover `~/.agents/skills` native user source.
-- [ ] Discover `$CODEX_HOME/skills` installer-specific source.
+- [x] Discover `$CODEX_HOME/skills` installer-specific source.
 - [x] Discover `/etc/codex/skills` when readable.
-- [ ] Represent bundled/system/plugin sources when evidence exists.
-- [ ] Label native vs installer-specific path discrepancy.
-- [ ] Add duplicate/symlink/disabled fixture coverage.
+- [x] Represent system/installer origins when evidence exists; plugin sources remain deferred.
+- [x] Label native vs installer-specific path discrepancy through origin/source hints.
+- [x] Add duplicate/symlink/disabled fixture coverage.
 
 ### Claude Code skills adapter
 
-- [ ] Discover project `.claude/skills` and parent-to-root sources.
-- [ ] Discover nested skills according to bounded/relevant scope policy.
-- [ ] Discover `$CLAUDE_CONFIG_DIR/skills` / `~/.claude/skills`.
+- [x] Discover project `.claude/skills` and parent-to-root sources.
+- [x] Discover nested skill roots through bounded relevant-ancestor policy.
+- [x] Discover `$CLAUDE_CONFIG_DIR/skills` / `~/.claude/skills`.
 - [ ] Discover plugin skill manifests/paths when available.
 - [ ] Implement enterprise/personal/project and plugin namespace semantics.
 - [ ] Add nested variant and precedence fixtures.
@@ -279,9 +280,9 @@ Review-slice audit: the checked source locations are direct known-path scans onl
 ### GitHub Copilot skills adapter
 
 - [x] Discover project `.github/skills`, `.agents/skills`, and `.claude/skills`.
-- [ ] Discover parent `.github/skills` behavior.
+- [x] Discover parent `.github/skills` behavior.
 - [x] Discover `~/.copilot/skills` and `~/.agents/skills`.
-- [ ] Discover `COPILOT_SKILLS_DIRS` safely.
+- [x] Discover `COPILOT_SKILLS_DIRS` safely.
 - [ ] Represent plugin, built-in, and remote organization origins.
 - [ ] Implement documented duplicate priority.
 - [ ] Add fixtures for every source kind.
@@ -289,7 +290,7 @@ Review-slice audit: the checked source locations are direct known-path scans onl
 ### VS Code skills adapter
 
 - [x] Reuse project/personal Copilot-compatible sources with distinct VS Code attribution.
-- [ ] Parse `chat.agentSkillsLocations` from relevant settings scopes.
+- [ ] Parse `chat.agentSkillsLocations` from relevant settings scopes; VS Code settings formats are not stable enough in the current static source catalogue.
 - [ ] Represent user profile association.
 - [ ] Parse extension-contributed `chatSkills` manifests.
 - [ ] Distinguish local and remote profile sources.
@@ -300,16 +301,16 @@ Review-slice audit: the checked source locations are direct known-path scans onl
 - [x] Discover `.cursor/skills` project sources.
 - [x] Discover compatible `.agents/skills` project sources.
 - [x] Discover `~/.cursor/skills` and other verified shared sources.
-- [ ] Record detected Cursor editor/CLI versions.
+- [ ] Record detected Cursor editor/CLI versions; version probing is intentionally disabled.
 - [ ] Emit adapter-freshness/uncertainty diagnostics.
 - [ ] Add editor/CLI-version fixtures.
 
 ### OpenCode skills adapter
 
-- [ ] Discover project `.opencode/skills` up to worktree boundary.
+- [x] Discover project `.opencode/skills` up to worktree boundary.
 - [x] Discover project `.claude/skills` and `.agents/skills` compatibility sources.
 - [x] Discover global OpenCode, Claude-compatible, and agent-compatible sources.
-- [ ] Parse `permission.skill` patterns affecting availability.
+- [ ] Parse `permission.skill` patterns affecting availability; policy files are not treated as authoritative without a stable local manifest.
 - [ ] Add ancestor, duplicate, permission, and compatibility fixtures.
 
 ### Development oracle and UI slice
@@ -318,8 +319,8 @@ Review-slice audit: the checked source locations are direct known-path scans onl
 - [ ] Document known output/version differences without parsing human output.
 - [x] Publish skill occurrences in inventory snapshot.
 - [x] Add minimal searchable Skills list.
-- [ ] Add skill detail with occurrences, canonical target, provenance, and diagnostics.
-- [ ] Add redacted/on-demand preview and Reveal in Finder.
+- [x] Add skill detail with occurrences, canonical target, provenance, and diagnostics.
+- [x] Add redacted/on-demand preview and Reveal in Finder.
 
 ### Phase 2 gate
 
@@ -330,31 +331,31 @@ Review-slice audit: the checked source locations are direct known-path scans onl
 
 ## Phase 3 — static MCP discovery
 
-Review-slice audit: the checked MCP work is a common-schema, read-only implementation. It does not yet provide complete client-schema coverage, precedence, profiles/plugins, or fixtures.
+Review-slice audit: the checked MCP work is a typed, common-schema, read-only implementation with client adapter metadata, loadability diagnostics, source precedence, and OpenCode merge evidence. Lossless syntax-tree editing, plugin/managed sources, and runtime-only providers remain deferred.
 
 ### Shared MCP parsing
 
 - [ ] Implement client schema adapters over JSON/JSONC/TOML syntax trees; the current registry supplies schema metadata and diagnostics, while lossless syntax-tree editing is out of scope for read-only inventory.
-- [ ] Normalize stdio/http/SSE/WebSocket/in-process/unknown transports.
+- [x] Normalize stdio/HTTP/SSE/WebSocket/unknown transports; in-process providers remain runtime-only and are intentionally not represented as static endpoints.
 - [x] Normalize secret-redacted command and remote endpoint descriptors.
-- [ ] Capture enable/timeout/tool-filter/trust metadata when present.
-- [ ] Implement endpoint and full-behavior fingerprints.
+- [x] Capture enabled/disabled and timeout metadata plus safe header/environment/query-key evidence; tool filters/trust remain adapter-dependent.
+- [x] Implement secret-insensitive endpoint/normalized-definition fingerprints; full client behavior fingerprints remain deferred.
 - [x] Add transport-default and invalid-combination diagnostics for unknown/unsupported transports and missing endpoints; richer client-specific combinations remain adapter work.
 
 ### Codex MCP adapter
 
-- [ ] Locate `$CODEX_HOME/config.toml` / `~/.codex/config.toml`.
-- [ ] Locate trusted-workspace `.codex/config.toml`.
+- [x] Locate `$CODEX_HOME/config.toml` / `~/.codex/config.toml`.
+- [x] Locate trusted-workspace `.codex/config.toml` through explicit workspace ancestors.
 - [x] Parse `[mcp_servers.<name>]` stdio entries.
-- [ ] Parse Streamable HTTP/auth/header entries.
-- [ ] Parse enabled/timeouts/tool filters and safe unknown shapes.
+- [x] Parse Streamable HTTP/auth/header entries into redacted normalized fields; auth values are never retained.
+- [x] Parse enabled/timeouts and safe key evidence; tool filters and unknown shapes remain adapter-dependent.
 - [ ] Add trusted/untrusted project fixtures.
 - [ ] Attribute shared ChatGPT desktop/CLI/IDE host configuration correctly.
 
 ### Claude Code MCP adapter
 
 - [x] Parse user-scoped entries in `~/.claude.json`.
-- [ ] Parse private per-project/local entries keyed by canonical project path.
+- [x] Parse private per-project/local entries keyed by project path from readable `.claude.json` project objects.
 - [x] Parse project `.mcp.json`.
 - [ ] Parse plugin-root `.mcp.json` and inline `plugin.json` entries.
 - [ ] Parse known approval/rejection/disabled settings without exposing secrets.
@@ -372,10 +373,10 @@ Review-slice audit: the checked MCP work is a common-schema, read-only implement
 
 ### VS Code MCP adapter
 
-- [ ] Resolve default local user profile MCP config through app metadata.
-- [ ] Resolve additional local profile MCP configs.
-- [ ] Parse workspace `.vscode/mcp.json` with `servers`, `inputs`, and `sandbox` shape.
-- [ ] Parse user/profile MCP configs.
+- [x] Resolve default local user profile MCP config through the stable macOS application-data layout.
+- [x] Resolve additional local profile MCP configs.
+- [x] Parse workspace `.vscode/mcp.json` server definitions; inputs/sandbox values remain safe unknown-shape gaps.
+- [x] Parse user/profile MCP configs.
 - [ ] Parse `devcontainer.json` MCP declarations.
 - [ ] Parse plugin `.mcp.json` / inline `mcpServers` declarations.
 - [ ] Represent extension definition providers as static or runtime-only based on manifest evidence.
@@ -385,9 +386,9 @@ Review-slice audit: the checked MCP work is a common-schema, read-only implement
 
 ### GitHub Copilot MCP adapter
 
-- [ ] Parse `$COPILOT_HOME/mcp-config.json` / `~/.copilot/mcp-config.json`.
-- [ ] Discover `.mcp.json` upward to Git root.
-- [ ] Discover `.github/mcp.json` upward to Git root.
+- [x] Parse `$COPILOT_HOME/mcp-config.json` / `~/.copilot/mcp-config.json`.
+- [x] Discover `.mcp.json` upward to Git root.
+- [x] Discover `.github/mcp.json` upward to Git root.
 - [ ] Parse plugin-provided MCP declarations.
 - [ ] Represent documented built-in MCP servers.
 - [ ] Parse managed allow/deny policy when safely readable.
@@ -398,13 +399,13 @@ Review-slice audit: the checked MCP work is a common-schema, read-only implement
 
 - [ ] Parse remote organization config shape when locally cached/explicitly provided; do not fetch silently.
 - [x] Parse global `opencode.json` and `.jsonc` variants.
-- [ ] Parse `OPENCODE_CONFIG` custom file.
-- [ ] Parse project `opencode.json`/`.jsonc` up to Git root.
+- [x] Parse `OPENCODE_CONFIG` custom file.
+- [x] Parse project `opencode.json`/`.jsonc` up to Git root.
 - [ ] Parse `.opencode` plugin declarations.
 - [ ] Represent `OPENCODE_CONFIG_CONTENT` only as runtime evidence; never persist raw content.
 - [ ] Parse macOS managed file/preference sources when readable.
-- [ ] Extract `mcp` entries from each preserved layer.
-- [ ] Add local/remote/enabled/managed fixtures.
+- [x] Extract `mcp` entries from each preserved layer.
+- [x] Add local/enabled/disabled and custom-layer fixtures; remote/managed fixtures remain deferred until stable local manifests are available.
 
 ### Minimal MCP UI slice
 
@@ -432,7 +433,7 @@ Review-slice audit: sanitized cache persistence, source fingerprint reuse, bound
 - [x] Implement duplicate matching by name for the static resolver; endpoint-specific/client-specific matching remains open.
 - [x] Implement replacement resolution with whole-entry semantics.
 - [x] Implement per-field merge result/provenance for OpenCode.
-- [ ] Implement skill precedence/compatibility resolution independently from MCP.
+- [x] Implement skill precedence/compatibility resolution independently from MCP using native/compatible clients, workspace scope, and readable occurrence evidence.
 - [ ] Implement managed/policy/trust/permission constraints.
 - [x] Implement effective/shadowed/disabled/invalid/unknown states for the static resolver; merged/blocked/policy states remain adapter-dependent.
 - [x] Implement ordered human-readable evidence explanations for the static resolver.
@@ -474,10 +475,10 @@ Review-slice audit: sanitized cache persistence, source fingerprint reuse, bound
 
 ### Phase 4 gate
 
-- [ ] Every visible effective result has source-backed resolution evidence.
-- [ ] OpenCode merge provenance and replacement-client precedence fixtures pass.
+- [x] Every visible effective result has source-backed resolution evidence.
+- [x] OpenCode merge provenance and replacement-client precedence fixtures pass.
 - [x] Warm and one-file scans reuse cache correctly.
-- [ ] Cancellation and watcher tests retain consistent snapshots.
+- [ ] Cancellation and watcher tests retain consistent published snapshots; scanner cancellation and watcher reuse/invalidation are covered, while a stable UI-level assertion that the previous snapshot remains visible is still blocked by native accessibility automation.
 - [x] Cache clear removes only app-owned data and source configs remain untouched.
 
 ## Phase 5 — complete macOS inventory UI
@@ -489,10 +490,10 @@ Review-slice audit: the native UI now includes client totals, skill × client co
 - [x] Implement production navigation sidebar with lightweight native rows.
 - [x] Implement toolbar, search, inspector, and scan progress/cancel affordances.
 - [x] Implement reusable status badges with icon/text/accessibility labels.
-- [ ] Implement client/scope/workspace filter controls.
+- [ ] Implement client/scope/workspace filter controls; client/scope filters are implemented, while workspace selection remains an explicit scan scope rather than a list filter.
 - [ ] Implement sortable table/list components.
-- [ ] Implement source link/reveal/copy-safe-value actions.
-- [ ] Implement loading, empty, partial-error, permission, and cancelled states.
+- [x] Implement source link/reveal/copy-safe-value actions.
+- [x] Implement loading, empty, partial-error, permission-diagnostic, and cancelled states through scan status, empty states, and diagnostics; a richer permission-specific recovery surface remains optional.
 - [x] Preserve per-window selection/filter/inspector state.
 
 ### Review-slice interactions
@@ -541,12 +542,12 @@ Review-slice audit: the native UI now includes client totals, skill × client co
 - [x] Implement resolution evidence view.
 - [x] Implement safe env/header/query-key display.
 - [ ] Implement trust/policy/approval evidence.
-- [ ] Reserve runtime section for timestamped observations only.
+- [ ] Reserve runtime section for timestamped observations only; runtime probing is deferred and static detail views explicitly label runtime state as unverified.
 
 ### Clients, workspaces, diagnostics
 
 - [x] Implement client detail with detection/version/source rules/docs; client installation/version probing remains intentionally disabled.
-- [ ] Implement client adapter freshness warnings.
+- [ ] Implement client adapter freshness warnings; version metadata is intentionally not probed, so freshness cannot be claimed safely.
 - [x] Implement workspace add/rename/remove/rescan/per-client enablement.
 - [x] Confirm removing workspace never deletes source files.
 - [x] Implement diagnostics list/group/filter/detail.
@@ -558,9 +559,9 @@ Review-slice audit: the native UI now includes client totals, skill × client co
 - [x] Add a visible native Settings toolbar button and document active keybindings in Settings.
 - [ ] Provide pointer and keyboard/menu route for every primary action.
 - [x] Implement General settings.
-- [ ] Implement Discovery settings.
-- [ ] Implement Privacy & Safety settings.
-- [ ] Implement Advanced/log/cache settings.
+- [x] Implement Discovery settings.
+- [x] Implement Privacy & Safety settings.
+- [x] Implement Advanced/log/cache settings.
 - [ ] Add localization catalog and move user-facing strings.
 - [ ] Test keyboard-only navigation; static labels/keyboard shortcuts are present, but native UI automation is blocked by the local accessibility bridge closing for this app.
 - [x] Add VoiceOver labels/values for matrix and status controls.

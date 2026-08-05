@@ -19,6 +19,18 @@ private final class ScanProgressRecorder: @unchecked Sendable {
     }
 }
 
+private final class ScanProgressGate: @unchecked Sendable {
+    private let semaphore = DispatchSemaphore(value: 0)
+
+    func signal() {
+        semaphore.signal()
+    }
+
+    func wait() {
+        semaphore.wait()
+    }
+}
+
 @Test func snapshotCountsUseUniqueNames() {
     let skills = [
         SkillItem(name: "release-notes", summary: "A", primaryClient: .codex, compatibleClients: [.cursor, .opencode], scope: .global, path: "/tmp/one/SKILL.md"),
@@ -307,6 +319,37 @@ private final class ScanProgressRecorder: @unchecked Sendable {
     #expect(values.last?.completedSources == values.last?.totalSources)
     #expect(values.last?.fractionComplete == 1)
     #expect(values.contains { $0.currentSource.contains("MCP") })
+}
+
+@Test func scannerHonorsCancellationDuringSourceRead() async throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-cancellation-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fileManager.removeItem(at: root) }
+    let skillsRoot = root.appendingPathComponent(".agents/skills", isDirectory: true)
+    try fileManager.createDirectory(at: skillsRoot, withIntermediateDirectories: true)
+    for index in 0..<600 {
+        let skillDirectory = skillsRoot.appendingPathComponent("fixture-\(index)", isDirectory: true)
+        try fileManager.createDirectory(at: skillDirectory, withIntermediateDirectories: true)
+        try Data("---\nname: fixture-\(index)\ndescription: Cancellation fixture\n---\n".utf8)
+            .write(to: skillDirectory.appendingPathComponent("SKILL.md"))
+    }
+
+    let gate = ScanProgressGate()
+    let scanner = InventoryScanner(homeDirectory: root, environment: [:], includeSystemSources: false)
+    let task = Task {
+        try scanner.scan(workspaces: [], progress: { progress in
+            if progress.completedSources == 0 { gate.signal() }
+        })
+    }
+    gate.wait()
+    task.cancel()
+
+    do {
+        _ = try await task.value
+        Issue.record("Expected the scanner task to honor cancellation during source processing")
+    } catch is CancellationError {
+        // Expected: the scanner checks cancellation between bounded entries.
+    }
 }
 
 @Test func skillsLockParserRetainsSafeProvenanceAndRedactsCanaries() {
