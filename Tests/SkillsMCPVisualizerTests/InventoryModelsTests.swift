@@ -718,10 +718,10 @@ private final class ScanProgressGate: @unchecked Sendable {
     try Data("---\nname: computer-use\ndescription: Managed computer-use skill\n---\n".utf8)
         .write(to: skillRoot.appendingPathComponent("SKILL.md"))
 
-    let userCacheRoot = root.appendingPathComponent(".codex/plugins/cache/openai-primary-runtime/spreadsheets/26.802.11031", isDirectory: true)
-    try fileManager.createDirectory(at: userCacheRoot.appendingPathComponent(".codex-plugin", isDirectory: true), withIntermediateDirectories: true)
-    try Data(#"{"name":"spreadsheets","version":"26.802.11031","description":"User-installed runtime plugin"}"#.utf8)
-        .write(to: userCacheRoot.appendingPathComponent(".codex-plugin/plugin.json"))
+    let runtimeCacheRoot = root.appendingPathComponent(".codex/plugins/cache/openai-primary-runtime/spreadsheets/26.802.11031", isDirectory: true)
+    try fileManager.createDirectory(at: runtimeCacheRoot.appendingPathComponent(".codex-plugin", isDirectory: true), withIntermediateDirectories: true)
+    try Data(#"{"name":"spreadsheets","version":"26.802.11031","description":"Codex primary runtime plugin"}"#.utf8)
+        .write(to: runtimeCacheRoot.appendingPathComponent(".codex-plugin/plugin.json"))
 
     let snapshot = try InventoryScanner(
         homeDirectory: root,
@@ -734,11 +734,11 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(plugin.isClientManaged)
     #expect(plugin.marketplaceName == "openai-bundled")
 
-    let userInstalled = try #require(snapshot.plugins.first { $0.name == "spreadsheets" })
-    #expect(userInstalled.origin == .plugin)
-    #expect(!userInstalled.isClientManaged)
-    #expect(userInstalled.marketplaceName == "openai-primary-runtime")
-    #expect(userInstalled.version == "26.802.11031")
+    let runtimeManaged = try #require(snapshot.plugins.first { $0.name == "spreadsheets" })
+    #expect(runtimeManaged.origin == .managed)
+    #expect(runtimeManaged.isClientManaged)
+    #expect(runtimeManaged.marketplaceName == "openai-primary-runtime")
+    #expect(runtimeManaged.version == "26.802.11031")
 
     let skill = try #require(snapshot.skills.first { $0.name == "computer-use" && $0.origin == .managed })
     #expect(snapshot.activePlugins(containing: skill).contains { $0.id == plugin.id })

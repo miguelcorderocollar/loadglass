@@ -105,7 +105,8 @@ enum InventoryOrigin: String, Codable, CaseIterable, Hashable, Sendable {
               components.indices.contains(cacheIndex + 1) else {
             return reported
         }
-        return components[cacheIndex + 1] == "openai-bundled" ? .managed : .plugin
+        let marketplace = components[cacheIndex + 1]
+        return ["openai-bundled", "openai-primary-runtime"].contains(marketplace) ? .managed : .plugin
     }
 }
 
