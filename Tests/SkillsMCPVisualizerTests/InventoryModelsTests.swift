@@ -712,11 +712,16 @@ private final class ScanProgressGate: @unchecked Sendable {
     let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-managed-cache-\(UUID().uuidString)", isDirectory: true)
     defer { try? fileManager.removeItem(at: root) }
 
-    let pluginRoot = root.appendingPathComponent(".codex/plugins/cache/openai-primary-runtime/spreadsheets/26.802.11031", isDirectory: true)
+    let pluginRoot = root.appendingPathComponent(".codex/plugins/cache/openai-bundled/computer-use/0.1.0", isDirectory: true)
     let skillRoot = pluginRoot.appendingPathComponent("skills/spreadsheets", isDirectory: true)
     try fileManager.createDirectory(at: skillRoot, withIntermediateDirectories: true)
-    try Data("---\nname: spreadsheets\ndescription: Managed spreadsheet skill\n---\n".utf8)
+    try Data("---\nname: computer-use\ndescription: Managed computer-use skill\n---\n".utf8)
         .write(to: skillRoot.appendingPathComponent("SKILL.md"))
+
+    let userCacheRoot = root.appendingPathComponent(".codex/plugins/cache/openai-primary-runtime/spreadsheets/26.802.11031", isDirectory: true)
+    try fileManager.createDirectory(at: userCacheRoot.appendingPathComponent(".codex-plugin", isDirectory: true), withIntermediateDirectories: true)
+    try Data(#"{"name":"spreadsheets","version":"26.802.11031","description":"User-installed runtime plugin"}"#.utf8)
+        .write(to: userCacheRoot.appendingPathComponent(".codex-plugin/plugin.json"))
 
     let snapshot = try InventoryScanner(
         homeDirectory: root,
@@ -724,13 +729,18 @@ private final class ScanProgressGate: @unchecked Sendable {
         includeSystemSources: false
     ).scan(workspaces: [])
 
-    let plugin = try #require(snapshot.plugins.first { $0.name == "spreadsheets" && $0.origin == .managed })
+    let plugin = try #require(snapshot.plugins.first { $0.name == "computer-use" && $0.origin == .managed })
     #expect(plugin.isInstalled)
     #expect(plugin.isClientManaged)
-    #expect(plugin.marketplaceName == "openai-primary-runtime")
-    #expect(plugin.version == "26.802.11031")
+    #expect(plugin.marketplaceName == "openai-bundled")
 
-    let skill = try #require(snapshot.skills.first { $0.name == "spreadsheets" && $0.origin == .managed })
+    let userInstalled = try #require(snapshot.plugins.first { $0.name == "spreadsheets" })
+    #expect(userInstalled.origin == .plugin)
+    #expect(!userInstalled.isClientManaged)
+    #expect(userInstalled.marketplaceName == "openai-primary-runtime")
+    #expect(userInstalled.version == "26.802.11031")
+
+    let skill = try #require(snapshot.skills.first { $0.name == "computer-use" && $0.origin == .managed })
     #expect(snapshot.activePlugins(containing: skill).contains { $0.id == plugin.id })
     #expect(snapshot.bundledSkills(for: plugin).contains { $0.id == skill.id })
 }
@@ -794,6 +804,62 @@ private final class ScanProgressGate: @unchecked Sendable {
     let restored = try #require(repository.load()?.inventorySnapshot.plugins.first { $0.name == "vercel" })
     #expect(restored.installations.count == 2)
     #expect(restored.installedVersionLabels == plugin.installedVersionLabels)
+}
+
+@Test func cacheRestoreCollapsesLegacyDuplicatePluginRows() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-legacy-plugin-cache-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fileManager.removeItem(at: root) }
+
+    let first = PluginItem(
+        name: "vercel",
+        summary: "Vercel plugin",
+        version: "0.21.4",
+        primaryClient: .codex,
+        scope: .global,
+        path: root.appendingPathComponent(".codex/plugins/cache/openai-curated/vercel/0.21.4").path,
+        marketplaceName: "openai-curated"
+    )
+    let baseSnapshot = InventorySnapshot(
+        scannedAt: .now,
+        skills: [],
+        mcps: [],
+        plugins: [first],
+        marketplaces: [],
+        diagnostics: [],
+        scannedSources: 1
+    )
+    let state = InventoryCacheState(
+        schemaVersion: InventoryCacheState.currentSchemaVersion,
+        savedAt: .now,
+        lastScanDuration: nil,
+        snapshot: SanitizedInventoryExport(snapshot: baseSnapshot),
+        sources: []
+    )
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .iso8601
+    var object = try #require(JSONSerialization.jsonObject(with: encoder.encode(state)) as? [String: Any])
+    var snapshot = try #require(object["snapshot"] as? [String: Any])
+    var plugins = try #require(snapshot["plugins"] as? [[String: Any]])
+    plugins[0].removeValue(forKey: "installations")
+    var duplicate = plugins[0]
+    duplicate["version"] = "0.21.3"
+    duplicate["path"] = root.appendingPathComponent(".codex/plugins/cache/openai-curated/vercel/0.21.3").path
+    duplicate["manifestPath"] = root.appendingPathComponent(".codex/plugins/cache/openai-curated/vercel/0.21.3/.codex-plugin/plugin.json").path
+    duplicate.removeValue(forKey: "marketplaceName")
+    plugins.append(duplicate)
+    snapshot["plugins"] = plugins
+    object["snapshot"] = snapshot
+
+    let cacheURL = root.appendingPathComponent("inventory-cache.json")
+    try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+    try JSONSerialization.data(withJSONObject: object).write(to: cacheURL)
+
+    let restored = try #require(InventoryCacheRepository(cacheURL: cacheURL).load()?.inventorySnapshot)
+    let plugin = try #require(restored.plugins.first)
+    #expect(restored.plugins.count == 1)
+    #expect(plugin.installedVersionLabels == ["v0.21.4", "v0.21.3"])
+    #expect(plugin.origin == .plugin)
 }
 
 @Test func fingerprintsAndExportsRemainSecretInsensitive() throws {

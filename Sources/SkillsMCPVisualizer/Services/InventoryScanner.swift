@@ -536,6 +536,12 @@ struct InventoryScanner {
         for manifest in manifests {
             try Task.checkCancellation()
             let pluginRoot = pluginRoot(for: manifest)
+            let effectiveOrigin = InventoryOrigin.resolvedPluginOrigin(
+                client: client,
+                path: pluginRoot.path,
+                reported: origin,
+                isInstalled: isInstalled
+            )
             let effectiveMarketplaceName = marketplaceName ?? inferredMarketplaceName(for: pluginRoot, client: client)
             guard let text = boundedText(at: manifest, client: client, diagnostics: &diagnostics) else { continue }
             let result = parser.parsePluginManifest(
@@ -550,7 +556,7 @@ struct InventoryScanner {
                 source: source,
                 sourceKind: sourceKind,
                 isInstalled: isInstalled,
-                origin: origin
+                origin: effectiveOrigin
             )
             for issue in result.issues {
                 diagnostics.append(InventoryDiagnostic(severity: issue.severity, client: client, message: issue.message, path: manifest.path))
@@ -570,8 +576,8 @@ struct InventoryScanner {
                 compatibleClients: compatibleClients,
                 scope: scope,
                 workspaceName: workspaceName,
-                sourceHint: origin == .managed ? "Client-managed plugin \(item.name)" : "Bundled by plugin \(item.name)",
-                origin: origin,
+                sourceHint: effectiveOrigin == .managed ? "Client-managed plugin \(item.name)" : "Bundled by plugin \(item.name)",
+                origin: effectiveOrigin,
                 cacheReuse: nil,
                 skills: &skills,
                 diagnostics: &diagnostics,
@@ -641,9 +647,17 @@ struct InventoryScanner {
                         )
                     } else {
                         let version = versionDirectories.isEmpty ? nil : pluginRoot.lastPathComponent
+                        let effectiveOrigin = InventoryOrigin.resolvedPluginOrigin(
+                            client: .codex,
+                            path: pluginRoot.path,
+                            reported: .managed,
+                            isInstalled: true
+                        )
                         var item = PluginItem(
                             name: pluginName,
-                            summary: "Codex client-managed plugin bundle; no local plugin manifest was found.",
+                            summary: effectiveOrigin == .managed
+                                ? "Codex client-managed plugin bundle; no local plugin manifest was found."
+                                : "Codex cached plugin bundle; no local plugin manifest was found.",
                             version: version,
                             primaryClient: .codex,
                             scope: scope,
@@ -653,7 +667,7 @@ struct InventoryScanner {
                             sourceKind: .local,
                             enabled: true,
                             isInstalled: true,
-                            origin: .managed
+                            origin: effectiveOrigin
                         )
                         item = addCompanionCapabilities(item, pluginRoot: pluginRoot)
                         plugins.append(item)
@@ -661,6 +675,7 @@ struct InventoryScanner {
                             pluginRoot,
                             pluginName: pluginName,
                             scope: scope,
+                            origin: effectiveOrigin,
                             skills: &skills,
                             mcps: &mcps,
                             diagnostics: &diagnostics,
@@ -676,6 +691,7 @@ struct InventoryScanner {
         _ pluginRoot: URL,
         pluginName: String,
         scope: InventoryScope,
+        origin: InventoryOrigin,
         skills: inout [SkillItem],
         mcps: inout [MCPItem],
         diagnostics: inout [InventoryDiagnostic],
@@ -687,8 +703,8 @@ struct InventoryScanner {
             compatibleClients: [],
             scope: scope,
             workspaceName: nil,
-            sourceHint: "Client-managed plugin (pluginName)",
-            origin: .managed,
+            sourceHint: origin == .managed ? "Client-managed plugin (pluginName)" : "Bundled plugin (pluginName)",
+            origin: origin,
             cacheReuse: nil,
             skills: &skills,
             diagnostics: &diagnostics,
@@ -702,7 +718,7 @@ struct InventoryScanner {
                 client: .codex,
                 scope: scope,
                 workspaceName: nil,
-                origin: .managed,
+                origin: origin,
                 sourcePrecedence: 0,
                 cacheReuse: nil,
                 mcps: &mcps,
@@ -1067,8 +1083,7 @@ struct InventoryScanner {
     private func mergePlugins(_ values: [PluginItem]) -> [PluginItem] {
         var merged: [String: PluginItem] = [:]
         for value in values {
-            let marketplaceKey = value.marketplaceName?.lowercased() ?? "__direct__"
-            let key = "\(value.primaryClient.rawValue)|\(value.scope.rawValue)|\(marketplaceKey)|\(value.name.lowercased())"
+            let key = "\(value.primaryClient.rawValue)|\(value.scope.rawValue)|\(value.identityMarketplaceKey)|\(value.name.lowercased())"
             if let existing = merged[key] {
                 merged[key] = existing.isInstalled ? existing.merged(with: value) : value.merged(with: existing)
             } else {

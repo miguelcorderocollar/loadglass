@@ -378,14 +378,6 @@ private struct PluginRow: View {
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(.quaternary, in: Capsule())
-                    if plugin.isClientManaged {
-                        Text("Client-managed")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(.orange)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Color.orange.opacity(0.13), in: Capsule())
-                    }
                 }
                 Text(plugin.primaryClient.rawValue + (plugin.marketplaceName.map { " · \($0)" } ?? "Direct/local"))
                     .font(.caption)

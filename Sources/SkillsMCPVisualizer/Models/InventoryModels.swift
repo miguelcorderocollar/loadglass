@@ -86,6 +86,27 @@ enum InventoryOrigin: String, Codable, CaseIterable, Hashable, Sendable {
     var displayName: String {
         self == .managed ? "Client-managed" : rawValue
     }
+
+    var compactDisplayName: String {
+        self == .managed ? "Managed" : rawValue
+    }
+
+    static func resolvedPluginOrigin(
+        client: AgentClient,
+        path: String,
+        reported: InventoryOrigin,
+        isInstalled: Bool
+    ) -> InventoryOrigin {
+        guard client == .codex, isInstalled else { return reported }
+        let components = URL(fileURLWithPath: path).standardizedFileURL.pathComponents.map { $0.lowercased() }
+        guard let cacheIndex = components.lastIndex(of: "cache"),
+              cacheIndex > 0,
+              components[cacheIndex - 1] == "plugins",
+              components.indices.contains(cacheIndex + 1) else {
+            return reported
+        }
+        return components[cacheIndex + 1] == "openai-bundled" ? .managed : .plugin
+    }
 }
 
 enum InventoryOriginFilter: String, CaseIterable, Identifiable, Sendable {
@@ -280,6 +301,22 @@ struct PluginItem: Identifiable, Hashable, Sendable {
         return "\(labels[0]) · \(labels.count) versions"
     }
 
+    var identityMarketplaceKey: String {
+        if let marketplaceName {
+            let normalized = marketplaceName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if !normalized.isEmpty { return normalized }
+        }
+        let components = URL(fileURLWithPath: path).standardizedFileURL.pathComponents.map { $0.lowercased() }
+        if primaryClient == .codex,
+           let cacheIndex = components.lastIndex(of: "cache"),
+           cacheIndex > 0,
+           components[cacheIndex - 1] == "plugins",
+           components.indices.contains(cacheIndex + 1) {
+            return components[cacheIndex + 1]
+        }
+        return "__direct__"
+    }
+
     func supports(_ client: AgentClient) -> Bool {
         primaryClient == client || compatibleClients.contains(client)
     }
@@ -302,7 +339,7 @@ struct PluginItem: Identifiable, Hashable, Sendable {
             capabilities: capabilities + other.capabilities,
             enabled: enabled ?? other.enabled,
             isInstalled: isInstalled || other.isInstalled,
-            origin: origin,
+            origin: origin == .managed || other.origin == .managed ? .managed : origin,
             installations: installations + other.installations,
             fingerprint: fingerprint
         )
@@ -660,7 +697,7 @@ struct InventorySnapshot: Sendable {
         self.scannedAt = scannedAt
         self.skills = skills
         self.mcps = mcps
-        self.plugins = plugins
+        self.plugins = Self.mergePluginEvidence(plugins)
         self.marketplaces = marketplaces
         self.diagnostics = diagnostics
         self.scannedSources = scannedSources
@@ -695,6 +732,19 @@ struct InventorySnapshot: Sendable {
 
     var secretRiskCount: Int {
         mcps.filter(\.hasSecretRisk).count
+    }
+
+    private static func mergePluginEvidence(_ values: [PluginItem]) -> [PluginItem] {
+        var merged: [String: PluginItem] = [:]
+        for value in values {
+            let key = "\(value.primaryClient.rawValue)|\(value.scope.rawValue)|\(value.identityMarketplaceKey)|\(value.name.lowercased())"
+            if let existing = merged[key] {
+                merged[key] = existing.isInstalled ? existing.merged(with: value) : value.merged(with: existing)
+            } else {
+                merged[key] = value
+            }
+        }
+        return merged.values.sorted { ($0.name, $0.primaryClient.rawValue, $0.path) < ($1.name, $1.primaryClient.rawValue, $1.path) }
     }
 }
 

@@ -92,7 +92,16 @@ struct InventoryCacheRepository {
         guard let state = try? JSONDecoder.inventoryCache.decode(InventoryCacheState.self, from: data), state.schemaVersion == InventoryCacheState.currentSchemaVersion else {
             return nil
         }
-        return state
+        // Normalize older cache entries in memory so a relaunch immediately benefits
+        // from plugin deduplication and corrected client-managed classification.
+        let normalizedSnapshot = state.inventorySnapshot
+        return InventoryCacheState(
+            schemaVersion: state.schemaVersion,
+            savedAt: state.savedAt,
+            lastScanDuration: state.lastScanDuration,
+            snapshot: SanitizedInventoryExport(snapshot: normalizedSnapshot),
+            sources: state.sources
+        )
     }
 
     func save(snapshot: InventorySnapshot, lastScanDuration: TimeInterval?) throws {
@@ -114,7 +123,10 @@ struct InventoryCacheRepository {
     }
 
     private func sourceRecords(for snapshot: InventorySnapshot) -> [InventoryCacheSourceRecord] {
-        let pluginPaths = snapshot.plugins.flatMap { [$0.path, $0.manifestPath].compactMap { $0 } }
+        let pluginPaths = snapshot.plugins.flatMap { plugin in
+            [plugin.path, plugin.manifestPath].compactMap { $0 }
+                + plugin.installations.flatMap { [$0.path, $0.manifestPath].compactMap { $0 } }
+        }
         let marketplacePaths = snapshot.marketplaces.map(\.path)
         let paths = Set(snapshot.skills.map(\.path) + snapshot.mcps.map(\.path) + pluginPaths + marketplacePaths + snapshot.diagnostics.map(\.path))
         return paths.sorted().map(sourceRecord(for:))
@@ -227,9 +239,21 @@ private extension SanitizedInventoryExport {
                     manifestPath: installation.manifestPath,
                     status: status,
                     enabled: installation.enabled,
-                    origin: origin
+                    origin: InventoryOrigin.resolvedPluginOrigin(
+                        client: primaryClient,
+                        path: installation.path,
+                        reported: origin,
+                        isInstalled: plugin.isInstalled
+                    )
                 )
             }
+            let effectiveOrigin = InventoryOrigin.resolvedPluginOrigin(
+                client: primaryClient,
+                path: plugin.path,
+                reported: origin,
+                isInstalled: plugin.isInstalled
+            )
+            let normalizedOrigin = installations?.contains(where: { $0.origin == .managed }) == true ? .managed : effectiveOrigin
             return PluginItem(
                 name: plugin.name,
                 summary: plugin.summary,
@@ -247,7 +271,7 @@ private extension SanitizedInventoryExport {
                 capabilities: plugin.capabilities.compactMap(PluginCapability.init(rawValue:)),
                 enabled: plugin.enabled,
                 isInstalled: plugin.isInstalled,
-                origin: origin,
+                origin: normalizedOrigin,
                 installations: installations,
                 fingerprint: plugin.fingerprint
             )

@@ -897,7 +897,13 @@ private struct MarketplaceCatalogSettingsView: View {
                 Button {
                     store.refreshCatalogs()
                 } label: {
-                    Label(store.isRefreshingCatalogs ? "Refreshing…" : "Refresh known catalogs", systemImage: "arrow.clockwise")
+                    if store.isRefreshingCatalogs {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Refreshing…")
+                    } else {
+                        Label("Refresh known catalogs", systemImage: "arrow.clockwise")
+                    }
                 }
                 .disabled(!store.catalogRefreshEnabled || store.isRefreshingCatalogs)
             }
@@ -924,10 +930,17 @@ private struct MarketplaceCatalogSettingsView: View {
 
             if let message = store.catalogRefreshMessage {
                 Section("Refresh status") {
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
+                    HStack(spacing: 8) {
+                        if store.isRefreshingCatalogs {
+                            ProgressView()
+                                .controlSize(.small)
+                                .accessibilityLabel("Refreshing catalogs")
+                        }
+                        Text(message)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
                 }
             }
 
