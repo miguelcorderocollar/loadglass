@@ -754,6 +754,16 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(accounts.map(\.login) == ["active-user", "secondary"])
     #expect(accounts.first?.isActive == true)
     #expect(!accounts.contains { $0.label.contains("token") })
+    #expect(MarketplaceCatalogService.accountDiscoveryMessage(for: accounts).contains("GitHub CLI connected"))
+    #expect(MarketplaceCatalogService.accountDiscoveryMessage(for: []).contains("no authenticated accounts"))
+
+    let progress = MarketplaceCatalogRefreshProgress(
+        completed: 1,
+        total: 2,
+        message: "Checking fixture repository…",
+        outcomes: []
+    )
+    #expect(progress.fractionComplete == 0.5)
 }
 
 @Test func refreshedCatalogEvidenceMergesWithoutCreatingInstalledPlugins() throws {

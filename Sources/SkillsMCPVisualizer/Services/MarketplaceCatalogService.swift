@@ -48,6 +48,47 @@ struct MarketplaceCatalogPayload: Sendable {
 struct MarketplaceCatalogRefreshReport: Sendable {
     let catalogs: [MarketplaceCatalogPayload]
     let messages: [String]
+    let outcomes: [MarketplaceCatalogRefreshOutcome]
+}
+
+enum MarketplaceCatalogRefreshOutcomeState: String, Equatable, Sendable {
+    case loaded
+    case failed
+
+    var symbolName: String {
+        switch self {
+        case .loaded: "checkmark.circle.fill"
+        case .failed: "exclamationmark.triangle.fill"
+        }
+    }
+}
+
+struct MarketplaceCatalogRefreshOutcome: Identifiable, Equatable, Sendable {
+    let marketplaceName: String
+    let source: String
+    let state: MarketplaceCatalogRefreshOutcomeState
+    let detail: String
+    let pluginCount: Int?
+
+    var id: String { marketplaceName + "|" + source }
+}
+
+struct MarketplaceCatalogRefreshProgress: Equatable, Sendable {
+    let completed: Int
+    let total: Int
+    let message: String
+    let outcomes: [MarketplaceCatalogRefreshOutcome]
+
+    var fractionComplete: Double {
+        guard total > 0 else { return 0 }
+        return min(1, max(0, Double(completed) / Double(total)))
+    }
+}
+
+struct GitHubAccountDiscoveryReport: Sendable {
+    let accounts: [GitHubAccount]
+    let message: String
+    let error: String?
 }
 
 struct MarketplaceCatalogService: Sendable {
@@ -55,15 +96,37 @@ struct MarketplaceCatalogService: Sendable {
 
     func refresh(
         marketplaces: [MarketplaceItem],
-        selectedGitHubAccount: GitHubAccount?
+        selectedGitHubAccount: GitHubAccount?,
+        progress: (@Sendable (MarketplaceCatalogRefreshProgress) -> Void)? = nil
     ) async -> MarketplaceCatalogRefreshReport {
         var catalogs: [MarketplaceCatalogPayload] = []
         var messages: [String] = []
+        var outcomes: [MarketplaceCatalogRefreshOutcome] = []
+        let remoteMarketplaces = marketplaces.filter { !$0.isLocal && $0.source != nil }
 
-        for marketplace in marketplaces where !marketplace.isLocal && marketplace.source != nil {
+        progress?(MarketplaceCatalogRefreshProgress(
+            completed: 0,
+            total: remoteMarketplaces.count,
+            message: "Preparing \(remoteMarketplaces.count) registered catalog" + (remoteMarketplaces.count == 1 ? "…" : "s…"),
+            outcomes: outcomes
+        ))
+
+        for (index, marketplace) in remoteMarketplaces.enumerated() {
+            guard let source = marketplace.source else { continue }
+            progress?(MarketplaceCatalogRefreshProgress(
+                completed: index,
+                total: remoteMarketplaces.count,
+                message: "Checking \(marketplace.name) at \(source)…",
+                outcomes: outcomes
+            ))
             do {
-                guard let source = marketplace.source else { continue }
                 let data = try await fetch(source: source, client: marketplace.client, account: selectedGitHubAccount)
+                progress?(MarketplaceCatalogRefreshProgress(
+                    completed: index,
+                    total: remoteMarketplaces.count,
+                    message: "Received catalog metadata from \(marketplace.name); validating JSON…",
+                    outcomes: outcomes
+                ))
                 let text = String(decoding: data, as: UTF8.self)
                 let parsed = parser.parseMarketplace(
                     text,
@@ -80,26 +143,49 @@ struct MarketplaceCatalogService: Sendable {
                     messages.append(marketplace.name + ": " + issue.message)
                 }
                 guard let value = parsed.value else {
-                    messages.append(marketplace.name + ": catalog was not valid marketplace JSON")
+                    let detail = "Catalog was not valid marketplace JSON."
+                    messages.append(marketplace.name + ": " + detail)
+                    outcomes.append(MarketplaceCatalogRefreshOutcome(marketplaceName: marketplace.name, source: source, state: .failed, detail: detail, pluginCount: nil))
+                    progress?(MarketplaceCatalogRefreshProgress(completed: index + 1, total: remoteMarketplaces.count, message: "Failed \(marketplace.name): \(detail)", outcomes: outcomes))
                     continue
                 }
                 catalogs.append(MarketplaceCatalogPayload(registration: marketplace, marketplace: value.marketplace, plugins: value.plugins))
+                let detail = "Loaded catalog with \(value.plugins.count) plugin entr" + (value.plugins.count == 1 ? "y." : "ies.")
+                outcomes.append(MarketplaceCatalogRefreshOutcome(marketplaceName: marketplace.name, source: source, state: .loaded, detail: detail, pluginCount: value.plugins.count))
+                progress?(MarketplaceCatalogRefreshProgress(completed: index + 1, total: remoteMarketplaces.count, message: "Loaded \(marketplace.name): \(detail)", outcomes: outcomes))
             } catch {
-                messages.append(marketplace.name + ": " + error.localizedDescription)
+                let detail = error.localizedDescription
+                messages.append(marketplace.name + ": " + detail)
+                outcomes.append(MarketplaceCatalogRefreshOutcome(marketplaceName: marketplace.name, source: source, state: .failed, detail: detail, pluginCount: nil))
+                progress?(MarketplaceCatalogRefreshProgress(completed: index + 1, total: remoteMarketplaces.count, message: "Failed \(marketplace.name): \(detail)", outcomes: outcomes))
             }
         }
 
-        if marketplaces.contains(where: { !$0.isLocal && $0.source != nil }) && catalogs.isEmpty && messages.isEmpty {
+        if !remoteMarketplaces.isEmpty && catalogs.isEmpty && messages.isEmpty {
             messages.append("No registered marketplace has a fetchable source.")
         }
-        return MarketplaceCatalogRefreshReport(catalogs: catalogs, messages: messages)
+        return MarketplaceCatalogRefreshReport(catalogs: catalogs, messages: messages, outcomes: outcomes)
     }
 
-    func discoverGitHubAccounts() async -> [GitHubAccount] {
-        await Task.detached(priority: .utility) {
-            guard let data = try? runGitHubCLI(arguments: ["auth", "status", "--json", "hosts"]) else { return [] }
-            return Self.parseGitHubAccounts(data: data)
-        }.value
+    func discoverGitHubAccounts() async -> GitHubAccountDiscoveryReport {
+        do {
+            let data = try await Task.detached(priority: .utility) {
+                try runGitHubCLI(arguments: ["auth", "status", "--json", "hosts"])
+            }.value
+            let accounts = Self.parseGitHubAccounts(data: data)
+            return GitHubAccountDiscoveryReport(accounts: accounts, message: Self.accountDiscoveryMessage(for: accounts), error: nil)
+        } catch {
+            return GitHubAccountDiscoveryReport(accounts: [], message: "GitHub CLI check failed: \(error.localizedDescription)", error: error.localizedDescription)
+        }
+    }
+
+    static func accountDiscoveryMessage(for accounts: [GitHubAccount]) -> String {
+        guard !accounts.isEmpty else { return "GitHub CLI responded, but no authenticated accounts were found." }
+        let active = accounts.filter(\.isActive)
+        if let account = active.first {
+            return "GitHub CLI connected. Found \(accounts.count) account" + (accounts.count == 1 ? "" : "s") + "; active account: \(account.label)."
+        }
+        return "GitHub CLI connected. Found \(accounts.count) account" + (accounts.count == 1 ? "" : "s") + ", but none is active."
     }
 
     static func candidatePaths(for client: AgentClient) -> [String] {
@@ -140,19 +226,34 @@ struct MarketplaceCatalogService: Sendable {
                 guard account.isActive else {
                     throw MarketplaceCatalogError.inactiveAccount("The selected GitHub account is not active in gh. Switch gh to that account, then refresh again; the app never changes gh authentication state.")
                 }
+                var lastError: Error?
                 for path in Self.candidatePaths(for: client) {
-                    if let data = try? await fetchGitHubWithCLI(host: host, owner: owner, repository: repository, path: path) {
+                    do {
+                        let data = try await fetchGitHubWithCLI(host: host, owner: owner, repository: repository, path: path)
                         return data
+                    } catch {
+                        lastError = error
                     }
                 }
-                throw MarketplaceCatalogError.notFound("GitHub catalog paths were not found for " + owner + "/" + repository + ".")
+                if let lastError, case let MarketplaceCatalogError.unsupportedSource(message) = lastError {
+                    throw MarketplaceCatalogError.unsupportedSource(message)
+                }
+                throw MarketplaceCatalogError.notFound("No readable catalog file was found in \(owner)/\(repository). Tried: \(Self.candidatePaths(for: client).joined(separator: ", ")).")
             }
 
+            var lastError: Error?
             for path in Self.candidatePaths(for: client) {
                 let url = rawGitHubURL(host: host, owner: owner, repository: repository, path: path)
-                if let data = try? await fetchURL(url) { return data }
+                do {
+                    return try await fetchURL(url)
+                } catch {
+                    lastError = error
+                }
             }
-            throw MarketplaceCatalogError.privateRepository("GitHub catalog access failed. Select a matching authenticated account in Settings if this repository is private.")
+            if let lastError, let catalogError = lastError as? MarketplaceCatalogError, case .unsupportedSource = catalogError {
+                throw catalogError
+            }
+            throw MarketplaceCatalogError.privateRepository("GitHub catalog access failed for \(owner)/\(repository). Select a matching authenticated account in Settings if this repository is private.")
         case let .url(url):
             return try await fetchURL(url)
         case let .unsupported(value):
@@ -196,6 +297,8 @@ struct MarketplaceCatalogService: Sendable {
 enum MarketplaceCatalogError: LocalizedError, Sendable {
     case httpFailure
     case invalidGitHubResponse
+    case commandFailed
+    case commandTimedOut
     case inactiveAccount(String)
     case notFound(String)
     case privateRepository(String)
@@ -207,6 +310,10 @@ enum MarketplaceCatalogError: LocalizedError, Sendable {
             "The catalog URL returned an error response."
         case .invalidGitHubResponse:
             "GitHub returned a response without readable catalog contents."
+        case .commandFailed:
+            "GitHub CLI returned an error while checking authentication or reading the catalog."
+        case .commandTimedOut:
+            "GitHub CLI did not respond within 20 seconds."
         case let .notFound(message), let .privateRepository(message), let .inactiveAccount(message), let .unsupportedSource(message):
             message
         }
@@ -231,10 +338,17 @@ private func runGitHubCLI(arguments: [String]) throws -> Data {
     process.standardOutput = output
     process.standardError = error
     try process.run()
-    process.waitUntilExit()
+    let deadline = Date().addingTimeInterval(20)
+    while process.isRunning && Date() < deadline {
+        Thread.sleep(forTimeInterval: 0.05)
+    }
+    guard !process.isRunning else {
+        process.terminate()
+        throw MarketplaceCatalogError.commandTimedOut
+    }
     let data = output.fileHandleForReading.readDataToEndOfFile()
     guard process.terminationStatus == 0 else {
-        throw MarketplaceCatalogError.privateRepository("GitHub CLI could not read this catalog. No credential or token was exposed to the app.")
+        throw MarketplaceCatalogError.commandFailed
     }
     return data
 }

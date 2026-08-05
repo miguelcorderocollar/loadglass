@@ -906,18 +906,54 @@ private struct MarketplaceCatalogSettingsView: View {
                     }
                 }
                 .disabled(!store.catalogRefreshEnabled || store.isRefreshingCatalogs)
+                if let progress = store.catalogRefreshProgress, store.isRefreshingCatalogs {
+                    ProgressView(value: progress.fractionComplete) {
+                        Text("Catalog refresh")
+                    } currentValueLabel: {
+                        Text("\(progress.completed)/\(progress.total)")
+                    }
+                    .controlSize(.small)
+                    Text(progress.message)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
             }
 
             Section("GitHub CLI account") {
                 Text("Private GitHub catalogs use the selected, already-active account through read-only `gh api` calls. The app reads account names with `gh auth status`; it never asks for, stores, or displays a token or changes your gh login.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Button("Discover GitHub accounts") { store.discoverGitHubAccounts() }
-                if store.githubAccounts.isEmpty {
+                Button {
+                    store.discoverGitHubAccounts()
+                } label: {
+                    if store.isDiscoveringGitHubAccounts {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Checking gh…")
+                    } else {
+                        Label("Discover GitHub accounts", systemImage: "person.crop.circle.badge.checkmark")
+                    }
+                }
+                .disabled(store.isDiscoveringGitHubAccounts || store.isRefreshingCatalogs)
+                if let message = store.githubAccountMessage {
+                    HStack(spacing: 8) {
+                        if store.isDiscoveringGitHubAccounts {
+                            ProgressView()
+                                .controlSize(.small)
+                                .accessibilityLabel("Checking GitHub CLI")
+                        }
+                        Text(message)
+                            .font(.caption)
+                            .foregroundStyle(store.githubAccounts.isEmpty && !store.isDiscoveringGitHubAccounts ? .orange : .secondary)
+                            .textSelection(.enabled)
+                    }
+                } else if store.githubAccounts.isEmpty {
                     Text("No accounts discovered yet. Public GitHub and URL catalogs do not require an account.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                } else {
+                }
+                if !store.githubAccounts.isEmpty {
                     Picker("Account", selection: accountSelection) {
                         Text("No selected account").tag("")
                         ForEach(store.githubAccounts) { account in
@@ -928,18 +964,58 @@ private struct MarketplaceCatalogSettingsView: View {
                 }
             }
 
-            if let message = store.catalogRefreshMessage {
+            if store.catalogRefreshMessage != nil || !store.catalogRefreshOutcomes.isEmpty || !store.catalogRefreshMessages.isEmpty {
                 Section("Refresh status") {
-                    HStack(spacing: 8) {
-                        if store.isRefreshingCatalogs {
-                            ProgressView()
-                                .controlSize(.small)
-                                .accessibilityLabel("Refreshing catalogs")
+                    if let progress = store.catalogRefreshProgress, store.isRefreshingCatalogs {
+                        ProgressView(value: progress.fractionComplete) {
+                            Text("Refreshing catalogs…")
+                        } currentValueLabel: {
+                            Text("\(progress.completed)/\(progress.total)")
                         }
-                        Text(message)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
+                        .controlSize(.small)
+                    }
+                    if let message = store.catalogRefreshMessage {
+                        HStack(spacing: 8) {
+                            if store.isRefreshingCatalogs {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .accessibilityLabel("Refreshing catalogs")
+                            }
+                            Text(message)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    ForEach(store.catalogRefreshOutcomes) { outcome in
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: outcome.state.symbolName)
+                                .foregroundStyle(outcome.state == .loaded ? .green : .orange)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(outcome.marketplaceName)
+                                    .font(.caption.weight(.medium))
+                                Text(outcome.detail)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                Text(outcome.source)
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.tertiary)
+                                    .lineLimit(2)
+                                    .textSelection(.enabled)
+                            }
+                        }
+                    }
+                    if !store.catalogRefreshMessages.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Diagnostics")
+                                .font(.caption.weight(.medium))
+                            ForEach(store.catalogRefreshMessages, id: \.self) { message in
+                                Text(message)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .textSelection(.enabled)
+                            }
+                        }
                     }
                 }
             }

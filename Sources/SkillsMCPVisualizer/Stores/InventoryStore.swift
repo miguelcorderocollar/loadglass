@@ -36,8 +36,13 @@ final class InventoryStore {
     private(set) var catalogRefreshEnabled: Bool
     private(set) var githubAccounts: [GitHubAccount] = []
     private(set) var selectedGitHubAccountKey: String?
+    private(set) var isDiscoveringGitHubAccounts = false
+    private(set) var githubAccountMessage: String?
     private(set) var isRefreshingCatalogs = false
     private(set) var catalogRefreshMessage: String?
+    private(set) var catalogRefreshProgress: MarketplaceCatalogRefreshProgress?
+    private(set) var catalogRefreshOutcomes: [MarketplaceCatalogRefreshOutcome] = []
+    private(set) var catalogRefreshMessages: [String] = []
     var workspaces: [Workspace]
     var authorizedCoworkSkillRoots: [Workspace]
     private(set) var favoriteSkillPaths: Set<String>
@@ -172,20 +177,28 @@ final class InventoryStore {
     func selectGitHubAccount(_ account: GitHubAccount?) {
         selectedGitHubAccountKey = account?.id
         UserDefaults.standard.set(account?.id, forKey: Self.catalogGitHubAccountKey)
+        if let account {
+            githubAccountMessage = account.isActive
+                ? "Selected \(account.label). This account is active in gh and ready for catalog refresh."
+                : "Selected \(account.label), but it is not active in gh. Refresh will report an authentication error until gh is switched to this account."
+        } else {
+            githubAccountMessage = "No GitHub account selected. Public catalogs can still refresh without an account."
+        }
     }
 
     func discoverGitHubAccounts() {
-        catalogRefreshMessage = "Checking GitHub CLI account status…"
+        guard !isDiscoveringGitHubAccounts else { return }
+        isDiscoveringGitHubAccounts = true
+        githubAccountMessage = "Checking GitHub CLI authentication…"
         Task { [weak self] in
-            let accounts = await MarketplaceCatalogService().discoverGitHubAccounts()
+            let report = await MarketplaceCatalogService().discoverGitHubAccounts()
             guard let self else { return }
-            githubAccounts = accounts
-            if let selectedGitHubAccountKey, !accounts.contains(where: { $0.id == selectedGitHubAccountKey }) {
+            isDiscoveringGitHubAccounts = false
+            githubAccounts = report.accounts
+            if let selectedGitHubAccountKey, !report.accounts.contains(where: { $0.id == selectedGitHubAccountKey }) {
                 selectGitHubAccount(nil)
             }
-            catalogRefreshMessage = accounts.isEmpty
-                ? "No GitHub CLI accounts were found. Public URL catalogs can still be refreshed when enabled."
-                : "Found " + String(accounts.count) + " GitHub CLI account" + (accounts.count == 1 ? "" : "s") + "."
+            githubAccountMessage = report.message
         }
     }
 
@@ -202,12 +215,25 @@ final class InventoryStore {
         }
 
         isRefreshingCatalogs = true
-        catalogRefreshMessage = "Refreshing catalog metadata…"
+        catalogRefreshMessage = "Preparing catalog refresh…"
+        catalogRefreshProgress = nil
+        catalogRefreshOutcomes = []
+        catalogRefreshMessages = []
         let selectedAccount = githubAccounts.first { $0.id == selectedGitHubAccountKey }
+        let progressHandler: @Sendable (MarketplaceCatalogRefreshProgress) -> Void = { [weak self] progress in
+            Task { @MainActor [weak self] in
+                self?.catalogRefreshProgress = progress
+                self?.catalogRefreshOutcomes = progress.outcomes
+                self?.catalogRefreshMessage = progress.message
+            }
+        }
         Task { [weak self] in
-            let report = await MarketplaceCatalogService().refresh(marketplaces: remoteMarketplaces, selectedGitHubAccount: selectedAccount)
+            let report = await MarketplaceCatalogService().refresh(marketplaces: remoteMarketplaces, selectedGitHubAccount: selectedAccount, progress: progressHandler)
             guard let self else { return }
             defer { isRefreshingCatalogs = false }
+            catalogRefreshProgress = MarketplaceCatalogRefreshProgress(completed: remoteMarketplaces.count, total: remoteMarketplaces.count, message: "Catalog refresh complete.", outcomes: report.outcomes)
+            catalogRefreshOutcomes = report.outcomes
+            catalogRefreshMessages = report.messages
             let refreshedSnapshot = snapshot.merging(catalogs: report.catalogs)
             snapshot = refreshedSnapshot
             do {
@@ -216,10 +242,11 @@ final class InventoryStore {
                 cacheSavedAt = .now
             } catch {
                 scanError = "Catalogs refreshed, but the sanitized cache could not be saved: " + error.localizedDescription
+                catalogRefreshMessages.append(scanError ?? "Could not save refreshed catalogs.")
             }
-            let success = report.catalogs.count
-            let summary = "Refreshed " + String(success) + " catalog" + (success == 1 ? "" : "s") + "."
-            catalogRefreshMessage = ([summary] + report.messages).joined(separator: " ")
+            let success = report.outcomes.filter { $0.state == .loaded }.count
+            let failed = report.outcomes.filter { $0.state == .failed }.count
+            catalogRefreshMessage = "Refresh complete: \(success) loaded, \(failed) failed."
         }
     }
 

@@ -3,7 +3,7 @@
 This is the canonical implementation tracker for `/goal` runs.
 
 Last updated: 2026-08-05
-Current status: typed parsing, client source discovery, plugin/marketplace evidence, installed-vs-catalog filtering, multi-version plugin deduplication with retained installation evidence, opt-in catalog refresh, narrow client-managed origin classification, grouped bundled skills, marketplace membership, bundled child-artifact relationships, fixture diagnostics, lockfile provenance, OpenCode field-level merge evidence, animated loading states, and a static client-adapter loadability registry are now in place; policy coverage, graph, and runtime probing remain in progress or intentionally deferred.
+Current status: typed parsing, client source discovery, plugin/marketplace evidence, installed-vs-catalog filtering, multi-version plugin deduplication with retained installation evidence, opt-in catalog refresh with step-by-step outcomes, narrow client-managed origin classification, grouped bundled skills, marketplace membership, bundled child-artifact relationships, fixture diagnostics, lockfile provenance, OpenCode field-level merge evidence, animated loading states, and a static client-adapter loadability registry are now in place; policy coverage, graph, and runtime probing remain in progress or intentionally deferred.
 
 ## Plugin and marketplace research — 2026-08-05
 
@@ -45,6 +45,7 @@ Implemented in this slice:
 - [x] Normalize cached/catalog plugin evidence on restore and refresh so stale duplicate version rows collapse without requiring a full rescan.
 - [x] Restrict the client-managed marker to Codex’s `openai-bundled` cache, downgrade other Codex cache roots to ordinary plugin evidence, and render one compact managed marker.
 - [x] Add visible spinner motion to catalog-refresh loading states and record the rule in `AGENTS.md`.
+- [x] Add transparent account-discovery and catalog-refresh progress: current step, GitHub CLI/auth result, per-source repository/catalog outcome, plugin counts, attempted paths, diagnostics, and bounded CLI timeout errors.
 
 Implemented in this slice:
 
