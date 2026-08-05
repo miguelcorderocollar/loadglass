@@ -40,6 +40,8 @@ Implemented in this slice:
 - [x] Add Codex client-managed cache discovery for versioned bundles without requiring a plugin manifest; classify their skills/MCP files as managed and preserve parent/child relationships.
 - [x] Add origin filters and client-managed badges to plugin, skill, and MCP browsers; keep installed-only plugin browsing inclusive of managed bundles while allowing managed-only filtering.
 - [x] Group plugin-bundled skills under collapsed-by-default plugin disclosure groups and leave standalone skills in a separate section.
+- [x] Add Skills `All` / `Plugins` / `Standalone` segmented views, defaulting to `All`.
+- [x] Cache the skill-to-active-plugin relationship index and prepare it off the main actor from startup cache and refreshed snapshots; show progress while the index is being prepared instead of blocking the first Skills render.
 - [x] Add isolated fixtures for managed Codex cache classification, token-free GitHub account parsing, catalog source classification, and non-installed catalog merging.
 - [x] Collapse same-name plugin installations across versions into one browser row while retaining every installed version, root, manifest, status, and active state for the detail pane and sanitized cache.
 - [x] Normalize cached/catalog plugin evidence on restore and refresh so stale duplicate version rows collapse without requiring a full rescan.

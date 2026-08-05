@@ -4,14 +4,23 @@ struct SkillBrowserView: View {
     @Bindable var store: InventoryStore
     @Binding var clientFilter: AgentClient?
     @SceneStorage("skills-mcp-visualizer.skills-search") private var search = ""
+    @SceneStorage("skills-mcp-visualizer.skills-mode") private var modeRaw = SkillBrowserMode.all.rawValue
     @SceneStorage("skills-mcp-visualizer.skills-scope") private var scopeRaw = ""
     @SceneStorage("skills-mcp-visualizer.skills-origin") private var originRaw = ""
     @SceneStorage("skills-mcp-visualizer.skills-favorites-only") private var favoritesOnly = false
     @State private var selectedSkillID: UUID?
     @State private var expandedPluginGroups: Set<String> = []
 
+    private var mode: SkillBrowserMode {
+        SkillBrowserMode(rawValue: modeRaw) ?? .all
+    }
+
     private var selectedScope: InventoryScope? { scopeRaw.isEmpty ? nil : InventoryScope(rawValue: scopeRaw) }
     private var selectedOrigin: InventoryOriginFilter? { originRaw.isEmpty ? nil : InventoryOriginFilter(rawValue: originRaw) }
+
+    private var modeBinding: Binding<SkillBrowserMode> {
+        Binding(get: { mode }, set: { modeRaw = $0.rawValue })
+    }
 
     private var scopeBinding: Binding<InventoryScope?> {
         Binding(
@@ -27,50 +36,55 @@ struct SkillBrowserView: View {
         )
     }
 
-    private var items: [SkillItem] {
-        store.snapshot.skills.filter { item in
-            let matchesSearch = search.isEmpty || item.name.localizedCaseInsensitiveContains(search) || item.summary.localizedCaseInsensitiveContains(search) || item.path.localizedCaseInsensitiveContains(search)
-            let matchesClient = clientFilter.map { item.supports($0) } ?? true
-            let matchesOrigin = selectedOrigin?.matches(item.origin) ?? true
-            return matchesSearch && matchesClient && (selectedScope == nil || item.scope == selectedScope) && matchesOrigin && (!favoritesOnly || store.isFavorite(item))
-        }
-        .sorted { left, right in
-            let leftPinned = store.isFavorite(left)
-            let rightPinned = store.isFavorite(right)
-            if leftPinned != rightPinned { return leftPinned }
-            return left.name.localizedStandardCompare(right.name) == .orderedAscending
-        }
-    }
-
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                InventoryFilterBar(client: $clientFilter, scope: scopeBinding, favoritesOnly: $favoritesOnly, origin: originBinding)
-                List(selection: $selectedSkillID) {
-                    ForEach(pluginGroups) { group in
-                        DisclosureGroup(isExpanded: expansionBinding(for: group.id)) {
-                            ForEach(group.skills) { item in
-                                SkillRow(item: item, favorite: store.isFavorite(item))
-                                    .tag(item.id)
-                                    .contextMenu { SkillActions(skill: item, store: store) }
-                            }
-                        } label: {
-                            SkillPluginGroupRow(plugin: group.plugin, skillCount: group.skills.count)
-                        }
-                    }
+        let content = makeContent()
+        let selectedSkill = selectedSkill(in: content.items)
+        let indexReady = store.skillBrowserIndex.isReady(for: store.snapshot)
 
-                    if !standaloneItems.isEmpty {
-                        Section("Standalone skills") {
-                            ForEach(standaloneItems) { item in
-                                SkillRow(item: item, favorite: store.isFavorite(item))
-                                    .tag(item.id)
-                                    .contextMenu { SkillActions(skill: item, store: store) }
+        return HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                SkillModeFilterBar(mode: modeBinding, isPreparing: !indexReady)
+                InventoryFilterBar(client: $clientFilter, scope: scopeBinding, favoritesOnly: $favoritesOnly, origin: originBinding)
+                if indexReady {
+                    List(selection: $selectedSkillID) {
+                        if mode != .standalone {
+                            ForEach(content.pluginGroups) { group in
+                                DisclosureGroup(isExpanded: expansionBinding(for: group.id)) {
+                                    ForEach(group.skills) { item in
+                                        SkillRow(item: item, favorite: store.isFavorite(item))
+                                            .tag(item.id)
+                                            .contextMenu { SkillActions(skill: item, store: store) }
+                                    }
+                                } label: {
+                                    SkillPluginGroupRow(plugin: group.plugin, skillCount: group.skills.count)
+                                }
+                            }
+                        }
+
+                        if mode != .plugins && !content.standaloneItems.isEmpty {
+                            Section("Standalone skills") {
+                                ForEach(content.standaloneItems) { item in
+                                    SkillRow(item: item, favorite: store.isFavorite(item))
+                                        .tag(item.id)
+                                        .contextMenu { SkillActions(skill: item, store: store) }
+                                }
                             }
                         }
                     }
+                    .listStyle(.inset)
+                    .overlay {
+                        EmptyState(count: content.items.count, title: "No skills match", message: "Adjust the filters, add a workspace, or check that skill folders contain SKILL.md.", symbol: "sparkles")
+                    }
+                } else {
+                    VStack(spacing: 10) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Preparing skill groups…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .listStyle(.inset)
-                .overlay { EmptyState(count: items.count, title: "No skills match", message: "Adjust the filters, add a workspace, or check that skill folders contain SKILL.md.", symbol: "sparkles") }
             }
             .frame(maxWidth: .infinity)
 
@@ -84,29 +98,50 @@ struct SkillBrowserView: View {
         .navigationTitle("Skills (\(store.snapshot.skills.count))")
     }
 
-    private var selectedSkill: SkillItem? {
+    private func makeContent() -> SkillBrowserContent {
+        let normalizedSearch = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let favoritePaths = store.favoriteSkillPaths
+        let filteredItems = store.snapshot.skills.filter { item in
+            let matchesSearch = normalizedSearch.isEmpty || [item.name, item.summary, item.path]
+                .joined(separator: " ")
+                .localizedCaseInsensitiveContains(normalizedSearch)
+            let matchesClient = clientFilter.map { item.supports($0) } ?? true
+            let matchesOrigin = selectedOrigin?.matches(item.origin) ?? true
+            let matchesScope = selectedScope.map { item.scope == $0 } ?? true
+            return matchesSearch && matchesClient && matchesScope && matchesOrigin && (!favoritesOnly || favoritePaths.contains(item.path))
+        }
+        .sorted { left, right in
+            let leftPinned = favoritePaths.contains(left.path)
+            let rightPinned = favoritePaths.contains(right.path)
+            if leftPinned != rightPinned { return leftPinned }
+            return left.name.localizedStandardCompare(right.name) == .orderedAscending
+        }
+
+        let index = store.skillBrowserIndex
+        let activePluginIDs = Set(index.activePluginIDs)
+        let activePlugins = store.snapshot.plugins
+            .filter { activePluginIDs.contains($0.id) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        var skillsByPluginID: [UUID: [SkillItem]] = [:]
+        var standaloneItems: [SkillItem] = []
+        for item in filteredItems {
+            if let pluginID = index.pluginIDBySkillID[item.id] {
+                skillsByPluginID[pluginID, default: []].append(item)
+            } else {
+                standaloneItems.append(item)
+            }
+        }
+        let groups = activePlugins.compactMap { plugin -> SkillPluginGroup? in
+            let skills = skillsByPluginID[plugin.id] ?? []
+            guard !skills.isEmpty else { return nil }
+            return SkillPluginGroup(plugin: plugin, skills: skills)
+        }
+        return SkillBrowserContent(items: filteredItems, pluginGroups: groups, standaloneItems: standaloneItems)
+    }
+
+    private func selectedSkill(in items: [SkillItem]) -> SkillItem? {
         guard let selectedSkillID else { return nil }
         return items.first { $0.id == selectedSkillID } ?? store.snapshot.skills.first { $0.id == selectedSkillID }
-    }
-
-    private var pluginGroups: [SkillPluginGroup] {
-        var assigned = Set<UUID>()
-        return store.snapshot.plugins
-            .filter(\.isActive)
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            .compactMap { plugin in
-                let skills = items.filter { skill in
-                    !assigned.contains(skill.id) && store.snapshot.activePlugins(containing: skill).contains { $0.id == plugin.id }
-                }
-                guard !skills.isEmpty else { return nil }
-                assigned.formUnion(skills.map(\.id))
-                return SkillPluginGroup(plugin: plugin, skills: skills)
-            }
-    }
-
-    private var standaloneItems: [SkillItem] {
-        let grouped = Set(pluginGroups.flatMap { $0.skills.map(\.id) })
-        return items.filter { !grouped.contains($0.id) }
     }
 
     private func expansionBinding(for id: String) -> Binding<Bool> {
@@ -120,6 +155,49 @@ struct SkillBrowserView: View {
                 }
             }
         )
+    }
+}
+
+private struct SkillBrowserContent {
+    let items: [SkillItem]
+    let pluginGroups: [SkillPluginGroup]
+    let standaloneItems: [SkillItem]
+}
+
+private enum SkillBrowserMode: String, CaseIterable, Identifiable {
+    case all = "All"
+    case plugins = "Plugins"
+    case standalone = "Standalone"
+
+    var id: String { rawValue }
+}
+
+private struct SkillModeFilterBar: View {
+    @Binding var mode: SkillBrowserMode
+    let isPreparing: Bool
+
+    var body: some View {
+        HStack {
+            Picker("View", selection: $mode) {
+                ForEach(SkillBrowserMode.allCases) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 255)
+            if isPreparing {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel("Preparing skill groups")
+                Text("Preparing skill groups…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(.bar)
     }
 }
 

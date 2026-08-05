@@ -27,6 +27,7 @@ final class InventoryStore {
 
     private let cacheRepository: any InventoryCachePersisting
     private(set) var snapshot: InventorySnapshot = .empty
+    private(set) var skillBrowserIndex: SkillBrowserIndex = .empty
     private(set) var isScanning = false
     private(set) var scanError: String?
     private(set) var lastScanDuration: TimeInterval?
@@ -48,6 +49,7 @@ final class InventoryStore {
     private(set) var favoriteSkillPaths: Set<String>
     private(set) var favoriteMCPKeys: Set<String>
     private var scanTask: Task<Void, Never>?
+    private var skillBrowserIndexTask: Task<Void, Never>?
     private var staleCacheTask: Task<Void, Never>?
     private var scanRequestedWhileBusy = false
     private var cacheState: InventoryCacheState?
@@ -67,6 +69,7 @@ final class InventoryStore {
             lastScanDuration = cached.lastScanDuration
             automaticRescanMessage = "Using cached inventory from \(cached.savedAt.formatted(date: .abbreviated, time: .shortened)); it refreshes automatically after 24 hours."
         }
+        prepareSkillBrowserIndex(for: snapshot)
     }
 
     func scanIfNeeded(now: Date = .now) {
@@ -139,6 +142,7 @@ final class InventoryStore {
                 try Task.checkCancellation()
                 let resultWithCatalogs = result.mergingCatalogEvidence(from: catalogEvidenceSnapshot)
                 snapshot = resultWithCatalogs
+                prepareSkillBrowserIndex(for: resultWithCatalogs)
                 scanProgress = nil
                 let duration = Date().timeIntervalSince(startedAt)
                 lastScanDuration = duration
@@ -164,6 +168,18 @@ final class InventoryStore {
     func cancelScan() {
         guard isScanning else { return }
         scanTask?.cancel()
+    }
+
+    private func prepareSkillBrowserIndex(for snapshot: InventorySnapshot) {
+        skillBrowserIndexTask?.cancel()
+        let worker = Task.detached(priority: .utility) {
+            SkillBrowserIndex(snapshot: snapshot)
+        }
+        skillBrowserIndexTask = Task { [weak self] in
+            let index = await worker.value
+            guard !Task.isCancelled else { return }
+            self?.skillBrowserIndex = index
+        }
     }
 
     func setCatalogRefreshEnabled(_ enabled: Bool) {
@@ -236,6 +252,7 @@ final class InventoryStore {
             catalogRefreshMessages = report.messages
             let refreshedSnapshot = snapshot.merging(catalogs: report.catalogs)
             snapshot = refreshedSnapshot
+            prepareSkillBrowserIndex(for: refreshedSnapshot)
             do {
                 try cacheRepository.save(snapshot: refreshedSnapshot, lastScanDuration: lastScanDuration)
                 cacheState = cacheRepository.load()

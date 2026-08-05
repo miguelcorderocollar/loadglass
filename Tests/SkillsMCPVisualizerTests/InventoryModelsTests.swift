@@ -784,6 +784,21 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(!plugin.isInstalled)
 }
 
+@Test func skillBrowserIndexPrecomputesActivePluginMembership() throws {
+    let pluginRoot = "/tmp/skills-mcp-visualizer-index/plugin"
+    let plugin = PluginItem(name: "fixture-plugin", primaryClient: .codex, scope: .global, path: pluginRoot)
+    let bundled = SkillItem(name: "bundled", summary: "Bundled skill", primaryClient: .codex, scope: .global, path: pluginRoot + "/skills/bundled/SKILL.md", origin: .plugin)
+    let standalone = SkillItem(name: "standalone", summary: "Standalone skill", primaryClient: .codex, scope: .global, path: "/tmp/skills-mcp-visualizer-index/standalone/SKILL.md")
+    let snapshot = InventorySnapshot(scannedAt: .now, skills: [bundled, standalone], mcps: [], plugins: [plugin], diagnostics: [], scannedSources: 1)
+
+    let index = SkillBrowserIndex(snapshot: snapshot)
+
+    #expect(index.pluginIDBySkillID[bundled.id] == plugin.id)
+    #expect(index.pluginIDBySkillID[standalone.id] == nil)
+    #expect(index.activePluginIDs == [plugin.id])
+    #expect(index.isReady(for: snapshot))
+}
+
 @Test func scannerCollapsesInstalledPluginVersionsAndRetainsVersionEvidence() throws {
     let fileManager = FileManager.default
     let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-plugin-versions-\(UUID().uuidString)", isDirectory: true)
