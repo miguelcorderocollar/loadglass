@@ -157,16 +157,18 @@ This section records the usable app that exists today. It is intentionally separ
 
 ### Phase 0 gate
 
-- [ ] App builds, launches, and verifies through the project-local script.
+- [x] App builds, launches, and verifies through the project-local script.
 - [ ] Main window and Settings scene work.
 - [ ] Non-UI tests pass locally and in CI.
-- [ ] Source/module boundaries match the architecture plan.
+- [x] Source/module boundaries match the architecture plan for the current read-only scope.
 
 ## Phase 1 — domain, parsers, redaction, and fixtures
 
 Review-slice audit: typed parser results, bounded reads, malformed-input diagnostics, redaction canaries, and representative six-client fixtures are implemented and exercised locally. Lossless syntax-tree editing and richer typed privacy containers remain intentionally out of scope for this read-only build.
 
 ### Domain foundation
+
+The original ID/profile model checklist is intentionally reduced for this release: `AgentClient`, `Workspace`, UUID-backed occurrences, and `ResolutionContext` provide the needed identity boundaries without introducing unused profile/source ID wrappers before stable profile manifests exist.
 
 - [ ] Implement `ClientID`, `WorkspaceID`, `ProfileID`, `SourceID`, and `OccurrenceID`.
 - [x] Implement client surface/source profile metadata; installation and version detection are intentionally not probed.
@@ -181,6 +183,8 @@ Review-slice audit: typed parser results, bounded reads, malformed-input diagnos
 - [ ] Implement runtime observation model without enabling probes.
 
 ### Privacy types
+
+The current normalized models store redacted strings and safe key names rather than a generic typed redacted scalar/container graph. That richer representation is deferred unless lossless editing or richer schema inspection becomes a release requirement.
 
 - [x] Implement sensitive-key classification at the parser boundary.
 - [x] Implement header/query/env/argument secret classification.
