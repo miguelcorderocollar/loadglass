@@ -25,6 +25,38 @@ struct ClientSkillSource: Sendable {
     }
 }
 
+protocol ClientAdapter: Sendable {
+    var client: AgentClient { get }
+    var expectedJSONContainer: String? { get }
+    var supportedTransports: Set<MCPTransport> { get }
+}
+
+struct StaticClientAdapter: ClientAdapter, Hashable, Sendable {
+    let client: AgentClient
+    let expectedJSONContainer: String?
+    let supportedTransports: Set<MCPTransport>
+}
+
+struct ClientAdapterRegistry: Sendable {
+    private let adapters: [AgentClient: StaticClientAdapter]
+
+    init() {
+        adapters = [
+            .codex: StaticClientAdapter(client: .codex, expectedJSONContainer: nil, supportedTransports: [.stdio, .http]),
+            .claude: StaticClientAdapter(client: .claude, expectedJSONContainer: "mcpServers", supportedTransports: [.stdio, .http, .sse, .webSocket]),
+            .cursor: StaticClientAdapter(client: .cursor, expectedJSONContainer: "mcpServers", supportedTransports: [.stdio, .http, .sse]),
+            .vscode: StaticClientAdapter(client: .vscode, expectedJSONContainer: "servers", supportedTransports: [.stdio, .http, .sse]),
+            .copilot: StaticClientAdapter(client: .copilot, expectedJSONContainer: "mcpServers", supportedTransports: [.stdio, .http, .sse]),
+            .opencode: StaticClientAdapter(client: .opencode, expectedJSONContainer: "mcp", supportedTransports: [.stdio, .http, .sse, .webSocket]),
+            .cowork: StaticClientAdapter(client: .cowork, expectedJSONContainer: nil, supportedTransports: [])
+        ]
+    }
+
+    func adapter(for client: AgentClient) -> StaticClientAdapter {
+        adapters[client] ?? StaticClientAdapter(client: client, expectedJSONContainer: nil, supportedTransports: [])
+    }
+}
+
 /// The local, evidence-backed source catalogue. It describes where a client
 /// may load static files; it does not claim that the client is installed or
 /// that a definition is effective at runtime.

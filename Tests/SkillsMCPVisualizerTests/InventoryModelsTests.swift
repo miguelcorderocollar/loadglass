@@ -147,6 +147,33 @@ private final class ScanProgressRecorder: @unchecked Sendable {
     #expect(result.issues.map(\.code) == ["mcp.cursor.schema.missing_mcpServers"])
 }
 
+@Test func clientAdaptersReportTransportAndEndpointLoadability() {
+    let registry = ClientAdapterRegistry()
+    #expect(registry.adapter(for: .cursor).expectedJSONContainer == "mcpServers")
+    #expect(!registry.adapter(for: .cursor).supportedTransports.contains(.webSocket))
+
+    let parser = InventoryParser()
+    let unsupported = parser.parseMCPConfiguration(
+        "{\"mcpServers\":{\"fixture\":{\"type\":\"ws\",\"url\":\"wss://example.test/mcp\"}}}",
+        client: .cursor,
+        scope: .global,
+        workspaceName: nil,
+        path: "/fixture/mcp.json",
+        origin: .native
+    )
+    let missingEndpoint = parser.parseMCPConfiguration(
+        "{\"mcpServers\":{\"fixture\":{\"type\":\"http\"}}}",
+        client: .cursor,
+        scope: .global,
+        workspaceName: nil,
+        path: "/fixture/mcp.json",
+        origin: .native
+    )
+
+    #expect(unsupported.issues.map(\.code) == ["mcp.cursor.schema.transport_unsupported"])
+    #expect(missingEndpoint.issues.map(\.code) == ["mcp.cursor.schema.invalid_endpoint"])
+}
+
 @Test func clientSourceRegistryCoversSupportedFamiliesAndOverrides() throws {
     let registry = ClientSourceRegistry()
     let home = URL(fileURLWithPath: "/fixture/home", isDirectory: true)

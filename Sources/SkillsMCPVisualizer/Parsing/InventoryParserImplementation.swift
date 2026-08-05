@@ -24,13 +24,11 @@ extension InventoryParser {
     ) -> InventoryParserResult<[MCPItem]> {
         if path.lowercased().hasSuffix(".toml") {
             let items = parseTOMLMCP(text, client: client, scope: scope, workspaceName: workspaceName, path: path, origin: origin)
-            let issues: [InventoryParserIssue]
+            var issues = schemaIssues(for: items, client: client)
             if items.isEmpty && text.contains("mcp_servers") {
-                issues = [InventoryParserIssue(code: "mcp.toml.no_servers", severity: .warning, message: "No MCP server tables could be parsed.")]
+                issues.append(InventoryParserIssue(code: "mcp.toml.no_servers", severity: .warning, message: "No MCP server tables could be parsed."))
             } else if items.isEmpty && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                issues = [InventoryParserIssue(code: "mcp.\(client.schemaSlug).schema.missing_mcp_servers", severity: .warning, message: "This TOML source does not contain the expected mcp_servers tables for \(client.rawValue).")]
-            } else {
-                issues = []
+                issues.append(InventoryParserIssue(code: "mcp.\(client.schemaSlug).schema.missing_mcp_servers", severity: .warning, message: "This TOML source does not contain the expected mcp_servers tables for \(client.rawValue)."))
             }
             return InventoryParserResult(value: items, issues: issues)
         }
@@ -43,14 +41,31 @@ extension InventoryParser {
         }
         let items = parseJSONMCP(object, client: client, scope: scope, workspaceName: workspaceName, path: path, origin: origin)
         var issues: [InventoryParserIssue] = []
-        if let expectedContainer = client.expectedJSONContainer {
+        if let expectedContainer = adapterRegistry.adapter(for: client).expectedJSONContainer {
             if object[expectedContainer] == nil, !(client == .claude && object["projects"] != nil) {
                 issues.append(InventoryParserIssue(code: "mcp.\(client.schemaSlug).schema.missing_\(expectedContainer)", severity: .warning, message: "This JSON source does not contain the expected \(expectedContainer) container for \(client.rawValue)."))
             } else if object[expectedContainer] != nil && !(object[expectedContainer] is [String: Any]) {
                 issues.append(InventoryParserIssue(code: "mcp.\(client.schemaSlug).schema.invalid_\(expectedContainer)", severity: .error, message: "The \(expectedContainer) container for \(client.rawValue) is not an object."))
             }
         }
+        issues.append(contentsOf: schemaIssues(for: items, client: client))
         return InventoryParserResult(value: items, issues: issues)
+    }
+
+    func schemaIssues(for items: [MCPItem], client: AgentClient) -> [InventoryParserIssue] {
+        let adapter = adapterRegistry.adapter(for: client)
+        var issues: [InventoryParserIssue] = []
+        for item in items {
+            if item.transport == .unknown {
+                issues.append(InventoryParserIssue(code: "mcp.\(client.schemaSlug).schema.transport_unknown", severity: .warning, message: "The MCP transport could not be classified for \(client.rawValue)."))
+            } else if !adapter.supportedTransports.contains(item.transport) {
+                issues.append(InventoryParserIssue(code: "mcp.\(client.schemaSlug).schema.transport_unsupported", severity: .warning, message: "The declared MCP transport is not documented for \(client.rawValue)."))
+            }
+            if item.endpoint == "No command or URL" {
+                issues.append(InventoryParserIssue(code: "mcp.\(client.schemaSlug).schema.invalid_endpoint", severity: .error, message: "The MCP definition has no readable command or URL endpoint."))
+            }
+        }
+        return issues
     }
 
     func parseSkillMetadata(_ text: String) -> SkillMetadata {

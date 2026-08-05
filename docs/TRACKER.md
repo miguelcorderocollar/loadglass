@@ -2,8 +2,8 @@
 
 This is the canonical implementation tracker for `/goal` runs.
 
-Last updated: 2026-08-04
-Current status: typed parsing, client source discovery, fixture diagnostics, lockfile provenance, and OpenCode field-level merge evidence are now in place; client loadability/policy coverage, graph, and runtime probing remain in progress or intentionally deferred.
+Last updated: 2026-08-05
+Current status: typed parsing, client source discovery, fixture diagnostics, lockfile provenance, OpenCode field-level merge evidence, and a static client-adapter loadability registry are now in place; policy coverage, graph, and runtime probing remain in progress or intentionally deferred.
 
 ## 2026-08-04 execution note
 
@@ -28,12 +28,13 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Audit known local plugin/managed metadata roots; no readable stable manifests were available in the current environment, so plugin/managed indexing stays deferred rather than inferred.
 - [x] Add OpenCode layered MCP resolution with normalized field provenance and source-backed detail evidence.
 - [x] Add typed source-level scan progress and OSLog signpost instrumentation while keeping scan work bounded and cancellation-safe.
+- [x] Add a static client-adapter registry with expected JSON containers, documented transports, and safe unsupported/unknown transport or invalid-endpoint diagnostics.
 
 Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph remain deferred until parser schemas, provenance, and client-specific resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
 
 Remaining priority order:
 
-1. Complete per-client loadability/replacement behavior and remaining source fixtures on top of the typed parser/source-registry baseline; OpenCode layering is implemented, while plugin/managed evidence remains conditional on stable manifests.
+1. Complete per-client loadability/replacement behavior and remaining source fixtures on top of the typed parser/source-registry baseline; adapter diagnostics are implemented, while plugin/managed evidence remains conditional on stable manifests.
 2. Verify cancellation consistency under UI automation; bounded sequential scanning, source progress, and signposts are implemented, while parallel task groups remain intentionally unnecessary for this read-only workload.
 3. Finish formal accessibility acceptance checks and the remaining diagnostics/workspace interaction polish; the comparison matrix, diagnostics filters, and scene state persistence are implemented.
 4. Add profile/plugin/managed sources only where stable local manifests provide evidence; keep runtime-only providers explicit.
@@ -329,12 +330,12 @@ Review-slice audit: the checked MCP work is a common-schema, read-only implement
 
 ### Shared MCP parsing
 
-- [ ] Implement client schema adapters over JSON/JSONC/TOML syntax trees.
+- [ ] Implement client schema adapters over JSON/JSONC/TOML syntax trees; the current registry supplies schema metadata and diagnostics, while lossless syntax-tree editing is out of scope for read-only inventory.
 - [ ] Normalize stdio/http/SSE/WebSocket/in-process/unknown transports.
 - [x] Normalize secret-redacted command and remote endpoint descriptors.
 - [ ] Capture enable/timeout/tool-filter/trust metadata when present.
 - [ ] Implement endpoint and full-behavior fingerprints.
-- [ ] Add transport-default and invalid-combination diagnostics.
+- [x] Add transport-default and invalid-combination diagnostics for unknown/unsupported transports and missing endpoints; richer client-specific combinations remain adapter work.
 
 ### Codex MCP adapter
 
@@ -418,7 +419,7 @@ Review-slice audit: the checked MCP work is a common-schema, read-only implement
 
 ## Phase 4 — resolution, cache, scan coordination, and watching
 
-Review-slice audit: sanitized cache persistence, source fingerprint reuse, bounded watcher invalidation, main-actor publication, and OpenCode field-level merge evidence are implemented. Client loadability/policy semantics, adapter verification metadata, and full scan-coordinator guarantees remain open.
+Review-slice audit: sanitized cache persistence, source fingerprint reuse, bounded watcher invalidation, main-actor publication, OpenCode field-level merge evidence, source progress/signposts, and static client-adapter diagnostics are implemented. Client loadability filtering, policy semantics, adapter verification metadata, and full scan-coordinator guarantees remain open.
 
 ### Resolution engine
 

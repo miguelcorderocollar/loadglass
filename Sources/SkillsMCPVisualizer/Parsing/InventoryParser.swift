@@ -2,7 +2,9 @@ import Foundation
 
 /// Pure parsing boundary. It receives already-bounded text and never opens files,
 /// launches commands, or performs network requests.
-struct InventoryParser: Sendable {}
+struct InventoryParser: Sendable {
+    let adapterRegistry = ClientAdapterRegistry()
+}
 
 protocol InventoryTextParser: Sendable {
     func parseSkillMetadataResult(_ text: String) -> InventoryParserResult<InventoryParser.SkillMetadata>
