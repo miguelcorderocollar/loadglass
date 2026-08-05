@@ -232,11 +232,12 @@ extension InventoryParser {
         let hasSecretRisk = containsSecretRisk(configuration) || queryKeys.contains(where: isSensitiveKey)
         let transport: MCPTransport
         switch rawType {
+        case "": transport = hasURL ? .http : ((configuration["command"] as? String) == nil ? .unknown : .stdio)
         case "http", "streamable-http", "remote": transport = .http
         case "sse": transport = .sse
         case "ws", "websocket": transport = .webSocket
         case "stdio", "local": transport = .stdio
-        default: transport = hasURL ? .http : ((configuration["command"] as? String) == nil ? .unknown : .stdio)
+        default: transport = .unknown
         }
         let enabled = configuration["enabled"] as? Bool ?? true
         let endpoint: String
@@ -261,7 +262,7 @@ extension InventoryParser {
             name: name,
             client: client,
             scope: scope,
-            status: enabled ? .configured : .disabled,
+            status: mcpStatus(enabled: enabled, endpoint: endpoint),
             transport: transport,
             endpoint: endpoint,
             path: path,
@@ -307,8 +308,14 @@ extension InventoryParser {
             if !queryKeys.isEmpty { details.append("Query keys redacted") }
             if hasSecretRisk { details.append("Potential secret-bearing value redacted") }
             if !enabled { details.append("Disabled in configuration") }
-            return MCPItem(name: name, client: client, scope: scope, status: enabled ? .configured : .disabled, transport: transport, endpoint: endpoint.isEmpty ? "No command or URL" : endpoint, path: path, workspaceName: workspaceName, details: details, environmentKeys: environmentKeys, headerKeys: headerKeys, queryKeys: queryKeys, hasSecretRisk: hasSecretRisk, origin: origin)
+            let normalizedEndpoint = endpoint.isEmpty ? "No command or URL" : endpoint
+            return MCPItem(name: name, client: client, scope: scope, status: mcpStatus(enabled: enabled, endpoint: normalizedEndpoint), transport: transport, endpoint: normalizedEndpoint, path: path, workspaceName: workspaceName, details: details, environmentKeys: environmentKeys, headerKeys: headerKeys, queryKeys: queryKeys, hasSecretRisk: hasSecretRisk, origin: origin)
         }
+    }
+
+    func mcpStatus(enabled: Bool, endpoint: String) -> ArtifactStatus {
+        guard enabled else { return .disabled }
+        return endpoint == "No command or URL" ? .invalid : .configured
     }
 
     func unquote(_ value: String) -> String {

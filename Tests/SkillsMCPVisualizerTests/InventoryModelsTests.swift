@@ -172,6 +172,21 @@ private final class ScanProgressRecorder: @unchecked Sendable {
 
     #expect(unsupported.issues.map(\.code) == ["mcp.cursor.schema.transport_unsupported"])
     #expect(missingEndpoint.issues.map(\.code) == ["mcp.cursor.schema.invalid_endpoint"])
+    #expect(missingEndpoint.value.first?.status == .invalid)
+}
+
+@Test func resolverFiltersDefinitionsTheAdapterCannotLoad() {
+    let invalid = MCPItem(name: "fixture", client: .cursor, scope: .global, status: .invalid, transport: .http, endpoint: "No command or URL", path: "/fixture/mcp.json")
+    let unsupported = MCPItem(name: "remote", client: .cursor, scope: .global, transport: .webSocket, endpoint: "wss://example.test/mcp", path: "/fixture/mcp.json")
+
+    let results = InventoryResolver().resolveMCP(
+        [invalid, unsupported],
+        in: ResolutionContext(client: .cursor)
+    )
+
+    #expect(results.first(where: { $0.item.id == invalid.id })?.state == .invalid)
+    #expect(results.first(where: { $0.item.id == unsupported.id })?.state == .unknown)
+    #expect(results.first(where: { $0.item.id == unsupported.id })?.evidence.first?.contains("cannot confirm") == true)
 }
 
 @Test func clientSourceRegistryCoversSupportedFamiliesAndOverrides() throws {

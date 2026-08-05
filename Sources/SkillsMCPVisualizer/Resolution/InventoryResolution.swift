@@ -74,13 +74,23 @@ struct SkillResolution: Identifiable, Hashable, Sendable {
 }
 
 struct InventoryResolver: Sendable {
+    private let adapterRegistry = ClientAdapterRegistry()
+
     func resolveMCP(_ items: [MCPItem], in context: ResolutionContext) -> [MCPResolution] {
         let candidates = items.filter { item in
             item.client == context.client && isVisible(item.scope, workspaceName: item.workspaceName, in: context)
         }
         return resolveMCPItems(candidates, name: \.name, context: context) { item in
-            item.status == .disabled ? .disabled : (item.status == .invalid ? .invalid : nil)
+            mcpLoadabilityState(for: item)
         } evidence: { item, winner in
+            if let state = mcpLoadabilityState(for: item) {
+                switch state {
+                case .disabled: return ["Disabled in the discovered configuration."]
+                case .invalid: return ["Invalid MCP definition: no command or URL endpoint was found."]
+                case .unknown: return ["The client adapter cannot confirm that this transport is loadable.", "Runtime trust, approval, and connection state were not observed."]
+                default: break
+                }
+            }
             if item.id == winner.id {
                 return ["Highest readable static precedence for \(context.client.rawValue).", "Runtime trust, approval, and connection state were not observed."]
             }
@@ -117,6 +127,16 @@ struct InventoryResolver: Sendable {
         case .global: true
         case .workspace: context.workspaceName != nil && workspaceName == context.workspaceName
         }
+    }
+
+    private func mcpLoadabilityState(for item: MCPItem) -> InventoryResolutionState? {
+        if item.status == .disabled { return .disabled }
+        if item.status == .invalid { return .invalid }
+        let adapter = adapterRegistry.adapter(for: item.client)
+        if item.transport == .unknown || !adapter.supportedTransports.contains(item.transport) {
+            return .unknown
+        }
+        return nil
     }
 
     private func orderedOpenCode(_ items: [MCPItem]) -> [MCPItem] {

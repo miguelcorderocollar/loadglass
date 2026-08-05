@@ -29,6 +29,7 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Add OpenCode layered MCP resolution with normalized field provenance and source-backed detail evidence.
 - [x] Add typed source-level scan progress and OSLog signpost instrumentation while keeping scan work bounded and cancellation-safe.
 - [x] Add a static client-adapter registry with expected JSON containers, documented transports, and safe unsupported/unknown transport or invalid-endpoint diagnostics.
+- [x] Filter adapter-unknown and invalid MCP definitions out of the effective static result while retaining them as visible evidence.
 
 Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph remain deferred until parser schemas, provenance, and client-specific resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
 
@@ -424,7 +425,7 @@ Review-slice audit: sanitized cache persistence, source fingerprint reuse, bound
 ### Resolution engine
 
 - [x] Implement resolution context `(client, workspace, profile, version, environment)`.
-- [ ] Implement client-loadability filtering.
+- [x] Implement client-loadability filtering; invalid definitions are non-effective and unsupported/unknown transports remain explicitly unknown.
 - [x] Implement duplicate matching by name for the static resolver; endpoint-specific/client-specific matching remains open.
 - [x] Implement replacement resolution with whole-entry semantics.
 - [x] Implement per-field merge result/provenance for OpenCode.
