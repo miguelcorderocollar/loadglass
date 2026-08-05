@@ -533,8 +533,8 @@ Review-slice audit: the native UI now includes client totals, skill × client co
 ### MCP experience
 
 - [x] Implement MCP table with transport/endpoint/client/scope/status columns.
-- [ ] Implement effective configuration summary.
-- [ ] Implement occurrence precedence/merge view.
+- [x] Implement effective configuration summary with static-only boundary language.
+- [x] Implement occurrence precedence/merge view, including non-effective adapter states and OpenCode field evidence.
 - [x] Implement resolution evidence view.
 - [x] Implement safe env/header/query-key display.
 - [ ] Implement trust/policy/approval evidence.

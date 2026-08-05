@@ -6,7 +6,9 @@ struct MCPDetailView: View {
     let item: MCPItem
 
     private var occurrences: [MCPItem] {
-        store.snapshot.mcps.filter { $0.name.caseInsensitiveCompare(item.name) == .orderedSame }
+        store.snapshot.mcps.filter {
+            $0.client == item.client && $0.name.caseInsensitiveCompare(item.name) == .orderedSame
+        }
     }
 
     private var relatedDiagnostics: [InventoryDiagnostic] {
@@ -17,6 +19,16 @@ struct MCPDetailView: View {
         InventoryResolver()
             .resolveMCP(store.snapshot.mcps, in: ResolutionContext(client: item.client, workspaceName: item.workspaceName))
             .first { $0.item.id == item.id }
+    }
+
+    private var resolutionOccurrences: [MCPResolution] {
+        InventoryResolver()
+            .resolveMCP(store.snapshot.mcps, in: ResolutionContext(client: item.client, workspaceName: item.workspaceName))
+            .filter { $0.item.name.caseInsensitiveCompare(item.name) == .orderedSame }
+    }
+
+    private var effectiveOccurrence: MCPResolution? {
+        resolutionOccurrences.first { $0.state == .effective }
     }
 
     private var openCodeMerge: MCPMergeResolution? {
@@ -61,6 +73,50 @@ struct MCPDetailView: View {
                         MCPMetadataRow(label: "Occurrences", value: "\(occurrences.count)")
                     }
                     .padding(4)
+                }
+
+                if let effectiveOccurrence {
+                    GroupBox("Effective configuration summary") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("Likely effective static definition", systemImage: "checkmark.circle.fill")
+                                .font(.headline)
+                            MCPMetadataRow(label: "Endpoint", value: effectiveOccurrence.item.endpoint)
+                            MCPMetadataRow(label: "Transport", value: effectiveOccurrence.item.transport.rawValue)
+                            MCPMetadataRow(label: "Source", value: effectiveOccurrence.item.path)
+                            Text("This is a deterministic, read-only explanation based on the selected client and workspace. Runtime trust, approval, managed policy, and connection state are not observed.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(4)
+                    }
+                }
+
+                if resolutionOccurrences.count > 1 {
+                    GroupBox("Occurrence precedence") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(resolutionOccurrences) { occurrence in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Label(occurrence.state.rawValue, systemImage: occurrence.state.symbolName)
+                                            .font(.headline)
+                                        Spacer()
+                                        ScopeBadge(scope: occurrence.item.scope)
+                                    }
+                                    Text(occurrence.item.path)
+                                        .font(.caption.monospaced())
+                                        .textSelection(.enabled)
+                                    ForEach(occurrence.evidence, id: \.self) { evidence in
+                                        Text(evidence)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .padding(.vertical, 4)
+                                if occurrence.id != resolutionOccurrences.last?.id { Divider() }
+                            }
+                        }
+                        .padding(4)
+                    }
                 }
 
                 if let resolution {
