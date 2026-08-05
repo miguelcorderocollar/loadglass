@@ -595,6 +595,97 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(merged.first?.fieldEvidence.contains { $0.field == "Query keys" && $0.sourcePath == custom.path } == true)
 }
 
+@Test func pluginAndMarketplaceParsersRetainSafeEvidence() throws {
+    let parser = InventoryParser()
+    let manifest = parser.parsePluginManifest(
+        """
+        {
+          "name": "fixture-plugin",
+          "description": "Review token=literal-secret safely",
+          "version": "1.2.3",
+          "mcpServers": ".mcp.json",
+          "skills": "skills"
+        }
+        """,
+        client: .codex,
+        scope: .global,
+        workspaceName: nil,
+        pluginRoot: "/fixture/plugin",
+        manifestPath: "/fixture/plugin/.codex-plugin/plugin.json"
+    )
+    #expect(manifest.issues.isEmpty)
+    #expect(manifest.value?.name == "fixture-plugin")
+    #expect(manifest.value?.version == "1.2.3")
+    #expect(manifest.value?.capabilities == [.mcpServers, .skills])
+    #expect(manifest.value?.summary.contains("literal-secret") == false)
+
+    let marketplace = parser.parseMarketplace(
+        """
+        {
+          "name": "fixture-marketplace",
+          "owner": {"name": "Fixture Team"},
+          "plugins": [
+            {"name": "fixture-plugin", "source": "./plugins/fixture-plugin", "version": "1.2.3"},
+            {"name": "remote-plugin", "source": {"source": "npm", "package": "@fixture/remote"}}
+          ]
+        }
+        """,
+        client: .codex,
+        scope: .global,
+        workspaceName: nil,
+        path: "/fixture/.agents/plugins/marketplace.json"
+    )
+    #expect(marketplace.value?.marketplace.name == "fixture-marketplace")
+    #expect(marketplace.value?.marketplace.pluginNames == ["fixture-plugin", "remote-plugin"])
+    #expect(marketplace.value?.plugins.first?.sourceKind == .local)
+    #expect(marketplace.value?.plugins.last?.sourceKind == .npm)
+}
+
+@Test func scannerIndexesLocalPluginManifestsMarketplaceCatalogsAndRemoteRefs() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-plugins-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fileManager.removeItem(at: root) }
+
+    let marketplaceDirectory = root.appendingPathComponent(".agents/plugins", isDirectory: true)
+    let codexPlugin = root.appendingPathComponent("plugins/codex-fixture", isDirectory: true)
+    let copilotPlugin = root.appendingPathComponent(".copilot/installed-plugins/fixture-marketplace/copilot-fixture", isDirectory: true)
+    let vscodePlugin = root.appendingPathComponent("vscode-plugin", isDirectory: true)
+    let openCodePlugins = root.appendingPathComponent(".config/opencode/plugins", isDirectory: true)
+    let vscodeSettingsDirectory = root.appendingPathComponent("Library/Application Support/Code/User", isDirectory: true)
+    try fileManager.createDirectory(at: marketplaceDirectory, withIntermediateDirectories: true)
+    try fileManager.createDirectory(at: codexPlugin.appendingPathComponent(".codex-plugin", isDirectory: true), withIntermediateDirectories: true)
+    try fileManager.createDirectory(at: codexPlugin.appendingPathComponent("skills", isDirectory: true), withIntermediateDirectories: true)
+    try fileManager.createDirectory(at: copilotPlugin, withIntermediateDirectories: true)
+    try fileManager.createDirectory(at: vscodePlugin, withIntermediateDirectories: true)
+    try fileManager.createDirectory(at: openCodePlugins, withIntermediateDirectories: true)
+    try fileManager.createDirectory(at: vscodeSettingsDirectory, withIntermediateDirectories: true)
+
+    try Data("""
+    {"name":"fixture-marketplace","plugins":[{"name":"codex-fixture","source":"./plugins/codex-fixture","version":"1.0.0"}]}
+    """.utf8).write(to: marketplaceDirectory.appendingPathComponent("marketplace.json"))
+    try Data("""
+    {"name":"codex-fixture","description":"Codex fixture","version":"1.0.0"}
+    """.utf8).write(to: codexPlugin.appendingPathComponent(".codex-plugin/plugin.json"))
+    try Data("""
+    {"name":"copilot-fixture","description":"Copilot fixture","mcpServers":".mcp.json"}
+    """.utf8).write(to: copilotPlugin.appendingPathComponent("plugin.json"))
+    try Data("""
+    {"name":"vscode-fixture","description":"VS Code fixture"}
+    """.utf8).write(to: vscodePlugin.appendingPathComponent("plugin.json"))
+    let settingsJSON = #"{"chat.pluginLocations":{""# + vscodePlugin.path + #"":false},"chat.plugins.marketplaces":["fixture-org/fixture-marketplace"]}"#
+    try Data(settingsJSON.utf8).write(to: root.appendingPathComponent("Library/Application Support/Code/User/settings.json"))
+    try Data("export const fixture = async () => ({})".utf8).write(to: openCodePlugins.appendingPathComponent("fixture.ts"))
+    try Data(#"{"plugin":["opencode-fixture@1.0.0"]}"#.utf8).write(to: root.appendingPathComponent(".config/opencode/opencode.json"))
+    let snapshot = try InventoryScanner(homeDirectory: root, environment: [:], includeSystemSources: false).scan(workspaces: [])
+    #expect(snapshot.marketplaces.contains { $0.name == "fixture-marketplace" && $0.client == .codex })
+    #expect(snapshot.marketplaces.contains { $0.name == "fixture-marketplace" && $0.client == .vscode && !$0.isLocal })
+    #expect(snapshot.plugins.contains { $0.name == "codex-fixture" && !$0.isInstalled && $0.marketplaceName == "fixture-marketplace" })
+    #expect(snapshot.plugins.contains { $0.name == "copilot-fixture" && $0.supports(.vscode) })
+    #expect(snapshot.plugins.contains { $0.name == "vscode-fixture" && $0.status == .disabled })
+    #expect(snapshot.plugins.contains { $0.name == "fixture" && $0.primaryClient == .opencode })
+    #expect(snapshot.plugins.contains { $0.name == "opencode-fixture@1.0.0" && $0.sourceKind == .npm })
+}
+
 @Test func fingerprintsAndExportsRemainSecretInsensitive() throws {
     let parser = InventoryParser()
     let first = parser.makeMCPItem(

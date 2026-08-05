@@ -3,7 +3,29 @@
 This is the canonical implementation tracker for `/goal` runs.
 
 Last updated: 2026-08-05
-Current status: typed parsing, client source discovery, fixture diagnostics, lockfile provenance, OpenCode field-level merge evidence, and a static client-adapter loadability registry are now in place; policy coverage, graph, and runtime probing remain in progress or intentionally deferred.
+Current status: typed parsing, client source discovery, plugin/marketplace evidence, fixture diagnostics, lockfile provenance, OpenCode field-level merge evidence, and a static client-adapter loadability registry are now in place; bundled child-artifact attribution, policy coverage, graph, and runtime probing remain in progress or intentionally deferred.
+
+## Plugin and marketplace research — 2026-08-05
+
+Research used current first-party documentation and local macOS evidence. The scanner remains read-only: it parses local manifests, catalogs, settings, and plugin filenames; it does not execute plugin code, install packages, clone repositories, refresh catalogs, or call marketplace APIs. “Installed” means a local installed/cache source was found. A plugin listed only by a marketplace catalog is shown as a catalog entry.
+
+| Client | Local evidence and support strategy | Marketplace behavior and explicit gap |
+| --- | --- | --- |
+| Codex | Parse `.codex-plugin/plugin.json` from known local plugin roots and bundled component markers (`skills/`, `.mcp.json`, `agents/`, `commands/`, `hooks.json`, `.app.json`). Scan the personal/workspace `.agents/plugins/marketplace.json` catalog and resolve safe relative local sources without treating them as installed. | Local catalog files are supported. The hosted Plugin Directory, workspace role availability, app permissions, and refresh/publish state remain remote or managed evidence and are not inferred. Evidence: [OpenAI plugin help](https://help.openai.com/en/articles/20001256-plugins-in-codex/) and [OpenAI plugin examples](https://github.com/openai/plugins#readme). |
+| Claude Code | Parse local marketplace clones under `~/.claude/plugins/marketplaces`, installed plugin cache manifests under `~/.claude/plugins/cache`, workspace `.claude-plugin/marketplace.json`, and `.claude-plugin/plugin.json` manifests. Preserve catalog-only versus local-installed state. | Support GitHub, Git, URL, npm, and local source descriptors as safe catalog strings, but never fetch them. Managed/seed marketplaces, enabled scopes, cache refresh, and plugin activation state are only shown when local evidence exists. Evidence: [discover plugins](https://code.claude.com/docs/en/discover-plugins), [marketplace schema](https://code.claude.com/docs/en/plugin-marketplaces), [plugin reference](https://code.claude.com/docs/en/plugins-reference). |
+| GitHub Copilot CLI | Parse `~/.copilot/installed-plugins/<marketplace>/<plugin>` and supported cross-tool manifests (`plugin.json`, `.github/plugin/plugin.json`, `.claude-plugin/plugin.json`, `.cursor-plugin/plugin.json`). Read local marketplace catalogs when present and safe registration refs from settings. | Marketplace names, `marketplace.json` entries, local/Git/GitHub/npm source kinds, and enabled/disabled settings are supported as static evidence. Enterprise plugin standards, session-only state, and remote marketplace refresh remain out of scope. Evidence: [Copilot plugins](https://docs.github.com/en/copilot/concepts/agents/about-plugins) and [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference). |
+| VS Code + Copilot | Parse `chat.pluginLocations` and `chat.plugins.marketplaces` from the local user settings file, workspace marketplace files where present, and Copilot CLI-installed plugin roots shared with VS Code. Preserve a separately configured disabled local plugin. | Registered marketplace refs are shown as “not fetched”; extension-contributed providers, remote profiles, enterprise restrictions, and Marketplace API state are not fabricated. Evidence: [VS Code agent plugins](https://code.visualstudio.com/docs/agent-customization/agent-plugins). |
+| Cursor | Record the official remote Marketplace as a client capability/limitation only. Do not crawl Cursor extension folders or infer plugin semantics from ordinary extensions. | Cursor documents a remote Marketplace and plugin bundles, but this environment has no stable local plugin manifest/registration contract suitable for static indexing. Evidence: [Cursor plugins](https://cursor.com/blog/marketplace). |
+| OpenCode | Parse local `.opencode/plugins/*.js|*.ts` and `~/.config/opencode/plugins`, plus `plugin`/`plugins` entries in `opencode.json(c)`. Represent local paths and npm package references without importing or installing them. | OpenCode documents local/npm loading and an ecosystem directory rather than a local marketplace registry. Ecosystem/remote organization catalogs and runtime plugin IDs are explicit gaps. Evidence: [OpenCode plugins](https://opencode.ai/docs/plugins/). |
+| Cowork / ChatGPT-hosted Codex | Keep workspace-managed plugin availability and app permissions in the client detail limitation; no stable local Cowork plugin manifest is assumed from ordinary skill folders. | The Plugin Directory is remote/workspace-managed. No network catalog fetch or permission inference is performed. Evidence: [Plugins in ChatGPT and Codex](https://help.openai.com/en/articles/20001256-plugins-in-codex/). |
+
+Implemented in this slice:
+
+- [x] Add normalized plugin and marketplace occurrences with client attribution, scope, source kind, version, enabled/installed state, capability markers, and secret-safe fingerprints.
+- [x] Parse JSON/JSONC plugin manifests and marketplace catalogs with bounded reads and typed diagnostics.
+- [x] Discover known local plugin roots and settings for Codex, Claude Code, Copilot CLI, VS Code, and OpenCode; preserve Cursor/Cowork remote-only limitations.
+- [x] Add Plugins & Marketplaces UI, client-detail support notes, sanitized export, versioned cache round-trip, and fixture coverage.
+- [ ] Attribute bundled plugin skills and MCP entries as child occurrences; this remains a follow-up because each client’s component paths and activation/precedence rules differ.
 
 ## 2026-08-04 execution note
 
@@ -25,7 +47,7 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Reuse unchanged normalized occurrences by source fingerprint and map watcher events to bounded source invalidation paths.
 - [x] Fix cancellation cleanup/propagation so worker scans stop cooperatively and the last complete snapshot remains visible.
 - [x] Discover local VS Code profile `mcp.json` files under the stable macOS application-data layout; remote and extension providers remain explicit gaps.
-- [x] Audit known local plugin/managed metadata roots; no readable stable manifests were available in the current environment, so plugin/managed indexing stays deferred rather than inferred.
+- [x] Audit known local plugin/managed metadata roots; stable local plugin manifests/catalogs are indexed where available, while managed/runtime-only sources remain explicit limitations.
 - [x] Add OpenCode layered MCP resolution with normalized field provenance and source-backed detail evidence.
 - [x] Add typed source-level scan progress and OSLog signpost instrumentation while keeping scan work bounded and cancellation-safe.
 - [x] Add a static client-adapter registry with expected JSON containers, documented transports, and safe unsupported/unknown transport or invalid-endpoint diagnostics.
@@ -35,14 +57,14 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Add client detail evidence with static source rules, observed paths, version/runtime boundaries, suggested next steps, and official documentation links.
 - [x] Add deterministic mid-scan cancellation coverage with a bounded fixture and progress gate; full UI automation remains blocked by the local accessibility bridge.
 
-Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph remain deferred until parser schemas, provenance, and client-specific resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
+Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Bundled plugin child artifacts, profiles, managed policy, and graph remain deferred where stable local evidence or client-specific resolution is still missing; the implemented plugin surface labels those gaps rather than implying runtime support.
 
 Remaining priority order:
 
-1. Complete per-client loadability/replacement behavior and remaining source fixtures on top of the typed parser/source-registry baseline; adapter diagnostics are implemented, while plugin/managed evidence remains conditional on stable manifests.
+1. Complete per-client loadability/replacement behavior and remaining source fixtures on top of the typed parser/source-registry baseline; plugin/marketplace package evidence is implemented, while bundled child artifacts and managed state remain conditional on stable manifests.
 2. Verify cancellation consistency under UI automation; bounded sequential scanning, source progress, and signposts are implemented, while parallel task groups remain intentionally unnecessary for this read-only workload.
 3. Finish formal accessibility acceptance checks and the remaining diagnostics/workspace interaction polish; the comparison matrix, diagnostics filters, and scene state persistence are implemented.
-4. Add profile/plugin/managed sources only where stable local manifests provide evidence; keep runtime-only providers explicit.
+4. Add profile/managed sources and bundled plugin child artifacts only where stable local manifests provide evidence; keep runtime-only providers explicit.
 5. Consider graph visualization after resolution evidence is complete; it is an analytical enhancement, not a prerequisite for the current list/detail/export workflow.
 6. Keep Phase 8 probing outside the core release until its separate consent and process/network security review is approved.
 
@@ -583,30 +605,30 @@ The implemented review slice covers the primary list/detail journeys and static 
 
 ## Phase 6 — plugin, extension, profile, and managed coverage
 
-This phase is intentionally deferred until stable local manifests are available. The current app records explicit limitations for runtime-only, remote, plugin, extension, and managed sources rather than fabricating occurrences or precedence.
+This phase is partially implemented. Stable local plugin manifests/catalogs now produce static package evidence; bundled child artifacts, profile registries, managed policy, and runtime-only providers remain explicit follow-ups.
 
 - [ ] Resolve VS Code profile registry paths through stable local metadata.
 - [ ] Show per-profile skills/MCP and local-vs-remote state.
 - [ ] Parse VS Code extension-contributed skills.
-- [ ] Represent VS Code dynamic MCP providers honestly.
-- [ ] Locate Copilot installed plugin registry.
-- [ ] Parse Copilot plugin skills and MCP declarations.
-- [ ] Locate Claude installed/enabled plugin registry.
-- [ ] Parse Claude plugin skills, MCP, version, and enabled state.
-- [ ] Investigate Cursor plugin/built-in on-disk sources.
-- [ ] Implement supported Cursor plugin/built-in indexing or explicit runtime-only gaps.
-- [ ] Investigate Codex plugin/app mapping manifests.
-- [ ] Implement supported Codex plugin skill/MCP indexing or explicit runtime-only gaps.
-- [ ] Parse OpenCode plugin declarations and managed macOS config.
+- [x] Represent VS Code dynamic MCP providers honestly as an explicit runtime/remote limitation.
+- [x] Locate Copilot installed plugin registry.
+- [x] Parse Copilot plugin manifests, marketplace catalogs, source kinds, and enabled state when local settings expose it.
+- [x] Locate Claude local marketplace clones and installed plugin cache roots.
+- [x] Parse Claude plugin/marketplace manifests, version, catalog-only state, and local source descriptors.
+- [x] Investigate Cursor plugin/built-in on-disk sources and record the remote-only limitation.
+- [x] Represent Cursor plugin/Marketplace support as an explicit runtime/remote gap.
+- [x] Investigate Codex plugin/app mapping manifests and local marketplace roots.
+- [x] Implement Codex local plugin manifest/catalog indexing and explicit workspace/runtime gaps.
+- [x] Parse OpenCode local plugin files and config package references; record that its ecosystem is not a local marketplace registry.
 - [ ] Parse readable enterprise/admin restrictions for each client.
 - [ ] Mark enforced sources non-editable.
-- [ ] Add plugin missing-target/disabled/version fixtures.
+- [x] Add plugin catalog-only/installed/disabled/version fixtures.
 - [ ] Add profile remote/inaccessible fixtures.
 
 ### Phase 6 gate
 
-- [ ] Every supported plugin/extension occurrence identifies package, version, manifest/provider, and enabled state when available.
-- [ ] Runtime-only sources are visible as limitations, not silently omitted or fabricated.
+- [x] Every supported plugin occurrence identifies package, version, manifest/provider, and enabled state when available.
+- [x] Runtime-only sources are visible as limitations, not silently omitted or fabricated.
 - [ ] Profiles and managed policy influence effective state correctly.
 
 ## Phase 7 — graph and sanitized export

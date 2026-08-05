@@ -8,6 +8,8 @@ struct SanitizedInventoryExport: Codable, Sendable {
     let activeClients: [String]
     let skills: [SanitizedSkillExport]
     let mcps: [SanitizedMCPExport]
+    let plugins: [SanitizedPluginExport]
+    let marketplaces: [SanitizedMarketplaceExport]
     let diagnostics: [SanitizedDiagnosticExport]
 
     init(snapshot: InventorySnapshot) {
@@ -18,6 +20,8 @@ struct SanitizedInventoryExport: Codable, Sendable {
         activeClients = snapshot.activeClients.map(\.rawValue)
         skills = snapshot.skills.map(SanitizedSkillExport.init)
         mcps = snapshot.mcps.map(SanitizedMCPExport.init)
+        plugins = snapshot.plugins.map(SanitizedPluginExport.init)
+        marketplaces = snapshot.marketplaces.map(SanitizedMarketplaceExport.init)
         diagnostics = snapshot.diagnostics.map(SanitizedDiagnosticExport.init)
     }
 
@@ -53,6 +57,24 @@ struct SanitizedInventoryExport: Codable, Sendable {
         } else {
             lines.append(contentsOf: mcps.map { mcp in
                 "- **\(mcp.name.safeMarkdown)** — `\(mcp.transport)` · \(mcp.client) · \(mcp.status) · `\(mcp.endpoint.safeMarkdown)` · \(mcp.path.safeMarkdown)"
+            })
+        }
+        lines += ["", "## Plugins (\(plugins.count))", ""]
+        if plugins.isEmpty {
+            lines.append("No plugins found.")
+        } else {
+            lines.append(contentsOf: plugins.map { plugin in
+                let marketplace = plugin.marketplaceName.map { " from \($0.safeMarkdown)" } ?? ""
+                let state = plugin.isInstalled ? "installed" : "catalog entry"
+                return "- **\(plugin.name.safeMarkdown)** — \(plugin.primaryClient) · \(plugin.status) · \(state)\(marketplace) · \(plugin.path.safeMarkdown)"
+            })
+        }
+        lines += ["", "## Marketplaces (\(marketplaces.count))", ""]
+        if marketplaces.isEmpty {
+            lines.append("No marketplaces found.")
+        } else {
+            lines.append(contentsOf: marketplaces.map { marketplace in
+                "- **\(marketplace.name.safeMarkdown)** — \(marketplace.client) · \(marketplace.pluginNames.count) plugin entries · \(marketplace.path.safeMarkdown)"
             })
         }
         lines += ["", "## Diagnostics (\(diagnostics.count))", ""]
@@ -145,6 +167,80 @@ struct SanitizedMCPExport: Codable, Sendable {
         origin = mcp.origin.rawValue
         sourcePrecedence = mcp.sourcePrecedence
         fingerprint = mcp.fingerprint
+    }
+}
+
+struct SanitizedPluginExport: Codable, Sendable {
+    let name: String
+    let summary: String
+    let version: String?
+    let primaryClient: String
+    let compatibleClients: [String]
+    let scope: String
+    let status: String
+    let path: String
+    let manifestPath: String?
+    let workspaceName: String?
+    let marketplaceName: String?
+    let source: String?
+    let sourceKind: String
+    let capabilities: [String]
+    let enabled: Bool?
+    let isInstalled: Bool
+    let origin: String
+    let fingerprint: String
+
+    init(plugin: PluginItem) {
+        name = plugin.name
+        summary = plugin.summary.safeInventoryText
+        version = plugin.version
+        primaryClient = plugin.primaryClient.rawValue
+        compatibleClients = plugin.compatibleClients.map(\.rawValue)
+        scope = plugin.scope.rawValue
+        status = plugin.status.rawValue
+        path = plugin.path
+        manifestPath = plugin.manifestPath
+        workspaceName = plugin.workspaceName
+        marketplaceName = plugin.marketplaceName
+        source = plugin.source?.safeInventoryText
+        sourceKind = plugin.sourceKind.rawValue
+        capabilities = plugin.capabilities.map(\.rawValue)
+        enabled = plugin.enabled
+        isInstalled = plugin.isInstalled
+        origin = plugin.origin.rawValue
+        fingerprint = plugin.fingerprint
+    }
+}
+
+struct SanitizedMarketplaceExport: Codable, Sendable {
+    let name: String
+    let owner: String?
+    let version: String?
+    let client: String
+    let scope: String
+    let status: String
+    let path: String
+    let source: String?
+    let pluginNames: [String]
+    let isLocal: Bool
+    let isRegistered: Bool
+    let origin: String
+    let fingerprint: String
+
+    init(marketplace: MarketplaceItem) {
+        name = marketplace.name
+        owner = marketplace.owner?.safeInventoryText
+        version = marketplace.version
+        client = marketplace.client.rawValue
+        scope = marketplace.scope.rawValue
+        status = marketplace.status.rawValue
+        path = marketplace.path
+        source = marketplace.source?.safeInventoryText
+        pluginNames = marketplace.pluginNames
+        isLocal = marketplace.isLocal
+        isRegistered = marketplace.isRegistered
+        origin = marketplace.origin.rawValue
+        fingerprint = marketplace.fingerprint
     }
 }
 

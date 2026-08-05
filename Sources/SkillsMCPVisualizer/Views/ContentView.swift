@@ -4,6 +4,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     case overview = "Overview"
     case skills = "Skills"
     case mcpServers = "MCP Servers"
+    case plugins = "Plugins & Marketplaces"
     case clients = "Clients"
     case workspaces = "Workspaces"
     case diagnostics = "Diagnostics"
@@ -15,6 +16,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         case .overview: "rectangle.3.group"
         case .skills: "sparkles"
         case .mcpServers: "point.3.connected.trianglepath.dotted"
+        case .plugins: "puzzlepiece.extension"
         case .clients: "apps.iphone"
         case .workspaces: "folder"
         case .diagnostics: "exclamationmark.triangle"
@@ -87,6 +89,7 @@ struct ContentView: View {
                 }
                 case .skills: SkillBrowserView(store: store, clientFilter: skillClientFilter)
                 case .mcpServers: MCPBrowserView(store: store, clientFilter: mcpClientFilter, riskOnly: $mcpRiskOnly)
+                case .plugins: PluginBrowserView(store: store)
                 case .clients: ClientsView(snapshot: store.snapshot)
                 case .workspaces: WorkspacesView(store: store)
                 case .diagnostics: DiagnosticsView(snapshot: store.snapshot)
@@ -216,6 +219,10 @@ private struct OverviewView: View {
                         MetricCard(title: "MCP configurations", value: store.snapshot.uniqueMCPCount, symbol: "point.3.connected.trianglepath.dotted", tint: .blue, usesMCPLogo: true)
                     }
                     .buttonStyle(.plain)
+                    Button { onNavigate(.plugins, nil, false) } label: {
+                        MetricCard(title: "Plugins", value: store.snapshot.plugins.count, symbol: "puzzlepiece.extension", tint: .purple)
+                    }
+                    .buttonStyle(.plain)
                     Button { onNavigate(.clients, nil, false) } label: {
                         MetricCard(title: "Active clients", value: store.snapshot.activeClients.count, symbol: "apps.iphone", tint: .orange)
                     }
@@ -251,7 +258,7 @@ private struct OverviewView: View {
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: "shield.lefthalf.filled")
                             .foregroundStyle(.green)
-                        Text("This review build reads local configuration and SKILL.md metadata only. It never executes MCP commands, starts servers, sends network traffic, or stores secret values.")
+                        Text("This review build reads local configuration, plugin manifests/catalogs, and SKILL.md metadata only. It never executes plugin or MCP code, starts servers, sends network traffic, or stores secret values.")
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -263,11 +270,12 @@ private struct OverviewView: View {
                         ForEach(AgentClient.allCases) { client in
                             let skillCount = store.snapshot.skills.filter { $0.supports(client) }.count
                             let mcpCount = store.snapshot.mcps.filter { $0.client == client }.count
+                            let pluginCount = store.snapshot.plugins.filter { $0.supports(client) }.count
                             HStack {
                                 ClientLogo(client: client, size: 22)
                                 Text(client.rawValue)
                                 Spacer()
-                                Text("\(skillCount) skills · \(mcpCount) MCP")
+                                Text("\(skillCount) skills · \(mcpCount) MCP · \(pluginCount) plugins")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -336,6 +344,8 @@ private struct ClientsView: View {
                         Text("Global").bold()
                         Text("Workspace").bold()
                         Text("MCP").bold()
+                        Text("Plugins").bold()
+                        Text("Marketplaces").bold()
                         Text("Risk").bold()
                         Text("Diagnostics").bold()
                     }
@@ -347,6 +357,8 @@ private struct ClientsView: View {
                     ForEach(AgentClient.allCases) { client in
                         let skills = snapshot.skills.filter { $0.supports(client) }
                         let mcp = snapshot.mcps.filter { $0.client == client }
+                        let plugins = snapshot.plugins.filter { $0.supports(client) }
+                        let marketplaces = snapshot.marketplaces.filter { $0.client == client }
                         let diagnostics = snapshot.diagnostics.filter { $0.client == client }
                         GridRow {
                             Button { detailClient = client } label: {
@@ -360,11 +372,13 @@ private struct ClientsView: View {
                             Text("\(skills.filter { $0.scope == .global }.count)")
                             Text("\(skills.filter { $0.scope == .workspace }.count)")
                             Text("\(mcp.count)")
+                            Text("\(plugins.count)")
+                            Text("\(marketplaces.count)")
                             Text("\(mcp.filter(\.hasSecretRisk).count)")
                             Text("\(diagnostics.count)")
                         }
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(client.rawValue): \(skills.count) skills, \(mcp.count) MCP configurations, \(mcp.filter(\.hasSecretRisk).count) secret-risk values, \(diagnostics.count) diagnostics")
+                        .accessibilityLabel("\(client.rawValue): \(skills.count) skills, \(mcp.count) MCP configurations, \(plugins.count) plugins, \(marketplaces.count) marketplaces, \(mcp.filter(\.hasSecretRisk).count) secret-risk values, \(diagnostics.count) diagnostics")
                     }
                 }
                 .padding(20)
@@ -462,6 +476,8 @@ private struct ClientDetailView: View {
                         Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 9) {
                             ClientDetailRow(label: "Skills", value: "\(skills.count)")
                             ClientDetailRow(label: "MCP configurations", value: "\(mcps.count)")
+                            ClientDetailRow(label: "Plugins", value: "\(snapshot.plugins.filter { $0.supports(client) }.count)")
+                            ClientDetailRow(label: "Marketplaces", value: "\(snapshot.marketplaces.filter { $0.client == client }.count)")
                             ClientDetailRow(label: "Diagnostics", value: "\(diagnostics.count)")
                             ClientDetailRow(label: "Version", value: profile.versionNote)
                             ClientDetailRow(label: "Runtime", value: "Not probed")
@@ -515,6 +531,22 @@ private struct ClientDetailView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .padding(4)
+                    }
+
+                    GroupBox("Plugin support") {
+                        Text(profile.pluginSupport)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(4)
+                    }
+
+                    GroupBox("Marketplace support") {
+                        Text(profile.marketplaceSupport)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(4)
                     }
 
                     if let documentationURL = profile.documentationURL {

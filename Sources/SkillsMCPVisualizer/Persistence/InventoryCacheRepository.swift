@@ -26,7 +26,7 @@ struct InventoryCacheSourceRecord: Codable, Hashable, Sendable {
 }
 
 struct InventoryCacheState: Codable, Sendable {
-    static let currentSchemaVersion = 1
+    static let currentSchemaVersion = 2
 
     let schemaVersion: Int
     let savedAt: Date
@@ -114,7 +114,9 @@ struct InventoryCacheRepository {
     }
 
     private func sourceRecords(for snapshot: InventorySnapshot) -> [InventoryCacheSourceRecord] {
-        let paths = Set(snapshot.skills.map(\.path) + snapshot.mcps.map(\.path) + snapshot.diagnostics.map(\.path))
+        let pluginPaths = snapshot.plugins.flatMap { [$0.path, $0.manifestPath].compactMap { $0 } }
+        let marketplacePaths = snapshot.marketplaces.map(\.path)
+        let paths = Set(snapshot.skills.map(\.path) + snapshot.mcps.map(\.path) + pluginPaths + marketplacePaths + snapshot.diagnostics.map(\.path))
         return paths.sorted().map(sourceRecord(for:))
     }
 
@@ -210,6 +212,54 @@ private extension SanitizedInventoryExport {
                 fingerprint: mcp.fingerprint
             )
         }
+        let plugins = plugins.compactMap { plugin -> PluginItem? in
+            guard let primaryClient = AgentClient(rawValue: plugin.primaryClient),
+                  let scope = InventoryScope(rawValue: plugin.scope),
+                  let status = ArtifactStatus(rawValue: plugin.status),
+                  let sourceKind = PluginSourceKind(rawValue: plugin.sourceKind),
+                  let origin = InventoryOrigin(rawValue: plugin.origin) else { return nil }
+            return PluginItem(
+                name: plugin.name,
+                summary: plugin.summary,
+                version: plugin.version,
+                primaryClient: primaryClient,
+                compatibleClients: plugin.compatibleClients.compactMap(AgentClient.init(rawValue:)),
+                scope: scope,
+                status: status,
+                path: plugin.path,
+                manifestPath: plugin.manifestPath,
+                workspaceName: plugin.workspaceName,
+                marketplaceName: plugin.marketplaceName,
+                source: plugin.source,
+                sourceKind: sourceKind,
+                capabilities: plugin.capabilities.compactMap(PluginCapability.init(rawValue:)),
+                enabled: plugin.enabled,
+                isInstalled: plugin.isInstalled,
+                origin: origin,
+                fingerprint: plugin.fingerprint
+            )
+        }
+        let marketplaces = marketplaces.compactMap { marketplace -> MarketplaceItem? in
+            guard let client = AgentClient(rawValue: marketplace.client),
+                  let scope = InventoryScope(rawValue: marketplace.scope),
+                  let status = ArtifactStatus(rawValue: marketplace.status),
+                  let origin = InventoryOrigin(rawValue: marketplace.origin) else { return nil }
+            return MarketplaceItem(
+                name: marketplace.name,
+                owner: marketplace.owner,
+                version: marketplace.version,
+                client: client,
+                scope: scope,
+                status: status,
+                path: marketplace.path,
+                source: marketplace.source,
+                pluginNames: marketplace.pluginNames,
+                isLocal: marketplace.isLocal,
+                isRegistered: marketplace.isRegistered,
+                origin: origin,
+                fingerprint: marketplace.fingerprint
+            )
+        }
         let diagnostics = diagnostics.map { diagnostic in
             InventoryDiagnostic(
                 severity: DiagnosticSeverity(rawValue: diagnostic.severity) ?? .warning,
@@ -218,6 +268,6 @@ private extension SanitizedInventoryExport {
                 path: diagnostic.path
             )
         }
-        return InventorySnapshot(scannedAt: scannedAt, skills: skills, mcps: mcps, diagnostics: diagnostics, scannedSources: scannedSources)
+        return InventorySnapshot(scannedAt: scannedAt, skills: skills, mcps: mcps, plugins: plugins, marketplaces: marketplaces, diagnostics: diagnostics, scannedSources: scannedSources)
     }
 }

@@ -102,6 +102,193 @@ enum ArtifactStatus: String, Codable, Sendable {
     }
 }
 
+enum PluginCapability: String, Codable, CaseIterable, Hashable, Sendable {
+    case skills = "Skills"
+    case mcpServers = "MCP servers"
+    case agents = "Agents"
+    case commands = "Commands"
+    case hooks = "Hooks"
+    case apps = "Apps"
+    case appTemplates = "App templates"
+
+    var symbolName: String {
+        switch self {
+        case .skills: "sparkles"
+        case .mcpServers: "point.3.connected.trianglepath.dotted"
+        case .agents: "person.crop.circle.badge.checkmark"
+        case .commands: "command"
+        case .hooks: "arrow.triangle.branch"
+        case .apps: "rectangle.3.group"
+        case .appTemplates: "doc.badge.gearshape"
+        }
+    }
+}
+
+enum PluginSourceKind: String, Codable, Hashable, Sendable {
+    case local = "Local"
+    case github = "GitHub"
+    case git = "Git"
+    case npm = "npm"
+    case marketplace = "Marketplace"
+    case runtime = "Runtime"
+    case unknown = "Unknown"
+}
+
+struct PluginItem: Identifiable, Hashable, Sendable {
+    let id: UUID
+    let name: String
+    let summary: String
+    let version: String?
+    let primaryClient: AgentClient
+    let compatibleClients: [AgentClient]
+    let scope: InventoryScope
+    let status: ArtifactStatus
+    let path: String
+    let manifestPath: String?
+    let workspaceName: String?
+    let marketplaceName: String?
+    let source: String?
+    let sourceKind: PluginSourceKind
+    let capabilities: [PluginCapability]
+    let enabled: Bool?
+    let isInstalled: Bool
+    let origin: InventoryOrigin
+    let fingerprint: String
+
+    init(
+        name: String,
+        summary: String = "No plugin description",
+        version: String? = nil,
+        primaryClient: AgentClient,
+        compatibleClients: [AgentClient] = [],
+        scope: InventoryScope,
+        status: ArtifactStatus = .available,
+        path: String,
+        manifestPath: String? = nil,
+        workspaceName: String? = nil,
+        marketplaceName: String? = nil,
+        source: String? = nil,
+        sourceKind: PluginSourceKind = .local,
+        capabilities: [PluginCapability] = [],
+        enabled: Bool? = nil,
+        isInstalled: Bool = true,
+        origin: InventoryOrigin = .plugin,
+        fingerprint: String? = nil
+    ) {
+        self.id = UUID()
+        self.name = name
+        self.summary = summary
+        self.version = version
+        self.primaryClient = primaryClient
+        self.compatibleClients = compatibleClients.filter { $0 != primaryClient }.uniqued()
+        self.scope = scope
+        self.status = status
+        self.path = path
+        self.manifestPath = manifestPath
+        self.workspaceName = workspaceName
+        self.marketplaceName = marketplaceName
+        self.source = source
+        self.sourceKind = sourceKind
+        self.capabilities = capabilities.uniqued().sorted { $0.rawValue < $1.rawValue }
+        self.enabled = enabled
+        self.isInstalled = isInstalled
+        self.origin = origin
+        self.fingerprint = fingerprint ?? InventoryFingerprint.make([
+            "plugin",
+            name,
+            primaryClient.rawValue,
+            scope.rawValue,
+            marketplaceName ?? "",
+            path,
+            version ?? ""
+        ])
+    }
+
+    var allClients: [AgentClient] { [primaryClient] + compatibleClients }
+
+    func supports(_ client: AgentClient) -> Bool {
+        primaryClient == client || compatibleClients.contains(client)
+    }
+
+    func merged(with other: PluginItem) -> PluginItem {
+        PluginItem(
+            name: name,
+            summary: summary == "No plugin description" ? other.summary : summary,
+            version: version ?? other.version,
+            primaryClient: primaryClient,
+            compatibleClients: compatibleClients + other.compatibleClients + [other.primaryClient],
+            scope: scope,
+            status: isInstalled ? status : other.status,
+            path: isInstalled ? path : other.path,
+            manifestPath: manifestPath ?? other.manifestPath,
+            workspaceName: workspaceName ?? other.workspaceName,
+            marketplaceName: marketplaceName ?? other.marketplaceName,
+            source: source ?? other.source,
+            sourceKind: isInstalled ? sourceKind : other.sourceKind,
+            capabilities: capabilities + other.capabilities,
+            enabled: enabled ?? other.enabled,
+            isInstalled: isInstalled || other.isInstalled,
+            origin: origin,
+            fingerprint: fingerprint
+        )
+    }
+}
+
+struct MarketplaceItem: Identifiable, Hashable, Sendable {
+    let id: UUID
+    let name: String
+    let owner: String?
+    let version: String?
+    let client: AgentClient
+    let scope: InventoryScope
+    let status: ArtifactStatus
+    let path: String
+    let source: String?
+    let pluginNames: [String]
+    let isLocal: Bool
+    let isRegistered: Bool
+    let origin: InventoryOrigin
+    let fingerprint: String
+
+    init(
+        name: String,
+        owner: String? = nil,
+        version: String? = nil,
+        client: AgentClient,
+        scope: InventoryScope,
+        status: ArtifactStatus = .available,
+        path: String,
+        source: String? = nil,
+        pluginNames: [String] = [],
+        isLocal: Bool = true,
+        isRegistered: Bool = true,
+        origin: InventoryOrigin = .plugin,
+        fingerprint: String? = nil
+    ) {
+        self.id = UUID()
+        self.name = name
+        self.owner = owner
+        self.version = version
+        self.client = client
+        self.scope = scope
+        self.status = status
+        self.path = path
+        self.source = source
+        self.pluginNames = pluginNames.uniqued().sorted()
+        self.isLocal = isLocal
+        self.isRegistered = isRegistered
+        self.origin = origin
+        self.fingerprint = fingerprint ?? InventoryFingerprint.make([
+            "marketplace",
+            name,
+            client.rawValue,
+            scope.rawValue,
+            path,
+            source ?? ""
+        ])
+    }
+}
+
 struct SkillLockProvenance: Hashable, Sendable {
     let source: String?
     let sourceURL: String?
@@ -345,25 +532,54 @@ struct InventorySnapshot: Sendable {
     let scannedAt: Date
     let skills: [SkillItem]
     let mcps: [MCPItem]
+    let plugins: [PluginItem]
+    let marketplaces: [MarketplaceItem]
     let diagnostics: [InventoryDiagnostic]
     let scannedSources: Int
 
-    static let empty = InventorySnapshot(scannedAt: .now, skills: [], mcps: [], diagnostics: [], scannedSources: 0)
+    init(
+        scannedAt: Date,
+        skills: [SkillItem],
+        mcps: [MCPItem],
+        plugins: [PluginItem] = [],
+        marketplaces: [MarketplaceItem] = [],
+        diagnostics: [InventoryDiagnostic],
+        scannedSources: Int
+    ) {
+        self.scannedAt = scannedAt
+        self.skills = skills
+        self.mcps = mcps
+        self.plugins = plugins
+        self.marketplaces = marketplaces
+        self.diagnostics = diagnostics
+        self.scannedSources = scannedSources
+    }
+
+    static let empty = InventorySnapshot(scannedAt: .now, skills: [], mcps: [], plugins: [], marketplaces: [], diagnostics: [], scannedSources: 0)
 
     var uniqueSkillCount: Int { Set(skills.map(\.name)).count }
     var uniqueMCPCount: Int { Set(mcps.map(\.name)).count }
     var activeClients: [AgentClient] {
         AgentClient.allCases.filter { client in
-            skills.contains(where: { $0.supports(client) }) || mcps.contains(where: { $0.client == client })
+            skills.contains(where: { $0.supports(client) })
+                || mcps.contains(where: { $0.client == client })
+                || plugins.contains(where: { $0.supports(client) })
+                || marketplaces.contains(where: { $0.client == client })
         }
     }
 
     var invalidCount: Int {
-        skills.filter { $0.status == .invalid }.count + mcps.filter { $0.status == .invalid }.count
+        skills.filter { $0.status == .invalid }.count
+            + mcps.filter { $0.status == .invalid }.count
+            + plugins.filter { $0.status == .invalid }.count
+            + marketplaces.filter { $0.status == .invalid }.count
     }
 
     var disabledCount: Int {
-        skills.filter { $0.status == .disabled }.count + mcps.filter { $0.status == .disabled }.count
+        skills.filter { $0.status == .disabled }.count
+            + mcps.filter { $0.status == .disabled }.count
+            + plugins.filter { $0.status == .disabled }.count
+            + marketplaces.filter { $0.status == .disabled }.count
     }
 
     var secretRiskCount: Int {

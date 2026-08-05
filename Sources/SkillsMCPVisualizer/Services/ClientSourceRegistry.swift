@@ -25,6 +25,21 @@ struct ClientSkillSource: Sendable {
     }
 }
 
+enum PluginSourceLocationKind: Sendable {
+    case directory
+    case settings
+}
+
+struct ClientPluginSource: Sendable {
+    let url: URL
+    let scope: InventoryScope
+    let primaryClient: AgentClient
+    let compatibleClients: [AgentClient]
+    let kind: PluginSourceLocationKind
+    let hint: String
+    let origin: InventoryOrigin
+}
+
 protocol ClientAdapter: Sendable {
     var client: AgentClient { get }
     var expectedJSONContainer: String? { get }
@@ -42,6 +57,8 @@ struct StaticClientProfile: Hashable, Sendable {
     let documentationURL: URL?
     let versionNote: String
     let limitation: String
+    let pluginSupport: String
+    let marketplaceSupport: String
 }
 
 struct ClientAdapterRegistry: Sendable {
@@ -66,19 +83,19 @@ struct ClientAdapterRegistry: Sendable {
     func profile(for client: AgentClient) -> StaticClientProfile {
         switch client {
         case .codex:
-            StaticClientProfile(client: client, documentationURL: URL(string: "https://developers.openai.com/codex/mcp"), versionNote: "Version is not probed in static-only mode.", limitation: "Codex project trust and runtime approval state are not readable from the normalized snapshot.")
+            StaticClientProfile(client: client, documentationURL: URL(string: "https://developers.openai.com/codex/mcp"), versionNote: "Version is not probed in static-only mode.", limitation: "Codex project trust and runtime approval state are not readable from the normalized snapshot.", pluginSupport: "Reads local .codex-plugin/plugin.json manifests and bundled component markers.", marketplaceSupport: "Reads local .agents/plugins/marketplace.json catalogs; remote directory entries are not fetched.")
         case .claude:
-            StaticClientProfile(client: client, documentationURL: URL(string: "https://docs.anthropic.com/en/docs/claude-code/mcp"), versionNote: "Version is not probed in static-only mode.", limitation: "Claude approval, connector, and plugin state require client-specific metadata that is not always local.")
+            StaticClientProfile(client: client, documentationURL: URL(string: "https://code.claude.com/docs/en/plugins"), versionNote: "Version is not probed in static-only mode.", limitation: "Claude approval, connector, and managed policy state remain outside static plugin manifests.", pluginSupport: "Reads marketplace/cache plugin.json manifests and workspace plugin catalogs.", marketplaceSupport: "Reads known local marketplace clones and .claude-plugin/marketplace.json; no marketplace network refresh is performed.")
         case .cursor:
-            StaticClientProfile(client: client, documentationURL: URL(string: "https://docs.cursor.com/context/mcp"), versionNote: "Version is not probed in static-only mode.", limitation: "Cursor editor/CLI runtime behavior and built-in providers are not inferred from static files.")
+            StaticClientProfile(client: client, documentationURL: URL(string: "https://cursor.com/blog/marketplace"), versionNote: "Version is not probed in static-only mode.", limitation: "Cursor editor/CLI runtime behavior and built-in providers are not inferred from static files.", pluginSupport: "No stable local Cursor plugin manifest path is currently indexed.", marketplaceSupport: "Cursor Marketplace is remote; the app records this gap and does not fetch its catalog.")
         case .vscode:
-            StaticClientProfile(client: client, documentationURL: URL(string: "https://code.visualstudio.com/docs/copilot/chat/mcp-servers"), versionNote: "Version and profile metadata are not probed in static-only mode.", limitation: "Remote, extension-contributed, and dev-container providers remain explicit gaps unless a readable local manifest exists.")
+            StaticClientProfile(client: client, documentationURL: URL(string: "https://code.visualstudio.com/docs/agent-customization/agent-plugins"), versionNote: "Version and profile metadata are not probed in static-only mode.", limitation: "Remote, extension-contributed, and dev-container providers remain explicit gaps unless a readable local manifest exists.", pluginSupport: "Reads chat.pluginLocations and Copilot CLI-installed plugin manifests when local.", marketplaceSupport: "Reads chat.plugins.marketplaces registrations as unfetched catalogs and local marketplace manifests when present.")
         case .copilot:
-            StaticClientProfile(client: client, documentationURL: URL(string: "https://docs.github.com/en/copilot/customizing-copilot/extending-copilot-chat-with-mcp"), versionNote: "Version is not probed in static-only mode.", limitation: "Copilot managed policy, session overrides, and installed plugin registries are not inferred.")
+            StaticClientProfile(client: client, documentationURL: URL(string: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference"), versionNote: "Version is not probed in static-only mode.", limitation: "Copilot managed policy and session overrides remain runtime or administrator state.", pluginSupport: "Reads ~/.copilot/installed-plugins and cross-tool plugin manifests without executing them.", marketplaceSupport: "Reads local marketplace.json catalogs when available; registered remote refs remain unfetched evidence.")
         case .opencode:
-            StaticClientProfile(client: client, documentationURL: URL(string: "https://opencode.ai/docs/mcp/"), versionNote: "Version is not probed in static-only mode.", limitation: "Remote organization and runtime content sources are shown only when explicit local evidence exists.")
+            StaticClientProfile(client: client, documentationURL: URL(string: "https://opencode.ai/docs/plugins/"), versionNote: "Version is not probed in static-only mode.", limitation: "Remote organization and runtime content sources are shown only when explicit local evidence exists.", pluginSupport: "Reads local .opencode/plugins files and plugin package references in opencode.json(c).", marketplaceSupport: "OpenCode documents npm/ecosystem discovery rather than a local marketplace registry; no remote catalog is fetched.")
         case .cowork:
-            StaticClientProfile(client: client, documentationURL: nil, versionNote: "Version is not probed.", limitation: "Cowork skills are read only from standard or explicitly authorized folders; no runtime provider is inferred.")
+            StaticClientProfile(client: client, documentationURL: URL(string: "https://help.openai.com/en/articles/20001256-plugins-in-codex/"), versionNote: "Version is not probed.", limitation: "Cowork workspace plugin availability and app permissions are not represented by local skill folders.", pluginSupport: "No stable local Cowork plugin manifest is indexed; workspace-managed availability is explicit in the UI limitation.", marketplaceSupport: "The Codex/Cowork plugin directory is remote or workspace-managed; no network catalog fetch is performed.")
         }
     }
 }
@@ -87,6 +104,45 @@ struct ClientAdapterRegistry: Sendable {
 /// may load static files; it does not claim that the client is installed or
 /// that a definition is effective at runtime.
 struct ClientSourceRegistry: Sendable {
+    func globalPluginSources(home: URL, environment: [String: String]) -> [ClientPluginSource] {
+        let configHome = environment["XDG_CONFIG_HOME"].map(URL.init(fileURLWithPath:))
+            ?? home.appendingPathComponent(".config", isDirectory: true)
+        let codexHome = environment["CODEX_HOME"].map(URL.init(fileURLWithPath:))
+            ?? home.appendingPathComponent(".codex", isDirectory: true)
+        let copilotHome = environment["COPILOT_HOME"].map(URL.init(fileURLWithPath:))
+            ?? home.appendingPathComponent(".copilot", isDirectory: true)
+        let claudeHome = environment["CLAUDE_CONFIG_DIR"].map(URL.init(fileURLWithPath:))
+            ?? home.appendingPathComponent(".claude", isDirectory: true)
+        return [
+            ClientPluginSource(url: home.appendingPathComponent(".agents/plugins", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [], kind: .directory, hint: "Codex plugin and marketplace sources", origin: .plugin),
+            ClientPluginSource(url: codexHome.appendingPathComponent("plugins", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [], kind: .directory, hint: "Codex installed plugin sources", origin: .plugin),
+            ClientPluginSource(url: claudeHome.appendingPathComponent("plugins", isDirectory: true), scope: .global, primaryClient: .claude, compatibleClients: [], kind: .directory, hint: "Claude Code plugin sources", origin: .plugin),
+            ClientPluginSource(url: copilotHome.appendingPathComponent("installed-plugins", isDirectory: true), scope: .global, primaryClient: .copilot, compatibleClients: [.vscode], kind: .directory, hint: "Copilot CLI installed plugins", origin: .plugin),
+            ClientPluginSource(url: configHome.appendingPathComponent("opencode/plugins", isDirectory: true), scope: .global, primaryClient: .opencode, compatibleClients: [], kind: .directory, hint: "OpenCode global plugins", origin: .plugin),
+            ClientPluginSource(url: home.appendingPathComponent("Library/Application Support/Code/User/settings.json"), scope: .global, primaryClient: .vscode, compatibleClients: [], kind: .settings, hint: "VS Code plugin settings", origin: .native)
+        ]
+    }
+
+    func globalMarketplaceFiles(home: URL, environment: [String: String]) -> [(url: URL, client: AgentClient, scope: InventoryScope, hint: String)] {
+        let claudeHome = environment["CLAUDE_CONFIG_DIR"].map(URL.init(fileURLWithPath:))
+            ?? home.appendingPathComponent(".claude", isDirectory: true)
+        return [
+            (home.appendingPathComponent(".agents/plugins/marketplace.json"), .codex, .global, "Codex personal marketplace"),
+            (claudeHome.appendingPathComponent("plugins/marketplaces", isDirectory: true), .claude, .global, "Claude local marketplace directory")
+        ]
+    }
+
+    func projectMarketplaceFiles(roots: [URL]) -> [(url: URL, client: AgentClient, hint: String)] {
+        roots.flatMap { root in
+            [
+                (root.appendingPathComponent(".agents/plugins/marketplace.json"), .codex, "Codex workspace marketplace"),
+                (root.appendingPathComponent(".claude-plugin/marketplace.json"), .claude, "Claude workspace marketplace"),
+                (root.appendingPathComponent(".github/plugin/marketplace.json"), .copilot, "Copilot workspace marketplace"),
+                (root.appendingPathComponent(".github/plugins/marketplace.json"), .vscode, "VS Code workspace marketplace")
+            ]
+        }
+    }
+
     func globalSkillSources(
         home: URL,
         environment: [String: String],

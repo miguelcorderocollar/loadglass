@@ -10,6 +10,8 @@ struct InventoryInspectorView: View {
             Section("Inventory") {
                 InspectorRow(label: "Skills", value: "\(snapshot.uniqueSkillCount) unique · \(snapshot.skills.count) occurrences")
                 InspectorRow(label: "MCP servers", value: "\(snapshot.uniqueMCPCount) unique · \(snapshot.mcps.count) occurrences")
+                InspectorRow(label: "Plugins", value: "\(snapshot.plugins.count) occurrences")
+                InspectorRow(label: "Marketplaces", value: "\(snapshot.marketplaces.count) catalogs/refs")
                 InspectorRow(label: "Clients", value: "\(snapshot.activeClients.count) active")
                 InspectorRow(label: "Sources", value: "\(snapshot.scannedSources) read")
             }
@@ -27,7 +29,7 @@ struct InventoryInspectorView: View {
                 if let lastScanDuration {
                     InspectorRow(label: "Duration", value: lastScanDuration.formatted(.number.precision(.fractionLength(2))) + " s")
                 }
-                Text("Static inventory is read-only and unverified. No MCP command or remote endpoint is contacted.")
+                Text("Static inventory is read-only and unverified. Plugin code is never executed, and no MCP command, remote endpoint, or marketplace catalog is contacted.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

@@ -5,7 +5,7 @@ struct InventoryScanner {
     private let homeDirectory: URL
     private let environment: [String: String]
     private let includeSystemSources: Bool
-    private let parser: any InventoryTextParser = InventoryParser()
+    private let parser = InventoryParser()
     private let lockParser = SkillsLockParser()
     private let sourceRegistry = ClientSourceRegistry()
     private let maximumFileSize = 2_000_000
@@ -31,11 +31,15 @@ struct InventoryScanner {
     ) throws -> InventorySnapshot {
         var skills: [SkillItem] = []
         var mcps: [MCPItem] = []
+        var plugins: [PluginItem] = []
+        var marketplaces: [MarketplaceItem] = []
         var diagnostics: [InventoryDiagnostic] = []
         var sourceCount = 0
         let cacheReuse = cache.map { InventoryCacheReuse(state: $0, invalidatedPaths: invalidatedPaths) }
         let totalSources = max(1, globalSkillSources().count
             + AgentClient.allCases.reduce(0) { $0 + globalMCPConfigSources(for: $1).count }
+            + sourceRegistry.globalPluginSources(home: homeDirectory, environment: environment).count
+            + sourceRegistry.globalMarketplaceFiles(home: homeDirectory, environment: environment).count
             + authorizedCoworkSkillRoots.count
             + workspaces.reduce(0) { total, workspace in
                 let root = URL(fileURLWithPath: workspace.path, isDirectory: true)
@@ -43,6 +47,7 @@ struct InventoryScanner {
                 return total
                     + projectSkillSources(in: root).count
                     + AgentClient.allCases.reduce(0) { $0 + projectMCPConfigPaths(for: $1).count * ancestors.count }
+                    + sourceRegistry.projectMarketplaceFiles(roots: ancestors).count
             })
         var completedSources = 0
         progress?(InventoryScanProgress(completedSources: 0, totalSources: totalSources, currentSource: "Preparing known sources…"))
@@ -84,8 +89,106 @@ struct InventoryScanner {
                     diagnostics: &diagnostics,
                     sourceCount: &sourceCount
                 )
+                if client == .opencode {
+                    try scanOpenCodePluginConfig(
+                        url,
+                        scope: .global,
+                        workspaceName: nil,
+                        plugins: &plugins,
+                        diagnostics: &diagnostics
+                    )
+                }
                 report("MCP · \(client.rawValue) · \(url.lastPathComponent)")
             }
+        }
+
+        for source in sourceRegistry.globalPluginSources(home: homeDirectory, environment: environment) {
+            try Task.checkCancellation()
+            if source.kind == .settings {
+                try scanPluginSettings(
+                    source.url,
+                    client: source.primaryClient,
+                    compatibleClients: source.compatibleClients,
+                    scope: source.scope,
+                    workspaceName: nil,
+                    plugins: &plugins,
+                    marketplaces: &marketplaces,
+                    diagnostics: &diagnostics,
+                    sourceCount: &sourceCount
+                )
+            } else if source.primaryClient == .opencode {
+                try scanOpenCodePluginDirectory(
+                    source.url,
+                    scope: source.scope,
+                    workspaceName: nil,
+                    plugins: &plugins,
+                    diagnostics: &diagnostics,
+                    sourceCount: &sourceCount
+                )
+            } else if source.primaryClient == .claude {
+                try scanPluginDirectory(
+                    source.url.appendingPathComponent("cache", isDirectory: true),
+                    client: source.primaryClient,
+                    compatibleClients: source.compatibleClients,
+                    scope: source.scope,
+                    workspaceName: nil,
+                    marketplaceName: nil,
+                    source: nil,
+                    sourceKind: .local,
+                    origin: source.origin,
+                    plugins: &plugins,
+                    diagnostics: &diagnostics,
+                    sourceCount: &sourceCount
+                )
+            } else {
+                try scanPluginDirectory(
+                    source.url,
+                    client: source.primaryClient,
+                    compatibleClients: source.compatibleClients,
+                    scope: source.scope,
+                    workspaceName: nil,
+                    marketplaceName: nil,
+                    source: nil,
+                    sourceKind: .local,
+                    origin: source.origin,
+                    plugins: &plugins,
+                    diagnostics: &diagnostics,
+                    sourceCount: &sourceCount
+                )
+            }
+            report("Plugins · \(source.hint)")
+        }
+
+        for marketplaceSource in sourceRegistry.globalMarketplaceFiles(home: homeDirectory, environment: environment) {
+            try Task.checkCancellation()
+            if directoryExists(marketplaceSource.url) {
+                try scanMarketplaceDirectory(
+                    marketplaceSource.url,
+                    client: marketplaceSource.client,
+                    scope: marketplaceSource.scope,
+                    workspaceName: nil,
+                    hint: marketplaceSource.hint,
+                    plugins: &plugins,
+                    marketplaces: &marketplaces,
+                    diagnostics: &diagnostics,
+                    sourceCount: &sourceCount
+                )
+            } else {
+                try scanMarketplace(
+                    marketplaceSource.url,
+                    client: marketplaceSource.client,
+                    scope: marketplaceSource.scope,
+                    workspaceName: nil,
+                    source: nil,
+                    isLocal: true,
+                    isRegistered: true,
+                    plugins: &plugins,
+                    marketplaces: &marketplaces,
+                    diagnostics: &diagnostics,
+                    sourceCount: &sourceCount
+                )
+            }
+            report("Marketplaces · \(marketplaceSource.hint)")
         }
 
         for root in authorizedCoworkSkillRoots {
@@ -144,9 +247,67 @@ struct InventoryScanner {
                             diagnostics: &diagnostics,
                             sourceCount: &sourceCount
                         )
+                        if client == .opencode {
+                            try scanOpenCodePluginConfig(
+                                URL(fileURLWithPath: relativePath, relativeTo: ancestor).standardizedFileURL,
+                                scope: .workspace,
+                                workspaceName: workspace.name,
+                                plugins: &plugins,
+                                diagnostics: &diagnostics
+                            )
+                        }
                         report("MCP · \(client.rawValue) · \(relativePath) in \(workspace.name)")
                     }
                 }
+            }
+
+            let ancestors = relevantAncestorRoots(for: root)
+            for marketplaceSource in sourceRegistry.projectMarketplaceFiles(roots: ancestors) where workspace.enabledClients.contains(marketplaceSource.client) {
+                try Task.checkCancellation()
+                try scanMarketplace(
+                    marketplaceSource.url,
+                    client: marketplaceSource.client,
+                    scope: .workspace,
+                    workspaceName: workspace.name,
+                    source: nil,
+                    isLocal: true,
+                    isRegistered: true,
+                    plugins: &plugins,
+                    marketplaces: &marketplaces,
+                    diagnostics: &diagnostics,
+                    sourceCount: &sourceCount
+                )
+                report("Marketplaces · \(marketplaceSource.hint) in \(workspace.name)")
+            }
+
+            for pluginDirectory in projectPluginDirectories(in: root) where workspace.enabledClients.contains(pluginDirectory.primaryClient) {
+                try Task.checkCancellation()
+                if pluginDirectory.primaryClient == .opencode {
+                    try scanOpenCodePluginDirectory(
+                        pluginDirectory.url,
+                        scope: .workspace,
+                        workspaceName: workspace.name,
+                        plugins: &plugins,
+                        diagnostics: &diagnostics,
+                        sourceCount: &sourceCount
+                    )
+                } else {
+                    try scanPluginDirectory(
+                        pluginDirectory.url,
+                        client: pluginDirectory.primaryClient,
+                        compatibleClients: pluginDirectory.compatibleClients,
+                        scope: .workspace,
+                        workspaceName: workspace.name,
+                        marketplaceName: nil,
+                        source: nil,
+                        sourceKind: .local,
+                        origin: .plugin,
+                        plugins: &plugins,
+                        diagnostics: &diagnostics,
+                        sourceCount: &sourceCount
+                    )
+                }
+                report("Plugins · \(pluginDirectory.hint) in \(workspace.name)")
             }
         }
 
@@ -155,10 +316,15 @@ struct InventoryScanner {
             seenSkillSources.insert(skill.path).inserted
         }
 
+        let uniquePlugins = mergePlugins(plugins)
+        let uniqueMarketplaces = mergeMarketplaces(marketplaces)
+
         return InventorySnapshot(
             scannedAt: .now,
             skills: uniqueSkills.sorted { ($0.name, $0.primaryClient.rawValue, $0.path) < ($1.name, $1.primaryClient.rawValue, $1.path) },
             mcps: mcps.sorted { ($0.name, $0.client.rawValue, $0.path) < ($1.name, $1.client.rawValue, $1.path) },
+            plugins: uniquePlugins.sorted { ($0.name, $0.primaryClient.rawValue, $0.path) < ($1.name, $1.primaryClient.rawValue, $1.path) },
+            marketplaces: uniqueMarketplaces.sorted { ($0.name, $0.client.rawValue, $0.path) < ($1.name, $1.client.rawValue, $1.path) },
             diagnostics: diagnostics.sorted { ($0.severity.rawValue, $0.message) < ($1.severity.rawValue, $1.message) },
             scannedSources: sourceCount
         )
@@ -181,6 +347,12 @@ struct InventoryScanner {
 
     private func projectMCPConfigPaths(for client: AgentClient) -> [String] {
         sourceRegistry.projectMCPConfigPaths(for: client)
+    }
+
+    private func projectPluginDirectories(in root: URL) -> [ClientPluginSource] {
+        [
+            ClientPluginSource(url: root.appendingPathComponent(".opencode/plugins", isDirectory: true), scope: .workspace, primaryClient: .opencode, compatibleClients: [], kind: .directory, hint: "OpenCode workspace plugins", origin: .plugin)
+        ]
     }
 
     private func relevantAncestorRoots(for root: URL) -> [URL] {
@@ -313,6 +485,401 @@ struct InventoryScanner {
             diagnostics.append(InventoryDiagnostic(severity: issue.severity, client: client, message: issue.message, path: file.path))
         }
         mcps.append(contentsOf: result.value.map { $0.withSourcePrecedence(sourcePrecedence) })
+    }
+
+    private func scanPluginDirectory(
+        _ directory: URL,
+        client: AgentClient,
+        compatibleClients: [AgentClient],
+        scope: InventoryScope,
+        workspaceName: String?,
+        marketplaceName: String?,
+        source: String?,
+        sourceKind: PluginSourceKind,
+        isInstalled: Bool = true,
+        origin: InventoryOrigin,
+        plugins: inout [PluginItem],
+        diagnostics: inout [InventoryDiagnostic],
+        sourceCount: inout Int
+    ) throws {
+        guard directoryExists(directory) else { return }
+        sourceCount += 1
+        let manifests = try boundedPluginManifestPaths(in: directory, maximumDepth: 6)
+        for manifest in manifests {
+            try Task.checkCancellation()
+            let pluginRoot = pluginRoot(for: manifest)
+            guard let text = boundedText(at: manifest, client: client, diagnostics: &diagnostics) else { continue }
+            let result = parser.parsePluginManifest(
+                text,
+                client: client,
+                compatibleClients: compatibleClients,
+                scope: scope,
+                workspaceName: workspaceName,
+                pluginRoot: pluginRoot.path,
+                manifestPath: manifest.path,
+                marketplaceName: marketplaceName,
+                source: source,
+                sourceKind: sourceKind,
+                isInstalled: isInstalled,
+                origin: origin
+            )
+            for issue in result.issues {
+                diagnostics.append(InventoryDiagnostic(severity: issue.severity, client: client, message: issue.message, path: manifest.path))
+            }
+            guard var item = result.value else { continue }
+            item = addCompanionCapabilities(item, pluginRoot: pluginRoot)
+            plugins.append(item)
+        }
+    }
+
+    private func scanOpenCodePluginDirectory(
+        _ directory: URL,
+        scope: InventoryScope,
+        workspaceName: String?,
+        plugins: inout [PluginItem],
+        diagnostics: inout [InventoryDiagnostic],
+        sourceCount: inout Int
+    ) throws {
+        guard directoryExists(directory) else { return }
+        sourceCount += 1
+        let entries = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])
+        for entry in entries where ["js", "mjs", "cjs", "ts", "mts", "cts"].contains(entry.pathExtension.lowercased()) {
+            try Task.checkCancellation()
+            let name = entry.deletingPathExtension().lastPathComponent
+            plugins.append(PluginItem(
+                name: name,
+                summary: "Local OpenCode JavaScript/TypeScript plugin",
+                primaryClient: .opencode,
+                scope: scope,
+                path: entry.path,
+                manifestPath: nil,
+                workspaceName: workspaceName,
+                source: entry.path,
+                sourceKind: .local,
+                capabilities: [],
+                enabled: true,
+                isInstalled: true,
+                origin: .plugin
+            ))
+        }
+    }
+
+    private func scanOpenCodePluginConfig(
+        _ file: URL,
+        scope: InventoryScope,
+        workspaceName: String?,
+        plugins: inout [PluginItem],
+        diagnostics: inout [InventoryDiagnostic]
+    ) throws {
+        guard fileManager.fileExists(atPath: file.path), let text = boundedText(at: file, client: .opencode, diagnostics: &diagnostics), let object = parser.parseJSONObject(text) else { return }
+        let values = (object["plugins"] as? [Any]) ?? (object["plugin"] as? [Any]) ?? []
+        for rawValue in values {
+            let value: String
+            if let string = rawValue as? String {
+                value = string
+            } else if let dictionary = rawValue as? [String: Any], let package = dictionary["package"] as? String {
+                value = package
+            } else {
+                continue
+            }
+            let disabled = value.hasPrefix("-")
+            let normalized = disabled ? String(value.dropFirst()) : value
+            guard !normalized.isEmpty else { continue }
+            let sourceKind: PluginSourceKind = normalized.hasPrefix("./") || normalized.hasPrefix("../") || normalized.hasPrefix("/") ? .local : .npm
+            let pluginPath = sourceKind == .local
+                ? URL(fileURLWithPath: normalized, relativeTo: file.deletingLastPathComponent()).standardizedFileURL.path
+                : file.path
+            plugins.append(PluginItem(
+                name: normalized,
+                summary: sourceKind == .npm ? "OpenCode npm plugin reference" : "OpenCode local plugin reference",
+                primaryClient: .opencode,
+                scope: scope,
+                status: disabled ? .disabled : .available,
+                path: pluginPath,
+                workspaceName: workspaceName,
+                source: parser.redactPluginSource(normalized),
+                sourceKind: sourceKind,
+                enabled: !disabled,
+                isInstalled: sourceKind == .local,
+                origin: .plugin
+            ))
+        }
+    }
+
+    private func scanPluginSettings(
+        _ file: URL,
+        client: AgentClient,
+        compatibleClients: [AgentClient],
+        scope: InventoryScope,
+        workspaceName: String?,
+        plugins: inout [PluginItem],
+        marketplaces: inout [MarketplaceItem],
+        diagnostics: inout [InventoryDiagnostic],
+        sourceCount: inout Int
+    ) throws {
+        guard fileManager.fileExists(atPath: file.path) else { return }
+        sourceCount += 1
+        guard let text = boundedText(at: file, client: client, diagnostics: &diagnostics), let object = parser.parseJSONObject(text) else {
+            diagnostics.append(InventoryDiagnostic(severity: .error, client: client, message: "Could not parse plugin settings JSON/JSONC.", path: file.path))
+            return
+        }
+
+        var pluginLocations: [String: Any] = [:]
+        if let locations = object["chat.pluginLocations"] as? [String: Any] {
+            pluginLocations = locations
+        } else if let locations = object["chat.pluginLocations"] as? NSDictionary {
+            for (key, value) in locations {
+                if let key = key as? String { pluginLocations[key] = value }
+            }
+        }
+        for (path, rawEnabled) in pluginLocations {
+                let pluginURL = URL(fileURLWithPath: path).standardizedFileURL
+                guard directoryExists(pluginURL) else {
+                    diagnostics.append(InventoryDiagnostic(severity: .warning, client: client, message: "Configured plugin location is not readable.", path: path))
+                    continue
+                }
+                try scanPluginDirectory(
+                    pluginURL,
+                    client: client,
+                    compatibleClients: compatibleClients,
+                    scope: scope,
+                    workspaceName: workspaceName,
+                    marketplaceName: nil,
+                    source: path,
+                    sourceKind: .local,
+                    origin: .plugin,
+                    plugins: &plugins,
+                    diagnostics: &diagnostics,
+                    sourceCount: &sourceCount
+                )
+                if let enabled = (rawEnabled as? Bool) ?? (rawEnabled as? NSNumber).map(\.boolValue) {
+                    let canonicalPluginPath = pluginURL.resolvingSymlinksInPath().standardizedFileURL.path
+                    plugins = plugins.map { item in
+                        guard URL(fileURLWithPath: item.path).resolvingSymlinksInPath().standardizedFileURL.path == canonicalPluginPath else { return item }
+                        return PluginItem(
+                            name: item.name,
+                            summary: item.summary,
+                            version: item.version,
+                            primaryClient: item.primaryClient,
+                            compatibleClients: item.compatibleClients,
+                            scope: item.scope,
+                            status: enabled ? .available : .disabled,
+                            path: item.path,
+                            manifestPath: item.manifestPath,
+                            workspaceName: item.workspaceName,
+                            marketplaceName: item.marketplaceName,
+                            source: item.source,
+                            sourceKind: item.sourceKind,
+                            capabilities: item.capabilities,
+                            enabled: enabled,
+                            isInstalled: item.isInstalled,
+                            origin: item.origin,
+                            fingerprint: item.fingerprint
+                        )
+                    }
+                }
+        }
+
+        let marketplaceKeys = ["chat.plugins.marketplaces", "extraKnownMarketplaces"]
+        for key in marketplaceKeys {
+            if let refs = object[key] as? [String] {
+                for ref in refs {
+                    marketplaces.append(MarketplaceItem(name: marketplaceName(from: ref), client: client, scope: scope, path: file.path, source: parser.redactPluginSource(ref), pluginNames: [], isLocal: false, isRegistered: true))
+                }
+            } else if let refs = object[key] as? [String: Any] {
+                for (name, value) in refs {
+                    let source = (value as? [String: Any])?["source"] as? String ?? (value as? String)
+                    marketplaces.append(MarketplaceItem(name: name, client: client, scope: scope, path: file.path, source: source.map(parser.redactPluginSource), pluginNames: [], isLocal: false, isRegistered: true))
+                }
+            }
+        }
+    }
+
+    private func scanMarketplaceDirectory(
+        _ directory: URL,
+        client: AgentClient,
+        scope: InventoryScope,
+        workspaceName: String?,
+        hint: String,
+        plugins: inout [PluginItem],
+        marketplaces: inout [MarketplaceItem],
+        diagnostics: inout [InventoryDiagnostic],
+        sourceCount: inout Int
+    ) throws {
+        guard directoryExists(directory) else { return }
+        let files = try boundedFiles(in: directory, names: ["marketplace.json"], maximumDepth: 4)
+        for file in files {
+            try scanMarketplace(file, client: client, scope: scope, workspaceName: workspaceName, source: nil, isLocal: true, isRegistered: true, plugins: &plugins, marketplaces: &marketplaces, diagnostics: &diagnostics, sourceCount: &sourceCount)
+        }
+    }
+
+    private func scanMarketplace(
+        _ file: URL,
+        client: AgentClient,
+        scope: InventoryScope,
+        workspaceName: String?,
+        source: String?,
+        isLocal: Bool,
+        isRegistered: Bool,
+        plugins: inout [PluginItem],
+        marketplaces: inout [MarketplaceItem],
+        diagnostics: inout [InventoryDiagnostic],
+        sourceCount: inout Int
+    ) throws {
+        guard fileManager.fileExists(atPath: file.path), file.pathExtension.lowercased() == "json" else { return }
+        sourceCount += 1
+        guard let text = boundedText(at: file, client: client, diagnostics: &diagnostics) else { return }
+        let result = parser.parseMarketplace(text, client: client, scope: scope, workspaceName: workspaceName, path: file.path, source: source, isLocal: isLocal, isRegistered: isRegistered)
+        for issue in result.issues {
+            diagnostics.append(InventoryDiagnostic(severity: issue.severity, client: client, message: issue.message, path: file.path))
+        }
+        guard let parsed = result.value else { return }
+        marketplaces.append(parsed.marketplace)
+        plugins.append(contentsOf: parsed.plugins)
+
+        let root = marketplaceRoot(for: file)
+        for catalogPlugin in parsed.plugins {
+            guard catalogPlugin.sourceKind == .local, let relativeSource = catalogPlugin.source else { continue }
+            let candidate = URL(fileURLWithPath: relativeSource, relativeTo: root).standardizedFileURL
+            guard isPath(candidate.path, inside: root.standardizedFileURL.path) else {
+                diagnostics.append(InventoryDiagnostic(severity: .warning, client: client, message: "Skipped marketplace plugin source outside the catalog root.", path: candidate.path))
+                continue
+            }
+            guard directoryExists(candidate) else {
+                diagnostics.append(InventoryDiagnostic(severity: .warning, client: client, message: "Marketplace plugin source is not available locally.", path: candidate.path))
+                continue
+            }
+            try scanPluginDirectory(
+                candidate,
+                client: client,
+                compatibleClients: [],
+                scope: scope,
+                workspaceName: workspaceName,
+                marketplaceName: parsed.marketplace.name,
+                source: catalogPlugin.source,
+                sourceKind: .local,
+                isInstalled: false,
+                origin: .plugin,
+                plugins: &plugins,
+                diagnostics: &diagnostics,
+                sourceCount: &sourceCount
+            )
+        }
+    }
+
+    private func boundedPluginManifestPaths(in root: URL, maximumDepth: Int) throws -> [URL] {
+        let names = ["plugin.json", ".codex-plugin/plugin.json", ".claude-plugin/plugin.json", ".github/plugin/plugin.json", ".cursor-plugin/plugin.json"]
+        return try boundedFiles(in: root, names: names, maximumDepth: maximumDepth)
+    }
+
+    private func boundedFiles(in root: URL, names: [String], maximumDepth: Int) throws -> [URL] {
+        guard directoryExists(root) else { return [] }
+        var results: [URL] = []
+        for name in names {
+            let candidate = root.appendingPathComponent(name)
+            if fileManager.fileExists(atPath: candidate.path) { results.append(candidate) }
+        }
+        func walk(_ directory: URL, depth: Int) throws {
+            guard depth <= maximumDepth else { return }
+            try Task.checkCancellation()
+            for entry in try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey], options: []) {
+                let relative = entry.path.replacingOccurrences(of: root.path + "/", with: "")
+                if names.contains(where: { relative == $0 || relative.hasSuffix("/\($0)") }) {
+                    if !results.contains(where: { $0.standardizedFileURL.path == entry.standardizedFileURL.path }) {
+                        results.append(entry)
+                    }
+                    continue
+                }
+                guard entry.lastPathComponent != ".git", entry.lastPathComponent != "node_modules", entry.lastPathComponent != ".cache", (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+                try walk(entry, depth: depth + 1)
+            }
+        }
+        try walk(root, depth: 0)
+        return results.sorted { $0.path < $1.path }
+    }
+
+    private func pluginRoot(for manifest: URL) -> URL {
+        let parent = manifest.deletingLastPathComponent()
+        switch parent.lastPathComponent {
+        case ".codex-plugin", ".claude-plugin", ".cursor-plugin":
+            return parent.deletingLastPathComponent()
+        case "plugin" where parent.deletingLastPathComponent().lastPathComponent == ".github":
+            return parent.deletingLastPathComponent().deletingLastPathComponent()
+        default:
+            return parent
+        }
+    }
+
+    private func marketplaceRoot(for file: URL) -> URL {
+        let parent = file.deletingLastPathComponent()
+        if parent.lastPathComponent == ".claude-plugin" {
+            return parent.deletingLastPathComponent()
+        }
+        if parent.lastPathComponent == "plugin", parent.deletingLastPathComponent().lastPathComponent == ".github" {
+            return parent.deletingLastPathComponent().deletingLastPathComponent()
+        }
+        if parent.lastPathComponent == "plugins" && parent.deletingLastPathComponent().lastPathComponent == ".agents" {
+            return parent.deletingLastPathComponent().deletingLastPathComponent()
+        }
+        return parent
+    }
+
+    private func addCompanionCapabilities(_ item: PluginItem, pluginRoot: URL) -> PluginItem {
+        var capabilities = item.capabilities
+        if fileManager.fileExists(atPath: pluginRoot.appendingPathComponent("skills", isDirectory: true).path) { capabilities.append(.skills) }
+        if fileManager.fileExists(atPath: pluginRoot.appendingPathComponent(".mcp.json").path) || fileManager.fileExists(atPath: pluginRoot.appendingPathComponent("mcp.json").path) { capabilities.append(.mcpServers) }
+        if fileManager.fileExists(atPath: pluginRoot.appendingPathComponent("agents", isDirectory: true).path) { capabilities.append(.agents) }
+        if fileManager.fileExists(atPath: pluginRoot.appendingPathComponent("commands", isDirectory: true).path) { capabilities.append(.commands) }
+        if fileManager.fileExists(atPath: pluginRoot.appendingPathComponent("hooks", isDirectory: true).path) || fileManager.fileExists(atPath: pluginRoot.appendingPathComponent("hooks.json").path) { capabilities.append(.hooks) }
+        return PluginItem(
+            name: item.name,
+            summary: item.summary,
+            version: item.version,
+            primaryClient: item.primaryClient,
+            compatibleClients: item.compatibleClients,
+            scope: item.scope,
+            status: item.status,
+            path: item.path,
+            manifestPath: item.manifestPath,
+            workspaceName: item.workspaceName,
+            marketplaceName: item.marketplaceName,
+            source: item.source,
+            sourceKind: item.sourceKind,
+            capabilities: capabilities,
+            enabled: item.enabled,
+            isInstalled: item.isInstalled,
+            origin: item.origin,
+            fingerprint: item.fingerprint
+        )
+    }
+
+    private func marketplaceName(from reference: String) -> String {
+        let trimmed = reference.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if let last = trimmed.split(separator: "/").last, !last.isEmpty { return String(last).replacingOccurrences(of: ".git", with: "") }
+        return trimmed.isEmpty ? "Registered marketplace" : trimmed
+    }
+
+    private func mergePlugins(_ values: [PluginItem]) -> [PluginItem] {
+        var merged: [String: PluginItem] = [:]
+        for value in values {
+            let key = value.marketplaceName.map { "\(value.primaryClient.rawValue)|\(value.scope.rawValue)|\($0)|\(value.name)" } ?? "\(value.primaryClient.rawValue)|\(value.scope.rawValue)|\(value.name)|\(value.path)"
+            if let existing = merged[key] {
+                merged[key] = existing.isInstalled ? existing.merged(with: value) : value.merged(with: existing)
+            } else {
+                merged[key] = value
+            }
+        }
+        return Array(merged.values)
+    }
+
+    private func mergeMarketplaces(_ values: [MarketplaceItem]) -> [MarketplaceItem] {
+        var merged: [String: MarketplaceItem] = [:]
+        for value in values {
+            let key = "\(value.client.rawValue)|\(value.scope.rawValue)|\(value.name)|\(value.source ?? value.path)"
+            if let existing = merged[key], existing.pluginNames.count >= value.pluginNames.count { continue }
+            merged[key] = value
+        }
+        return Array(merged.values)
     }
 
     private func directoryExists(_ url: URL) -> Bool {
