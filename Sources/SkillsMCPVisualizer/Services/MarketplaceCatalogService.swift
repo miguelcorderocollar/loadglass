@@ -51,6 +51,11 @@ struct MarketplaceCatalogRefreshReport: Sendable {
     let outcomes: [MarketplaceCatalogRefreshOutcome]
 }
 
+private struct MarketplaceCatalogFetchResult: Sendable {
+    let data: Data
+    let location: String
+}
+
 enum MarketplaceCatalogRefreshOutcomeState: String, Equatable, Sendable {
     case loaded
     case failed
@@ -120,14 +125,14 @@ struct MarketplaceCatalogService: Sendable {
                 outcomes: outcomes
             ))
             do {
-                let data = try await fetch(source: source, client: marketplace.client, account: selectedGitHubAccount)
+                let fetched = try await fetch(source: source, client: marketplace.client, account: selectedGitHubAccount)
                 progress?(MarketplaceCatalogRefreshProgress(
                     completed: index,
                     total: remoteMarketplaces.count,
                     message: "Received catalog metadata from \(marketplace.name); validating JSON…",
                     outcomes: outcomes
                 ))
-                let text = String(decoding: data, as: UTF8.self)
+                let text = String(decoding: fetched.data, as: UTF8.self)
                 let parsed = parser.parseMarketplace(
                     text,
                     client: marketplace.client,
@@ -150,7 +155,7 @@ struct MarketplaceCatalogService: Sendable {
                     continue
                 }
                 catalogs.append(MarketplaceCatalogPayload(registration: marketplace, marketplace: value.marketplace, plugins: value.plugins))
-                let detail = "Loaded catalog with \(value.plugins.count) plugin entr" + (value.plugins.count == 1 ? "y." : "ies.")
+                let detail = "Loaded catalog with \(value.plugins.count) plugin entr" + (value.plugins.count == 1 ? "y" : "ies") + " from \(fetched.location)."
                 outcomes.append(MarketplaceCatalogRefreshOutcome(marketplaceName: marketplace.name, source: source, state: .loaded, detail: detail, pluginCount: value.plugins.count))
                 progress?(MarketplaceCatalogRefreshProgress(completed: index + 1, total: remoteMarketplaces.count, message: "Loaded \(marketplace.name): \(detail)", outcomes: outcomes))
             } catch {
@@ -189,16 +194,33 @@ struct MarketplaceCatalogService: Sendable {
     }
 
     static func candidatePaths(for client: AgentClient) -> [String] {
+        let preferred: [String]
         switch client {
         case .codex:
-            [".agents/plugins/marketplace.json", ".agents/plugins/api_marketplace.json", "marketplace.json"]
+            preferred = [".agents/plugins/marketplace.json", ".agents/plugins/api_marketplace.json"]
         case .claude:
-            [".claude-plugin/marketplace.json", "marketplace.json"]
+            preferred = [".claude-plugin/marketplace.json"]
         case .copilot, .vscode:
-            [".github/plugin/marketplace.json", ".github/plugins/marketplace.json", "marketplace.json"]
+            preferred = [".github/plugin/marketplace.json", ".github/plugins/marketplace.json"]
         case .cursor, .opencode, .cowork:
-            ["marketplace.json"]
+            preferred = []
         }
+
+        // A registration's client is not necessarily the catalog's authoring
+        // convention. VS Code settings, for example, can register Claude or
+        // Codex marketplace repositories. Try that client's convention first,
+        // then the other stable catalog locations so the repository itself is
+        // the source of truth for its layout.
+        let allKnownPaths = [
+            ".agents/plugins/marketplace.json",
+            ".agents/plugins/api_marketplace.json",
+            ".claude-plugin/marketplace.json",
+            ".github/plugin/marketplace.json",
+            ".github/plugins/marketplace.json",
+            "marketplace.json"
+        ]
+        var seen = Set<String>()
+        return (preferred + allKnownPaths).filter { seen.insert($0).inserted }
     }
 
     static func parseGitHubAccounts(data: Data) -> [GitHubAccount] {
@@ -219,7 +241,7 @@ struct MarketplaceCatalogService: Sendable {
         }
     }
 
-    private func fetch(source: String, client: AgentClient, account: GitHubAccount?) async throws -> Data {
+    private func fetch(source: String, client: AgentClient, account: GitHubAccount?) async throws -> MarketplaceCatalogFetchResult {
         switch MarketplaceCatalogSource(source) {
         case let .github(host, owner, repository):
             if let account, account.host.caseInsensitiveCompare(host) == .orderedSame {
@@ -229,8 +251,7 @@ struct MarketplaceCatalogService: Sendable {
                 var lastError: Error?
                 for path in Self.candidatePaths(for: client) {
                     do {
-                        let data = try await fetchGitHubWithCLI(host: host, owner: owner, repository: repository, path: path)
-                        return data
+                        return try await fetchGitHubWithCLI(host: host, owner: owner, repository: repository, path: path)
                     } catch {
                         lastError = error
                     }
@@ -261,7 +282,7 @@ struct MarketplaceCatalogService: Sendable {
         }
     }
 
-    private func fetchGitHubWithCLI(host: String, owner: String, repository: String, path: String) async throws -> Data {
+    private func fetchGitHubWithCLI(host: String, owner: String, repository: String, path: String) async throws -> MarketplaceCatalogFetchResult {
         let data = try await Task.detached(priority: .utility) {
             try runGitHubCLI(arguments: ["api", "--hostname", host, "repos/" + owner + "/" + repository + "/contents/" + path])
         }.value
@@ -272,10 +293,10 @@ struct MarketplaceCatalogService: Sendable {
         else {
             throw MarketplaceCatalogError.invalidGitHubResponse
         }
-        return content
+        return MarketplaceCatalogFetchResult(data: content, location: path)
     }
 
-    private func fetchURL(_ url: URL) async throws -> Data {
+    private func fetchURL(_ url: URL) async throws -> MarketplaceCatalogFetchResult {
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
         request.setValue("SkillsMCPVisualizer catalog reader", forHTTPHeaderField: "User-Agent")
@@ -283,7 +304,7 @@ struct MarketplaceCatalogService: Sendable {
         guard let httpResponse = response as? HTTPURLResponse, (200..<300).contains(httpResponse.statusCode) else {
             throw MarketplaceCatalogError.httpFailure
         }
-        return data
+        return MarketplaceCatalogFetchResult(data: data, location: url.absoluteString)
     }
 
     private func rawGitHubURL(host: String, owner: String, repository: String, path: String) -> URL {

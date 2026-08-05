@@ -749,6 +749,9 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(MarketplaceCatalogSource("openai/plugins") == .github(host: "github.com", owner: "openai", repository: "plugins"))
     #expect(MarketplaceCatalogSource("https://github.com/openai/plugins.git") == .github(host: "github.com", owner: "openai", repository: "plugins"))
     #expect(MarketplaceCatalogService.candidatePaths(for: .codex).contains(".agents/plugins/marketplace.json"))
+    #expect(MarketplaceCatalogService.candidatePaths(for: .vscode).contains(".claude-plugin/marketplace.json"))
+    #expect(MarketplaceCatalogService.candidatePaths(for: .vscode).contains(".agents/plugins/marketplace.json"))
+    #expect(Set(MarketplaceCatalogService.candidatePaths(for: .vscode)).count == MarketplaceCatalogService.candidatePaths(for: .vscode).count)
 
     let accounts = MarketplaceCatalogService.parseGitHubAccounts(data: Data(#"{"hosts":{"github.com":[{"login":"active-user","active":true,"tokenSource":"keyring"},{"login":"secondary","active":false}]}}"#.utf8))
     #expect(accounts.map(\.login) == ["active-user", "secondary"])
