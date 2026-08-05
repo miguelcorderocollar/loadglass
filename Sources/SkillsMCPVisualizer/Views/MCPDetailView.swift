@@ -19,6 +19,13 @@ struct MCPDetailView: View {
             .first { $0.item.id == item.id }
     }
 
+    private var openCodeMerge: MCPMergeResolution? {
+        guard item.client == .opencode else { return nil }
+        return InventoryResolver()
+            .resolveOpenCodeMCP(occurrences, in: ResolutionContext(client: .opencode, workspaceName: item.workspaceName))
+            .first
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -65,6 +72,26 @@ struct MCPDetailView: View {
                                 Label(evidence, systemImage: "text.quote")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(4)
+                    }
+                }
+
+                if let openCodeMerge {
+                    GroupBox("OpenCode merge evidence") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(openCodeMerge.evidence, id: \.self) { evidence in
+                                Label(evidence, systemImage: "arrow.triangle.merge")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            ForEach(openCodeMerge.fieldEvidence) { field in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(field.field).font(.caption.weight(.semibold))
+                                    Text(field.value).font(.caption.monospaced()).textSelection(.enabled)
+                                    Text(field.sourcePath).font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                                }
                             }
                         }
                         .padding(4)

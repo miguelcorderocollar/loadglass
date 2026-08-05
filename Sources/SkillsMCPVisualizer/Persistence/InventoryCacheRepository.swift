@@ -206,6 +206,7 @@ private extension SanitizedInventoryExport {
                 queryKeys: mcp.queryKeys,
                 hasSecretRisk: mcp.hasSecretRisk,
                 origin: origin,
+                sourcePrecedence: mcp.sourcePrecedence,
                 fingerprint: mcp.fingerprint
             )
         }

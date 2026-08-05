@@ -48,6 +48,23 @@ struct MCPResolution: Identifiable, Hashable, Sendable {
     var id: UUID { item.id }
 }
 
+struct MCPFieldEvidence: Identifiable, Hashable, Sendable {
+    let field: String
+    let value: String
+    let sourcePath: String
+
+    var id: String { "\(field)|\(sourcePath)" }
+}
+
+struct MCPMergeResolution: Identifiable, Hashable, Sendable {
+    let item: MCPItem
+    let layers: [MCPItem]
+    let fieldEvidence: [MCPFieldEvidence]
+    let evidence: [String]
+
+    var id: UUID { item.id }
+}
+
 struct SkillResolution: Identifiable, Hashable, Sendable {
     let item: SkillItem
     let state: InventoryResolutionState
@@ -85,11 +102,118 @@ struct InventoryResolver: Sendable {
         }
     }
 
+    func resolveOpenCodeMCP(_ items: [MCPItem], in context: ResolutionContext) -> [MCPMergeResolution] {
+        guard context.client == .opencode else { return [] }
+        let candidates = items.filter { item in
+            item.client == .opencode && isVisible(item.scope, workspaceName: item.workspaceName, in: context)
+        }
+        return Dictionary(grouping: candidates, by: { $0.name.lowercased() })
+            .compactMap { _, group in mergeOpenCodeGroup(orderedOpenCode(group)) }
+            .sorted { ($0.item.name, $0.item.path) < ($1.item.name, $1.item.path) }
+    }
+
     private func isVisible(_ scope: InventoryScope, workspaceName: String?, in context: ResolutionContext) -> Bool {
         switch scope {
         case .global: true
         case .workspace: context.workspaceName != nil && workspaceName == context.workspaceName
         }
+    }
+
+    private func orderedOpenCode(_ items: [MCPItem]) -> [MCPItem] {
+        items.sorted {
+            let leftScope = $0.scope == .workspace ? 1 : 0
+            let rightScope = $1.scope == .workspace ? 1 : 0
+            return (leftScope, $0.sourcePrecedence, $0.path) < (rightScope, $1.sourcePrecedence, $1.path)
+        }
+    }
+
+    private func mergeOpenCodeGroup(_ layers: [MCPItem]) -> MCPMergeResolution? {
+        guard let first = layers.first else { return nil }
+        var transport = first.transport
+        var endpoint = first.endpoint
+        var status = first.status
+        var scope = first.scope
+        var workspaceName = first.workspaceName
+        var origin = first.origin
+        var sourcePrecedence = first.sourcePrecedence
+        var environmentKeys = first.environmentKeys
+        var headerKeys = first.headerKeys
+        var queryKeys = first.queryKeys
+        var hasSecretRisk = first.hasSecretRisk
+        var details = first.details
+        var fieldEvidence: [MCPFieldEvidence] = []
+
+        func record(_ field: String, _ value: String, from layer: MCPItem) {
+            fieldEvidence.removeAll { $0.field == field }
+            fieldEvidence.append(MCPFieldEvidence(field: field, value: value, sourcePath: layer.path))
+        }
+
+        record("Transport", transport.rawValue, from: first)
+        if endpoint != "No command or URL" { record("Endpoint", endpoint, from: first) }
+        if !environmentKeys.isEmpty { record("Environment keys", environmentKeys.joined(separator: ", "), from: first) }
+        if !headerKeys.isEmpty { record("Header keys", headerKeys.joined(separator: ", "), from: first) }
+        if !queryKeys.isEmpty { record("Query keys", queryKeys.joined(separator: ", "), from: first) }
+        record("Status", status.rawValue, from: first)
+
+        for layer in layers.dropFirst() {
+            if layer.transport != .unknown {
+                transport = layer.transport
+                record("Transport", transport.rawValue, from: layer)
+            }
+            if layer.endpoint != "No command or URL" {
+                endpoint = layer.endpoint
+                record("Endpoint", endpoint, from: layer)
+            }
+            if !layer.environmentKeys.isEmpty {
+                environmentKeys = layer.environmentKeys
+                record("Environment keys", environmentKeys.joined(separator: ", "), from: layer)
+            }
+            if !layer.headerKeys.isEmpty {
+                headerKeys = layer.headerKeys
+                record("Header keys", headerKeys.joined(separator: ", "), from: layer)
+            }
+            if !layer.queryKeys.isEmpty {
+                queryKeys = layer.queryKeys
+                record("Query keys", queryKeys.joined(separator: ", "), from: layer)
+            }
+            status = layer.status
+            scope = layer.scope
+            workspaceName = layer.workspaceName
+            origin = layer.origin
+            sourcePrecedence = layer.sourcePrecedence
+            hasSecretRisk = hasSecretRisk || layer.hasSecretRisk
+            details.append(contentsOf: layer.details)
+            record("Status", status.rawValue, from: layer)
+        }
+
+        details = Array(Set(details + ["Merged from \(layers.count) OpenCode configuration layer\(layers.count == 1 ? "" : "s")."])).sorted()
+        let merged = MCPItem(
+            name: first.name,
+            client: .opencode,
+            scope: scope,
+            status: status,
+            transport: transport,
+            endpoint: endpoint,
+            path: layers.last?.path ?? first.path,
+            workspaceName: workspaceName,
+            details: details,
+            environmentKeys: environmentKeys,
+            headerKeys: headerKeys,
+            queryKeys: queryKeys,
+            hasSecretRisk: hasSecretRisk,
+            origin: origin,
+            sourcePrecedence: sourcePrecedence
+        )
+        return MCPMergeResolution(
+            item: merged,
+            layers: layers,
+            fieldEvidence: fieldEvidence.sorted { ($0.field, $0.sourcePath) < ($1.field, $1.sourcePath) },
+            evidence: [
+                "OpenCode layers are merged field by field from lower to higher precedence.",
+                "The original \(layers.count) occurrences remain available as source evidence.",
+                "Runtime permissions, managed policy, and connection state were not observed."
+            ]
+        )
     }
 
     private func resolveMCPItems(

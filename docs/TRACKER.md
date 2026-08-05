@@ -3,7 +3,7 @@
 This is the canonical implementation tracker for `/goal` runs.
 
 Last updated: 2026-08-04
-Current status: typed parsing, client source discovery, fixture diagnostics, and lockfile provenance are now in place; client-specific merge rules, plugin/profile coverage, graph, persistence, and runtime probing remain in progress or intentionally deferred.
+Current status: typed parsing, client source discovery, fixture diagnostics, lockfile provenance, and OpenCode field-level merge evidence are now in place; client loadability/policy coverage, graph, and runtime probing remain in progress or intentionally deferred.
 
 ## 2026-08-04 execution note
 
@@ -26,12 +26,13 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Fix cancellation cleanup/propagation so worker scans stop cooperatively and the last complete snapshot remains visible.
 - [x] Discover local VS Code profile `mcp.json` files under the stable macOS application-data layout; remote and extension providers remain explicit gaps.
 - [x] Audit known local plugin/managed metadata roots; no readable stable manifests were available in the current environment, so plugin/managed indexing stays deferred rather than inferred.
+- [x] Add OpenCode layered MCP resolution with normalized field provenance and source-backed detail evidence.
 
 Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph remain deferred until parser schemas, provenance, and client-specific resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
 
 Remaining priority order:
 
-1. Complete per-client merge/loadability behavior and remaining source fixtures on top of the typed parser/source-registry baseline, including OpenCode layering and profile/plugin/managed evidence.
+1. Complete per-client loadability/replacement behavior and remaining source fixtures on top of the typed parser/source-registry baseline; OpenCode layering is implemented, while plugin/managed evidence remains conditional on stable manifests.
 2. Finish the scan coordinator’s bounded concurrency/progress/signpost guarantees and verify cancellation consistency on top of cache reuse.
 3. Finish formal accessibility acceptance checks and the remaining diagnostics/workspace interaction polish; the comparison matrix, diagnostics filters, and scene state persistence are implemented.
 4. Add profile/plugin/managed sources only where stable local manifests provide evidence; keep runtime-only providers explicit.
@@ -106,7 +107,7 @@ This section records the usable app that exists today. It is intentionally separ
 - [x] Create Domain module/folder.
 - [x] Create Discovery module/folder and adapter/source/filesystem subfolders.
 - [x] Create Parsing module/folder.
-- [ ] Create Resolution module/folder.
+- [x] Create Resolution module/folder.
 - [x] Create Persistence module/folder.
 - [x] Create UI feature folders.
 - [x] Create unit, fixture, and UI test targets/folders.
@@ -416,15 +417,15 @@ Review-slice audit: the checked MCP work is a common-schema, read-only implement
 
 ## Phase 4 — resolution, cache, scan coordination, and watching
 
-Review-slice audit: sanitized cache persistence, source fingerprint reuse, bounded watcher invalidation, and main-actor publication are implemented. Resolution semantics, adapter verification metadata, and full scan-coordinator guarantees remain open.
+Review-slice audit: sanitized cache persistence, source fingerprint reuse, bounded watcher invalidation, main-actor publication, and OpenCode field-level merge evidence are implemented. Client loadability/policy semantics, adapter verification metadata, and full scan-coordinator guarantees remain open.
 
 ### Resolution engine
 
 - [x] Implement resolution context `(client, workspace, profile, version, environment)`.
 - [ ] Implement client-loadability filtering.
 - [x] Implement duplicate matching by name for the static resolver; endpoint-specific/client-specific matching remains open.
-- [ ] Implement replacement resolution with whole-entry semantics.
-- [ ] Implement per-field merge result/provenance for OpenCode.
+- [x] Implement replacement resolution with whole-entry semantics.
+- [x] Implement per-field merge result/provenance for OpenCode.
 - [ ] Implement skill precedence/compatibility resolution independently from MCP.
 - [ ] Implement managed/policy/trust/permission constraints.
 - [x] Implement effective/shadowed/disabled/invalid/unknown states for the static resolver; merged/blocked/policy states remain adapter-dependent.
@@ -531,7 +532,7 @@ Review-slice audit: the native UI now includes client totals, skill × client co
 - [x] Implement MCP table with transport/endpoint/client/scope/status columns.
 - [ ] Implement effective configuration summary.
 - [ ] Implement occurrence precedence/merge view.
-- [ ] Implement resolution evidence view.
+- [x] Implement resolution evidence view.
 - [x] Implement safe env/header/query-key display.
 - [ ] Implement trust/policy/approval evidence.
 - [ ] Reserve runtime section for timestamped observations only.

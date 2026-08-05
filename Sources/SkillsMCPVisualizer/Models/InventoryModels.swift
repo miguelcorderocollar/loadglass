@@ -231,6 +231,7 @@ struct MCPItem: Identifiable, Hashable, Sendable {
     let queryKeys: [String]
     let hasSecretRisk: Bool
     let origin: InventoryOrigin
+    let sourcePrecedence: Int
     let fingerprint: String
 
     init(
@@ -248,6 +249,7 @@ struct MCPItem: Identifiable, Hashable, Sendable {
         queryKeys: [String] = [],
         hasSecretRisk: Bool = false,
         origin: InventoryOrigin = .native,
+        sourcePrecedence: Int = 0,
         fingerprint: String? = nil
     ) {
         self.id = UUID()
@@ -265,6 +267,7 @@ struct MCPItem: Identifiable, Hashable, Sendable {
         self.queryKeys = queryKeys
         self.hasSecretRisk = hasSecretRisk
         self.origin = origin
+        self.sourcePrecedence = sourcePrecedence
         self.fingerprint = fingerprint ?? InventoryFingerprint.make([
             "mcp",
             name,
@@ -276,6 +279,27 @@ struct MCPItem: Identifiable, Hashable, Sendable {
             queryKeys.sorted().joined(separator: ","),
             details.sorted().joined(separator: "|")
         ])
+    }
+
+    func withSourcePrecedence(_ precedence: Int) -> MCPItem {
+        MCPItem(
+            name: name,
+            client: client,
+            scope: scope,
+            status: status,
+            transport: transport,
+            endpoint: endpoint,
+            path: path,
+            workspaceName: workspaceName,
+            details: details,
+            environmentKeys: environmentKeys,
+            headerKeys: headerKeys,
+            queryKeys: queryKeys,
+            hasSecretRisk: hasSecretRisk,
+            origin: origin,
+            sourcePrecedence: precedence,
+            fingerprint: fingerprint
+        )
     }
 }
 

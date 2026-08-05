@@ -52,13 +52,14 @@ struct InventoryScanner {
         }
 
         for client in AgentClient.allCases {
-            for url in globalMCPConfigSources(for: client) {
+            for (sourcePrecedence, url) in globalMCPConfigSources(for: client).enumerated() {
                 try Task.checkCancellation()
                 try scanMCPConfig(
                     url,
                     client: client,
                     scope: .global,
                     workspaceName: nil,
+                    sourcePrecedence: sourcePrecedence,
                     cacheReuse: cacheReuse,
                     mcps: &mcps,
                     diagnostics: &diagnostics,
@@ -108,13 +109,14 @@ struct InventoryScanner {
 
             for client in AgentClient.allCases {
                 for ancestor in relevantAncestorRoots(for: root) {
-                    for relativePath in projectMCPConfigPaths(for: client) {
+                    for (sourcePrecedence, relativePath) in projectMCPConfigPaths(for: client).enumerated() {
                         try Task.checkCancellation()
                         try scanMCPConfig(
                             URL(fileURLWithPath: relativePath, relativeTo: ancestor).standardizedFileURL,
                             client: client,
                             scope: .workspace,
                             workspaceName: workspace.name,
+                            sourcePrecedence: 100 + sourcePrecedence,
                             cacheReuse: cacheReuse,
                             mcps: &mcps,
                             diagnostics: &diagnostics,
@@ -260,6 +262,7 @@ struct InventoryScanner {
         scope: InventoryScope,
         workspaceName: String?,
         origin: InventoryOrigin = .native,
+        sourcePrecedence: Int = 0,
         cacheReuse: InventoryCacheReuse?,
         mcps: inout [MCPItem],
         diagnostics: inout [InventoryDiagnostic],
@@ -286,7 +289,7 @@ struct InventoryScanner {
         for issue in result.issues {
             diagnostics.append(InventoryDiagnostic(severity: issue.severity, client: client, message: issue.message, path: file.path))
         }
-        mcps.append(contentsOf: result.value)
+        mcps.append(contentsOf: result.value.map { $0.withSourcePrecedence(sourcePrecedence) })
     }
 
     private func directoryExists(_ url: URL) -> Bool {

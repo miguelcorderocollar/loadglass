@@ -147,7 +147,7 @@ import Testing
     #expect(mcpSources[.codex]?.first?.path == "/fixture/codex/config.toml")
     #expect(mcpSources[.claude]?.first?.path == "/fixture/claude/.claude.json")
     #expect(mcpSources[.copilot]?.first?.path == "/fixture/copilot/mcp-config.json")
-    #expect(mcpSources[.opencode]?.first?.path == "/fixture/custom-opencode.json")
+    #expect(mcpSources[.opencode]?.last?.path == "/fixture/custom-opencode.json")
 
     let projectSources = registry.projectSkillSources(roots: [URL(fileURLWithPath: "/fixture/repo", isDirectory: true)])
     #expect(Set(projectSources.map(\.primaryClient)) == Set([AgentClient.codex, .claude, .cursor, .copilot, .opencode, .cowork]))
@@ -160,6 +160,31 @@ import Testing
     try FileManager.default.createDirectory(at: profileDirectory, withIntermediateDirectories: true)
     let profileSources = registry.globalMCPConfigSources(home: profileHome, environment: [:], fileManager: .default)[.vscode] ?? []
     #expect(profileSources.contains { $0.path.hasSuffix("profiles/profile-one/mcp.json") })
+}
+
+@Test func scannerPreservesOpenCodeLayerOrderForResolution() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-opencode-(UUID().uuidString)", isDirectory: true)
+    defer { try? fileManager.removeItem(at: root) }
+    let globalDirectory = root.appendingPathComponent(".config/opencode", isDirectory: true)
+    try fileManager.createDirectory(at: globalDirectory, withIntermediateDirectories: true)
+    let globalURL = globalDirectory.appendingPathComponent("opencode.json")
+    let customURL = root.appendingPathComponent("custom-opencode.json")
+    try Data("{\"mcp\":{\"fixture\":{\"command\":\"global-server\"}}}".utf8).write(to: globalURL)
+    try Data("{\"mcp\":{\"fixture\":{\"url\":\"https://custom.example/mcp\"}}}".utf8).write(to: customURL)
+
+    let snapshot = try InventoryScanner(
+        homeDirectory: root,
+        environment: ["OPENCODE_CONFIG": customURL.path],
+        includeSystemSources: false
+    ).scan(workspaces: [])
+    let occurrences = snapshot.mcps.filter { $0.client == .opencode && $0.name == "fixture" }
+    let merged = InventoryResolver().resolveOpenCodeMCP(occurrences, in: ResolutionContext(client: .opencode))
+
+    #expect(occurrences.count == 2)
+    #expect(occurrences.map(\.sourcePrecedence).sorted() == [0, 2])
+    #expect(merged.first?.item.endpoint == "https://custom.example/mcp")
+    #expect(merged.first?.fieldEvidence.contains { $0.field == "Endpoint" && $0.sourcePath == customURL.path } == true)
 }
 
 @Test func skillsLockParserRetainsSafeProvenanceAndRedactsCanaries() {
@@ -356,6 +381,53 @@ import Testing
     #expect(results.last?.item.id == global.id)
     #expect(results.last?.state == .shadowed)
     #expect(results.last?.evidence.joined(separator: " ").contains("github") == true)
+}
+
+@Test func openCodeResolutionMergesFieldsWithLayerEvidence() {
+    let global = MCPItem(
+        name: "github",
+        client: .opencode,
+        scope: .global,
+        transport: .stdio,
+        endpoint: "github-server",
+        path: "/home/.config/opencode/opencode.json",
+        environmentKeys: ["GITHUB_TOKEN"],
+        sourcePrecedence: 0
+    )
+    let custom = MCPItem(
+        name: "github",
+        client: .opencode,
+        scope: .global,
+        transport: .http,
+        endpoint: "https://example.test/mcp?token=…",
+        path: "/fixture/custom-opencode.json",
+        queryKeys: ["token"],
+        hasSecretRisk: true,
+        sourcePrecedence: 2
+    )
+    let workspace = MCPItem(
+        name: "github",
+        client: .opencode,
+        scope: .workspace,
+        transport: .http,
+        endpoint: "https://workspace.test/mcp",
+        path: "/repo/opencode.json",
+        workspaceName: "repo",
+        sourcePrecedence: 100
+    )
+
+    let merged = InventoryResolver().resolveOpenCodeMCP(
+        [global, custom, workspace],
+        in: ResolutionContext(client: .opencode, workspaceName: "repo")
+    )
+
+    #expect(merged.count == 1)
+    #expect(merged.first?.layers.map(\.path) == [global.path, custom.path, workspace.path])
+    #expect(merged.first?.item.endpoint == workspace.endpoint)
+    #expect(merged.first?.item.environmentKeys == ["GITHUB_TOKEN"])
+    #expect(merged.first?.item.queryKeys == ["token"])
+    #expect(merged.first?.fieldEvidence.contains { $0.field == "Endpoint" && $0.sourcePath == workspace.path } == true)
+    #expect(merged.first?.fieldEvidence.contains { $0.field == "Query keys" && $0.sourcePath == custom.path } == true)
 }
 
 @Test func fingerprintsAndExportsRemainSecretInsensitive() throws {

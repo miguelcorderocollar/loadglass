@@ -126,6 +126,7 @@ struct SanitizedMCPExport: Codable, Sendable {
     let queryKeys: [String]
     let hasSecretRisk: Bool
     let origin: String
+    let sourcePrecedence: Int
     let fingerprint: String
 
     init(mcp: MCPItem) {
@@ -142,6 +143,7 @@ struct SanitizedMCPExport: Codable, Sendable {
         queryKeys = mcp.queryKeys
         hasSecretRisk = mcp.hasSecretRisk
         origin = mcp.origin.rawValue
+        sourcePrecedence = mcp.sourcePrecedence
         fingerprint = mcp.fingerprint
     }
 }

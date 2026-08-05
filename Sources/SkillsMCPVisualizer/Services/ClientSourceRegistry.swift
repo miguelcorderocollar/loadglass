@@ -95,10 +95,10 @@ struct ClientSourceRegistry: Sendable {
             .cursor: [home.appendingPathComponent(".cursor/mcp.json")],
             .vscode: [vscodeUserDirectory.appendingPathComponent("mcp.json")] + vscodeProfileConfigs,
             .copilot: [environment["COPILOT_HOME"].map { URL(fileURLWithPath: $0).appendingPathComponent("mcp-config.json") } ?? home.appendingPathComponent(".copilot/mcp-config.json")],
-            .opencode: environment["OPENCODE_CONFIG"].map { [URL(fileURLWithPath: $0)] } ?? [
+            .opencode: [
                 configHome.appendingPathComponent("opencode/opencode.json"),
                 configHome.appendingPathComponent("opencode/opencode.jsonc")
-            ],
+            ] + (environment["OPENCODE_CONFIG"].map { [URL(fileURLWithPath: $0)] } ?? []),
             .cowork: []
         ]
     }
