@@ -760,6 +760,9 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(MarketplaceCatalogService.accountDiscoveryMessage(for: accounts).contains("GitHub CLI connected"))
     #expect(MarketplaceCatalogService.accountDiscoveryMessage(for: []).contains("no authenticated accounts"))
 
+    let largeOutput = try! runProcess(executablePath: "/usr/bin/head", arguments: ["-c", "131072", "/dev/zero"])
+    #expect(largeOutput.count == 131072)
+
     let progress = MarketplaceCatalogRefreshProgress(
         completed: 1,
         total: 2,

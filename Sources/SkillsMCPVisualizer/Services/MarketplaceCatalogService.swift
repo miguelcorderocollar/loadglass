@@ -259,7 +259,8 @@ struct MarketplaceCatalogService: Sendable {
                 if let lastError, case let MarketplaceCatalogError.unsupportedSource(message) = lastError {
                     throw MarketplaceCatalogError.unsupportedSource(message)
                 }
-                throw MarketplaceCatalogError.notFound("No readable catalog file was found in \(owner)/\(repository). Tried: \(Self.candidatePaths(for: client).joined(separator: ", ")).")
+                let diagnostic = lastError.map { " Last diagnostic: \($0.localizedDescription)" } ?? ""
+                throw MarketplaceCatalogError.notFound("No readable catalog file was found in \(owner)/\(repository). Tried: \(Self.candidatePaths(for: client).joined(separator: ", ")).\(diagnostic)")
             }
 
             var lastError: Error?
@@ -318,7 +319,7 @@ struct MarketplaceCatalogService: Sendable {
 enum MarketplaceCatalogError: LocalizedError, Sendable {
     case httpFailure
     case invalidGitHubResponse
-    case commandFailed
+    case commandFailed(String)
     case commandTimedOut
     case inactiveAccount(String)
     case notFound(String)
@@ -331,13 +332,33 @@ enum MarketplaceCatalogError: LocalizedError, Sendable {
             "The catalog URL returned an error response."
         case .invalidGitHubResponse:
             "GitHub returned a response without readable catalog contents."
-        case .commandFailed:
-            "GitHub CLI returned an error while checking authentication or reading the catalog."
+        case let .commandFailed(message):
+            message.isEmpty
+                ? "GitHub CLI returned an error while checking authentication or reading the catalog."
+                : "GitHub CLI returned an error: \(message)"
         case .commandTimedOut:
             "GitHub CLI did not respond within 20 seconds."
         case let .notFound(message), let .privateRepository(message), let .inactiveAccount(message), let .unsupportedSource(message):
             message
         }
+    }
+}
+
+private final class LockedData: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+
+    func append(_ value: Data) {
+        guard !value.isEmpty else { return }
+        lock.lock()
+        data.append(value)
+        lock.unlock()
+    }
+
+    var value: Data {
+        lock.lock()
+        defer { lock.unlock() }
+        return data
     }
 }
 
@@ -351,6 +372,10 @@ private func runGitHubCLI(arguments: [String]) throws -> Data {
         throw MarketplaceCatalogError.unsupportedSource("GitHub CLI (gh) is not installed. Public URL catalogs can still be refreshed.")
     }
 
+    return try runProcess(executablePath: executablePath, arguments: arguments)
+}
+
+func runProcess(executablePath: String, arguments: [String]) throws -> Data {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: executablePath)
     process.arguments = arguments
@@ -358,18 +383,41 @@ private func runGitHubCLI(arguments: [String]) throws -> Data {
     let error = Pipe()
     process.standardOutput = output
     process.standardError = error
+
+    // Read both pipes concurrently. Waiting for the process before draining
+    // stdout deadlocks when a catalog is larger than the OS pipe buffer (the
+    // awesome-copilot catalog is large enough to hit that limit).
     try process.run()
+    let outputData = LockedData()
+    let errorData = LockedData()
+    let readers = DispatchGroup()
+    readers.enter()
+    DispatchQueue.global(qos: .utility).async {
+        defer { readers.leave() }
+        outputData.append(output.fileHandleForReading.readDataToEndOfFile())
+    }
+    readers.enter()
+    DispatchQueue.global(qos: .utility).async {
+        defer { readers.leave() }
+        errorData.append(error.fileHandleForReading.readDataToEndOfFile())
+    }
+
     let deadline = Date().addingTimeInterval(20)
     while process.isRunning && Date() < deadline {
         Thread.sleep(forTimeInterval: 0.05)
     }
     guard !process.isRunning else {
         process.terminate()
+        process.waitUntilExit()
+        readers.wait()
         throw MarketplaceCatalogError.commandTimedOut
     }
-    let data = output.fileHandleForReading.readDataToEndOfFile()
+    readers.wait()
+    let data = outputData.value
     guard process.terminationStatus == 0 else {
-        throw MarketplaceCatalogError.commandFailed
+        let message = String(decoding: errorData.value, as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        throw MarketplaceCatalogError.commandFailed(message)
     }
     return data
 }
