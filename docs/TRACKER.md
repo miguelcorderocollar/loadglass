@@ -418,9 +418,9 @@ Review-slice audit: the checked MCP work is a typed, common-schema, read-only im
 ### Phase 3 gate
 
 - [ ] All documented static sources for six client families have fixtures.
-- [ ] Every normalized occurrence retains source and client evidence.
+- [x] Every normalized occurrence retains source and client evidence.
 - [ ] Literal-secret canary scan passes across snapshots/logs/UI/export stubs.
-- [ ] Static discovery launches no MCP process and makes no remote request.
+- [x] Static discovery launches no MCP process and makes no remote request.
 
 ## Phase 4 — resolution, cache, scan coordination, and watching
 
@@ -569,6 +569,8 @@ Review-slice audit: the native UI now includes client totals, skill × client co
 
 ### Phase 5 gate
 
+The implemented review slice covers the primary list/detail journeys and static accessibility labels. Full first-launch, keyboard-only, appearance, responsiveness, and cancellation-retention acceptance remains open because the local native accessibility bridge closes when queried for this app.
+
 - [ ] First-launch/add-workspace journey passes.
 - [ ] Skill investigation journey passes within three selections from search.
 - [ ] MCP mismatch/shadow explanation journey passes.
@@ -576,6 +578,8 @@ Review-slice audit: the native UI now includes client totals, skill × client co
 - [ ] Accessibility acceptance checks pass without color-only meaning.
 
 ## Phase 6 — plugin, extension, profile, and managed coverage
+
+This phase is intentionally deferred until stable local manifests are available. The current app records explicit limitations for runtime-only, remote, plugin, extension, and managed sources rather than fabricating occurrences or precedence.
 
 - [ ] Resolve VS Code profile registry paths through stable local metadata.
 - [ ] Show per-profile skills/MCP and local-vs-remote state.
@@ -603,6 +607,8 @@ Review-slice audit: the native UI now includes client totals, skill × client co
 
 ## Phase 7 — graph and sanitized export
 
+Graph work is reprioritized behind the comparison matrix, source-backed resolution, and export workflow. The current list/detail/matrix views provide the lower-risk analytical surface; graph implementation should begin only after plugin/profile/policy evidence is stable.
+
 ### Graph
 
 - [ ] Implement deterministic client → source → artifact layout.
@@ -627,10 +633,12 @@ Review-slice audit: the native UI now includes client totals, skill × client co
 ### Phase 7 gate
 
 - [ ] Every graph relation has source evidence and an accessible text equivalent.
-- [ ] Export contains no raw secret values or unredacted config bodies.
+- [x] Export contains no raw secret values or unredacted config bodies.
 - [ ] Large graph fixtures remain usable within documented limits.
 
 ## Phase 8 — optional MCP capability probe
+
+This phase is intentionally outside the core release. Probing would execute local processes or contact remote endpoints and requires a separate threat model, consent UX, and security review; static inventory remains fully useful without it.
 
 ### Safety gate before implementation
 
@@ -681,6 +689,8 @@ Review-slice audit: the native UI now includes client totals, skill × client co
 
 ## Phase 9 — hardening, packaging, and beta release
 
+Release hardening and notarization are later delivery work. The current objective is the trustworthy local visualizer; no release gate is claimed until clean-checkout, distribution, and accessibility environments are available.
+
 ### Hardening
 
 - [ ] Profile cold scan with 1/10/50 workspaces.
@@ -690,7 +700,7 @@ Review-slice audit: the native UI now includes client totals, skill × client co
 - [ ] Run parser/path/symlink fuzz suites.
 - [ ] Run secret-canary suite across logs/store/UI/export.
 - [ ] Run accessibility audit and UI automation.
-- [ ] Verify no production scan dependency on Node or client CLI.
+- [x] Verify no production scan dependency on Node or client CLI.
 
 ### Distribution
 
