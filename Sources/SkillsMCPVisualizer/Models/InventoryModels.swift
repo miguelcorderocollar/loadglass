@@ -117,11 +117,28 @@ struct Workspace: Identifiable, Codable, Hashable, Sendable {
     let id: UUID
     var name: String
     var path: String
+    var enabledClients: Set<AgentClient>
 
-    init(id: UUID = UUID(), name: String? = nil, path: String) {
+    init(id: UUID = UUID(), name: String? = nil, path: String, enabledClients: Set<AgentClient> = Set(AgentClient.allCases)) {
         self.id = id
         self.path = path
         self.name = name ?? URL(fileURLWithPath: path).lastPathComponent
+        self.enabledClients = enabledClients
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case path
+        case enabledClients
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        path = try container.decode(String.self, forKey: .path)
+        enabledClients = try container.decodeIfPresent(Set<AgentClient>.self, forKey: .enabledClients) ?? Set(AgentClient.allCases)
     }
 }
 

@@ -241,6 +241,15 @@ final class InventoryStore {
         persistWorkspaces()
     }
 
+    func updateWorkspace(_ workspace: Workspace, name: String, enabledClients: Set<AgentClient>) {
+        guard let index = workspaces.firstIndex(where: { $0.id == workspace.id }) else { return }
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        workspaces[index].name = trimmedName.isEmpty ? URL(fileURLWithPath: workspaces[index].path).lastPathComponent : trimmedName
+        workspaces[index].enabledClients = enabledClients
+        persistWorkspaces()
+        scan()
+    }
+
     func removeWorkspace(_ workspace: Workspace) {
         workspaces.removeAll { $0.id == workspace.id }
         persistWorkspaces()

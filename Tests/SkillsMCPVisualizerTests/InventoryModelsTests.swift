@@ -58,6 +58,41 @@ private final class ScanProgressRecorder: @unchecked Sendable {
     #expect(AgentClient.cowork.symbolName == "person.3")
 }
 
+@Test func workspacePersistenceDefaultsOlderRecordsToAllClients() throws {
+    let workspace = Workspace(name: "Fixture", path: "/fixture/workspace", enabledClients: [.cursor])
+    let encoder = JSONEncoder()
+    let decoder = JSONDecoder()
+    let current = try encoder.encode(workspace)
+    let currentObject = try #require(JSONSerialization.jsonObject(with: current) as? [String: Any])
+    var legacyObject = currentObject
+    legacyObject.removeValue(forKey: "enabledClients")
+    let legacy = try JSONSerialization.data(withJSONObject: legacyObject)
+    let restoredLegacy = try decoder.decode(Workspace.self, from: legacy)
+    let restoredCurrent = try decoder.decode(Workspace.self, from: current)
+
+    #expect(restoredLegacy.enabledClients == Set(AgentClient.allCases))
+    #expect(restoredCurrent.enabledClients == [.cursor])
+}
+
+@Test func scannerHonorsWorkspaceClientEnablement() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-workspace-filter-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fileManager.removeItem(at: root) }
+    let home = root.appendingPathComponent("home", isDirectory: true)
+    let workspaceRoot = root.appendingPathComponent("workspace", isDirectory: true)
+    let cursorDirectory = workspaceRoot.appendingPathComponent(".cursor", isDirectory: true)
+    try fileManager.createDirectory(at: cursorDirectory, withIntermediateDirectories: true)
+    try Data("{\"mcpServers\":{\"fixture\":{\"command\":\"cursor-server\"}}}".utf8)
+        .write(to: cursorDirectory.appendingPathComponent("mcp.json"))
+
+    let scanner = InventoryScanner(homeDirectory: home, environment: [:], includeSystemSources: false)
+    let disabledSnapshot = try scanner.scan(workspaces: [Workspace(path: workspaceRoot.path, enabledClients: [.codex])])
+    let enabledSnapshot = try scanner.scan(workspaces: [Workspace(path: workspaceRoot.path, enabledClients: [.cursor])])
+
+    #expect(!disabledSnapshot.mcps.contains { $0.client == .cursor })
+    #expect(enabledSnapshot.mcps.contains { $0.client == .cursor && $0.name == "fixture" })
+}
+
 @Test func parsesMultilineYAMLDescriptions() {
     let foldedMetadata = InventoryParser().parseSkillMetadata("""
     ---

@@ -30,6 +30,7 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Add typed source-level scan progress and OSLog signpost instrumentation while keeping scan work bounded and cancellation-safe.
 - [x] Add a static client-adapter registry with expected JSON containers, documented transports, and safe unsupported/unknown transport or invalid-endpoint diagnostics.
 - [x] Filter adapter-unknown and invalid MCP definitions out of the effective static result while retaining them as visible evidence.
+- [x] Add workspace rename and per-client discovery enablement with backwards-compatible persistence and scanner fixtures.
 
 Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph remain deferred until parser schemas, provenance, and client-specific resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
 
@@ -544,7 +545,7 @@ Review-slice audit: the native UI now includes client totals, skill × client co
 
 - [ ] Implement client detail with detection/version/source rules/docs.
 - [ ] Implement client adapter freshness warnings.
-- [ ] Implement workspace add/rename/remove/rescan/per-client enablement.
+- [x] Implement workspace add/rename/remove/rescan/per-client enablement.
 - [x] Confirm removing workspace never deletes source files.
 - [x] Implement diagnostics list/group/filter/detail.
 - [ ] Add safe suggested next steps and documentation links.

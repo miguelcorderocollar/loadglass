@@ -111,7 +111,7 @@ struct InventoryScanner {
         for workspace in workspaces {
             try Task.checkCancellation()
             let root = URL(fileURLWithPath: workspace.path, isDirectory: true)
-            for source in projectSkillSources(in: root) {
+            for source in projectSkillSources(in: root) where workspace.enabledClients.contains(source.primaryClient) {
                 try Task.checkCancellation()
                 try scanSkillDirectory(
                     source.url,
@@ -129,7 +129,7 @@ struct InventoryScanner {
                 report("Skills · \(source.hint) in \(workspace.name)")
             }
 
-            for client in AgentClient.allCases {
+            for client in AgentClient.allCases where workspace.enabledClients.contains(client) {
                 for ancestor in relevantAncestorRoots(for: root) {
                     for (sourcePrecedence, relativePath) in projectMCPConfigPaths(for: client).enumerated() {
                         try Task.checkCancellation()
