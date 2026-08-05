@@ -69,7 +69,7 @@ struct ContentView: View {
             .listStyle(.sidebar)
             .navigationTitle("Inventory")
             .safeAreaInset(edge: .bottom) {
-                ScanStatusView(snapshot: store.snapshot, isScanning: store.isScanning, automaticMessage: store.automaticRescanMessage, cancel: store.cancelScan)
+                ScanStatusView(snapshot: store.snapshot, isScanning: store.isScanning, progress: store.scanProgress, automaticMessage: store.automaticRescanMessage, cancel: store.cancelScan)
                     .padding(12)
             }
         } detail: {
@@ -145,6 +145,7 @@ private struct SidebarRow<Icon: View>: View {
 private struct ScanStatusView: View {
     let snapshot: InventorySnapshot
     let isScanning: Bool
+    let progress: InventoryScanProgress?
     let automaticMessage: String?
     let cancel: () -> Void
 
@@ -152,12 +153,29 @@ private struct ScanStatusView: View {
         VStack(alignment: .leading, spacing: 4) {
             if isScanning {
                 HStack(spacing: 8) {
-                    ProgressView("Scanning sources…")
+                    if let progress {
+                        ProgressView(value: progress.fractionComplete) {
+                            Text("Scanning sources…")
+                        } currentValueLabel: {
+                            Text("\(progress.completedSources)/\(progress.totalSources)")
+                        }
                         .controlSize(.small)
+                        .accessibilityValue("\(progress.completedSources) of \(progress.totalSources) sources")
+                    } else {
+                        ProgressView("Preparing sources…")
+                            .controlSize(.small)
+                    }
                     Spacer()
                     Button("Cancel", action: cancel)
                         .buttonStyle(.borderless)
                         .font(.caption)
+                }
+                if let progress {
+                    Text(progress.currentSource)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .textSelection(.enabled)
                 }
             } else {
                 Label("Read-only inventory", systemImage: "lock.shield")

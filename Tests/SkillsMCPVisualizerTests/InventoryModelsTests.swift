@@ -2,6 +2,23 @@ import Foundation
 import Testing
 @testable import SkillsMCPVisualizer
 
+private final class ScanProgressRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [InventoryScanProgress] = []
+
+    func append(_ progress: InventoryScanProgress) {
+        lock.lock()
+        recorded.append(progress)
+        lock.unlock()
+    }
+
+    var values: [InventoryScanProgress] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+}
+
 @Test func snapshotCountsUseUniqueNames() {
     let skills = [
         SkillItem(name: "release-notes", summary: "A", primaryClient: .codex, compatibleClients: [.cursor, .opencode], scope: .global, path: "/tmp/one/SKILL.md"),
@@ -185,6 +202,25 @@ import Testing
     #expect(occurrences.map(\.sourcePrecedence).sorted() == [0, 2])
     #expect(merged.first?.item.endpoint == "https://custom.example/mcp")
     #expect(merged.first?.fieldEvidence.contains { $0.field == "Endpoint" && $0.sourcePath == customURL.path } == true)
+}
+
+@Test func scannerReportsBoundedSourceProgress() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-progress-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fileManager.removeItem(at: root) }
+    let cursorDirectory = root.appendingPathComponent(".cursor", isDirectory: true)
+    try fileManager.createDirectory(at: cursorDirectory, withIntermediateDirectories: true)
+    try Data("{\"mcpServers\":{\"fixture\":{\"command\":\"fixture-server\"}}}".utf8).write(to: cursorDirectory.appendingPathComponent("mcp.json"))
+    let recorder = ScanProgressRecorder()
+
+    let snapshot = try InventoryScanner(homeDirectory: root, environment: [:], includeSystemSources: false).scan(workspaces: [], progress: recorder.append)
+    let values = recorder.values
+
+    #expect(snapshot.mcps.contains { $0.name == "fixture" })
+    #expect(values.first?.completedSources == 0)
+    #expect(values.last?.completedSources == values.last?.totalSources)
+    #expect(values.last?.fractionComplete == 1)
+    #expect(values.contains { $0.currentSource.contains("MCP") })
 }
 
 @Test func skillsLockParserRetainsSafeProvenanceAndRedactsCanaries() {

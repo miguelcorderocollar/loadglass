@@ -354,6 +354,17 @@ struct InventorySnapshot: Sendable {
     }
 }
 
+struct InventoryScanProgress: Sendable, Equatable {
+    let completedSources: Int
+    let totalSources: Int
+    let currentSource: String
+
+    var fractionComplete: Double {
+        guard totalSources > 0 else { return 0 }
+        return min(1, max(0, Double(completedSources) / Double(totalSources)))
+    }
+}
+
 private extension Sequence where Element: Hashable {
     func uniqued() -> [Element] {
         var seen = Set<Element>()

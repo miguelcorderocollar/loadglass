@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 @Observable
 final class InventoryStore {
     private let logger = Logger(subsystem: "com.skillsmcpvisualizer.app", category: "Scan")
+    private let signpostLog = OSLog(subsystem: "com.skillsmcpvisualizer.app", category: "Scan")
     private static let workspaceKey = "skills-mcp-visualizer.workspaces"
     private static let favoriteSkillKey = "skills-mcp-visualizer.favorite-skill-paths"
     private static let favoriteMCPKey = "skills-mcp-visualizer.favorite-mcp-keys"
@@ -21,6 +22,7 @@ final class InventoryStore {
     private(set) var lastScanDuration: TimeInterval?
     private(set) var automaticRescanMessage: String?
     private(set) var cacheSavedAt: Date?
+    private(set) var scanProgress: InventoryScanProgress?
     var workspaces: [Workspace]
     var authorizedCoworkSkillRoots: [Workspace]
     private(set) var favoriteSkillPaths: Set<String>
@@ -60,11 +62,21 @@ final class InventoryStore {
         let cacheSnapshot = cacheState
         let invalidatedPaths = pendingInvalidatedPaths
         pendingInvalidatedPaths.removeAll()
+        scanProgress = InventoryScanProgress(completedSources: 0, totalSources: 1, currentSource: "Preparing known sources…")
+        let progressHandler: @Sendable (InventoryScanProgress) -> Void = { [weak self] progress in
+            Task { @MainActor [weak self] in
+                self?.scanProgress = progress
+            }
+        }
+        let signpostID = OSSignpostID(log: signpostLog)
+        os_signpost(.begin, log: signpostLog, name: "Inventory Scan", signpostID: signpostID)
         logger.info("Started read-only inventory scan for \(workspaceSnapshot.count, privacy: .public) workspaces and \(coworkRootSnapshot.count, privacy: .public) authorized Cowork roots")
 
         scanTask = Task { [workspaceSnapshot, coworkRootSnapshot] in
             defer {
+                os_signpost(.end, log: signpostLog, name: "Inventory Scan", signpostID: signpostID)
                 isScanning = false
+                scanProgress = nil
                 scanTask = nil
                 if scanRequestedWhileBusy {
                     scanRequestedWhileBusy = false
@@ -77,7 +89,8 @@ final class InventoryStore {
                         workspaces: workspaceSnapshot,
                         authorizedCoworkSkillRoots: coworkRootSnapshot,
                         cache: cacheSnapshot,
-                        invalidatedPaths: invalidatedPaths
+                        invalidatedPaths: invalidatedPaths,
+                        progress: progressHandler
                     )
                 }
                 let result = try await withTaskCancellationHandler {
@@ -87,6 +100,7 @@ final class InventoryStore {
                 }
                 try Task.checkCancellation()
                 snapshot = result
+                scanProgress = nil
                 let duration = Date().timeIntervalSince(startedAt)
                 lastScanDuration = duration
                 automaticRescanMessage = nil

@@ -26,13 +26,31 @@ struct InventoryScanner {
         workspaces: [Workspace],
         authorizedCoworkSkillRoots: [Workspace] = [],
         cache: InventoryCacheState? = nil,
-        invalidatedPaths: Set<String> = []
+        invalidatedPaths: Set<String> = [],
+        progress: (@Sendable (InventoryScanProgress) -> Void)? = nil
     ) throws -> InventorySnapshot {
         var skills: [SkillItem] = []
         var mcps: [MCPItem] = []
         var diagnostics: [InventoryDiagnostic] = []
         var sourceCount = 0
         let cacheReuse = cache.map { InventoryCacheReuse(state: $0, invalidatedPaths: invalidatedPaths) }
+        let totalSources = max(1, globalSkillSources().count
+            + AgentClient.allCases.reduce(0) { $0 + globalMCPConfigSources(for: $1).count }
+            + authorizedCoworkSkillRoots.count
+            + workspaces.reduce(0) { total, workspace in
+                let root = URL(fileURLWithPath: workspace.path, isDirectory: true)
+                let ancestors = relevantAncestorRoots(for: root)
+                return total
+                    + projectSkillSources(in: root).count
+                    + AgentClient.allCases.reduce(0) { $0 + projectMCPConfigPaths(for: $1).count * ancestors.count }
+            })
+        var completedSources = 0
+        progress?(InventoryScanProgress(completedSources: 0, totalSources: totalSources, currentSource: "Preparing known sources…"))
+
+        func report(_ label: String) {
+            completedSources += 1
+            progress?(InventoryScanProgress(completedSources: completedSources, totalSources: totalSources, currentSource: label))
+        }
 
         for source in globalSkillSources() {
             try Task.checkCancellation()
@@ -49,6 +67,7 @@ struct InventoryScanner {
                 diagnostics: &diagnostics,
                 sourceCount: &sourceCount
             )
+            report("Skills · \(source.hint)")
         }
 
         for client in AgentClient.allCases {
@@ -65,6 +84,7 @@ struct InventoryScanner {
                     diagnostics: &diagnostics,
                     sourceCount: &sourceCount
                 )
+                report("MCP · \(client.rawValue) · \(url.lastPathComponent)")
             }
         }
 
@@ -85,6 +105,7 @@ struct InventoryScanner {
                 diagnostics: &diagnostics,
                 sourceCount: &sourceCount
             )
+            report("Skills · Authorized Cowork folder")
         }
 
         for workspace in workspaces {
@@ -105,6 +126,7 @@ struct InventoryScanner {
                     diagnostics: &diagnostics,
                     sourceCount: &sourceCount
                 )
+                report("Skills · \(source.hint) in \(workspace.name)")
             }
 
             for client in AgentClient.allCases {
@@ -122,6 +144,7 @@ struct InventoryScanner {
                             diagnostics: &diagnostics,
                             sourceCount: &sourceCount
                         )
+                        report("MCP · \(client.rawValue) · \(relativePath) in \(workspace.name)")
                     }
                 }
             }

@@ -27,13 +27,14 @@ Priority for this run was the safe, high-value path from local discovery to inve
 - [x] Discover local VS Code profile `mcp.json` files under the stable macOS application-data layout; remote and extension providers remain explicit gaps.
 - [x] Audit known local plugin/managed metadata roots; no readable stable manifests were available in the current environment, so plugin/managed indexing stays deferred rather than inferred.
 - [x] Add OpenCode layered MCP resolution with normalized field provenance and source-backed detail evidence.
+- [x] Add typed source-level scan progress and OSLog signpost instrumentation while keeping scan work bounded and cancellation-safe.
 
 Reprioritized/deferred: runtime MCP probing remains Phase 8 and is intentionally deferred because it executes local commands or contacts remote services and is not required for core inventory. Plugin/profile/managed sources and graph remain deferred until parser schemas, provenance, and client-specific resolution are stable; implementing them now would make the UI imply support that the scanner cannot yet prove.
 
 Remaining priority order:
 
 1. Complete per-client loadability/replacement behavior and remaining source fixtures on top of the typed parser/source-registry baseline; OpenCode layering is implemented, while plugin/managed evidence remains conditional on stable manifests.
-2. Finish the scan coordinator’s bounded concurrency/progress/signpost guarantees and verify cancellation consistency on top of cache reuse.
+2. Verify cancellation consistency under UI automation; bounded sequential scanning, source progress, and signposts are implemented, while parallel task groups remain intentionally unnecessary for this read-only workload.
 3. Finish formal accessibility acceptance checks and the remaining diagnostics/workspace interaction polish; the comparison matrix, diagnostics filters, and scene state persistence are implemented.
 4. Add profile/plugin/managed sources only where stable local manifests provide evidence; keep runtime-only providers explicit.
 5. Consider graph visualization after resolution evidence is complete; it is an analytical enhancement, not a prerequisite for the current list/detail/export workflow.
@@ -446,15 +447,15 @@ Review-slice audit: sanitized cache persistence, source fingerprint reuse, bound
 
 ### Scan coordinator
 
-- [ ] Implement actor-owned scan lifecycle.
-- [ ] Implement bounded concurrency/task groups.
-- [ ] Implement source-level progress reporting.
+- [x] Implement actor-owned scan lifecycle.
+- [ ] Implement bounded concurrency/task groups; the current scanner is intentionally sequential to bound filesystem pressure and preserve deterministic source order.
+- [x] Implement source-level progress reporting.
 - [x] Implement cancellation.
 - [x] Retain last complete snapshot on cancellation/failure.
 - [x] Implement file metadata/content fingerprint reuse.
 - [x] Reparse only changed sources.
 - [x] Publish immutable snapshots on `@MainActor`.
-- [ ] Add scan duration/signpost instrumentation.
+- [x] Add scan duration/signpost instrumentation.
 
 ### File watching
 
