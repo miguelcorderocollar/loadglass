@@ -671,6 +671,15 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(fileManager.fileExists(atPath: sourceURL.path))
 }
 
+@Test func inventoryRefreshesOnlyWhenCacheIsMissingOrAtLeastOneDayOld() {
+    let now = Date(timeIntervalSince1970: 1_000_000)
+
+    #expect(InventoryRefreshPolicy.shouldRefreshCache(savedAt: nil, now: now))
+    #expect(!InventoryRefreshPolicy.shouldRefreshCache(savedAt: now.addingTimeInterval(-InventoryRefreshPolicy.cacheMaxAge + 1), now: now))
+    #expect(InventoryRefreshPolicy.shouldRefreshCache(savedAt: now.addingTimeInterval(-InventoryRefreshPolicy.cacheMaxAge), now: now))
+    #expect(!InventoryRefreshPolicy.shouldRefreshCache(savedAt: now.addingTimeInterval(60), now: now))
+}
+
 @Test @MainActor func watcherObservesAndStopsKnownRootChanges() async throws {
     let fileManager = FileManager.default
     let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-watch-\(UUID().uuidString)", isDirectory: true)

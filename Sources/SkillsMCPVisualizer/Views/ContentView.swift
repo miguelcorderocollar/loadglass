@@ -25,7 +25,6 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @Bindable var store: InventoryStore
     @SceneStorage("skills-mcp-visualizer.sidebar-selection") private var selectionRaw = SidebarSection.overview.rawValue
-    @AppStorage("autoRescan") private var autoRescan = true
     @SceneStorage("skills-mcp-visualizer.skill-client-filter") private var skillClientRaw = ""
     @SceneStorage("skills-mcp-visualizer.mcp-client-filter") private var mcpClientRaw = ""
     @SceneStorage("skills-mcp-visualizer.mcp-risk-only") private var mcpRiskOnly = false
@@ -118,7 +117,7 @@ struct ContentView: View {
             }
         }
         .task {
-            if autoRescan { store.scan() }
+            store.scanIfNeeded()
         }
         .inspector(isPresented: $showInspector) {
             InventoryInspectorView(snapshot: store.snapshot, isScanning: store.isScanning, lastScanDuration: store.lastScanDuration)
@@ -745,17 +744,10 @@ struct EmptyState: View {
 
 struct SettingsView: View {
     @Bindable var store: InventoryStore
-    @AppStorage("autoRescan") private var autoRescan = true
-    @AppStorage("skills-mcp-visualizer.watch-sources") private var watchSources = true
     var body: some View {
         TabView {
             Form {
-                Toggle("Rescan when the app opens", isOn: $autoRescan)
-                Toggle("Rescan when known sources change", isOn: $watchSources)
-                    .onChange(of: watchSources) { _, newValue in
-                        store.setWatchingSources(newValue)
-                    }
-                Text("The watcher observes only bounded, known client and selected workspace roots. It never watches the whole home folder or launches configured MCP servers.")
+                Text("Inventory scans run when you choose Rescan Inventory. On launch, cached data is reused until it is 24 hours old, then refreshed automatically.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if let cacheSavedAt = store.cacheSavedAt {

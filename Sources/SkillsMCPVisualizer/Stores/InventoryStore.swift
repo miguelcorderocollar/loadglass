@@ -4,6 +4,15 @@ import Observation
 import OSLog
 import UniformTypeIdentifiers
 
+enum InventoryRefreshPolicy {
+    static let cacheMaxAge: TimeInterval = 24 * 60 * 60
+
+    static func shouldRefreshCache(savedAt: Date?, now: Date) -> Bool {
+        guard let savedAt else { return true }
+        return now.timeIntervalSince(savedAt) >= cacheMaxAge
+    }
+}
+
 @MainActor
 @Observable
 final class InventoryStore {
@@ -13,7 +22,6 @@ final class InventoryStore {
     private static let favoriteSkillKey = "skills-mcp-visualizer.favorite-skill-paths"
     private static let favoriteMCPKey = "skills-mcp-visualizer.favorite-mcp-keys"
     private static let coworkRootKey = "skills-mcp-visualizer.authorized-cowork-skill-roots"
-    private static let watchSourcesKey = "skills-mcp-visualizer.watch-sources"
 
     private let cacheRepository: any InventoryCachePersisting
     private(set) var snapshot: InventorySnapshot = .empty
@@ -28,11 +36,9 @@ final class InventoryStore {
     private(set) var favoriteSkillPaths: Set<String>
     private(set) var favoriteMCPKeys: Set<String>
     private var scanTask: Task<Void, Never>?
-    private var watchDebounceTask: Task<Void, Never>?
+    private var staleCacheTask: Task<Void, Never>?
     private var scanRequestedWhileBusy = false
-    private var fileWatcher: InventoryFileWatcher?
     private var cacheState: InventoryCacheState?
-    private var pendingInvalidatedPaths = Set<String>()
 
     init(cacheRepository: any InventoryCachePersisting = InventoryCacheRepository()) {
         self.cacheRepository = cacheRepository
@@ -45,8 +51,26 @@ final class InventoryStore {
             snapshot = cached.inventorySnapshot
             cacheSavedAt = cached.savedAt
             lastScanDuration = cached.lastScanDuration
-            automaticRescanMessage = "Showing sanitized cached inventory from \(cached.savedAt.formatted(date: .abbreviated, time: .shortened)); a fresh scan will verify it."
+            automaticRescanMessage = "Using cached inventory from \(cached.savedAt.formatted(date: .abbreviated, time: .shortened)); it refreshes automatically after 24 hours."
         }
+    }
+
+    func scanIfNeeded(now: Date = .now) {
+        guard !isScanning else { return }
+        guard let cacheState else {
+            automaticRescanMessage = "No cached inventory is available; scanning…"
+            scan()
+            return
+        }
+
+        let cacheAge = max(0, now.timeIntervalSince(cacheState.savedAt))
+        guard InventoryRefreshPolicy.shouldRefreshCache(savedAt: cacheState.savedAt, now: now) else {
+            scheduleStaleCacheRefresh(after: InventoryRefreshPolicy.cacheMaxAge - cacheAge)
+            return
+        }
+
+        automaticRescanMessage = "Cached inventory is older than 24 hours; refreshing…"
+        scan()
     }
 
     func scan() {
@@ -54,14 +78,14 @@ final class InventoryStore {
             scanRequestedWhileBusy = true
             return
         }
+        staleCacheTask?.cancel()
+        staleCacheTask = nil
         isScanning = true
         scanError = nil
         let startedAt = Date()
         let workspaceSnapshot = workspaces
         let coworkRootSnapshot = authorizedCoworkSkillRoots
         let cacheSnapshot = cacheState
-        let invalidatedPaths = pendingInvalidatedPaths
-        pendingInvalidatedPaths.removeAll()
         scanProgress = InventoryScanProgress(completedSources: 0, totalSources: 1, currentSource: "Preparing known sources…")
         let progressHandler: @Sendable (InventoryScanProgress) -> Void = { [weak self] progress in
             Task { @MainActor [weak self] in
@@ -89,7 +113,6 @@ final class InventoryStore {
                         workspaces: workspaceSnapshot,
                         authorizedCoworkSkillRoots: coworkRootSnapshot,
                         cache: cacheSnapshot,
-                        invalidatedPaths: invalidatedPaths,
                         progress: progressHandler
                     )
                 }
@@ -111,9 +134,7 @@ final class InventoryStore {
                 } catch {
                     logger.warning("Could not persist sanitized inventory cache: \(error.localizedDescription, privacy: .public)")
                 }
-                if UserDefaults.standard.object(forKey: Self.watchSourcesKey) as? Bool ?? true {
-                    startWatchingKnownRoots()
-                }
+                scheduleStaleCacheRefresh(after: InventoryRefreshPolicy.cacheMaxAge)
                 logger.info("Completed inventory scan with \(result.skills.count, privacy: .public) skills and \(result.mcps.count, privacy: .public) MCP occurrences")
             } catch is CancellationError {
                 logger.info("Cancelled inventory scan")
@@ -129,28 +150,13 @@ final class InventoryStore {
         scanTask?.cancel()
     }
 
-    func setWatchingSources(_ enabled: Bool) {
-        UserDefaults.standard.set(enabled, forKey: Self.watchSourcesKey)
-        if enabled {
-            startWatchingKnownRoots()
-        } else {
-            fileWatcher?.stop()
-            fileWatcher = nil
-            watchDebounceTask?.cancel()
-            automaticRescanMessage = nil
-        }
-    }
-
-    func stopWatchingSources() {
-        fileWatcher?.stop()
-        fileWatcher = nil
-        watchDebounceTask?.cancel()
-    }
-
     func clearCachedInventory() {
         do {
             try cacheRepository.clear()
+            cacheState = nil
             cacheSavedAt = nil
+            staleCacheTask?.cancel()
+            staleCacheTask = nil
             automaticRescanMessage = "Cached inventory cleared; the current live snapshot is unchanged."
         } catch {
             scanError = "Could not clear the cached inventory: \(error.localizedDescription)"
@@ -184,39 +190,18 @@ final class InventoryStore {
         }
     }
 
-    private func startWatchingKnownRoots() {
-        guard !workspaces.isEmpty || !authorizedCoworkSkillRoots.isEmpty || !snapshot.skills.isEmpty || !snapshot.mcps.isEmpty else { return }
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        var paths = [
-            home.appendingPathComponent(".agents").path,
-            home.appendingPathComponent(".claude").path,
-            home.appendingPathComponent(".codex").path,
-            home.appendingPathComponent(".copilot").path,
-            home.appendingPathComponent(".cursor").path,
-            home.appendingPathComponent(".config/opencode").path,
-            home.appendingPathComponent("Library/Application Support/Code/User").path
-        ]
-        paths.append(contentsOf: workspaces.map(\.path))
-        paths.append(contentsOf: authorizedCoworkSkillRoots.map(\.path))
-        if fileWatcher == nil {
-            fileWatcher = InventoryFileWatcher(onChangePath: { [weak self] path in
-                self?.scheduleAutomaticRescan(for: path)
+    private func scheduleStaleCacheRefresh(after delay: TimeInterval) {
+        guard staleCacheTask == nil else { return }
+        let delay = max(0, delay)
+        staleCacheTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(delay))
+            } catch {
+                return
             }
-            )
-        }
-        fileWatcher?.start(paths: paths)
-    }
-
-    private func scheduleAutomaticRescan(for path: String) {
-        pendingInvalidatedPaths.insert(path)
-        watchDebounceTask?.cancel()
-        automaticRescanMessage = "A known source changed; waiting to rescan…"
-        watchDebounceTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled else { return }
             guard let self else { return }
-            automaticRescanMessage = "Rescanning changed sources…"
-            scan()
+            staleCacheTask = nil
+            scanIfNeeded()
         }
     }
 
