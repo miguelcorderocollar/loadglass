@@ -394,7 +394,9 @@ private struct PluginRow: View {
                 HStack(spacing: 6) {
                     StatusBadge(status: plugin.status)
                     OriginBadge(origin: plugin.origin)
-                    if let version = plugin.version { Text("v\(version)").font(.caption2).foregroundStyle(.secondary) }
+                    if plugin.isInstalled || plugin.version != nil {
+                        Text(plugin.installedVersionSummary).font(.caption2).foregroundStyle(.secondary)
+                    }
                     if !plugin.capabilities.isEmpty {
                         Text(plugin.capabilities.map(\.rawValue).joined(separator: " · "))
                             .font(.caption2)
@@ -457,6 +459,14 @@ private struct PluginDetail: View {
 
     private var bundledSkills: [SkillItem] { snapshot.bundledSkills(for: plugin) }
     private var bundledMCPs: [MCPItem] { snapshot.bundledMCPs(for: plugin) }
+    private var installedInstallations: [PluginInstallation] {
+        plugin.installations.sorted { left, right in
+            if left.versionLabel != right.versionLabel {
+                return left.versionLabel.localizedStandardCompare(right.versionLabel) == .orderedDescending
+            }
+            return left.path.localizedStandardCompare(right.path) == .orderedAscending
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -466,13 +476,44 @@ private struct PluginDetail: View {
                     VStack(alignment: .leading, spacing: 7) {
                         DetailLine(label: "Client", value: plugin.allClients.map(\.rawValue).joined(separator: ", "))
                         DetailLine(label: "Scope", value: plugin.scope.rawValue)
-                        DetailLine(label: "Version", value: plugin.version ?? "Not declared")
+                        DetailLine(label: "Version", value: plugin.installedVersionSummary)
                         DetailLine(label: "Marketplace", value: plugin.marketplaceName ?? "Direct/local")
                         DetailLine(label: "Source kind", value: plugin.sourceKind.rawValue)
                         DetailLine(label: "Origin", value: plugin.origin.displayName)
                         DetailLine(label: "State", value: plugin.isActive ? "Installed and active" : (plugin.isInstalled ? "Installed but disabled" : "Catalog entry only"))
                     }
                     .padding(4)
+                }
+
+                GroupBox("Installed versions") {
+                    if !plugin.isInstalled {
+                        Text("This entry exists only in marketplace/catalog evidence.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(installedInstallations) { installation in
+                                VStack(alignment: .leading, spacing: 5) {
+                                    HStack(spacing: 7) {
+                                        Text(installation.versionLabel)
+                                            .font(.headline)
+                                        StatusBadge(status: installation.status)
+                                        if installation.isActive {
+                                            Text("Active")
+                                                .font(.caption)
+                                                .foregroundStyle(.green)
+                                        }
+                                    }
+                                    EvidencePath(label: "Plugin root", path: installation.path, reveal: reveal)
+                                    if let manifestPath = installation.manifestPath {
+                                        EvidencePath(label: "Manifest", path: manifestPath, reveal: reveal)
+                                    }
+                                }
+                                .padding(.vertical, 2)
+                            }
+                        }
+                        .padding(4)
+                    }
                 }
 
                 GroupBox("Capabilities") {
@@ -546,12 +587,17 @@ private struct PluginDetail: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(plugin.name)
                     .font(.largeTitle.bold())
-                Text(plugin.isInstalled ? "Installed plugin" : "Marketplace catalog entry")
+                Text(plugin.isInstalled ? installedSubtitle : "Marketplace catalog entry")
                     .foregroundStyle(.secondary)
             }
             Spacer()
             StatusBadge(status: plugin.status, emphasis: true)
         }
+    }
+
+    private var installedSubtitle: String {
+        let count = plugin.installedVersionLabels.count
+        return count > 1 ? "Installed plugin · \(count) versions" : "Installed plugin"
     }
 }
 
@@ -632,17 +678,20 @@ private struct MarketplacePluginRow: View {
     let name: String
     let isInstalled: Bool
     let status: ArtifactStatus?
+    let versionSummary: String?
 
     init(plugin: PluginItem) {
         name = plugin.name
         isInstalled = plugin.isInstalled
         status = plugin.status
+        versionSummary = plugin.isInstalled ? plugin.installedVersionSummary : nil
     }
 
     init(name: String) {
         self.name = name
         isInstalled = false
         status = nil
+        versionSummary = nil
     }
 
     var body: some View {
@@ -654,6 +703,11 @@ private struct MarketplacePluginRow: View {
             Text(isInstalled ? "Installed" : "Catalog")
                 .font(.caption)
                 .foregroundStyle(isInstalled ? .green : .secondary)
+            if let versionSummary {
+                Text(versionSummary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if let status {
                 StatusBadge(status: status)
             }

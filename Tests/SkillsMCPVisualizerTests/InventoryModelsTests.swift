@@ -761,6 +761,41 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(!plugin.isInstalled)
 }
 
+@Test func scannerCollapsesInstalledPluginVersionsAndRetainsVersionEvidence() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-plugin-versions-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fileManager.removeItem(at: root) }
+
+    let firstRoot = root.appendingPathComponent(".codex/plugins/vercel-v1", isDirectory: true)
+    let secondRoot = root.appendingPathComponent(".codex/plugins/vercel-v2", isDirectory: true)
+    for pluginRoot in [firstRoot, secondRoot] {
+        try fileManager.createDirectory(at: pluginRoot.appendingPathComponent(".codex-plugin", isDirectory: true), withIntermediateDirectories: true)
+    }
+    try Data(#"{"name":"vercel","version":"0.21.4","description":"Vercel plugin"}"#.utf8)
+        .write(to: firstRoot.appendingPathComponent(".codex-plugin/plugin.json"))
+    try Data(#"{"name":"vercel","version":"0.21.3","description":"Vercel plugin"}"#.utf8)
+        .write(to: secondRoot.appendingPathComponent(".codex-plugin/plugin.json"))
+
+    let snapshot = try InventoryScanner(
+        homeDirectory: root,
+        environment: ["CODEX_HOME": root.appendingPathComponent(".codex").path],
+        includeSystemSources: false
+    ).scan(workspaces: [])
+    let plugin = try #require(snapshot.plugins.first { $0.name == "vercel" })
+
+    #expect(snapshot.plugins.filter { $0.name == "vercel" }.count == 1)
+    #expect(plugin.installations.count == 2)
+    #expect(plugin.installedVersionLabels == ["v0.21.4", "v0.21.3"])
+    #expect(plugin.installedVersionSummary == "v0.21.4 · 2 versions")
+
+    let cacheURL = root.appendingPathComponent("inventory-cache.json")
+    let repository = InventoryCacheRepository(cacheURL: cacheURL)
+    try repository.save(snapshot: snapshot, lastScanDuration: nil)
+    let restored = try #require(repository.load()?.inventorySnapshot.plugins.first { $0.name == "vercel" })
+    #expect(restored.installations.count == 2)
+    #expect(restored.installedVersionLabels == plugin.installedVersionLabels)
+}
+
 @Test func fingerprintsAndExportsRemainSecretInsensitive() throws {
     let parser = InventoryParser()
     let first = parser.makeMCPItem(

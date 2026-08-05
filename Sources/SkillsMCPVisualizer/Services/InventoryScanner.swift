@@ -858,6 +858,7 @@ struct InventoryScanner {
                             enabled: enabled,
                             isInstalled: item.isInstalled,
                             origin: item.origin,
+                            installations: item.installations,
                             fingerprint: item.fingerprint
                         )
                     }
@@ -1039,6 +1040,7 @@ struct InventoryScanner {
             enabled: item.enabled,
             isInstalled: item.isInstalled,
             origin: item.origin,
+            installations: item.installations,
             fingerprint: item.fingerprint
         )
     }
@@ -1065,7 +1067,8 @@ struct InventoryScanner {
     private func mergePlugins(_ values: [PluginItem]) -> [PluginItem] {
         var merged: [String: PluginItem] = [:]
         for value in values {
-            let key = value.marketplaceName.map { "\(value.primaryClient.rawValue)|\(value.scope.rawValue)|\($0)|\(value.name)" } ?? "\(value.primaryClient.rawValue)|\(value.scope.rawValue)|\(value.name)|\(value.path)"
+            let marketplaceKey = value.marketplaceName?.lowercased() ?? "__direct__"
+            let key = "\(value.primaryClient.rawValue)|\(value.scope.rawValue)|\(marketplaceKey)|\(value.name.lowercased())"
             if let existing = merged[key] {
                 merged[key] = existing.isInstalled ? existing.merged(with: value) : value.merged(with: existing)
             } else {

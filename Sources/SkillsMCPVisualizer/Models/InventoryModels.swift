@@ -160,6 +160,27 @@ enum PluginSourceKind: String, Codable, Hashable, Sendable {
     case unknown = "Unknown"
 }
 
+struct PluginInstallation: Codable, Hashable, Identifiable, Sendable {
+    let version: String?
+    let path: String
+    let manifestPath: String?
+    let status: ArtifactStatus
+    let enabled: Bool?
+    let origin: InventoryOrigin
+
+    var id: String {
+        "\(version ?? "")|\(path)"
+    }
+
+    var versionLabel: String {
+        version.map { "v\($0)" } ?? "Version not declared"
+    }
+
+    var isActive: Bool {
+        enabled != false && status == .available
+    }
+}
+
 struct PluginItem: Identifiable, Hashable, Sendable {
     let id: UUID
     let name: String
@@ -179,6 +200,7 @@ struct PluginItem: Identifiable, Hashable, Sendable {
     let enabled: Bool?
     let isInstalled: Bool
     let origin: InventoryOrigin
+    let installations: [PluginInstallation]
     let fingerprint: String
 
     init(
@@ -199,6 +221,7 @@ struct PluginItem: Identifiable, Hashable, Sendable {
         enabled: Bool? = nil,
         isInstalled: Bool = true,
         origin: InventoryOrigin = .plugin,
+        installations: [PluginInstallation]? = nil,
         fingerprint: String? = nil
     ) {
         self.id = UUID()
@@ -219,6 +242,10 @@ struct PluginItem: Identifiable, Hashable, Sendable {
         self.enabled = enabled
         self.isInstalled = isInstalled
         self.origin = origin
+        let initialInstallation = isInstalled
+            ? [PluginInstallation(version: version, path: path, manifestPath: manifestPath, status: status, enabled: enabled, origin: origin)]
+            : []
+        self.installations = Self.uniqueInstallations(installations ?? initialInstallation)
         self.fingerprint = fingerprint ?? InventoryFingerprint.make([
             "plugin",
             name,
@@ -237,6 +264,21 @@ struct PluginItem: Identifiable, Hashable, Sendable {
     }
 
     var isClientManaged: Bool { origin == .managed }
+
+    var installedVersionLabels: [String] {
+        installations
+            .map(\.versionLabel)
+            .uniqued()
+            .sorted { $0.localizedStandardCompare($1) == .orderedDescending }
+    }
+
+    var installedVersionSummary: String {
+        guard isInstalled else { return version.map { "v\($0)" } ?? "Catalog" }
+        let labels = installedVersionLabels
+        guard !labels.isEmpty else { return "Installed" }
+        if labels.count == 1 { return labels[0] }
+        return "\(labels[0]) · \(labels.count) versions"
+    }
 
     func supports(_ client: AgentClient) -> Bool {
         primaryClient == client || compatibleClients.contains(client)
@@ -261,8 +303,14 @@ struct PluginItem: Identifiable, Hashable, Sendable {
             enabled: enabled ?? other.enabled,
             isInstalled: isInstalled || other.isInstalled,
             origin: origin,
+            installations: installations + other.installations,
             fingerprint: fingerprint
         )
+    }
+
+    private static func uniqueInstallations(_ values: [PluginInstallation]) -> [PluginInstallation] {
+        var seen = Set<String>()
+        return values.filter { seen.insert($0.id).inserted }
     }
 }
 

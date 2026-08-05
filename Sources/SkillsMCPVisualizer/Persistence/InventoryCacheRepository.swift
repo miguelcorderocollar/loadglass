@@ -218,6 +218,18 @@ private extension SanitizedInventoryExport {
                   let status = ArtifactStatus(rawValue: plugin.status),
                   let sourceKind = PluginSourceKind(rawValue: plugin.sourceKind),
                   let origin = InventoryOrigin(rawValue: plugin.origin) else { return nil }
+            let installations = plugin.installations?.compactMap { installation -> PluginInstallation? in
+                guard let status = ArtifactStatus(rawValue: installation.status),
+                      let origin = InventoryOrigin(rawValue: installation.origin) else { return nil }
+                return PluginInstallation(
+                    version: installation.version,
+                    path: installation.path,
+                    manifestPath: installation.manifestPath,
+                    status: status,
+                    enabled: installation.enabled,
+                    origin: origin
+                )
+            }
             return PluginItem(
                 name: plugin.name,
                 summary: plugin.summary,
@@ -236,6 +248,7 @@ private extension SanitizedInventoryExport {
                 enabled: plugin.enabled,
                 isInstalled: plugin.isInstalled,
                 origin: origin,
+                installations: installations,
                 fingerprint: plugin.fingerprint
             )
         }

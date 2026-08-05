@@ -3,7 +3,7 @@
 This is the canonical implementation tracker for `/goal` runs.
 
 Last updated: 2026-08-05
-Current status: typed parsing, client source discovery, plugin/marketplace evidence, installed-vs-catalog filtering, opt-in catalog refresh, client-managed origin classification, grouped bundled skills, marketplace membership, bundled child-artifact relationships, fixture diagnostics, lockfile provenance, OpenCode field-level merge evidence, and a static client-adapter loadability registry are now in place; policy coverage, graph, and runtime probing remain in progress or intentionally deferred.
+Current status: typed parsing, client source discovery, plugin/marketplace evidence, installed-vs-catalog filtering, multi-version plugin deduplication with retained installation evidence, opt-in catalog refresh, client-managed origin classification, grouped bundled skills, marketplace membership, bundled child-artifact relationships, fixture diagnostics, lockfile provenance, OpenCode field-level merge evidence, and a static client-adapter loadability registry are now in place; policy coverage, graph, and runtime probing remain in progress or intentionally deferred.
 
 ## Plugin and marketplace research — 2026-08-05
 
@@ -40,6 +40,7 @@ Implemented in this slice:
 - [x] Add origin filters and client-managed badges to plugin, skill, and MCP browsers; keep installed-only plugin browsing inclusive of managed bundles while allowing managed-only filtering.
 - [x] Group plugin-bundled skills under collapsed-by-default plugin disclosure groups and leave standalone skills in a separate section.
 - [x] Add isolated fixtures for managed Codex cache classification, token-free GitHub account parsing, catalog source classification, and non-installed catalog merging.
+- [x] Collapse same-name plugin installations across versions into one browser row while retaining every installed version, root, manifest, status, and active state for the detail pane and sanitized cache.
 
 Implemented in this slice:
 

@@ -66,7 +66,9 @@ struct SanitizedInventoryExport: Codable, Sendable {
             lines.append(contentsOf: plugins.map { plugin in
                 let marketplace = plugin.marketplaceName.map { " from \($0.safeMarkdown)" } ?? ""
                 let state = plugin.isInstalled ? "installed" : "catalog entry"
-                return "- **\(plugin.name.safeMarkdown)** — \(plugin.primaryClient) · \(plugin.status) · \(state)\(marketplace) · \(plugin.path.safeMarkdown)"
+                let installedVersionCount = Set(plugin.installations?.map { $0.version ?? "Version not declared" } ?? []).count
+                let versions = plugin.isInstalled && installedVersionCount > 1 ? " · \(installedVersionCount) installed versions" : ""
+                return "- **\(plugin.name.safeMarkdown)** — \(plugin.primaryClient) · \(plugin.status) · \(state)\(versions)\(marketplace) · \(plugin.path.safeMarkdown)"
             })
         }
         lines += ["", "## Marketplaces (\(marketplaces.count))", ""]
@@ -171,6 +173,24 @@ struct SanitizedMCPExport: Codable, Sendable {
     }
 }
 
+struct SanitizedPluginInstallationExport: Codable, Sendable {
+    let version: String?
+    let path: String
+    let manifestPath: String?
+    let status: String
+    let enabled: Bool?
+    let origin: String
+
+    init(installation: PluginInstallation) {
+        version = installation.version
+        path = installation.path
+        manifestPath = installation.manifestPath
+        status = installation.status.rawValue
+        enabled = installation.enabled
+        origin = installation.origin.rawValue
+    }
+}
+
 struct SanitizedPluginExport: Codable, Sendable {
     let name: String
     let summary: String
@@ -189,6 +209,7 @@ struct SanitizedPluginExport: Codable, Sendable {
     let enabled: Bool?
     let isInstalled: Bool
     let origin: String
+    let installations: [SanitizedPluginInstallationExport]?
     let fingerprint: String
 
     init(plugin: PluginItem) {
@@ -209,6 +230,7 @@ struct SanitizedPluginExport: Codable, Sendable {
         enabled = plugin.enabled
         isInstalled = plugin.isInstalled
         origin = plugin.origin.rawValue
+        installations = plugin.installations.map(SanitizedPluginInstallationExport.init)
         fingerprint = plugin.fingerprint
     }
 }
