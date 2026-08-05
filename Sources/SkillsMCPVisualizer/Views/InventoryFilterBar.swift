@@ -4,6 +4,7 @@ struct InventoryFilterBar: View {
     @Binding var client: AgentClient?
     @Binding var scope: InventoryScope?
     @Binding var favoritesOnly: Bool
+    var origin: Binding<InventoryOriginFilter?>? = nil
     var riskOnly: Binding<Bool>? = nil
 
     var body: some View {
@@ -27,6 +28,18 @@ struct InventoryFilterBar: View {
             }
             .labelsHidden()
             .frame(maxWidth: 145)
+
+            if let origin {
+                Picker("Origin", selection: origin) {
+                    Text("All origins").tag(InventoryOriginFilter?.none)
+                    Divider()
+                    ForEach(InventoryOriginFilter.allCases) { filter in
+                        Text(filter.rawValue).tag(InventoryOriginFilter?.some(filter))
+                    }
+                }
+                .labelsHidden()
+                .frame(maxWidth: 165)
+            }
 
             Toggle(isOn: $favoritesOnly) {
                 Label("Favorites only", systemImage: favoritesOnly ? "star.fill" : "star")

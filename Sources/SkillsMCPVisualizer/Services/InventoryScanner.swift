@@ -118,6 +118,16 @@ struct InventoryScanner {
                     diagnostics: &diagnostics,
                     sourceCount: &sourceCount
                 )
+            } else if source.origin == .managed && source.primaryClient == .codex {
+                try scanCodexManagedPluginCache(
+                    source.url,
+                    scope: source.scope,
+                    plugins: &plugins,
+                    skills: &skills,
+                    mcps: &mcps,
+                    diagnostics: &diagnostics,
+                    sourceCount: &sourceCount
+                )
             } else if source.primaryClient == .opencode {
                 try scanOpenCodePluginDirectory(
                     source.url,
@@ -520,7 +530,8 @@ struct InventoryScanner {
     ) throws {
         guard directoryExists(directory) else { return }
         sourceCount += 1
-        let manifests = try boundedPluginManifestPaths(in: directory, maximumDepth: 6)
+        let excludedDirectories: Set<String> = client == .codex && origin == .plugin ? ["cache"] : []
+        let manifests = try boundedPluginManifestPaths(in: directory, maximumDepth: 6, excluding: excludedDirectories)
         var scannedBundledRoots = Set<String>()
         for manifest in manifests {
             try Task.checkCancellation()
@@ -559,8 +570,8 @@ struct InventoryScanner {
                 compatibleClients: compatibleClients,
                 scope: scope,
                 workspaceName: workspaceName,
-                sourceHint: "Bundled by plugin \(item.name)",
-                origin: .plugin,
+                sourceHint: origin == .managed ? "Client-managed plugin \(item.name)" : "Bundled by plugin \(item.name)",
+                origin: origin,
                 cacheReuse: nil,
                 skills: &skills,
                 diagnostics: &diagnostics,
@@ -574,7 +585,7 @@ struct InventoryScanner {
                     client: client,
                     scope: scope,
                     workspaceName: workspaceName,
-                    origin: .plugin,
+                    origin: origin,
                     sourcePrecedence: 0,
                     cacheReuse: nil,
                     mcps: &mcps,
@@ -582,6 +593,122 @@ struct InventoryScanner {
                     sourceCount: &sourceCount
                 )
             }
+        }
+    }
+
+    private func scanCodexManagedPluginCache(
+        _ directory: URL,
+        scope: InventoryScope,
+        plugins: inout [PluginItem],
+        skills: inout [SkillItem],
+        mcps: inout [MCPItem],
+        diagnostics: inout [InventoryDiagnostic],
+        sourceCount: inout Int
+    ) throws {
+        guard directoryExists(directory) else { return }
+        sourceCount += 1
+        let marketplaces = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+            .filter { directoryExists($0) }
+
+        for marketplaceDirectory in marketplaces {
+            let pluginDirectories = try fileManager.contentsOfDirectory(at: marketplaceDirectory, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+                .filter { directoryExists($0) }
+            for pluginDirectory in pluginDirectories {
+                let versionDirectories = try fileManager.contentsOfDirectory(at: pluginDirectory, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+                    .filter { directoryExists($0) && !["skills", "agents", "commands", "hooks", "assets"].contains($0.lastPathComponent) }
+                let roots = versionDirectories.isEmpty ? [pluginDirectory] : versionDirectories
+                for pluginRoot in roots {
+                    try Task.checkCancellation()
+                    let pluginName = pluginDirectory.lastPathComponent
+                    let source = marketplaceDirectory.lastPathComponent + "/" + pluginName
+                    let manifests = try boundedPluginManifestPaths(in: pluginRoot, maximumDepth: 3)
+                    if !manifests.isEmpty {
+                        try scanPluginDirectory(
+                            pluginRoot,
+                            client: .codex,
+                            compatibleClients: [],
+                            scope: scope,
+                            workspaceName: nil,
+                            marketplaceName: marketplaceDirectory.lastPathComponent,
+                            source: source,
+                            sourceKind: .local,
+                            origin: .managed,
+                            plugins: &plugins,
+                            skills: &skills,
+                            mcps: &mcps,
+                            diagnostics: &diagnostics,
+                            sourceCount: &sourceCount
+                        )
+                    } else {
+                        let version = versionDirectories.isEmpty ? nil : pluginRoot.lastPathComponent
+                        var item = PluginItem(
+                            name: pluginName,
+                            summary: "Codex client-managed plugin bundle; no local plugin manifest was found.",
+                            version: version,
+                            primaryClient: .codex,
+                            scope: scope,
+                            path: pluginRoot.path,
+                            marketplaceName: marketplaceDirectory.lastPathComponent,
+                            source: source,
+                            sourceKind: .local,
+                            enabled: true,
+                            isInstalled: true,
+                            origin: .managed
+                        )
+                        item = addCompanionCapabilities(item, pluginRoot: pluginRoot)
+                        plugins.append(item)
+                        try scanManagedPluginChildren(
+                            pluginRoot,
+                            pluginName: pluginName,
+                            scope: scope,
+                            skills: &skills,
+                            mcps: &mcps,
+                            diagnostics: &diagnostics,
+                            sourceCount: &sourceCount
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private func scanManagedPluginChildren(
+        _ pluginRoot: URL,
+        pluginName: String,
+        scope: InventoryScope,
+        skills: inout [SkillItem],
+        mcps: inout [MCPItem],
+        diagnostics: inout [InventoryDiagnostic],
+        sourceCount: inout Int
+    ) throws {
+        try scanSkillDirectory(
+            pluginRoot.appendingPathComponent("skills", isDirectory: true),
+            primaryClient: .codex,
+            compatibleClients: [],
+            scope: scope,
+            workspaceName: nil,
+            sourceHint: "Client-managed plugin (pluginName)",
+            origin: .managed,
+            cacheReuse: nil,
+            skills: &skills,
+            diagnostics: &diagnostics,
+            sourceCount: &sourceCount
+        )
+        for configName in [".mcp.json", "mcp.json"] {
+            let config = pluginRoot.appendingPathComponent(configName)
+            guard fileManager.fileExists(atPath: config.path) else { continue }
+            try scanMCPConfig(
+                config,
+                client: .codex,
+                scope: scope,
+                workspaceName: nil,
+                origin: .managed,
+                sourcePrecedence: 0,
+                cacheReuse: nil,
+                mcps: &mcps,
+                diagnostics: &diagnostics,
+                sourceCount: &sourceCount
+            )
         }
     }
 
@@ -830,12 +957,12 @@ struct InventoryScanner {
         }
     }
 
-    private func boundedPluginManifestPaths(in root: URL, maximumDepth: Int) throws -> [URL] {
+    private func boundedPluginManifestPaths(in root: URL, maximumDepth: Int, excluding: Set<String> = []) throws -> [URL] {
         let names = ["plugin.json", ".codex-plugin/plugin.json", ".claude-plugin/plugin.json", ".github/plugin/plugin.json", ".cursor-plugin/plugin.json"]
-        return try boundedFiles(in: root, names: names, maximumDepth: maximumDepth)
+        return try boundedFiles(in: root, names: names, maximumDepth: maximumDepth, excluding: excluding)
     }
 
-    private func boundedFiles(in root: URL, names: [String], maximumDepth: Int) throws -> [URL] {
+    private func boundedFiles(in root: URL, names: [String], maximumDepth: Int, excluding: Set<String> = []) throws -> [URL] {
         guard directoryExists(root) else { return [] }
         var results: [URL] = []
         for name in names {
@@ -853,7 +980,7 @@ struct InventoryScanner {
                     }
                     continue
                 }
-                guard entry.lastPathComponent != ".git", entry.lastPathComponent != "node_modules", entry.lastPathComponent != ".cache", (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+                guard !excluding.contains(entry.lastPathComponent), entry.lastPathComponent != ".git", entry.lastPathComponent != "node_modules", entry.lastPathComponent != ".cache", (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
                 try walk(entry, depth: depth + 1)
             }
         }

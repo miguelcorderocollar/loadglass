@@ -707,6 +707,60 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(snapshot.plugins.contains { $0.name == "opencode-fixture@1.0.0" && $0.sourceKind == .npm })
 }
 
+@Test func scannerClassifiesCodexManagedPluginCacheAndBindsBundledChildren() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-managed-cache-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fileManager.removeItem(at: root) }
+
+    let pluginRoot = root.appendingPathComponent(".codex/plugins/cache/openai-primary-runtime/spreadsheets/26.802.11031", isDirectory: true)
+    let skillRoot = pluginRoot.appendingPathComponent("skills/spreadsheets", isDirectory: true)
+    try fileManager.createDirectory(at: skillRoot, withIntermediateDirectories: true)
+    try Data("---\nname: spreadsheets\ndescription: Managed spreadsheet skill\n---\n".utf8)
+        .write(to: skillRoot.appendingPathComponent("SKILL.md"))
+
+    let snapshot = try InventoryScanner(
+        homeDirectory: root,
+        environment: ["CODEX_HOME": root.appendingPathComponent(".codex").path],
+        includeSystemSources: false
+    ).scan(workspaces: [])
+
+    let plugin = try #require(snapshot.plugins.first { $0.name == "spreadsheets" && $0.origin == .managed })
+    #expect(plugin.isInstalled)
+    #expect(plugin.isClientManaged)
+    #expect(plugin.marketplaceName == "openai-primary-runtime")
+    #expect(plugin.version == "26.802.11031")
+
+    let skill = try #require(snapshot.skills.first { $0.name == "spreadsheets" && $0.origin == .managed })
+    #expect(snapshot.activePlugins(containing: skill).contains { $0.id == plugin.id })
+    #expect(snapshot.bundledSkills(for: plugin).contains { $0.id == skill.id })
+}
+
+@Test func catalogRefreshSourcesAndGitHubAccountsRemainTokenFree() {
+    #expect(MarketplaceCatalogSource("openai/plugins") == .github(host: "github.com", owner: "openai", repository: "plugins"))
+    #expect(MarketplaceCatalogSource("https://github.com/openai/plugins.git") == .github(host: "github.com", owner: "openai", repository: "plugins"))
+    #expect(MarketplaceCatalogService.candidatePaths(for: .codex).contains(".agents/plugins/marketplace.json"))
+
+    let accounts = MarketplaceCatalogService.parseGitHubAccounts(data: Data(#"{"hosts":{"github.com":[{"login":"active-user","active":true,"tokenSource":"keyring"},{"login":"secondary","active":false}]}}"#.utf8))
+    #expect(accounts.map(\.login) == ["active-user", "secondary"])
+    #expect(accounts.first?.isActive == true)
+    #expect(!accounts.contains { $0.label.contains("token") })
+}
+
+@Test func refreshedCatalogEvidenceMergesWithoutCreatingInstalledPlugins() throws {
+    let registration = MarketplaceItem(name: "fixture-marketplace", client: .vscode, scope: .global, path: "/settings.json", source: "fixture-org/fixture-marketplace", isLocal: false, isRegistered: true)
+    let fetchedMarketplace = MarketplaceItem(name: "fixture-marketplace", owner: "fixture-org", version: "1.0.0", client: .vscode, scope: .global, path: "/remote/marketplace.json", source: "fixture-org/fixture-marketplace", pluginNames: ["catalog-plugin"], catalogLoaded: true, isLocal: false, isRegistered: true)
+    let fetchedPlugin = PluginItem(name: "catalog-plugin", primaryClient: .vscode, scope: .global, path: "/remote/marketplace.json", marketplaceName: "fixture-marketplace", source: "fixture-org/fixture-marketplace", sourceKind: .github, isInstalled: false)
+    let snapshot = InventorySnapshot(scannedAt: .now, skills: [], mcps: [], marketplaces: [registration], diagnostics: [], scannedSources: 1)
+
+    let refreshed = snapshot.merging(catalogs: [MarketplaceCatalogPayload(registration: registration, marketplace: fetchedMarketplace, plugins: [fetchedPlugin])])
+    let marketplace = try #require(refreshed.marketplaces.first)
+    let plugin = try #require(refreshed.plugins.first)
+    #expect(marketplace.catalogLoaded)
+    #expect(marketplace.catalogPluginCount == 1)
+    #expect(plugin.name == "catalog-plugin")
+    #expect(!plugin.isInstalled)
+}
+
 @Test func fingerprintsAndExportsRemainSecretInsensitive() throws {
     let parser = InventoryParser()
     let first = parser.makeMCPItem(

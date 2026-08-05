@@ -799,6 +799,9 @@ struct SettingsView: View {
             .padding(20)
             .tabItem { Label("General", systemImage: "gear") }
 
+            MarketplaceCatalogSettingsView(store: store)
+                .tabItem { Label("Marketplaces", systemImage: "shippingbox") }
+
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
@@ -855,14 +858,87 @@ struct SettingsView: View {
             Form {
                 LabeledContent("Version", value: BuildInfo.version)
                 LabeledContent("Build", value: BuildInfo.build)
-                Text("Runtime MCP probing, config editing, and network access are intentionally not part of this build. Static sources are shown with evidence and redaction instead.")
+                Text("Runtime MCP probing and config editing remain outside this build. Optional network access is limited to read-only marketplace catalog metadata after explicit opt-in.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             .padding(20)
             .tabItem { Label("Advanced", systemImage: "slider.horizontal.3") }
         }
-        .frame(width: 600, height: 420)
+        .frame(width: 620, height: 500)
+    }
+}
+
+private struct MarketplaceCatalogSettingsView: View {
+    @Bindable var store: InventoryStore
+
+    private var accountSelection: Binding<String> {
+        Binding(
+            get: { store.selectedGitHubAccountKey ?? "" },
+            set: { value in
+                store.selectGitHubAccount(store.githubAccounts.first { $0.id == value })
+            }
+        )
+    }
+
+    var body: some View {
+        Form {
+            Section("Read-only catalog refresh") {
+                Toggle(
+                    "Allow marketplace catalog refresh",
+                    isOn: Binding(
+                        get: { store.catalogRefreshEnabled },
+                        set: { store.setCatalogRefreshEnabled($0) }
+                    )
+                )
+                Text("Off by default. When enabled, the app fetches marketplace.json metadata only; it never installs, clones, imports, or executes plugin code.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button {
+                    store.refreshCatalogs()
+                } label: {
+                    Label(store.isRefreshingCatalogs ? "Refreshing…" : "Refresh known catalogs", systemImage: "arrow.clockwise")
+                }
+                .disabled(!store.catalogRefreshEnabled || store.isRefreshingCatalogs)
+            }
+
+            Section("GitHub CLI account") {
+                Text("Private GitHub catalogs use the selected, already-active account through read-only `gh api` calls. The app reads account names with `gh auth status`; it never asks for, stores, or displays a token or changes your gh login.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("Discover GitHub accounts") { store.discoverGitHubAccounts() }
+                if store.githubAccounts.isEmpty {
+                    Text("No accounts discovered yet. Public GitHub and URL catalogs do not require an account.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Picker("Account", selection: accountSelection) {
+                        Text("No selected account").tag("")
+                        ForEach(store.githubAccounts) { account in
+                            Text(account.label + (account.isActive ? " · active" : ""))
+                                .tag(account.id)
+                        }
+                    }
+                }
+            }
+
+            if let message = store.catalogRefreshMessage {
+                Section("Refresh status") {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+            }
+
+            Section("Boundary") {
+                Text("The refresh is intentionally catalog-only. Relative plugin sources remain catalog evidence until the client itself installs them locally; generic Git URLs are reported as unsupported rather than cloned.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .padding(12)
     }
 }
 

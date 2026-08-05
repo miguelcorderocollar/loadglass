@@ -22,6 +22,8 @@ final class InventoryStore {
     private static let favoriteSkillKey = "skills-mcp-visualizer.favorite-skill-paths"
     private static let favoriteMCPKey = "skills-mcp-visualizer.favorite-mcp-keys"
     private static let coworkRootKey = "skills-mcp-visualizer.authorized-cowork-skill-roots"
+    private static let catalogRefreshEnabledKey = "skills-mcp-visualizer.catalog-refresh-enabled"
+    private static let catalogGitHubAccountKey = "skills-mcp-visualizer.catalog-github-account"
 
     private let cacheRepository: any InventoryCachePersisting
     private(set) var snapshot: InventorySnapshot = .empty
@@ -31,6 +33,11 @@ final class InventoryStore {
     private(set) var automaticRescanMessage: String?
     private(set) var cacheSavedAt: Date?
     private(set) var scanProgress: InventoryScanProgress?
+    private(set) var catalogRefreshEnabled: Bool
+    private(set) var githubAccounts: [GitHubAccount] = []
+    private(set) var selectedGitHubAccountKey: String?
+    private(set) var isRefreshingCatalogs = false
+    private(set) var catalogRefreshMessage: String?
     var workspaces: [Workspace]
     var authorizedCoworkSkillRoots: [Workspace]
     private(set) var favoriteSkillPaths: Set<String>
@@ -46,6 +53,8 @@ final class InventoryStore {
         authorizedCoworkSkillRoots = Self.loadCoworkSkillRoots()
         favoriteSkillPaths = Set(UserDefaults.standard.stringArray(forKey: Self.favoriteSkillKey) ?? [])
         favoriteMCPKeys = Set(UserDefaults.standard.stringArray(forKey: Self.favoriteMCPKey) ?? [])
+        catalogRefreshEnabled = UserDefaults.standard.bool(forKey: Self.catalogRefreshEnabledKey)
+        selectedGitHubAccountKey = UserDefaults.standard.string(forKey: Self.catalogGitHubAccountKey)
         if let cached = cacheRepository.load() {
             cacheState = cached
             snapshot = cached.inventorySnapshot
@@ -86,6 +95,7 @@ final class InventoryStore {
         let workspaceSnapshot = workspaces
         let coworkRootSnapshot = authorizedCoworkSkillRoots
         let cacheSnapshot = cacheState
+        let catalogEvidenceSnapshot = snapshot
         scanProgress = InventoryScanProgress(completedSources: 0, totalSources: 1, currentSource: "Preparing known sources…")
         let progressHandler: @Sendable (InventoryScanProgress) -> Void = { [weak self] progress in
             Task { @MainActor [weak self] in
@@ -96,7 +106,7 @@ final class InventoryStore {
         os_signpost(.begin, log: signpostLog, name: "Inventory Scan", signpostID: signpostID)
         logger.info("Started read-only inventory scan for \(workspaceSnapshot.count, privacy: .public) workspaces and \(coworkRootSnapshot.count, privacy: .public) authorized Cowork roots")
 
-        scanTask = Task { [workspaceSnapshot, coworkRootSnapshot] in
+        scanTask = Task { [workspaceSnapshot, coworkRootSnapshot, catalogEvidenceSnapshot] in
             defer {
                 os_signpost(.end, log: signpostLog, name: "Inventory Scan", signpostID: signpostID)
                 isScanning = false
@@ -122,13 +132,14 @@ final class InventoryStore {
                     worker.cancel()
                 }
                 try Task.checkCancellation()
-                snapshot = result
+                let resultWithCatalogs = result.mergingCatalogEvidence(from: catalogEvidenceSnapshot)
+                snapshot = resultWithCatalogs
                 scanProgress = nil
                 let duration = Date().timeIntervalSince(startedAt)
                 lastScanDuration = duration
                 automaticRescanMessage = nil
                 do {
-                    try cacheRepository.save(snapshot: result, lastScanDuration: duration)
+                    try cacheRepository.save(snapshot: resultWithCatalogs, lastScanDuration: duration)
                     cacheState = cacheRepository.load()
                     cacheSavedAt = .now
                 } catch {
@@ -148,6 +159,68 @@ final class InventoryStore {
     func cancelScan() {
         guard isScanning else { return }
         scanTask?.cancel()
+    }
+
+    func setCatalogRefreshEnabled(_ enabled: Bool) {
+        catalogRefreshEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.catalogRefreshEnabledKey)
+        if !enabled {
+            catalogRefreshMessage = "Marketplace catalog refresh is disabled."
+        }
+    }
+
+    func selectGitHubAccount(_ account: GitHubAccount?) {
+        selectedGitHubAccountKey = account?.id
+        UserDefaults.standard.set(account?.id, forKey: Self.catalogGitHubAccountKey)
+    }
+
+    func discoverGitHubAccounts() {
+        catalogRefreshMessage = "Checking GitHub CLI account status…"
+        Task { [weak self] in
+            let accounts = await MarketplaceCatalogService().discoverGitHubAccounts()
+            guard let self else { return }
+            githubAccounts = accounts
+            if let selectedGitHubAccountKey, !accounts.contains(where: { $0.id == selectedGitHubAccountKey }) {
+                selectGitHubAccount(nil)
+            }
+            catalogRefreshMessage = accounts.isEmpty
+                ? "No GitHub CLI accounts were found. Public URL catalogs can still be refreshed when enabled."
+                : "Found " + String(accounts.count) + " GitHub CLI account" + (accounts.count == 1 ? "" : "s") + "."
+        }
+    }
+
+    func refreshCatalogs() {
+        guard catalogRefreshEnabled else {
+            catalogRefreshMessage = "Enable read-only catalog refresh in Settings first."
+            return
+        }
+        guard !isRefreshingCatalogs else { return }
+        let remoteMarketplaces = snapshot.marketplaces.filter { !$0.isLocal && $0.source != nil }
+        guard !remoteMarketplaces.isEmpty else {
+            catalogRefreshMessage = "No registered remote marketplace sources were found in the current inventory."
+            return
+        }
+
+        isRefreshingCatalogs = true
+        catalogRefreshMessage = "Refreshing catalog metadata…"
+        let selectedAccount = githubAccounts.first { $0.id == selectedGitHubAccountKey }
+        Task { [weak self] in
+            let report = await MarketplaceCatalogService().refresh(marketplaces: remoteMarketplaces, selectedGitHubAccount: selectedAccount)
+            guard let self else { return }
+            defer { isRefreshingCatalogs = false }
+            let refreshedSnapshot = snapshot.merging(catalogs: report.catalogs)
+            snapshot = refreshedSnapshot
+            do {
+                try cacheRepository.save(snapshot: refreshedSnapshot, lastScanDuration: lastScanDuration)
+                cacheState = cacheRepository.load()
+                cacheSavedAt = .now
+            } catch {
+                scanError = "Catalogs refreshed, but the sanitized cache could not be saved: " + error.localizedDescription
+            }
+            let success = report.catalogs.count
+            let summary = "Refreshed " + String(success) + " catalog" + (success == 1 ? "" : "s") + "."
+            catalogRefreshMessage = ([summary] + report.messages).joined(separator: " ")
+        }
     }
 
     func clearCachedInventory() {

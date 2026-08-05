@@ -5,10 +5,13 @@ struct SkillBrowserView: View {
     @Binding var clientFilter: AgentClient?
     @SceneStorage("skills-mcp-visualizer.skills-search") private var search = ""
     @SceneStorage("skills-mcp-visualizer.skills-scope") private var scopeRaw = ""
+    @SceneStorage("skills-mcp-visualizer.skills-origin") private var originRaw = ""
     @SceneStorage("skills-mcp-visualizer.skills-favorites-only") private var favoritesOnly = false
     @State private var selectedSkillID: UUID?
+    @State private var expandedPluginGroups: Set<String> = []
 
     private var selectedScope: InventoryScope? { scopeRaw.isEmpty ? nil : InventoryScope(rawValue: scopeRaw) }
+    private var selectedOrigin: InventoryOriginFilter? { originRaw.isEmpty ? nil : InventoryOriginFilter(rawValue: originRaw) }
 
     private var scopeBinding: Binding<InventoryScope?> {
         Binding(
@@ -17,11 +20,19 @@ struct SkillBrowserView: View {
         )
     }
 
+    private var originBinding: Binding<InventoryOriginFilter?> {
+        Binding(
+            get: { selectedOrigin },
+            set: { originRaw = $0?.rawValue ?? "" }
+        )
+    }
+
     private var items: [SkillItem] {
         store.snapshot.skills.filter { item in
             let matchesSearch = search.isEmpty || item.name.localizedCaseInsensitiveContains(search) || item.summary.localizedCaseInsensitiveContains(search) || item.path.localizedCaseInsensitiveContains(search)
             let matchesClient = clientFilter.map { item.supports($0) } ?? true
-            return matchesSearch && matchesClient && (selectedScope == nil || item.scope == selectedScope) && (!favoritesOnly || store.isFavorite(item))
+            let matchesOrigin = selectedOrigin?.matches(item.origin) ?? true
+            return matchesSearch && matchesClient && (selectedScope == nil || item.scope == selectedScope) && matchesOrigin && (!favoritesOnly || store.isFavorite(item))
         }
         .sorted { left, right in
             let leftPinned = store.isFavorite(left)
@@ -34,12 +45,28 @@ struct SkillBrowserView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                InventoryFilterBar(client: $clientFilter, scope: scopeBinding, favoritesOnly: $favoritesOnly)
+                InventoryFilterBar(client: $clientFilter, scope: scopeBinding, favoritesOnly: $favoritesOnly, origin: originBinding)
                 List(selection: $selectedSkillID) {
-                    ForEach(items) { item in
-                        SkillRow(item: item, favorite: store.isFavorite(item))
-                            .tag(item.id)
-                            .contextMenu { SkillActions(skill: item, store: store) }
+                    ForEach(pluginGroups) { group in
+                        DisclosureGroup(isExpanded: expansionBinding(for: group.id)) {
+                            ForEach(group.skills) { item in
+                                SkillRow(item: item, favorite: store.isFavorite(item))
+                                    .tag(item.id)
+                                    .contextMenu { SkillActions(skill: item, store: store) }
+                            }
+                        } label: {
+                            SkillPluginGroupRow(plugin: group.plugin, skillCount: group.skills.count)
+                        }
+                    }
+
+                    if !standaloneItems.isEmpty {
+                        Section("Standalone skills") {
+                            ForEach(standaloneItems) { item in
+                                SkillRow(item: item, favorite: store.isFavorite(item))
+                                    .tag(item.id)
+                                    .contextMenu { SkillActions(skill: item, store: store) }
+                            }
+                        }
                     }
                 }
                 .listStyle(.inset)
@@ -61,6 +88,74 @@ struct SkillBrowserView: View {
         guard let selectedSkillID else { return nil }
         return items.first { $0.id == selectedSkillID } ?? store.snapshot.skills.first { $0.id == selectedSkillID }
     }
+
+    private var pluginGroups: [SkillPluginGroup] {
+        var assigned = Set<UUID>()
+        return store.snapshot.plugins
+            .filter(\.isActive)
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            .compactMap { plugin in
+                let skills = items.filter { skill in
+                    !assigned.contains(skill.id) && store.snapshot.activePlugins(containing: skill).contains { $0.id == plugin.id }
+                }
+                guard !skills.isEmpty else { return nil }
+                assigned.formUnion(skills.map(\.id))
+                return SkillPluginGroup(plugin: plugin, skills: skills)
+            }
+    }
+
+    private var standaloneItems: [SkillItem] {
+        let grouped = Set(pluginGroups.flatMap { $0.skills.map(\.id) })
+        return items.filter { !grouped.contains($0.id) }
+    }
+
+    private func expansionBinding(for id: String) -> Binding<Bool> {
+        Binding(
+            get: { expandedPluginGroups.contains(id) },
+            set: { isExpanded in
+                if isExpanded {
+                    expandedPluginGroups.insert(id)
+                } else {
+                    expandedPluginGroups.remove(id)
+                }
+            }
+        )
+    }
+}
+
+private struct SkillPluginGroup: Identifiable {
+    let plugin: PluginItem
+    let skills: [SkillItem]
+
+    var id: String { plugin.fingerprint }
+}
+
+private struct SkillPluginGroupRow: View {
+    let plugin: PluginItem
+    let skillCount: Int
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "puzzlepiece.extension")
+                .foregroundStyle(plugin.isClientManaged ? .orange : .purple)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(plugin.name).font(.headline)
+                HStack(spacing: 7) {
+                    Text(String(skillCount) + " skill" + (skillCount == 1 ? "" : "s"))
+                    Text(plugin.isClientManaged ? "Client-managed" : "Plugin-bundled")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if let marketplace = plugin.marketplaceName {
+                Text(marketplace).font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(plugin.name + ", " + String(skillCount) + " bundled skills, " + (plugin.isClientManaged ? "client-managed" : "plugin-bundled"))
+    }
 }
 
 private struct SkillRow: View {
@@ -81,6 +176,7 @@ private struct SkillRow: View {
                     CompatibleClientLogos(clients: item.compatibleClients)
                     ScopeBadge(scope: item.scope)
                     StatusBadge(status: item.status)
+                    OriginBadge(origin: item.origin)
                     if let version = item.version { Text("v\(version)").font(.caption).foregroundStyle(.secondary) }
                 }
             }
@@ -121,6 +217,7 @@ private struct SkillDetailView: View {
                             ClientBadge(client: skill.primaryClient)
                             CompatibleClientLogos(clients: skill.compatibleClients, logoSize: 18, showsLabel: true)
                             StatusBadge(status: skill.status, emphasis: true)
+                            OriginBadge(origin: skill.origin)
                         }
                     }
                     Spacer()
@@ -137,7 +234,7 @@ private struct SkillDetailView: View {
                         MetadataRow(label: "Scope", value: skill.scope.rawValue)
                         MetadataRow(label: "Version", value: skill.version ?? "Not declared")
                         MetadataRow(label: "Status", value: skill.status.rawValue)
-                        MetadataRow(label: "Origin", value: skill.origin.rawValue)
+                        MetadataRow(label: "Origin", value: skill.origin.displayName)
                         MetadataRow(label: "Fingerprint", value: skill.fingerprint)
                         MetadataRow(label: "Symlink", value: skill.isSymlink ? "Yes" : "No")
                         MetadataRow(label: "Canonical Target", value: skill.canonicalPath)
@@ -174,7 +271,7 @@ private struct SkillDetailView: View {
                         MetadataRow(label: "Discovered path", value: skill.path)
                         MetadataRow(label: "Canonical target", value: skill.canonicalPath)
                         MetadataRow(label: "Symlink", value: skill.isSymlink ? "Yes — target tracked" : "No")
-                        MetadataRow(label: "Origin", value: skill.origin.rawValue)
+                        MetadataRow(label: "Origin", value: skill.origin.displayName)
                         if let source = skill.sourceHint {
                             MetadataRow(label: "Source", value: source)
                         }

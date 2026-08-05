@@ -24,3 +24,17 @@ struct StatusBadge: View {
         }
     }
 }
+
+struct OriginBadge: View {
+    let origin: InventoryOrigin
+
+    var body: some View {
+        Label(origin.displayName, systemImage: origin.symbolName)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(origin == .managed ? .orange : .secondary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background((origin == .managed ? Color.orange : Color.secondary).opacity(0.13), in: Capsule())
+            .accessibilityLabel("Origin: (origin.displayName)")
+    }
+}

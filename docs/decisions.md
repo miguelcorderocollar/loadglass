@@ -116,6 +116,12 @@ The first executable is a native SwiftPM macOS app named `SkillsMCPVisualizer` w
 
 The scanner reads known global and explicit-workspace locations for Codex, Claude Code, GitHub Copilot, VS Code, Cursor, and OpenCode. It recognizes `SKILL.md` frontmatter plus JSON, JSONC, and a deliberately limited TOML MCP subset. It does not execute commands or make network requests. The review build now includes representative parser fixtures, environment overrides, client-specific static precedence, adapter loadability diagnostics, and sanitized deterministic fingerprints; it still labels its role as inventory rather than authoritative runtime state.
 
+## ADR-015: Marketplace refresh is a separate opt-in catalog reader
+
+Status: accepted.
+
+Local scanning remains offline. A separate catalog service can be enabled explicitly from Settings to fetch only registered `marketplace.json` metadata. Public URL/GitHub sources use read-only HTTP; private GitHub sources use `gh api` only when the user selects an already-active `gh` account. Account discovery uses `gh auth status --json hosts`, and the app never reads or persists a token, changes `gh` authentication state, clones a repository, installs a package, or executes plugin code. Refreshed catalog entries are merged into the sanitized snapshot as catalog-only evidence.
+
 ## ADR-014: Skill compatibility is a client relationship, not a scope
 
 Status: accepted.

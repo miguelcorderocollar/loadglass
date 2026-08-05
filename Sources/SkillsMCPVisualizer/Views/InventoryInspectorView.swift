@@ -29,7 +29,7 @@ struct InventoryInspectorView: View {
                 if let lastScanDuration {
                     InspectorRow(label: "Duration", value: lastScanDuration.formatted(.number.precision(.fractionLength(2))) + " s")
                 }
-                Text("Static inventory is read-only and unverified. Plugin code is never executed, and no MCP command, remote endpoint, or marketplace catalog is contacted.")
+                Text("Static inventory is read-only and unverified. Plugin code is never executed. Marketplace catalogs are contacted only after the explicit opt-in in Settings.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

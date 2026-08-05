@@ -6,6 +6,7 @@ struct PluginBrowserView: View {
     @SceneStorage("skills-mcp-visualizer.plugin-mode") private var modeRaw = PluginBrowserMode.plugins.rawValue
     @SceneStorage("skills-mcp-visualizer.plugin-client") private var clientRaw = ""
     @SceneStorage("skills-mcp-visualizer.plugin-scope") private var scopeRaw = ""
+    @SceneStorage("skills-mcp-visualizer.plugin-origin") private var originRaw = ""
     @SceneStorage("skills-mcp-visualizer.plugin-marketplace") private var marketplaceRaw = ""
     @SceneStorage("skills-mcp-visualizer.plugin-capability") private var capabilityRaw = ""
     @SceneStorage("skills-mcp-visualizer.plugin-show-catalog") private var showCatalogEntries = false
@@ -24,6 +25,10 @@ struct PluginBrowserView: View {
         scopeRaw.isEmpty ? nil : InventoryScope(rawValue: scopeRaw)
     }
 
+    private var selectedOrigin: InventoryOriginFilter? {
+        originRaw.isEmpty ? nil : InventoryOriginFilter(rawValue: originRaw)
+    }
+
     private var selectedCapability: PluginCapability? {
         capabilityRaw.isEmpty ? nil : PluginCapability(rawValue: capabilityRaw)
     }
@@ -40,11 +45,12 @@ struct PluginBrowserView: View {
             ].joined(separator: " ").localizedCaseInsensitiveContains(normalizedQuery)
             let matchesClient = selectedClient.map(plugin.supports) ?? true
             let matchesScope = selectedScope.map { plugin.scope == $0 } ?? true
+            let matchesOrigin = selectedOrigin?.matches(plugin.origin) ?? true
             let matchesMarketplace = marketplaceRaw.isEmpty
                 || (marketplaceRaw == "__direct__" ? plugin.marketplaceName == nil : plugin.marketplaceName == marketplaceRaw)
             let matchesCapability = selectedCapability.map { plugin.capabilities.contains($0) } ?? true
             let matchesInstallState = showCatalogEntries || plugin.isInstalled
-            return matchesQuery && matchesClient && matchesScope && matchesMarketplace && matchesCapability && matchesInstallState
+            return matchesQuery && matchesClient && matchesScope && matchesOrigin && matchesMarketplace && matchesCapability && matchesInstallState
         }
         .sorted { left, right in
             if left.isInstalled != right.isInstalled { return left.isInstalled }
@@ -85,6 +91,7 @@ struct PluginBrowserView: View {
                 mode: modeBinding,
                 client: clientBinding,
                 scope: scopeBinding,
+                origin: originBinding,
                 marketplace: marketplaceBinding,
                 capability: capabilityBinding,
                 marketplaceNames: marketplaceNames,
@@ -235,6 +242,10 @@ struct PluginBrowserView: View {
         Binding(get: { selectedScope }, set: { scopeRaw = $0?.rawValue ?? "" })
     }
 
+    private var originBinding: Binding<InventoryOriginFilter?> {
+        Binding(get: { selectedOrigin }, set: { originRaw = $0?.rawValue ?? "" })
+    }
+
     private var marketplaceBinding: Binding<String?> {
         Binding(get: { marketplaceRaw.isEmpty ? nil : marketplaceRaw }, set: { marketplaceRaw = $0 ?? "" })
     }
@@ -261,6 +272,7 @@ private struct PluginFilterBar: View {
     @Binding var mode: PluginBrowserMode
     @Binding var client: AgentClient?
     @Binding var scope: InventoryScope?
+    @Binding var origin: InventoryOriginFilter?
     @Binding var marketplace: String?
     @Binding var capability: PluginCapability?
     let marketplaceNames: [String]
@@ -298,6 +310,16 @@ private struct PluginFilterBar: View {
                 }
                 .labelsHidden()
                 .frame(width: 130)
+
+                Picker("Origin", selection: $origin) {
+                    Text("All origins").tag(InventoryOriginFilter?.none)
+                    Divider()
+                    ForEach(InventoryOriginFilter.allCases) { filter in
+                        Text(filter.rawValue).tag(InventoryOriginFilter?.some(filter))
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 155)
 
                 Picker("Marketplace", selection: $marketplace) {
                     Text("All marketplaces").tag(String?.none)
@@ -356,6 +378,14 @@ private struct PluginRow: View {
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(.quaternary, in: Capsule())
+                    if plugin.isClientManaged {
+                        Text("Client-managed")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.13), in: Capsule())
+                    }
                 }
                 Text(plugin.primaryClient.rawValue + (plugin.marketplaceName.map { " · \($0)" } ?? "Direct/local"))
                     .font(.caption)
@@ -363,6 +393,7 @@ private struct PluginRow: View {
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     StatusBadge(status: plugin.status)
+                    OriginBadge(origin: plugin.origin)
                     if let version = plugin.version { Text("v\(version)").font(.caption2).foregroundStyle(.secondary) }
                     if !plugin.capabilities.isEmpty {
                         Text(plugin.capabilities.map(\.rawValue).joined(separator: " · "))
@@ -375,7 +406,7 @@ private struct PluginRow: View {
         }
         .padding(.vertical, 3)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Plugin \(plugin.name), \(plugin.status.rawValue), \(plugin.isInstalled ? "installed" : "catalog entry")")
+        .accessibilityLabel("Plugin \(plugin.name), \(plugin.status.rawValue), \(plugin.isInstalled ? "installed" : "catalog entry"), \(plugin.origin.displayName)")
     }
 }
 
@@ -438,6 +469,7 @@ private struct PluginDetail: View {
                         DetailLine(label: "Version", value: plugin.version ?? "Not declared")
                         DetailLine(label: "Marketplace", value: plugin.marketplaceName ?? "Direct/local")
                         DetailLine(label: "Source kind", value: plugin.sourceKind.rawValue)
+                        DetailLine(label: "Origin", value: plugin.origin.displayName)
                         DetailLine(label: "State", value: plugin.isActive ? "Installed and active" : (plugin.isInstalled ? "Installed but disabled" : "Catalog entry only"))
                     }
                     .padding(4)

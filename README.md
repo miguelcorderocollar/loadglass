@@ -2,7 +2,7 @@
 
 A native macOS app for inspecting locally installed AI-client skills and MCP configuration in a single, privacy-conscious inventory.
 
-The app reads local configuration, plugin manifests/catalogs, and `SKILL.md` metadata. It does not execute plugin or MCP code, send network traffic, or persist raw secret values.
+The app reads local configuration, plugin manifests/catalogs, and `SKILL.md` metadata. It never executes plugin or MCP code or persists raw secret values. Marketplace catalog refresh is a separate, opt-in read-only action in Settings.
 
 ## Requirements
 

@@ -12,20 +12,20 @@ extension InventorySnapshot {
     func bundledSkills(for plugin: PluginItem) -> [SkillItem] {
         guard plugin.isActive else { return [] }
         return skills
-            .filter { $0.origin == .plugin && contains($0.path, inside: plugin.path) }
+            .filter { ($0.origin == .plugin || $0.origin == .managed) && contains($0.path, inside: plugin.path) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     func bundledMCPs(for plugin: PluginItem) -> [MCPItem] {
         guard plugin.isActive else { return [] }
         return mcps
-            .filter { $0.origin == .plugin && contains($0.path, inside: plugin.path) }
+            .filter { ($0.origin == .plugin || $0.origin == .managed) && contains($0.path, inside: plugin.path) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     private func activePlugins(containingPath path: String) -> [PluginItem] {
         plugins
-            .filter { $0.isActive && $0.origin == .plugin && contains(path, inside: $0.path) }
+            .filter { $0.isActive && ($0.origin == .plugin || $0.origin == .managed) && contains(path, inside: $0.path) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 

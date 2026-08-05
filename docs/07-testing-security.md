@@ -149,6 +149,7 @@ Each fixture records:
 ## Mandatory MVP controls
 
 - No process launch or network request from discovery/scanning modules.
+- Catalog refresh is isolated from discovery/scanning, disabled by default, and limited to explicit read-only marketplace metadata requests.
 - Source files opened read-only.
 - Explicit bounded known roots and selected workspaces.
 - Symlink resolution and escape diagnostics before reading targets.

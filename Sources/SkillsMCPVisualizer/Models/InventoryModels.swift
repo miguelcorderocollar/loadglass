@@ -82,6 +82,32 @@ enum InventoryOrigin: String, Codable, CaseIterable, Hashable, Sendable {
         case .unknown: "questionmark"
         }
     }
+
+    var displayName: String {
+        self == .managed ? "Client-managed" : rawValue
+    }
+}
+
+enum InventoryOriginFilter: String, CaseIterable, Identifiable, Sendable {
+    case clientManaged = "Client-managed"
+    case pluginBundled = "Plugin-bundled"
+    case native = "Native / standalone"
+    case other = "Other evidence"
+
+    var id: String { rawValue }
+
+    func matches(_ origin: InventoryOrigin) -> Bool {
+        switch self {
+        case .clientManaged:
+            origin == .managed
+        case .pluginBundled:
+            origin == .plugin
+        case .native:
+            origin == .native || origin == .compatibility || origin == .installer
+        case .other:
+            ![.managed, .plugin, .native, .compatibility, .installer].contains(origin)
+        }
+    }
 }
 
 enum ArtifactStatus: String, Codable, Sendable {
@@ -209,6 +235,8 @@ struct PluginItem: Identifiable, Hashable, Sendable {
     var isActive: Bool {
         isInstalled && enabled != false && status == .available
     }
+
+    var isClientManaged: Bool { origin == .managed }
 
     func supports(_ client: AgentClient) -> Bool {
         primaryClient == client || compatibleClients.contains(client)
@@ -430,6 +458,8 @@ struct SkillItem: Identifiable, Hashable, Sendable {
     func supports(_ client: AgentClient) -> Bool {
         primaryClient == client || compatibleClients.contains(client)
     }
+
+    var isClientManaged: Bool { origin == .managed }
 }
 
 enum MCPTransport: String, Codable, Hashable, Sendable {
@@ -536,6 +566,8 @@ struct MCPItem: Identifiable, Hashable, Sendable {
             fingerprint: fingerprint
         )
     }
+
+    var isClientManaged: Bool { origin == .managed }
 }
 
 enum DiagnosticSeverity: String, CaseIterable, Sendable {

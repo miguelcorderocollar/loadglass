@@ -70,7 +70,7 @@ struct MCPDetailView: View {
                         MCPMetadataRow(label: "Status", value: item.status.rawValue)
                         MCPMetadataRow(label: "Client", value: item.client.rawValue)
                         MCPMetadataRow(label: "Scope", value: item.scope.rawValue)
-                        MCPMetadataRow(label: "Origin", value: item.origin.rawValue)
+                        MCPMetadataRow(label: "Origin", value: item.origin.displayName)
                         MCPMetadataRow(label: "Fingerprint", value: item.fingerprint)
                         if let workspaceName = item.workspaceName { MCPMetadataRow(label: "Workspace", value: workspaceName) }
                         MCPMetadataRow(label: "Occurrences", value: "\(occurrences.count)")
