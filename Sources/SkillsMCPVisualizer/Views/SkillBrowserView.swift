@@ -10,6 +10,7 @@ struct SkillBrowserView: View {
     @SceneStorage("skills-mcp-visualizer.skills-favorites-only") private var favoritesOnly = false
     @State private var selectedSkillID: UUID?
     @State private var expandedPluginGroups: Set<String> = []
+    @State private var expandedWorkspaceGroups: Set<String> = []
 
     private var mode: SkillBrowserMode {
         SkillBrowserMode(rawValue: modeRaw) ?? .all
@@ -38,7 +39,7 @@ struct SkillBrowserView: View {
 
     var body: some View {
         let content = makeContent()
-        let selectedSkill = selectedSkill(in: content.items)
+        let selectedSkill = selectedSkill(in: content.visibleItems)
         let indexReady = store.skillBrowserIndex.isReady(for: store.snapshot)
 
         return HStack(spacing: 0) {
@@ -47,7 +48,7 @@ struct SkillBrowserView: View {
                 InventoryFilterBar(client: $clientFilter, scope: scopeBinding, favoritesOnly: $favoritesOnly, origin: originBinding)
                 if indexReady {
                     List(selection: $selectedSkillID) {
-                        if mode != .standalone {
+                        if mode == .all || mode == .plugins {
                             ForEach(content.pluginGroups) { group in
                                 DisclosureGroup(isExpanded: expansionBinding(for: group.id)) {
                                     ForEach(group.skills) { item in
@@ -61,7 +62,7 @@ struct SkillBrowserView: View {
                             }
                         }
 
-                        if mode != .plugins && !content.standaloneItems.isEmpty {
+                        if (mode == .all || mode == .standalone) && !content.standaloneItems.isEmpty {
                             Section("Standalone skills") {
                                 ForEach(content.standaloneItems) { item in
                                     SkillRow(item: item, favorite: store.isFavorite(item))
@@ -70,10 +71,26 @@ struct SkillBrowserView: View {
                                 }
                             }
                         }
+
+                        if (mode == .all || mode == .workspaces) && !content.workspaceGroups.isEmpty {
+                            Section("Workspace skills") {
+                                ForEach(content.workspaceGroups) { group in
+                                    DisclosureGroup(isExpanded: workspaceExpansionBinding(for: group.id)) {
+                                        ForEach(group.skills) { item in
+                                            SkillRow(item: item, favorite: store.isFavorite(item))
+                                                .tag(item.id)
+                                                .contextMenu { SkillActions(skill: item, store: store) }
+                                        }
+                                    } label: {
+                                        SkillWorkspaceGroupRow(workspaceName: group.workspaceName, skillCount: group.skills.count)
+                                    }
+                                }
+                            }
+                        }
                     }
                     .listStyle(.inset)
                     .overlay {
-                        EmptyState(count: content.items.count, title: "No skills match", message: "Adjust the filters, add a workspace, or check that skill folders contain SKILL.md.", symbol: "sparkles")
+                        EmptyState(count: content.visibleItems.count, title: "No skills match", message: "Adjust the filters, add a workspace, or check that skill folders contain SKILL.md.", symbol: "sparkles")
                     }
                 } else {
                     VStack(spacing: 10) {
@@ -124,7 +141,8 @@ struct SkillBrowserView: View {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         var skillsByPluginID: [UUID: [SkillItem]] = [:]
         var standaloneItems: [SkillItem] = []
-        for item in filteredItems {
+        let workspaceItems = filteredItems.filter { $0.scope == .workspace }
+        for item in filteredItems where item.scope != .workspace {
             if let pluginID = index.pluginIDBySkillID[item.id] {
                 skillsByPluginID[pluginID, default: []].append(item)
             } else {
@@ -136,7 +154,17 @@ struct SkillBrowserView: View {
             guard !skills.isEmpty else { return nil }
             return SkillPluginGroup(plugin: plugin, skills: skills)
         }
-        return SkillBrowserContent(items: filteredItems, pluginGroups: groups, standaloneItems: standaloneItems)
+        let workspaceGroups = Dictionary(grouping: workspaceItems) { $0.workspaceName ?? "Workspace" }
+            .map { SkillWorkspaceGroup(workspaceName: $0.key, skills: $0.value) }
+            .sorted { $0.workspaceName.localizedStandardCompare($1.workspaceName) == .orderedAscending }
+        let visibleItems: [SkillItem]
+        switch mode {
+        case .all: visibleItems = filteredItems
+        case .plugins: visibleItems = groups.flatMap(\.skills)
+        case .standalone: visibleItems = standaloneItems
+        case .workspaces: visibleItems = workspaceItems
+        }
+        return SkillBrowserContent(visibleItems: visibleItems, pluginGroups: groups, standaloneItems: standaloneItems, workspaceGroups: workspaceGroups)
     }
 
     private func selectedSkill(in items: [SkillItem]) -> SkillItem? {
@@ -156,18 +184,33 @@ struct SkillBrowserView: View {
             }
         )
     }
+
+    private func workspaceExpansionBinding(for id: String) -> Binding<Bool> {
+        Binding(
+            get: { expandedWorkspaceGroups.contains(id) },
+            set: { isExpanded in
+                if isExpanded {
+                    expandedWorkspaceGroups.insert(id)
+                } else {
+                    expandedWorkspaceGroups.remove(id)
+                }
+            }
+        )
+    }
 }
 
 private struct SkillBrowserContent {
-    let items: [SkillItem]
+    let visibleItems: [SkillItem]
     let pluginGroups: [SkillPluginGroup]
     let standaloneItems: [SkillItem]
+    let workspaceGroups: [SkillWorkspaceGroup]
 }
 
 private enum SkillBrowserMode: String, CaseIterable, Identifiable {
     case all = "All"
     case plugins = "Plugins"
     case standalone = "Standalone"
+    case workspaces = "Workspace"
 
     var id: String { rawValue }
 }
@@ -184,7 +227,7 @@ private struct SkillModeFilterBar: View {
                 }
             }
             .pickerStyle(.segmented)
-            .frame(width: 255)
+            .frame(width: 330)
             if isPreparing {
                 ProgressView()
                     .controlSize(.small)
@@ -206,6 +249,13 @@ private struct SkillPluginGroup: Identifiable {
     let skills: [SkillItem]
 
     var id: String { plugin.fingerprint }
+}
+
+private struct SkillWorkspaceGroup: Identifiable {
+    let workspaceName: String
+    let skills: [SkillItem]
+
+    var id: String { workspaceName }
 }
 
 private struct SkillPluginGroupRow: View {
@@ -233,6 +283,28 @@ private struct SkillPluginGroupRow: View {
         .padding(.vertical, 3)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(plugin.name + ", " + String(skillCount) + " bundled skills, " + (plugin.isClientManaged ? "client-managed" : "plugin-bundled"))
+    }
+}
+
+private struct SkillWorkspaceGroupRow: View {
+    let workspaceName: String
+    let skillCount: Int
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "folder")
+                .foregroundStyle(.green)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(workspaceName).font(.headline)
+                Text(String(skillCount) + " skill" + (skillCount == 1 ? "" : "s"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(workspaceName + ", " + String(skillCount) + " workspace skills")
     }
 }
 
