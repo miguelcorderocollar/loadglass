@@ -22,6 +22,7 @@ final class InventoryStore {
     private static let favoriteSkillKey = "skills-mcp-visualizer.favorite-skill-paths"
     private static let favoriteMCPKey = "skills-mcp-visualizer.favorite-mcp-keys"
     private static let coworkRootKey = "skills-mcp-visualizer.authorized-cowork-skill-roots"
+    private static let developerFolderScanEnabledKey = "skills-mcp-visualizer.developer-folder-scan-enabled"
     private static let catalogRefreshEnabledKey = "skills-mcp-visualizer.catalog-refresh-enabled"
     private static let catalogGitHubAccountKey = "skills-mcp-visualizer.catalog-github-account"
 
@@ -44,6 +45,7 @@ final class InventoryStore {
     private(set) var catalogRefreshProgress: MarketplaceCatalogRefreshProgress?
     private(set) var catalogRefreshOutcomes: [MarketplaceCatalogRefreshOutcome] = []
     private(set) var catalogRefreshMessages: [String] = []
+    private(set) var developerFolderScanEnabled: Bool
     var workspaces: [Workspace]
     var authorizedCoworkSkillRoots: [Workspace]
     private(set) var favoriteSkillPaths: Set<String>
@@ -58,6 +60,9 @@ final class InventoryStore {
         self.cacheRepository = cacheRepository
         workspaces = Self.loadWorkspaces()
         authorizedCoworkSkillRoots = Self.loadCoworkSkillRoots()
+        let defaultDeveloperFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Developer", isDirectory: true)
+        developerFolderScanEnabled = UserDefaults.standard.object(forKey: Self.developerFolderScanEnabledKey) as? Bool
+            ?? FileManager.default.fileExists(atPath: defaultDeveloperFolder.path)
         favoriteSkillPaths = Set(UserDefaults.standard.stringArray(forKey: Self.favoriteSkillKey) ?? [])
         favoriteMCPKeys = Set(UserDefaults.standard.stringArray(forKey: Self.favoriteMCPKey) ?? [])
         catalogRefreshEnabled = UserDefaults.standard.bool(forKey: Self.catalogRefreshEnabledKey)
@@ -102,6 +107,7 @@ final class InventoryStore {
         let startedAt = Date()
         let workspaceSnapshot = workspaces
         let coworkRootSnapshot = authorizedCoworkSkillRoots
+        let developerRootSnapshot = developerFolderScanEnabled ? developerFolderURL : nil
         let cacheSnapshot = cacheState
         let catalogEvidenceSnapshot = snapshot
         scanProgress = InventoryScanProgress(completedSources: 0, totalSources: 1, currentSource: "Preparing known sources…")
@@ -112,9 +118,10 @@ final class InventoryStore {
         }
         let signpostID = OSSignpostID(log: signpostLog)
         os_signpost(.begin, log: signpostLog, name: "Inventory Scan", signpostID: signpostID)
-        logger.info("Started read-only inventory scan for \(workspaceSnapshot.count, privacy: .public) workspaces and \(coworkRootSnapshot.count, privacy: .public) authorized Cowork roots")
+        let developerScanState = developerRootSnapshot == nil ? "off" : "on"
+        logger.info("Started read-only inventory scan for \(workspaceSnapshot.count, privacy: .public) selected workspaces, Developer folder scanning \(developerScanState, privacy: .public), and \(coworkRootSnapshot.count, privacy: .public) authorized Cowork roots")
 
-        scanTask = Task { [workspaceSnapshot, coworkRootSnapshot, catalogEvidenceSnapshot] in
+        scanTask = Task { [workspaceSnapshot, coworkRootSnapshot, developerRootSnapshot, catalogEvidenceSnapshot] in
             defer {
                 os_signpost(.end, log: signpostLog, name: "Inventory Scan", signpostID: signpostID)
                 isScanning = false
@@ -130,6 +137,7 @@ final class InventoryStore {
                     try InventoryScanner().scan(
                         workspaces: workspaceSnapshot,
                         authorizedCoworkSkillRoots: coworkRootSnapshot,
+                        developerRoot: developerRootSnapshot,
                         cache: cacheSnapshot,
                         progress: progressHandler
                     )
@@ -169,6 +177,17 @@ final class InventoryStore {
     func cancelScan() {
         guard isScanning else { return }
         scanTask?.cancel()
+    }
+
+    var developerFolderURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Developer", isDirectory: true)
+    }
+
+    func setDeveloperFolderScanEnabled(_ enabled: Bool) {
+        guard developerFolderScanEnabled != enabled else { return }
+        developerFolderScanEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.developerFolderScanEnabledKey)
+        scan()
     }
 
     private func prepareSkillBrowserIndex(for snapshot: InventorySnapshot) {

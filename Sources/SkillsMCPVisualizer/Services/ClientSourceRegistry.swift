@@ -186,11 +186,11 @@ struct ClientSourceRegistry: Sendable {
     func projectSkillSources(roots: [URL]) -> [ClientSkillSource] {
         roots.flatMap { ancestor in
             [
-                ClientSkillSource(url: ancestor.appendingPathComponent(".github/skills", isDirectory: true), scope: .workspace, primaryClient: .copilot, compatibleClients: [.vscode], hint: "GitHub project skills"),
-                ClientSkillSource(url: ancestor.appendingPathComponent(".claude/skills", isDirectory: true), scope: .workspace, primaryClient: .claude, compatibleClients: [.copilot, .vscode, .opencode], hint: "Claude project skills"),
-                ClientSkillSource(url: ancestor.appendingPathComponent(".agents/skills", isDirectory: true), scope: .workspace, primaryClient: .codex, compatibleClients: [.copilot, .vscode, .cursor, .opencode], hint: "Shared project Agent Skills"),
-                ClientSkillSource(url: ancestor.appendingPathComponent(".cursor/skills", isDirectory: true), scope: .workspace, primaryClient: .cursor, compatibleClients: [], hint: "Cursor project skills"),
-                ClientSkillSource(url: ancestor.appendingPathComponent(".opencode/skills", isDirectory: true), scope: .workspace, primaryClient: .opencode, compatibleClients: [], hint: "OpenCode project skills"),
+                ClientSkillSource(url: ancestor.appendingPathComponent(".github/skills", isDirectory: true), scope: .workspace, primaryClient: .copilot, compatibleClients: [.vscode], hint: "GitHub workspace skills"),
+                ClientSkillSource(url: ancestor.appendingPathComponent(".claude/skills", isDirectory: true), scope: .workspace, primaryClient: .claude, compatibleClients: [.copilot, .vscode, .opencode], hint: "Claude workspace skills"),
+                ClientSkillSource(url: ancestor.appendingPathComponent(".agents/skills", isDirectory: true), scope: .workspace, primaryClient: .codex, compatibleClients: [.copilot, .vscode, .cursor, .opencode], hint: "Shared workspace Agent Skills"),
+                ClientSkillSource(url: ancestor.appendingPathComponent(".cursor/skills", isDirectory: true), scope: .workspace, primaryClient: .cursor, compatibleClients: [], hint: "Cursor workspace skills"),
+                ClientSkillSource(url: ancestor.appendingPathComponent(".opencode/skills", isDirectory: true), scope: .workspace, primaryClient: .opencode, compatibleClients: [], hint: "OpenCode workspace skills"),
                 ClientSkillSource(url: ancestor.appendingPathComponent("Cowork/skills", isDirectory: true), scope: .workspace, primaryClient: .cowork, compatibleClients: [], hint: "Cowork workspace skills")
             ]
         }

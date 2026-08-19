@@ -847,6 +847,30 @@ struct SettingsView: View {
                     }
                     .frame(minHeight: 130)
                 }
+
+                Divider()
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Workspace discovery")
+                        .font(.headline)
+                    Toggle(
+                        "Scan the Developer folder for workspace skills",
+                        isOn: Binding(
+                            get: { store.developerFolderScanEnabled },
+                            set: { enabled in store.setDeveloperFolderScanEnabled(enabled) }
+                        )
+                    )
+                    LabeledContent("Folder", value: store.developerFolderURL.path)
+                        .font(.caption)
+                    Text("When enabled, the app finds Git repositories under this folder and reads their known workspace skill paths. These records appear with Workspace scope, not Global scope. Rescanning starts automatically when you change this setting.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if !FileManager.default.fileExists(atPath: store.developerFolderURL.path) {
+                        Label("The Developer folder is not available at this path.", systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                }
             }
             .padding(20)
             .tabItem { Label("Discovery", systemImage: "folder.badge.gearshape") }

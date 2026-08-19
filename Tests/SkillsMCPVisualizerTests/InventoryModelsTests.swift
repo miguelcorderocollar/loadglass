@@ -105,6 +105,30 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(enabledSnapshot.mcps.contains { $0.client == .cursor && $0.name == "fixture" })
 }
 
+@Test func scannerDiscoversWorkspaceSkillsFromDeveloperRoot() throws {
+    let fileManager = FileManager.default
+    let developerRoot = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-developer-\(UUID().uuidString)", isDirectory: true)
+    let repository = developerRoot.appendingPathComponent("personal/scorm-testing", isDirectory: true)
+    let skillsDirectory = repository.appendingPathComponent(".agents/skills/scorm-development", isDirectory: true)
+    defer { try? fileManager.removeItem(at: developerRoot) }
+
+    try fileManager.createDirectory(at: repository.appendingPathComponent(".git", isDirectory: true), withIntermediateDirectories: true)
+    try fileManager.createDirectory(at: skillsDirectory, withIntermediateDirectories: true)
+    try Data("---\nname: scorm-development\ndescription: Build SCORM courses\n---\n".utf8)
+        .write(to: skillsDirectory.appendingPathComponent("SKILL.md"))
+
+    let snapshot = try InventoryScanner(
+        homeDirectory: developerRoot.appendingPathComponent("home", isDirectory: true),
+        environment: [:],
+        includeSystemSources: false
+    ).scan(workspaces: [], developerRoot: developerRoot)
+
+    let skill = try #require(snapshot.skills.first { $0.name == "scorm-development" })
+    #expect(skill.scope == .workspace)
+    #expect(skill.workspaceName == "scorm-testing")
+    #expect(skill.path.hasSuffix("/personal/scorm-testing/.agents/skills/scorm-development/SKILL.md"))
+}
+
 @Test func skillPreviewIsBoundedAndRedactsRecognizableSecrets() throws {
     let result = SkillPreviewLoader.redact("token=literal-secret\nAuthorization: Bearer literal-token\nsk-live-secret")
 

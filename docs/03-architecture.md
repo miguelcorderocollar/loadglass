@@ -172,7 +172,7 @@ Cancellation must leave the last complete snapshot visible and mark the attempte
 
 ## Workspace discovery policy
 
-The app tracks explicit workspaces. Sources may be suggested from known client metadata, such as canonical project keys in Claude configuration, but the app should ask before indexing an inferred workspace.
+The app tracks explicit workspaces and can discover Git repositories below `~/Developer` when the user enables the Discovery setting. The setting defaults on when that folder exists and remains user-controlled. Discovered repository sources are workspace-scoped and read-only.
 
 For each selected path:
 
@@ -180,7 +180,7 @@ For each selected path:
 - identify whether it is inside a Git worktree;
 - retain both selected directory and worktree root;
 - let each adapter choose whether to scan only the root, CWD-to-root ancestors, or nested sources;
-- avoid recursively searching child directories except when a client explicitly discovers nested skills and a relevant file/work area makes that path in scope;
+- when Developer-root discovery is enabled, recursively inspect repository markers below that root while skipping generated and dependency directories such as `node_modules`, `dist`, and `.build`;
 - support multi-root VS Code workspaces as a later source type.
 
 ## Filesystem and symlink safety

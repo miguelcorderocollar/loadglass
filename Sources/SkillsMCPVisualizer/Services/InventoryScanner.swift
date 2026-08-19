@@ -25,6 +25,7 @@ struct InventoryScanner {
     func scan(
         workspaces: [Workspace],
         authorizedCoworkSkillRoots: [Workspace] = [],
+        developerRoot: URL? = nil,
         cache: InventoryCacheState? = nil,
         invalidatedPaths: Set<String> = [],
         progress: (@Sendable (InventoryScanProgress) -> Void)? = nil
@@ -36,12 +37,16 @@ struct InventoryScanner {
         var diagnostics: [InventoryDiagnostic] = []
         var sourceCount = 0
         let cacheReuse = cache.map { InventoryCacheReuse(state: $0, invalidatedPaths: invalidatedPaths) }
+        if let developerRoot {
+            progress?(InventoryScanProgress(completedSources: 0, totalSources: 1, currentSource: "Discovering workspace repositories in \(developerRoot.path)…"))
+        }
+        let scanWorkspaces = try workspaceTargets(explicit: workspaces, developerRoot: developerRoot, diagnostics: &diagnostics)
         let totalSources = max(1, globalSkillSources().count
             + AgentClient.allCases.reduce(0) { $0 + globalMCPConfigSources(for: $1).count }
             + sourceRegistry.globalPluginSources(home: homeDirectory, environment: environment).count
             + sourceRegistry.globalMarketplaceFiles(home: homeDirectory, environment: environment).count
             + authorizedCoworkSkillRoots.count
-            + workspaces.reduce(0) { total, workspace in
+            + scanWorkspaces.reduce(0) { total, workspace in
                 let root = URL(fileURLWithPath: workspace.path, isDirectory: true)
                 let ancestors = relevantAncestorRoots(for: root)
                 return total
@@ -231,7 +236,7 @@ struct InventoryScanner {
             report("Skills · Authorized Cowork folder")
         }
 
-        for workspace in workspaces {
+        for workspace in scanWorkspaces {
             try Task.checkCancellation()
             let root = URL(fileURLWithPath: workspace.path, isDirectory: true)
             for source in projectSkillSources(in: root) where workspace.enabledClients.contains(source.primaryClient) {
@@ -363,6 +368,72 @@ struct InventoryScanner {
 
     private func projectSkillSources(in root: URL) -> [SkillSource] {
         return sourceRegistry.projectSkillSources(roots: relevantAncestorRoots(for: root))
+    }
+
+    private func workspaceTargets(
+        explicit workspaces: [Workspace],
+        developerRoot: URL?,
+        diagnostics: inout [InventoryDiagnostic]
+    ) throws -> [Workspace] {
+        var targets = workspaces
+        guard let developerRoot else { return targets }
+
+        let discovered = try discoverDeveloperWorkspaces(in: developerRoot, diagnostics: &diagnostics)
+        let existingPaths = Set(targets.map { URL(fileURLWithPath: $0.path).standardizedFileURL.path })
+        targets.append(contentsOf: discovered.filter {
+            !existingPaths.contains(URL(fileURLWithPath: $0.path).standardizedFileURL.path)
+        })
+        return targets
+    }
+
+    private func discoverDeveloperWorkspaces(
+        in root: URL,
+        diagnostics: inout [InventoryDiagnostic]
+    ) throws -> [Workspace] {
+        let root = root.standardizedFileURL
+        guard directoryExists(root) else { return [] }
+
+        var workspacePaths = Set<String>()
+        if fileManager.fileExists(atPath: root.appendingPathComponent(".git").path) {
+            workspacePaths.insert(root.path)
+        }
+
+        guard let enumerator = fileManager.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsPackageDescendants]
+        ) else {
+            diagnostics.append(InventoryDiagnostic(
+                severity: .warning,
+                client: .codex,
+                message: "Could not enumerate the Developer folder. Check Files and Folders access in System Settings.",
+                path: root.path
+            ))
+            return []
+        }
+
+        let skippedDirectoryNames: Set<String> = [
+            ".build", ".cache", ".git", ".swiftpm", "DerivedData", "Pods", "build", "dist", "node_modules", "vendor"
+        ]
+
+        for case let entry as URL in enumerator {
+            try Task.checkCancellation()
+            let name = entry.lastPathComponent
+            if name == ".git" {
+                workspacePaths.insert(entry.deletingLastPathComponent().standardizedFileURL.path)
+                if (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                    enumerator.skipDescendants()
+                }
+                continue
+            }
+            if skippedDirectoryNames.contains(name), (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                enumerator.skipDescendants()
+            }
+        }
+
+        return workspacePaths
+            .map { path in Workspace(path: path) }
+            .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
     }
 
     private func globalMCPConfigSources(for client: AgentClient) -> [URL] {

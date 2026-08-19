@@ -41,11 +41,11 @@ Status: accepted.
 
 Secret values are replaced with typed placeholders at the parser boundary. The app does not persist raw config bodies, environment values, header values, URL query values, or OAuth credentials.
 
-## ADR-006: Explicit workspaces, no home-directory repository crawl
+## ADR-006: Known global paths plus configurable Developer-root workspace discovery
 
 Status: accepted.
 
-Global known paths are scanned automatically. Project sources are scanned only for explicit workspaces or user-approved suggestions from known client metadata.
+Global known paths are scanned automatically. The app also scans Git repositories below `~/Developer` when the Discovery setting is enabled, which is the default when that folder exists. Users can turn the scan off or add explicit workspaces. Discovered repository sources retain `Workspace` scope and are read-only.
 
 ## ADR-007: Matrix before graph
 
