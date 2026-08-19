@@ -160,6 +160,7 @@ final class InventoryStore {
                 logger.info("Cancelled inventory scan")
             } catch {
                 scanError = "Inventory scan failed: \(error.localizedDescription)"
+                automaticRescanMessage = nil
                 logger.error("Inventory scan failed: \(error.localizedDescription, privacy: .public)")
             }
         }

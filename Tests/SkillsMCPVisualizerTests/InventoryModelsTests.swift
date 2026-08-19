@@ -993,3 +993,25 @@ private final class ScanProgressGate: @unchecked Sendable {
 
     #expect(eventCount > 0)
 }
+
+@Test func scannerIgnoresCodexPluginCacheVersionAliases() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-cache-alias-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fileManager.removeItem(at: root) }
+
+    let skillDirectory = root.appendingPathComponent(".agents/skills/unslop", isDirectory: true)
+    try fileManager.createDirectory(at: skillDirectory, withIntermediateDirectories: true)
+    try Data("---\nname: unslop\ndescription: Removes AI writing patterns.\n---\n".utf8)
+        .write(to: skillDirectory.appendingPathComponent("SKILL.md"))
+
+    let versionDirectory = root.appendingPathComponent(".codex/plugins/cache/openai-bundled/example/1.0.0", isDirectory: true)
+    try fileManager.createDirectory(at: versionDirectory, withIntermediateDirectories: true)
+    let alias = versionDirectory.deletingLastPathComponent().appendingPathComponent("latest", isDirectory: true)
+    try fileManager.createSymbolicLink(at: alias, withDestinationURL: versionDirectory)
+
+    let snapshot = try InventoryScanner(homeDirectory: root, environment: [:], includeSystemSources: false)
+        .scan(workspaces: [])
+
+    #expect(snapshot.skills.filter { $0.name == "unslop" }.count == 1)
+    #expect(!snapshot.diagnostics.contains { $0.path == alias.path })
+}

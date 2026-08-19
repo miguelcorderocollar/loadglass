@@ -70,7 +70,7 @@ struct ContentView: View {
             .listStyle(.sidebar)
             .navigationTitle("Inventory")
             .safeAreaInset(edge: .bottom) {
-                ScanStatusView(snapshot: store.snapshot, isScanning: store.isScanning, progress: store.scanProgress, automaticMessage: store.automaticRescanMessage, cancel: store.cancelScan)
+                ScanStatusView(snapshot: store.snapshot, isScanning: store.isScanning, progress: store.scanProgress, automaticMessage: store.automaticRescanMessage, scanError: store.scanError, cancel: store.cancelScan)
                     .padding(12)
             }
         } detail: {
@@ -149,6 +149,7 @@ private struct ScanStatusView: View {
     let isScanning: Bool
     let progress: InventoryScanProgress?
     let automaticMessage: String?
+    let scanError: String?
     let cancel: () -> Void
 
     var body: some View {
@@ -185,7 +186,18 @@ private struct ScanStatusView: View {
                 Text("\(snapshot.scannedSources) sources scanned")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                if let automaticMessage {
+                if let scanError {
+                    Label("Inventory scan failed", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text(scanError)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .textSelection(.enabled)
+                    Text("Use Rescan Inventory to try again.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else if let automaticMessage {
                     Text(automaticMessage)
                         .font(.caption2)
                         .foregroundStyle(.secondary)

@@ -613,38 +613,56 @@ struct InventoryScanner {
     ) throws {
         guard directoryExists(directory) else { return }
         sourceCount += 1
-        let marketplaces = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
-            .filter { directoryExists($0) }
+        let marketplaces = readableDirectoryContents(at: directory, diagnostics: &diagnostics)
+            .filter { directoryExists($0) && !isSymbolicLink($0) }
 
         for marketplaceDirectory in marketplaces {
-            let pluginDirectories = try fileManager.contentsOfDirectory(at: marketplaceDirectory, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
-                .filter { directoryExists($0) }
+            let pluginDirectories = readableDirectoryContents(at: marketplaceDirectory, diagnostics: &diagnostics)
+                .filter { directoryExists($0) && !isSymbolicLink($0) }
             for pluginDirectory in pluginDirectories {
-                let versionDirectories = try fileManager.contentsOfDirectory(at: pluginDirectory, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
-                    .filter { directoryExists($0) && !["skills", "agents", "commands", "hooks", "assets"].contains($0.lastPathComponent) }
+                let versionDirectories = readableDirectoryContents(at: pluginDirectory, diagnostics: &diagnostics)
+                    .filter {
+                        directoryExists($0)
+                            && !isSymbolicLink($0)
+                            && !["skills", "agents", "commands", "hooks", "assets"].contains($0.lastPathComponent)
+                    }
                 let roots = versionDirectories.isEmpty ? [pluginDirectory] : versionDirectories
                 for pluginRoot in roots {
                     try Task.checkCancellation()
                     let pluginName = pluginDirectory.lastPathComponent
                     let source = marketplaceDirectory.lastPathComponent + "/" + pluginName
-                    let manifests = try boundedPluginManifestPaths(in: pluginRoot, maximumDepth: 3)
+                    let manifests: [URL]
+                    do {
+                        manifests = try boundedPluginManifestPaths(in: pluginRoot, maximumDepth: 3)
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        recordUnreadableSource(pluginRoot, error: error, client: .codex, diagnostics: &diagnostics)
+                        continue
+                    }
                     if !manifests.isEmpty {
-                        try scanPluginDirectory(
-                            pluginRoot,
-                            client: .codex,
-                            compatibleClients: [],
-                            scope: scope,
-                            workspaceName: nil,
-                            marketplaceName: marketplaceDirectory.lastPathComponent,
-                            source: source,
-                            sourceKind: .local,
-                            origin: .managed,
-                            plugins: &plugins,
-                            skills: &skills,
-                            mcps: &mcps,
-                            diagnostics: &diagnostics,
-                            sourceCount: &sourceCount
-                        )
+                        do {
+                            try scanPluginDirectory(
+                                pluginRoot,
+                                client: .codex,
+                                compatibleClients: [],
+                                scope: scope,
+                                workspaceName: nil,
+                                marketplaceName: marketplaceDirectory.lastPathComponent,
+                                source: source,
+                                sourceKind: .local,
+                                origin: .managed,
+                                plugins: &plugins,
+                                skills: &skills,
+                                mcps: &mcps,
+                                diagnostics: &diagnostics,
+                                sourceCount: &sourceCount
+                            )
+                        } catch is CancellationError {
+                            throw CancellationError()
+                        } catch {
+                            recordUnreadableSource(pluginRoot, error: error, client: .codex, diagnostics: &diagnostics)
+                        }
                     } else {
                         let version = versionDirectories.isEmpty ? nil : pluginRoot.lastPathComponent
                         let effectiveOrigin = InventoryOrigin.resolvedPluginOrigin(
@@ -671,20 +689,56 @@ struct InventoryScanner {
                         )
                         item = addCompanionCapabilities(item, pluginRoot: pluginRoot)
                         plugins.append(item)
-                        try scanManagedPluginChildren(
-                            pluginRoot,
-                            pluginName: pluginName,
-                            scope: scope,
-                            origin: effectiveOrigin,
-                            skills: &skills,
-                            mcps: &mcps,
-                            diagnostics: &diagnostics,
-                            sourceCount: &sourceCount
-                        )
+                        do {
+                            try scanManagedPluginChildren(
+                                pluginRoot,
+                                pluginName: pluginName,
+                                scope: scope,
+                                origin: effectiveOrigin,
+                                skills: &skills,
+                                mcps: &mcps,
+                                diagnostics: &diagnostics,
+                                sourceCount: &sourceCount
+                            )
+                        } catch is CancellationError {
+                            throw CancellationError()
+                        } catch {
+                            recordUnreadableSource(pluginRoot, error: error, client: .codex, diagnostics: &diagnostics)
+                        }
                     }
                 }
             }
         }
+    }
+
+    private func readableDirectoryContents(
+        at directory: URL,
+        diagnostics: inout [InventoryDiagnostic]
+    ) -> [URL] {
+        do {
+            return try fileManager.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles]
+            )
+        } catch {
+            recordUnreadableSource(directory, error: error, client: .codex, diagnostics: &diagnostics)
+            return []
+        }
+    }
+
+    private func recordUnreadableSource(
+        _ url: URL,
+        error: Error,
+        client: AgentClient,
+        diagnostics: inout [InventoryDiagnostic]
+    ) {
+        diagnostics.append(InventoryDiagnostic(
+            severity: .warning,
+            client: client,
+            message: "Skipped an unreadable source during inventory scan: \(error.localizedDescription)",
+            path: url.path
+        ))
     }
 
     private func scanManagedPluginChildren(
@@ -1109,6 +1163,11 @@ struct InventoryScanner {
     private func directoryExists(_ url: URL) -> Bool {
         var isDirectory: ObjCBool = false
         return fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
+    private func isSymbolicLink(_ url: URL) -> Bool {
+        (try? fileManager.destinationOfSymbolicLink(atPath: url.path)) != nil
+            || ((try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) ?? false)
     }
 
     private func loadSkillLockProvenance(
