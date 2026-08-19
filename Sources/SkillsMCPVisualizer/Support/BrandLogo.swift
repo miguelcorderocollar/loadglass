@@ -10,6 +10,8 @@ struct ClientLogo: View {
         if let image = BrandImage.load(named: logoName, fileExtension: client == .codex ? "png" : "svg") {
             Image(nsImage: image)
                 .resizable()
+                .interpolation(.high)
+                .antialiased(true)
                 .aspectRatio(contentMode: .fit)
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
@@ -42,6 +44,8 @@ struct ProtocolLogo: View {
         if let image = BrandImage.load(named: "mcp", fileExtension: "png") {
             Image(nsImage: image)
                 .resizable()
+                .interpolation(.high)
+                .antialiased(true)
                 .aspectRatio(contentMode: .fit)
                 .frame(width: size, height: size)
                 .colorInvertIf(colorScheme == .dark)
