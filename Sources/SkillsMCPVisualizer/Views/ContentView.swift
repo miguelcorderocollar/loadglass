@@ -240,7 +240,7 @@ private struct OverviewView: View {
                     }
                     .buttonStyle(.plain)
                     Button { onNavigate(.workspaces, nil, false) } label: {
-                        MetricCard(title: "Workspaces", value: store.workspaces.count, symbol: "folder", tint: .green)
+                        MetricCard(title: "Selected workspaces", value: store.workspaces.count, symbol: "folder", tint: .green)
                     }
                     .buttonStyle(.plain)
                 }
@@ -586,100 +586,6 @@ private struct ClientDetailRow: View {
             Text(label).foregroundStyle(.secondary)
             Text(value).textSelection(.enabled)
         }
-    }
-}
-
-private struct WorkspacesView: View {
-    @Bindable var store: InventoryStore
-    @State private var editingWorkspace: Workspace?
-
-    var body: some View {
-        List {
-            Section {
-                ForEach(store.workspaces) { workspace in
-                    HStack {
-                        Image(systemName: "folder")
-                        VStack(alignment: .leading) {
-                            Text(workspace.name)
-                            Text(workspace.path).font(.caption.monospaced()).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button { editingWorkspace = workspace } label: {
-                            Image(systemName: "slider.horizontal.3")
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Edit \(workspace.name)")
-                        Button(role: .destructive) { store.removeWorkspace(workspace) } label: {
-                            Image(systemName: "trash")
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Remove \(workspace.name)")
-                    }
-                    .padding(.vertical, 4)
-                }
-            } header: {
-                Text("Selected workspaces")
-            } footer: {
-                Text("Each folder is scanned only for known client configuration and skill paths. Remove it here to stop scanning it.")
-            }
-        }
-        .overlay { EmptyState(count: store.workspaces.count, title: "No workspaces selected", message: "Add repositories or folders to include workspace-level skills and MCP configurations.", symbol: "folder.badge.plus") }
-        .navigationTitle("Workspaces")
-        .sheet(item: $editingWorkspace) { workspace in
-            WorkspaceEditorView(workspace: workspace) { name, enabledClients in
-                store.updateWorkspace(workspace, name: name, enabledClients: enabledClients)
-                editingWorkspace = nil
-            }
-            .frame(width: 440, height: 520)
-        }
-    }
-}
-
-private struct WorkspaceEditorView: View {
-    @Environment(\.dismiss) private var dismiss
-    let workspace: Workspace
-    let save: (String, Set<AgentClient>) -> Void
-    @State private var name: String
-    @State private var enabledClients: Set<AgentClient>
-
-    init(workspace: Workspace, save: @escaping (String, Set<AgentClient>) -> Void) {
-        self.workspace = workspace
-        self.save = save
-        _name = State(initialValue: workspace.name)
-        _enabledClients = State(initialValue: workspace.enabledClients)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Workspace settings").font(.title2.bold())
-            Form {
-                TextField("Name", text: $name)
-                LabeledContent("Folder", value: workspace.path)
-                Section("Scan clients") {
-                    ForEach(AgentClient.allCases) { client in
-                        Toggle(isOn: clientBinding(for: client)) {
-                            Label(client.rawValue, systemImage: client.symbolName)
-                        }
-                    }
-                }
-            }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                Button("Save") { save(name, enabledClients) }
-                    .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(20)
-    }
-
-    private func clientBinding(for client: AgentClient) -> Binding<Bool> {
-        Binding(
-            get: { enabledClients.contains(client) },
-            set: { enabled in
-                if enabled { enabledClients.insert(client) } else { enabledClients.remove(client) }
-            }
-        )
     }
 }
 
