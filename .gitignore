@@ -1,10 +1,24 @@
 .DS_Store
+
+# Swift Package Manager and Xcode local state
+.swiftpm/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcuserdatad/
+*.moved-aside
+
+# Build and packaging output
 .build/
+*.app/
 dist/
 DerivedData/
+
+# Editor and OS metadata
 *.xcuserstate
 *.swp
 *.log
+
+# Local environment and credentials
 .env
 .env.*
 !.env.example
