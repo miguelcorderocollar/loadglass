@@ -59,11 +59,10 @@ struct ContentView: View {
         NavigationSplitView {
             List(SidebarSection.allCases, selection: selectionBinding) { section in
                 SidebarRow(title: section.rawValue) {
-                    if section == .mcpServers {
-                        ProtocolLogo(size: 16)
-                    } else {
-                        Image(systemName: section.symbolName)
-                    }
+                    // Navigation symbols should inherit the sidebar's active/inactive
+                    // tint. The branded bitmap is intentionally kept for content cards,
+                    // but it cannot participate in macOS inactive-window dimming here.
+                    Image(systemName: section.symbolName)
                 }
                 .tag(section)
             }
