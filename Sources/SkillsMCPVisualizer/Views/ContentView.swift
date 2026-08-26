@@ -861,17 +861,21 @@ private struct MarketplaceCatalogSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Button {
-                    store.refreshCatalogs()
+                    if store.isRefreshingCatalogs {
+                        store.cancelCatalogRefresh()
+                    } else {
+                        store.refreshCatalogs()
+                    }
                 } label: {
                     if store.isRefreshingCatalogs {
                         ProgressView()
                             .controlSize(.small)
-                        Text("Refreshing…")
+                        Text("Cancel refresh")
                     } else {
                         Label("Refresh known catalogs", systemImage: "arrow.clockwise")
                     }
                 }
-                .disabled(!store.catalogRefreshEnabled || store.isRefreshingCatalogs)
+                .disabled(!store.catalogRefreshEnabled)
                 if let progress = store.catalogRefreshProgress, store.isRefreshingCatalogs {
                     ProgressView(value: progress.fractionComplete) {
                         Text("Catalog refresh")

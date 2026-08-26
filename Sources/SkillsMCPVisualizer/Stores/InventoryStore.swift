@@ -61,6 +61,7 @@ final class InventoryStore {
     private var cacheState: InventoryCacheState?
     private var cacheRestoreTask: Task<Void, Never>?
     private var cachePersistenceTask: Task<InventoryCacheState, Error>?
+    private var catalogRefreshTask: Task<Void, Never>?
 
     init(cacheRepository: any InventoryCachePersisting = InventoryCacheRepository()) {
         cachePersistence = InventoryCachePersistenceCoordinator(repository: cacheRepository)
@@ -306,10 +307,17 @@ final class InventoryStore {
                 self?.catalogRefreshMessage = progress.message
             }
         }
-        Task { [weak self] in
+        catalogRefreshTask = Task { [weak self] in
             let report = await MarketplaceCatalogService().refresh(marketplaces: remoteMarketplaces, selectedGitHubAccount: selectedAccount, progress: progressHandler)
             guard let self else { return }
-            defer { isRefreshingCatalogs = false }
+            defer {
+                isRefreshingCatalogs = false
+                catalogRefreshTask = nil
+            }
+            guard !Task.isCancelled else {
+                catalogRefreshMessage = "Catalog refresh cancelled."
+                return
+            }
             catalogRefreshProgress = MarketplaceCatalogRefreshProgress(completed: remoteMarketplaces.count, total: remoteMarketplaces.count, message: "Catalog refresh complete.", outcomes: report.outcomes)
             catalogRefreshOutcomes = report.outcomes
             catalogRefreshMessages = report.messages
@@ -321,6 +329,12 @@ final class InventoryStore {
             let failed = report.outcomes.filter { $0.state == .failed }.count
             catalogRefreshMessage = "Refresh complete: \(success) loaded, \(failed) failed."
         }
+    }
+
+    func cancelCatalogRefresh() {
+        guard isRefreshingCatalogs else { return }
+        catalogRefreshMessage = "Cancelling catalog refresh…"
+        catalogRefreshTask?.cancel()
     }
 
     func clearCachedInventory() {

@@ -56,6 +56,16 @@ private struct MarketplaceCatalogFetchResult: Sendable {
     let location: String
 }
 
+private enum MarketplaceCatalogFetchOutcome {
+    case loaded(MarketplaceCatalogFetchResult)
+    case failed(Error)
+}
+
+private enum MarketplaceCatalogLimits {
+    static let maximumResponseBytes = 10_000_000
+    static let maximumProcessOutputBytes = 16_000_000
+}
+
 enum MarketplaceCatalogRefreshOutcomeState: String, Equatable, Sendable {
     case loaded
     case failed
@@ -116,8 +126,11 @@ struct MarketplaceCatalogService: Sendable {
             outcomes: outcomes
         ))
 
+        var fetchedByKey: [String: MarketplaceCatalogFetchOutcome] = [:]
+
         for (index, marketplace) in remoteMarketplaces.enumerated() {
             guard let source = marketplace.source else { continue }
+            if Task.isCancelled { break }
             progress?(MarketplaceCatalogRefreshProgress(
                 completed: index,
                 total: remoteMarketplaces.count,
@@ -125,7 +138,22 @@ struct MarketplaceCatalogService: Sendable {
                 outcomes: outcomes
             ))
             do {
-                let fetched = try await fetch(source: source, client: marketplace.client, account: selectedGitHubAccount)
+                let fetchKey = source.lowercased() + "|" + marketplace.client.rawValue + "|" + (selectedGitHubAccount?.id ?? "public")
+                let fetched: MarketplaceCatalogFetchResult
+                if let outcome = fetchedByKey[fetchKey] {
+                    switch outcome {
+                    case let .loaded(value): fetched = value
+                    case let .failed(error): throw error
+                    }
+                } else {
+                    do {
+                        fetched = try await fetch(source: source, client: marketplace.client, account: selectedGitHubAccount)
+                        fetchedByKey[fetchKey] = .loaded(fetched)
+                    } catch {
+                        fetchedByKey[fetchKey] = .failed(error)
+                        throw error
+                    }
+                }
                 progress?(MarketplaceCatalogRefreshProgress(
                     completed: index,
                     total: remoteMarketplaces.count,
@@ -159,6 +187,7 @@ struct MarketplaceCatalogService: Sendable {
                 outcomes.append(MarketplaceCatalogRefreshOutcome(marketplaceName: marketplace.name, source: source, state: .loaded, detail: detail, pluginCount: value.plugins.count))
                 progress?(MarketplaceCatalogRefreshProgress(completed: index + 1, total: remoteMarketplaces.count, message: "Loaded \(marketplace.name): \(detail)", outcomes: outcomes))
             } catch {
+                if Task.isCancelled { break }
                 let detail = error.localizedDescription
                 messages.append(marketplace.name + ": " + detail)
                 outcomes.append(MarketplaceCatalogRefreshOutcome(marketplaceName: marketplace.name, source: source, state: .failed, detail: detail, pluginCount: nil))
@@ -242,6 +271,7 @@ struct MarketplaceCatalogService: Sendable {
     }
 
     private func fetch(source: String, client: AgentClient, account: GitHubAccount?) async throws -> MarketplaceCatalogFetchResult {
+        try Task.checkCancellation()
         switch MarketplaceCatalogSource(source) {
         case let .github(host, owner, repository):
             if let account, account.host.caseInsensitiveCompare(host) == .orderedSame {
@@ -250,6 +280,7 @@ struct MarketplaceCatalogService: Sendable {
                 }
                 var lastError: Error?
                 for path in Self.candidatePaths(for: client) {
+                    try Task.checkCancellation()
                     do {
                         return try await fetchGitHubWithCLI(host: host, owner: owner, repository: repository, path: path)
                     } catch {
@@ -265,6 +296,7 @@ struct MarketplaceCatalogService: Sendable {
 
             var lastError: Error?
             for path in Self.candidatePaths(for: client) {
+                try Task.checkCancellation()
                 let url = rawGitHubURL(host: host, owner: owner, repository: repository, path: path)
                 do {
                     return try await fetchURL(url)
@@ -294,6 +326,9 @@ struct MarketplaceCatalogService: Sendable {
         else {
             throw MarketplaceCatalogError.invalidGitHubResponse
         }
+        guard content.count <= MarketplaceCatalogLimits.maximumResponseBytes else {
+            throw MarketplaceCatalogError.responseTooLarge
+        }
         return MarketplaceCatalogFetchResult(data: content, location: path)
     }
 
@@ -302,6 +337,9 @@ struct MarketplaceCatalogService: Sendable {
         request.timeoutInterval = 20
         request.setValue("SkillsMCPVisualizer catalog reader", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
+        guard data.count <= MarketplaceCatalogLimits.maximumResponseBytes else {
+            throw MarketplaceCatalogError.responseTooLarge
+        }
         guard let httpResponse = response as? HTTPURLResponse, (200..<300).contains(httpResponse.statusCode) else {
             throw MarketplaceCatalogError.httpFailure
         }
@@ -325,6 +363,7 @@ enum MarketplaceCatalogError: LocalizedError, Sendable {
     case notFound(String)
     case privateRepository(String)
     case unsupportedSource(String)
+    case responseTooLarge
 
     var errorDescription: String? {
         switch self {
@@ -332,6 +371,8 @@ enum MarketplaceCatalogError: LocalizedError, Sendable {
             "The catalog URL returned an error response."
         case .invalidGitHubResponse:
             "GitHub returned a response without readable catalog contents."
+        case .responseTooLarge:
+            "The catalog response exceeded the 10 MB safety limit."
         case let .commandFailed(message):
             message.isEmpty
                 ? "GitHub CLI returned an error while checking authentication or reading the catalog."
@@ -346,12 +387,26 @@ enum MarketplaceCatalogError: LocalizedError, Sendable {
 
 private final class LockedData: @unchecked Sendable {
     private let lock = NSLock()
+    private let maximumBytes: Int
     private var data = Data()
+    private var truncated = false
+
+    init(maximumBytes: Int = MarketplaceCatalogLimits.maximumProcessOutputBytes) {
+        self.maximumBytes = maximumBytes
+    }
 
     func append(_ value: Data) {
         guard !value.isEmpty else { return }
         lock.lock()
-        data.append(value)
+        let remaining = maximumBytes - data.count
+        if remaining <= 0 {
+            truncated = true
+        } else if value.count > remaining {
+            data.append(value.prefix(remaining))
+            truncated = true
+        } else {
+            data.append(value)
+        }
         lock.unlock()
     }
 
@@ -359,6 +414,12 @@ private final class LockedData: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return data
+    }
+
+    var wasTruncated: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return truncated
     }
 }
 
@@ -413,6 +474,9 @@ func runProcess(executablePath: String, arguments: [String]) throws -> Data {
         throw MarketplaceCatalogError.commandTimedOut
     }
     readers.wait()
+    guard !outputData.wasTruncated && !errorData.wasTruncated else {
+        throw MarketplaceCatalogError.responseTooLarge
+    }
     let data = outputData.value
     guard process.terminationStatus == 0 else {
         let message = String(decoding: errorData.value, as: UTF8.self)
