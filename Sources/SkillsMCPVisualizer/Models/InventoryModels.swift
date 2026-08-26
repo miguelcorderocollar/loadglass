@@ -697,7 +697,7 @@ struct InventorySnapshot: Sendable {
     ) {
         self.scannedAt = scannedAt
         self.skills = skills
-        self.mcps = mcps
+        self.mcps = Self.uniqueMCPs(mcps)
         self.plugins = Self.mergePluginEvidence(plugins)
         self.marketplaces = marketplaces
         self.diagnostics = diagnostics
@@ -705,6 +705,11 @@ struct InventorySnapshot: Sendable {
     }
 
     static let empty = InventorySnapshot(scannedAt: .now, skills: [], mcps: [], plugins: [], marketplaces: [], diagnostics: [], scannedSources: 0)
+
+    private static func uniqueMCPs(_ values: [MCPItem]) -> [MCPItem] {
+        var seen = Set<MCPOccurrenceKey>()
+        return values.filter { seen.insert(MCPOccurrenceKey($0)).inserted }
+    }
 
     var uniqueSkillCount: Int { Set(skills.map(\.name)).count }
     var uniqueMCPCount: Int { Set(mcps.map(\.name)).count }
@@ -746,6 +751,28 @@ struct InventorySnapshot: Sendable {
             }
         }
         return merged.values.sorted { ($0.name, $0.primaryClient.rawValue, $0.path) < ($1.name, $1.primaryClient.rawValue, $1.path) }
+    }
+}
+
+private struct MCPOccurrenceKey: Hashable {
+    let name: String
+    let client: AgentClient
+    let scope: InventoryScope
+    let path: String
+    let workspaceName: String?
+    let sourcePrecedence: Int
+    let fingerprint: String
+    let origin: InventoryOrigin
+
+    init(_ item: MCPItem) {
+        name = item.name.lowercased()
+        client = item.client
+        scope = item.scope
+        path = item.path
+        workspaceName = item.workspaceName
+        sourcePrecedence = item.sourcePrecedence
+        fingerprint = item.fingerprint
+        origin = item.origin
     }
 }
 

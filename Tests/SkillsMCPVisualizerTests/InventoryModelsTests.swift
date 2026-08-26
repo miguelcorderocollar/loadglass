@@ -105,6 +105,23 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(enabledSnapshot.mcps.contains { $0.client == .cursor && $0.name == "fixture" })
 }
 
+@Test func scannerCollapsesDuplicateWorkspaceTargetsAndMCPOccurrences() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-duplicate-workspace-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fileManager.removeItem(at: root) }
+    let workspace = root.appendingPathComponent("workspace", isDirectory: true)
+    let cursorDirectory = workspace.appendingPathComponent(".cursor", isDirectory: true)
+    try fileManager.createDirectory(at: cursorDirectory, withIntermediateDirectories: true)
+    try Data("{\"mcpServers\":{\"fixture\":{\"url\":\"https://example.test/mcp\"}}}".utf8)
+        .write(to: cursorDirectory.appendingPathComponent("mcp.json"))
+
+    let duplicateTargets = [Workspace(path: workspace.path), Workspace(path: workspace.path)]
+    let snapshot = try InventoryScanner(homeDirectory: root, environment: [:], includeSystemSources: false)
+        .scan(workspaces: duplicateTargets)
+
+    #expect(snapshot.mcps.filter { $0.name == "fixture" && $0.client == .cursor }.count == 1)
+}
+
 @Test func scannerDiscoversWorkspaceSkillsFromDeveloperRoot() throws {
     let fileManager = FileManager.default
     let developerRoot = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-developer-\(UUID().uuidString)", isDirectory: true)

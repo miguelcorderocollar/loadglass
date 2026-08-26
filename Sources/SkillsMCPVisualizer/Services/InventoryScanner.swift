@@ -399,13 +399,25 @@ struct InventoryScanner {
         developerRoot: URL?,
         diagnostics: inout [InventoryDiagnostic]
     ) throws -> [Workspace] {
-        var targets = workspaces
+        var targets: [Workspace] = []
+        var targetIndexes: [String: Int] = [:]
+        for workspace in workspaces {
+            let path = URL(fileURLWithPath: workspace.path).standardizedFileURL.resolvingSymlinksInPath().path
+            if let index = targetIndexes[path] {
+                // Preserve a single workspace target while retaining any client
+                // selections from duplicate legacy records.
+                targets[index].enabledClients.formUnion(workspace.enabledClients)
+            } else {
+                targetIndexes[path] = targets.count
+                targets.append(workspace)
+            }
+        }
         guard let developerRoot else { return targets }
 
         let discovered = try discoverDeveloperWorkspaces(in: developerRoot, diagnostics: &diagnostics)
-        let existingPaths = Set(targets.map { URL(fileURLWithPath: $0.path).standardizedFileURL.path })
+        let existingPaths = Set(targets.map { URL(fileURLWithPath: $0.path).standardizedFileURL.resolvingSymlinksInPath().path })
         targets.append(contentsOf: discovered.filter {
-            !existingPaths.contains(URL(fileURLWithPath: $0.path).standardizedFileURL.path)
+            !existingPaths.contains(URL(fileURLWithPath: $0.path).standardizedFileURL.resolvingSymlinksInPath().path)
         })
         return targets
     }
