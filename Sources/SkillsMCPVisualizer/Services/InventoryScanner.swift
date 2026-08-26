@@ -1,6 +1,7 @@
 import Foundation
 
 struct InventoryScanner {
+    private static let developerWorkspaceDiscoveryCache = DeveloperWorkspaceDiscoveryCache()
     private let fileManager: FileManager
     private let homeDirectory: URL
     private let environment: [String: String]
@@ -402,6 +403,9 @@ struct InventoryScanner {
     ) throws -> [Workspace] {
         let root = root.standardizedFileURL
         guard directoryExists(root) else { return [] }
+        if let cached = Self.developerWorkspaceDiscoveryCache.value(for: root) {
+            return cached
+        }
 
         var workspacePaths = Set<String>()
         if fileManager.fileExists(atPath: root.appendingPathComponent(".git").path) {
@@ -452,9 +456,11 @@ struct InventoryScanner {
             }
         }
 
-        return workspacePaths
+        let workspaces = workspacePaths
             .map { path in Workspace(path: path) }
             .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        Self.developerWorkspaceDiscoveryCache.store(workspaces, for: root)
+        return workspaces
     }
 
     private func globalMCPConfigSources(for client: AgentClient) -> [URL] {
@@ -1349,5 +1355,33 @@ private struct InventoryTraversalLimitError: LocalizedError {
 
     var errorDescription: String? {
         "Inventory traversal exceeded the \(limit)-entry limit at \(path). Narrow the source or retry after reducing unrelated files."
+    }
+}
+
+private final class DeveloperWorkspaceDiscoveryCache: @unchecked Sendable {
+    private struct Entry {
+        let rootModificationDate: Date?
+        let workspaces: [Workspace]
+    }
+
+    private let lock = NSLock()
+    private var entries: [String: Entry] = [:]
+
+    func value(for root: URL) -> [Workspace]? {
+        let currentDate = (try? root.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        lock.lock()
+        defer { lock.unlock() }
+        guard let entry = entries[root.path], entry.rootModificationDate == currentDate else {
+            entries.removeValue(forKey: root.path)
+            return nil
+        }
+        return entry.workspaces
+    }
+
+    func store(_ workspaces: [Workspace], for root: URL) {
+        let modificationDate = (try? root.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        lock.lock()
+        entries[root.path] = Entry(rootModificationDate: modificationDate, workspaces: workspaces)
+        lock.unlock()
     }
 }
