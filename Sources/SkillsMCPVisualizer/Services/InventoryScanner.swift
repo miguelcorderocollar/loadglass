@@ -9,6 +9,8 @@ struct InventoryScanner {
     private let lockParser = SkillsLockParser()
     private let sourceRegistry = ClientSourceRegistry()
     private let maximumFileSize = 2_000_000
+    private let maximumDirectoryEntries = 20_000
+    private let maximumDeveloperEntries = 100_000
 
     init(
         fileManager: FileManager = .default,
@@ -424,8 +426,19 @@ struct InventoryScanner {
             ".build", ".cache", ".git", ".swiftpm", "DerivedData", "Pods", "build", "dist", "node_modules", "vendor"
         ]
 
+        var enumeratedEntries = 0
         for case let entry as URL in enumerator {
             try Task.checkCancellation()
+            enumeratedEntries += 1
+            if enumeratedEntries > maximumDeveloperEntries {
+                diagnostics.append(InventoryDiagnostic(
+                    severity: .warning,
+                    client: .codex,
+                    message: "Developer folder discovery reached its 100,000-entry limit. Narrow the folder or run discovery again after reducing unrelated files.",
+                    path: root.path
+                ))
+                break
+            }
             let name = entry.lastPathComponent
             if name == ".git" {
                 workspacePaths.insert(entry.deletingLastPathComponent().standardizedFileURL.path)
@@ -494,7 +507,15 @@ struct InventoryScanner {
 
         do {
             let entries = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles])
-            for entry in entries {
+            if entries.count > maximumDirectoryEntries {
+                diagnostics.append(InventoryDiagnostic(
+                    severity: .warning,
+                    client: primaryClient,
+                    message: "Skipped entries after the 20,000-item directory limit.",
+                    path: directory.path
+                ))
+            }
+            for entry in entries.prefix(maximumDirectoryEntries) {
                 try Task.checkCancellation()
                 let isSymlink = (try? fileManager.destinationOfSymbolicLink(atPath: entry.path)) != nil || ((try? entry.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) ?? false)
                 let skillFile = entry.appendingPathComponent("SKILL.md")
@@ -1137,10 +1158,17 @@ struct InventoryScanner {
             let candidate = root.appendingPathComponent(name)
             if fileManager.fileExists(atPath: candidate.path) { results.append(candidate) }
         }
+        var visitedEntries = 0
+        var reachedEntryLimit = false
         func walk(_ directory: URL, depth: Int) throws {
             guard depth <= maximumDepth else { return }
             try Task.checkCancellation()
             for entry in try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey], options: []) {
+                visitedEntries += 1
+                if visitedEntries > maximumDirectoryEntries {
+                    reachedEntryLimit = true
+                    return
+                }
                 let relative = entry.path.replacingOccurrences(of: root.path + "/", with: "")
                 if names.contains(where: { relative == $0 || relative.hasSuffix("/\($0)") }) {
                     if !results.contains(where: { $0.standardizedFileURL.path == entry.standardizedFileURL.path }) {
@@ -1153,6 +1181,9 @@ struct InventoryScanner {
             }
         }
         try walk(root, depth: 0)
+        if reachedEntryLimit {
+            throw InventoryTraversalLimitError(path: root.path, limit: maximumDirectoryEntries)
+        }
         return results.sorted { $0.path < $1.path }
     }
 
@@ -1309,5 +1340,14 @@ struct InventoryScanner {
             diagnostics.append(InventoryDiagnostic(severity: .warning, client: client, message: "Could not read source: \(error.localizedDescription)", path: url.path))
             return nil
         }
+    }
+}
+
+private struct InventoryTraversalLimitError: LocalizedError {
+    let path: String
+    let limit: Int
+
+    var errorDescription: String? {
+        "Inventory traversal exceeded the \(limit)-entry limit at \(path). Narrow the source or retry after reducing unrelated files."
     }
 }
