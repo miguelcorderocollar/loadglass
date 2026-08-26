@@ -94,10 +94,31 @@ final class InventoryCacheReuse: @unchecked Sendable {
     }
 }
 
-protocol InventoryCachePersisting {
+protocol InventoryCachePersisting: Sendable {
     func load() -> InventoryCacheState?
-    func save(snapshot: InventorySnapshot, lastScanDuration: TimeInterval?) throws
+    @discardableResult
+    func save(snapshot: InventorySnapshot, lastScanDuration: TimeInterval?) throws -> InventoryCacheState
     func clear() throws
+}
+
+actor InventoryCachePersistenceCoordinator {
+    private let repository: any InventoryCachePersisting
+
+    init(repository: any InventoryCachePersisting) {
+        self.repository = repository
+    }
+
+    func load() -> InventoryCacheState? {
+        repository.load()
+    }
+
+    func save(snapshot: InventorySnapshot, lastScanDuration: TimeInterval?) throws -> InventoryCacheState {
+        try repository.save(snapshot: snapshot, lastScanDuration: lastScanDuration)
+    }
+
+    func clear() throws {
+        try repository.clear()
+    }
 }
 
 struct InventoryCacheRepository {
@@ -126,7 +147,8 @@ struct InventoryCacheRepository {
         )
     }
 
-    func save(snapshot: InventorySnapshot, lastScanDuration: TimeInterval?) throws {
+    @discardableResult
+    func save(snapshot: InventorySnapshot, lastScanDuration: TimeInterval?) throws -> InventoryCacheState {
         let state = InventoryCacheState(
             schemaVersion: InventoryCacheState.currentSchemaVersion,
             savedAt: .now,
@@ -137,6 +159,7 @@ struct InventoryCacheRepository {
         let data = try JSONEncoder.inventoryCache.encode(state)
         try fileManager.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: cacheURL, options: .atomic)
+        return state
     }
 
     func clear() throws {
@@ -166,6 +189,7 @@ struct InventoryCacheRepository {
 }
 
 extension InventoryCacheRepository: InventoryCachePersisting {}
+extension InventoryCacheRepository: @unchecked Sendable {}
 
 private extension JSONEncoder {
     static var inventoryCache: JSONEncoder {

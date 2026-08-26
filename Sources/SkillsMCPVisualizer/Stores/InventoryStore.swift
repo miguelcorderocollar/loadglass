@@ -26,7 +26,7 @@ final class InventoryStore {
     private static let catalogRefreshEnabledKey = "skills-mcp-visualizer.catalog-refresh-enabled"
     private static let catalogGitHubAccountKey = "skills-mcp-visualizer.catalog-github-account"
 
-    private let cacheRepository: any InventoryCachePersisting
+    private let cachePersistence: InventoryCachePersistenceCoordinator
     private(set) var snapshot: InventorySnapshot = .empty
     private(set) var skillBrowserIndex: SkillBrowserIndex = .empty
     private(set) var isScanning = false
@@ -35,6 +35,10 @@ final class InventoryStore {
     private(set) var automaticRescanMessage: String?
     private(set) var cacheSavedAt: Date?
     private(set) var scanProgress: InventoryScanProgress?
+    private(set) var isRestoringCache = false
+    private(set) var isPersistingCache = false
+    private(set) var isClearingCache = false
+    private(set) var cachePersistenceError: String?
     private(set) var catalogRefreshEnabled: Bool
     private(set) var githubAccounts: [GitHubAccount] = []
     private(set) var selectedGitHubAccountKey: String?
@@ -55,9 +59,11 @@ final class InventoryStore {
     private var staleCacheTask: Task<Void, Never>?
     private var scanRequestedWhileBusy = false
     private var cacheState: InventoryCacheState?
+    private var cacheRestoreTask: Task<Void, Never>?
+    private var cachePersistenceTask: Task<InventoryCacheState, Error>?
 
     init(cacheRepository: any InventoryCachePersisting = InventoryCacheRepository()) {
-        self.cacheRepository = cacheRepository
+        cachePersistence = InventoryCachePersistenceCoordinator(repository: cacheRepository)
         workspaces = Self.loadWorkspaces()
         authorizedCoworkSkillRoots = Self.loadCoworkSkillRoots()
         let defaultDeveloperFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Developer", isDirectory: true)
@@ -67,17 +73,30 @@ final class InventoryStore {
         favoriteMCPKeys = Set(UserDefaults.standard.stringArray(forKey: Self.favoriteMCPKey) ?? [])
         catalogRefreshEnabled = UserDefaults.standard.bool(forKey: Self.catalogRefreshEnabledKey)
         selectedGitHubAccountKey = UserDefaults.standard.string(forKey: Self.catalogGitHubAccountKey)
-        if let cached = cacheRepository.load() {
-            cacheState = cached
-            snapshot = cached.inventorySnapshot
-            cacheSavedAt = cached.savedAt
-            lastScanDuration = cached.lastScanDuration
-            automaticRescanMessage = "Using cached inventory from \(cached.savedAt.formatted(date: .abbreviated, time: .shortened)); it refreshes automatically after 24 hours."
+        isRestoringCache = true
+        automaticRescanMessage = "Loading cached inventory…"
+        let persistence = cachePersistence
+        cacheRestoreTask = Task { [weak self] in
+            let cached = await persistence.load()
+            guard let self, !Task.isCancelled else { return }
+            if let cached {
+                cacheState = cached
+                snapshot = cached.inventorySnapshot
+                cacheSavedAt = cached.savedAt
+                lastScanDuration = cached.lastScanDuration
+                automaticRescanMessage = "Using cached inventory from \(cached.savedAt.formatted(date: .abbreviated, time: .shortened)); it refreshes automatically after 24 hours."
+            } else {
+                automaticRescanMessage = "No cached inventory is available."
+            }
+            isRestoringCache = false
+            cacheRestoreTask = nil
+            prepareSkillBrowserIndex(for: snapshot)
+            scanIfNeeded()
         }
-        prepareSkillBrowserIndex(for: snapshot)
     }
 
     func scanIfNeeded(now: Date = .now) {
+        guard !isRestoringCache else { return }
         guard !isScanning else { return }
         guard let cacheState else {
             automaticRescanMessage = "No cached inventory is available; scanning…"
@@ -96,6 +115,10 @@ final class InventoryStore {
     }
 
     func scan() {
+        guard !isRestoringCache else {
+            automaticRescanMessage = "Loading cached inventory…"
+            return
+        }
         guard !isScanning else {
             scanRequestedWhileBusy = true
             return
@@ -155,13 +178,7 @@ final class InventoryStore {
                 let duration = Date().timeIntervalSince(startedAt)
                 lastScanDuration = duration
                 automaticRescanMessage = nil
-                do {
-                    try cacheRepository.save(snapshot: resultWithCatalogs, lastScanDuration: duration)
-                    cacheState = cacheRepository.load()
-                    cacheSavedAt = .now
-                } catch {
-                    logger.warning("Could not persist sanitized inventory cache: \(error.localizedDescription, privacy: .public)")
-                }
+                await persist(snapshot: resultWithCatalogs, lastScanDuration: duration)
                 scheduleStaleCacheRefresh(after: InventoryRefreshPolicy.cacheMaxAge)
                 logger.info("Completed inventory scan with \(result.skills.count, privacy: .public) skills and \(result.mcps.count, privacy: .public) MCP occurrences")
             } catch is CancellationError {
@@ -171,6 +188,32 @@ final class InventoryStore {
                 automaticRescanMessage = nil
                 logger.error("Inventory scan failed: \(error.localizedDescription, privacy: .public)")
             }
+        }
+    }
+
+    private func persist(snapshot: InventorySnapshot, lastScanDuration: TimeInterval?) async {
+        cachePersistenceTask?.cancel()
+        isPersistingCache = true
+        cachePersistenceError = nil
+        let persistence = cachePersistence
+        let task = Task.detached(priority: .utility) {
+            try await persistence.save(snapshot: snapshot, lastScanDuration: lastScanDuration)
+        }
+        cachePersistenceTask = task
+        defer {
+            isPersistingCache = false
+            cachePersistenceTask = nil
+        }
+        do {
+            let savedState = try await task.value
+            guard !Task.isCancelled else { return }
+            cacheState = savedState
+            cacheSavedAt = savedState.savedAt
+        } catch is CancellationError {
+            logger.info("Cancelled cache persistence")
+        } catch {
+            cachePersistenceError = "Could not save the sanitized inventory cache: \(error.localizedDescription)"
+            logger.warning("Could not persist sanitized inventory cache: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -273,14 +316,7 @@ final class InventoryStore {
             let refreshedSnapshot = snapshot.merging(catalogs: report.catalogs)
             snapshot = refreshedSnapshot
             prepareSkillBrowserIndex(for: refreshedSnapshot)
-            do {
-                try cacheRepository.save(snapshot: refreshedSnapshot, lastScanDuration: lastScanDuration)
-                cacheState = cacheRepository.load()
-                cacheSavedAt = .now
-            } catch {
-                scanError = "Catalogs refreshed, but the sanitized cache could not be saved: " + error.localizedDescription
-                catalogRefreshMessages.append(scanError ?? "Could not save refreshed catalogs.")
-            }
+            await persist(snapshot: refreshedSnapshot, lastScanDuration: lastScanDuration)
             let success = report.outcomes.filter { $0.state == .loaded }.count
             let failed = report.outcomes.filter { $0.state == .failed }.count
             catalogRefreshMessage = "Refresh complete: \(success) loaded, \(failed) failed."
@@ -288,28 +324,48 @@ final class InventoryStore {
     }
 
     func clearCachedInventory() {
-        do {
-            try cacheRepository.clear()
-            cacheState = nil
-            cacheSavedAt = nil
-            staleCacheTask?.cancel()
-            staleCacheTask = nil
-            automaticRescanMessage = "Cached inventory cleared; the current live snapshot is unchanged."
-        } catch {
-            scanError = "Could not clear the cached inventory: \(error.localizedDescription)"
+        guard !isClearingCache else { return }
+        isClearingCache = true
+        let persistence = cachePersistence
+        Task { [weak self] in
+            defer { self?.isClearingCache = false }
+            do {
+                try await persistence.clear()
+                guard let self, !Task.isCancelled else { return }
+                cacheState = nil
+                cacheSavedAt = nil
+                staleCacheTask?.cancel()
+                staleCacheTask = nil
+                automaticRescanMessage = "Cached inventory cleared; the current live snapshot is unchanged."
+            } catch {
+                self?.scanError = "Could not clear the cached inventory: \(error.localizedDescription)"
+            }
         }
     }
 
     func exportJSON() {
-        saveSnapshot(data: try? SanitizedInventoryExport(snapshot: snapshot).jsonData(), fileExtension: "json", contentType: "public.json")
+        let snapshot = snapshot
+        Task { [weak self] in
+            let data = await Task.detached(priority: .utility) {
+                try? SanitizedInventoryExport(snapshot: snapshot).jsonData()
+            }.value
+            guard let self else { return }
+            await saveSnapshot(data: data, fileExtension: "json", contentType: "public.json")
+        }
     }
 
     func exportMarkdown() {
-        let data = SanitizedInventoryExport(snapshot: snapshot).markdown().data(using: .utf8)
-        saveSnapshot(data: data, fileExtension: "md", contentType: "net.daringfireball.markdown")
+        let snapshot = snapshot
+        Task { [weak self] in
+            let data = await Task.detached(priority: .utility) {
+                SanitizedInventoryExport(snapshot: snapshot).markdown().data(using: .utf8)
+            }.value
+            guard let self else { return }
+            await saveSnapshot(data: data, fileExtension: "md", contentType: "net.daringfireball.markdown")
+        }
     }
 
-    private func saveSnapshot(data: Data?, fileExtension: String, contentType: String) {
+    private func saveSnapshot(data: Data?, fileExtension: String, contentType: String) async {
         guard let data else {
             scanError = "Could not serialize the sanitized inventory snapshot."
             return
@@ -321,7 +377,9 @@ final class InventoryStore {
         panel.allowedContentTypes = [UTType(importedAs: contentType)]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            try data.write(to: url, options: .atomic)
+            try await Task.detached(priority: .utility) {
+                try data.write(to: url, options: .atomic)
+            }.value
         } catch {
             scanError = "Could not export the snapshot: \(error.localizedDescription)"
         }

@@ -70,7 +70,7 @@ struct ContentView: View {
             .listStyle(.sidebar)
             .navigationTitle("Inventory")
             .safeAreaInset(edge: .bottom) {
-                ScanStatusView(snapshot: store.snapshot, isScanning: store.isScanning, progress: store.scanProgress, automaticMessage: store.automaticRescanMessage, scanError: store.scanError, cancel: store.cancelScan)
+                ScanStatusView(snapshot: store.snapshot, isScanning: store.isScanning, isRestoringCache: store.isRestoringCache, isPersistingCache: store.isPersistingCache, progress: store.scanProgress, automaticMessage: store.automaticRescanMessage, scanError: store.scanError, cachePersistenceError: store.cachePersistenceError, cancel: store.cancelScan)
                     .padding(12)
             }
         } detail: {
@@ -147,16 +147,25 @@ private struct SidebarRow<Icon: View>: View {
 private struct ScanStatusView: View {
     let snapshot: InventorySnapshot
     let isScanning: Bool
+    let isRestoringCache: Bool
+    let isPersistingCache: Bool
     let progress: InventoryScanProgress?
     let automaticMessage: String?
     let scanError: String?
+    let cachePersistenceError: String?
     let cancel: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if isScanning {
+            if isRestoringCache {
+                ProgressView("Loading cached inventory…")
+                    .controlSize(.small)
+            } else if isScanning || isPersistingCache {
                 HStack(spacing: 8) {
-                    if let progress {
+                    if isPersistingCache {
+                        ProgressView("Saving cache…")
+                            .controlSize(.small)
+                    } else if let progress {
                         ProgressView(value: progress.fractionComplete) {
                             Text("Scanning sources…")
                         } currentValueLabel: {
@@ -169,9 +178,11 @@ private struct ScanStatusView: View {
                             .controlSize(.small)
                     }
                     Spacer()
-                    Button("Cancel", action: cancel)
-                        .buttonStyle(.borderless)
-                        .font(.caption)
+                    if isScanning {
+                        Button("Cancel", action: cancel)
+                            .buttonStyle(.borderless)
+                            .font(.caption)
+                    }
                 }
                 if let progress {
                     Text(progress.currentSource)
@@ -197,6 +208,14 @@ private struct ScanStatusView: View {
                     Text("Use Rescan Inventory to try again.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                } else if let cachePersistenceError {
+                    Label("Cache save failed", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text(cachePersistenceError)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .textSelection(.enabled)
                 } else if let automaticMessage {
                     Text(automaticMessage)
                         .font(.caption2)
@@ -705,7 +724,12 @@ struct SettingsView: View {
                         Label("Sanitized cache saved \(cacheSavedAt.formatted(date: .abbreviated, time: .shortened))", systemImage: "externaldrive")
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Button("Clear Cache") { store.clearCachedInventory() }
+                        if store.isClearingCache {
+                            ProgressView("Clearing cache…")
+                                .controlSize(.small)
+                        } else {
+                            Button("Clear Cache") { store.clearCachedInventory() }
+                        }
                     }
                     .font(.caption)
                 } else {
