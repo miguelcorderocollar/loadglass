@@ -993,6 +993,36 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(fileManager.fileExists(atPath: sourceURL.path))
 }
 
+@Test func cacheReuseIndexesEachEvidenceKindBySourcePath() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-cache-index-\(UUID().uuidString)", isDirectory: true)
+    try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fileManager.removeItem(at: root) }
+
+    let skillURL = root.appendingPathComponent("SKILL.md")
+    let mcpURL = root.appendingPathComponent("mcp.json")
+    let manifestURL = root.appendingPathComponent(".codex-plugin/plugin.json")
+    try fileManager.createDirectory(at: manifestURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("skill-source".utf8).write(to: skillURL)
+    try Data("mcp-source".utf8).write(to: mcpURL)
+    try Data("{\"name\":\"cached-plugin\"}".utf8).write(to: manifestURL)
+
+    let skill = SkillItem(name: "cached-skill", summary: "Cached", primaryClient: .codex, scope: .global, path: skillURL.path)
+    let mcp = MCPItem(name: "cached-mcp", client: .codex, scope: .global, transport: .stdio, endpoint: "cached", path: mcpURL.path)
+    let plugin = PluginItem(name: "cached-plugin", primaryClient: .codex, scope: .global, path: manifestURL.deletingLastPathComponent().deletingLastPathComponent().path, manifestPath: manifestURL.path)
+    let diagnostic = InventoryDiagnostic(severity: .warning, client: .codex, message: "cached diagnostic", path: skillURL.path)
+    let snapshot = InventorySnapshot(scannedAt: .now, skills: [skill], mcps: [mcp], plugins: [plugin], diagnostics: [diagnostic], scannedSources: 3)
+    let repository = InventoryCacheRepository(cacheURL: root.appendingPathComponent("inventory-cache.json"))
+    try repository.save(snapshot: snapshot, lastScanDuration: nil)
+    let state = try #require(repository.load())
+    let reuse = InventoryCacheReuse(state: state, invalidatedPaths: [])
+
+    #expect(reuse.skills(for: skillURL.path, fileManager: fileManager)?.map(\.name) == ["cached-skill"])
+    #expect(reuse.mcps(for: mcpURL.path, fileManager: fileManager)?.map(\.name) == ["cached-mcp"])
+    #expect(reuse.plugins(for: manifestURL.path, fileManager: fileManager)?.map(\.name) == ["cached-plugin"])
+    #expect(reuse.diagnostics(for: skillURL.path, fileManager: fileManager).map(\.message) == ["cached diagnostic"])
+}
+
 @Test func inventoryRefreshesOnlyWhenCacheIsMissingOrAtLeastOneDayOld() {
     let now = Date(timeIntervalSince1970: 1_000_000)
 

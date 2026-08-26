@@ -116,6 +116,7 @@ struct InventoryScanner {
                     compatibleClients: source.compatibleClients,
                     scope: source.scope,
                     workspaceName: nil,
+                    cacheReuse: cacheReuse,
                     plugins: &plugins,
                     skills: &skills,
                     mcps: &mcps,
@@ -127,6 +128,7 @@ struct InventoryScanner {
                 try scanCodexManagedPluginCache(
                     source.url,
                     scope: source.scope,
+                    cacheReuse: cacheReuse,
                     plugins: &plugins,
                     skills: &skills,
                     mcps: &mcps,
@@ -153,6 +155,7 @@ struct InventoryScanner {
                     source: nil,
                     sourceKind: .local,
                     origin: source.origin,
+                    cacheReuse: cacheReuse,
                     plugins: &plugins,
                     skills: &skills,
                     mcps: &mcps,
@@ -170,6 +173,7 @@ struct InventoryScanner {
                     source: nil,
                     sourceKind: .local,
                     origin: source.origin,
+                    cacheReuse: cacheReuse,
                     plugins: &plugins,
                     skills: &skills,
                     mcps: &mcps,
@@ -189,6 +193,7 @@ struct InventoryScanner {
                     scope: marketplaceSource.scope,
                     workspaceName: nil,
                     hint: marketplaceSource.hint,
+                    cacheReuse: cacheReuse,
                     plugins: &plugins,
                     skills: &skills,
                     mcps: &mcps,
@@ -205,6 +210,7 @@ struct InventoryScanner {
                     source: nil,
                     isLocal: true,
                     isRegistered: true,
+                    cacheReuse: cacheReuse,
                     plugins: &plugins,
                     skills: &skills,
                     mcps: &mcps,
@@ -297,6 +303,7 @@ struct InventoryScanner {
                     source: nil,
                     isLocal: true,
                     isRegistered: true,
+                    cacheReuse: cacheReuse,
                     plugins: &plugins,
                     skills: &skills,
                     mcps: &mcps,
@@ -329,6 +336,7 @@ struct InventoryScanner {
                         source: nil,
                         sourceKind: .local,
                         origin: .plugin,
+                        cacheReuse: cacheReuse,
                         plugins: &plugins,
                         skills: &skills,
                         mcps: &mcps,
@@ -593,6 +601,7 @@ struct InventoryScanner {
         sourceKind: PluginSourceKind,
         isInstalled: Bool = true,
         origin: InventoryOrigin,
+        cacheReuse: InventoryCacheReuse? = nil,
         plugins: inout [PluginItem],
         skills: inout [SkillItem],
         mcps: inout [MCPItem],
@@ -614,25 +623,33 @@ struct InventoryScanner {
                 isInstalled: isInstalled
             )
             let effectiveMarketplaceName = marketplaceName ?? inferredMarketplaceName(for: pluginRoot, client: client)
-            guard let text = boundedText(at: manifest, client: client, diagnostics: &diagnostics) else { continue }
-            let result = parser.parsePluginManifest(
-                text,
-                client: client,
-                compatibleClients: compatibleClients,
-                scope: scope,
-                workspaceName: workspaceName,
-                pluginRoot: pluginRoot.path,
-                manifestPath: manifest.path,
-                marketplaceName: effectiveMarketplaceName,
-                source: source,
-                sourceKind: sourceKind,
-                isInstalled: isInstalled,
-                origin: effectiveOrigin
-            )
-            for issue in result.issues {
-                diagnostics.append(InventoryDiagnostic(severity: issue.severity, client: client, message: issue.message, path: manifest.path))
+            let parsedItem: PluginItem
+            if let cachedPlugins = cacheReuse?.plugins(for: manifest.path, fileManager: fileManager), let cachedPlugin = cachedPlugins.first {
+                parsedItem = cachedPlugin
+                diagnostics.append(contentsOf: cacheReuse?.diagnostics(for: manifest.path, fileManager: fileManager) ?? [])
+            } else {
+                guard let text = boundedText(at: manifest, client: client, diagnostics: &diagnostics) else { continue }
+                let result = parser.parsePluginManifest(
+                    text,
+                    client: client,
+                    compatibleClients: compatibleClients,
+                    scope: scope,
+                    workspaceName: workspaceName,
+                    pluginRoot: pluginRoot.path,
+                    manifestPath: manifest.path,
+                    marketplaceName: effectiveMarketplaceName,
+                    source: source,
+                    sourceKind: sourceKind,
+                    isInstalled: isInstalled,
+                    origin: effectiveOrigin
+                )
+                for issue in result.issues {
+                    diagnostics.append(InventoryDiagnostic(severity: issue.severity, client: client, message: issue.message, path: manifest.path))
+                }
+                guard let parsedPlugin = result.value else { continue }
+                parsedItem = parsedPlugin
             }
-            guard var item = result.value else { continue }
+            var item = parsedItem
             item = addCompanionCapabilities(item, pluginRoot: pluginRoot)
             plugins.append(item)
 
@@ -649,7 +666,7 @@ struct InventoryScanner {
                 workspaceName: workspaceName,
                 sourceHint: effectiveOrigin == .managed ? "Client-managed plugin \(item.name)" : "Bundled by plugin \(item.name)",
                 origin: effectiveOrigin,
-                cacheReuse: nil,
+                cacheReuse: cacheReuse,
                 skills: &skills,
                 diagnostics: &diagnostics,
                 sourceCount: &sourceCount
@@ -664,7 +681,7 @@ struct InventoryScanner {
                     workspaceName: workspaceName,
                     origin: origin,
                     sourcePrecedence: 0,
-                    cacheReuse: nil,
+                    cacheReuse: cacheReuse,
                     mcps: &mcps,
                     diagnostics: &diagnostics,
                     sourceCount: &sourceCount
@@ -676,6 +693,7 @@ struct InventoryScanner {
     private func scanCodexManagedPluginCache(
         _ directory: URL,
         scope: InventoryScope,
+        cacheReuse: InventoryCacheReuse? = nil,
         plugins: inout [PluginItem],
         skills: inout [SkillItem],
         mcps: inout [MCPItem],
@@ -723,6 +741,7 @@ struct InventoryScanner {
                                 source: source,
                                 sourceKind: .local,
                                 origin: .managed,
+                                cacheReuse: cacheReuse,
                                 plugins: &plugins,
                                 skills: &skills,
                                 mcps: &mcps,
@@ -766,6 +785,7 @@ struct InventoryScanner {
                                 pluginName: pluginName,
                                 scope: scope,
                                 origin: effectiveOrigin,
+                                cacheReuse: cacheReuse,
                                 skills: &skills,
                                 mcps: &mcps,
                                 diagnostics: &diagnostics,
@@ -817,6 +837,7 @@ struct InventoryScanner {
         pluginName: String,
         scope: InventoryScope,
         origin: InventoryOrigin,
+        cacheReuse: InventoryCacheReuse? = nil,
         skills: inout [SkillItem],
         mcps: inout [MCPItem],
         diagnostics: inout [InventoryDiagnostic],
@@ -830,7 +851,7 @@ struct InventoryScanner {
             workspaceName: nil,
             sourceHint: origin == .managed ? "Client-managed plugin (pluginName)" : "Bundled plugin (pluginName)",
             origin: origin,
-            cacheReuse: nil,
+            cacheReuse: cacheReuse,
             skills: &skills,
             diagnostics: &diagnostics,
             sourceCount: &sourceCount
@@ -845,7 +866,7 @@ struct InventoryScanner {
                 workspaceName: nil,
                 origin: origin,
                 sourcePrecedence: 0,
-                cacheReuse: nil,
+                cacheReuse: cacheReuse,
                 mcps: &mcps,
                 diagnostics: &diagnostics,
                 sourceCount: &sourceCount
@@ -933,6 +954,7 @@ struct InventoryScanner {
         compatibleClients: [AgentClient],
         scope: InventoryScope,
         workspaceName: String?,
+        cacheReuse: InventoryCacheReuse? = nil,
         plugins: inout [PluginItem],
         skills: inout [SkillItem],
         mcps: inout [MCPItem],
@@ -971,6 +993,7 @@ struct InventoryScanner {
                     source: path,
                     sourceKind: .local,
                     origin: .plugin,
+                    cacheReuse: cacheReuse,
                     plugins: &plugins,
                     skills: &skills,
                     mcps: &mcps,
@@ -1027,6 +1050,7 @@ struct InventoryScanner {
         scope: InventoryScope,
         workspaceName: String?,
         hint: String,
+        cacheReuse: InventoryCacheReuse? = nil,
         plugins: inout [PluginItem],
         skills: inout [SkillItem],
         mcps: inout [MCPItem],
@@ -1037,7 +1061,7 @@ struct InventoryScanner {
         guard directoryExists(directory) else { return }
         let files = try boundedFiles(in: directory, names: ["marketplace.json"], maximumDepth: 4)
         for file in files {
-            try scanMarketplace(file, client: client, scope: scope, workspaceName: workspaceName, source: nil, isLocal: true, isRegistered: true, plugins: &plugins, skills: &skills, mcps: &mcps, marketplaces: &marketplaces, diagnostics: &diagnostics, sourceCount: &sourceCount)
+            try scanMarketplace(file, client: client, scope: scope, workspaceName: workspaceName, source: nil, isLocal: true, isRegistered: true, cacheReuse: cacheReuse, plugins: &plugins, skills: &skills, mcps: &mcps, marketplaces: &marketplaces, diagnostics: &diagnostics, sourceCount: &sourceCount)
         }
     }
 
@@ -1049,6 +1073,7 @@ struct InventoryScanner {
         source: String?,
         isLocal: Bool,
         isRegistered: Bool,
+        cacheReuse: InventoryCacheReuse? = nil,
         plugins: inout [PluginItem],
         skills: inout [SkillItem],
         mcps: inout [MCPItem],
@@ -1090,6 +1115,7 @@ struct InventoryScanner {
                 sourceKind: .local,
                 isInstalled: false,
                 origin: .plugin,
+                cacheReuse: cacheReuse,
                 plugins: &plugins,
                 skills: &skills,
                 mcps: &mcps,

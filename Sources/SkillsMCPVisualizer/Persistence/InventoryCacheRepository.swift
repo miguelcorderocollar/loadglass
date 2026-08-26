@@ -39,36 +39,58 @@ struct InventoryCacheState: Codable, Sendable {
     }
 }
 
-struct InventoryCacheReuse: Sendable {
+/// Reuses parsed evidence during one scan. A scan is sequential, so the
+/// validation memo is deliberately scoped to this instance rather than being
+/// persisted across scans.
+final class InventoryCacheReuse: @unchecked Sendable {
     private let snapshot: InventorySnapshot
     private let sourceRecords: [String: InventoryCacheSourceRecord]
     private let invalidatedPaths: Set<String>
+    private let skillsByPath: [String: [SkillItem]]
+    private let mcpsByPath: [String: [MCPItem]]
+    private let pluginsByPath: [String: [PluginItem]]
+    private let diagnosticsByPath: [String: [InventoryDiagnostic]]
+    private var validationResults: [String: Bool] = [:]
 
     init(state: InventoryCacheState, invalidatedPaths: Set<String>) {
         snapshot = state.inventorySnapshot
         sourceRecords = Dictionary(uniqueKeysWithValues: state.sources.map { ($0.path, $0) })
         self.invalidatedPaths = invalidatedPaths
+        skillsByPath = Dictionary(grouping: snapshot.skills, by: \.path)
+        mcpsByPath = Dictionary(grouping: snapshot.mcps, by: \.path)
+        pluginsByPath = Dictionary(grouping: snapshot.plugins, by: { $0.manifestPath ?? $0.path })
+        diagnosticsByPath = Dictionary(grouping: snapshot.diagnostics, by: \.path)
     }
 
     func skills(for path: String, fileManager: FileManager) -> [SkillItem]? {
         guard canReuse(path: path, fileManager: fileManager) else { return nil }
-        return snapshot.skills.filter { $0.path == path }
+        return skillsByPath[path] ?? []
     }
 
     func mcps(for path: String, fileManager: FileManager) -> [MCPItem]? {
         guard canReuse(path: path, fileManager: fileManager) else { return nil }
-        return snapshot.mcps.filter { $0.path == path }
+        return mcpsByPath[path] ?? []
+    }
+
+    func plugins(for path: String, fileManager: FileManager) -> [PluginItem]? {
+        guard canReuse(path: path, fileManager: fileManager) else { return nil }
+        return pluginsByPath[path] ?? []
     }
 
     func diagnostics(for path: String, fileManager: FileManager) -> [InventoryDiagnostic] {
         guard canReuse(path: path, fileManager: fileManager) else { return [] }
-        return snapshot.diagnostics.filter { $0.path == path }
+        return diagnosticsByPath[path] ?? []
     }
 
     private func canReuse(path: String, fileManager: FileManager) -> Bool {
         guard !invalidatedPaths.contains(where: { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }),
               let record = sourceRecords[path] else { return false }
-        return record.matchesCurrentFile(using: fileManager)
+        if let result = validationResults[path] {
+            return result
+        }
+        let result = record.matchesCurrentFile(using: fileManager)
+        validationResults[path] = result
+        return result
     }
 }
 
