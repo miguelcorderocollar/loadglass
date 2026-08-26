@@ -11,17 +11,21 @@ struct SkillBrowserIndex: Sendable {
         let activePlugins = snapshot.plugins
             .filter { $0.isActive && ($0.origin == .plugin || $0.origin == .managed) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        let normalizedSkillPaths = snapshot.skills.reduce(into: [UUID: String]()) { result, skill in
-            result[skill.id] = URL(fileURLWithPath: skill.path).standardizedFileURL.path
+        var pluginsByRoot: [String: [UUID]] = [:]
+        for plugin in activePlugins {
+            let root = URL(fileURLWithPath: plugin.path).standardizedFileURL.path
+            pluginsByRoot[root, default: []].append(plugin.id)
         }
         var pluginIDBySkillID: [UUID: UUID] = [:]
-        for plugin in activePlugins {
-            let pluginRoot = URL(fileURLWithPath: plugin.path).standardizedFileURL.path
-            for skill in snapshot.skills where pluginIDBySkillID[skill.id] == nil {
-                guard let skillPath = normalizedSkillPaths[skill.id] else { continue }
-                if skillPath == pluginRoot || skillPath.hasPrefix(pluginRoot + "/") {
-                    pluginIDBySkillID[skill.id] = plugin.id
+        for skill in snapshot.skills {
+            var skillPath = URL(fileURLWithPath: skill.path).standardizedFileURL
+            while true {
+                if let pluginIDs = pluginsByRoot[skillPath.path], let pluginID = pluginIDs.first {
+                    pluginIDBySkillID[skill.id] = pluginID
+                    break
                 }
+                if skillPath.path == "/" { break }
+                skillPath.deleteLastPathComponent()
             }
         }
 

@@ -4,8 +4,13 @@ struct WorkspacesView: View {
     @Bindable var store: InventoryStore
     @State private var selectedWorkspaceID: String?
     @State private var editingWorkspace: Workspace?
+    @State private var workspaceSummaryCache: [WorkspaceSummary] = []
 
     private var workspaceSummaries: [WorkspaceSummary] {
+        workspaceSummaryCache
+    }
+
+    private func makeWorkspaceSummaries() -> [WorkspaceSummary] {
         let configured = store.workspaces.map { workspace in
             WorkspaceSummary(
                 id: workspace.id.uuidString,
@@ -104,7 +109,14 @@ struct WorkspacesView: View {
         }
         .navigationTitle("Workspaces")
         .onAppear {
+            rebuildWorkspaceSummaries()
             selectFirstWorkspaceIfNeeded()
+        }
+        .onChange(of: store.snapshot.scannedAt) { _, _ in
+            rebuildWorkspaceSummaries()
+        }
+        .onChange(of: store.workspaces.map(\.id)) { _, _ in
+            rebuildWorkspaceSummaries()
         }
         .onChange(of: workspaceSummaries.map(\.id)) { _, _ in
             selectFirstWorkspaceIfNeeded()
@@ -116,6 +128,10 @@ struct WorkspacesView: View {
             }
             .frame(width: 440, height: 520)
         }
+    }
+
+    private func rebuildWorkspaceSummaries() {
+        workspaceSummaryCache = makeWorkspaceSummaries()
     }
 
     private func selectFirstWorkspaceIfNeeded() {
