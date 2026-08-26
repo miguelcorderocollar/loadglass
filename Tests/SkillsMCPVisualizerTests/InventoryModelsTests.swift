@@ -345,6 +345,28 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(values.contains { $0.currentSource.contains("MCP") })
 }
 
+@Test func scannerReportsProgressWithinLargeSkillSource() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-detail-progress-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fileManager.removeItem(at: root) }
+    let skillsRoot = root.appendingPathComponent(".config/opencode/skills", isDirectory: true)
+    try fileManager.createDirectory(at: skillsRoot, withIntermediateDirectories: true)
+    for index in 0..<3 {
+        let skillDirectory = skillsRoot.appendingPathComponent("fixture-\(index)", isDirectory: true)
+        try fileManager.createDirectory(at: skillDirectory, withIntermediateDirectories: true)
+        try Data("---\nname: fixture-\(index)\ndescription: Progress fixture\n---\n".utf8)
+            .write(to: skillDirectory.appendingPathComponent("SKILL.md"))
+    }
+    let recorder = ScanProgressRecorder()
+
+    _ = try InventoryScanner(homeDirectory: root, environment: [:], includeSystemSources: false)
+        .scan(workspaces: [], progress: recorder.append)
+
+    #expect(recorder.values.contains {
+        $0.currentSource == "OpenCode global skills" && $0.totalItems == 3 && $0.completedItems == 2
+    })
+}
+
 @Test func scannerHonorsCancellationDuringSourceRead() async throws {
     let fileManager = FileManager.default
     let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-cancellation-\(UUID().uuidString)", isDirectory: true)

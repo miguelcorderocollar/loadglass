@@ -169,10 +169,18 @@ private struct ScanStatusView: View {
                         ProgressView(value: progress.fractionComplete) {
                             Text("Scanning sources…")
                         } currentValueLabel: {
-                            Text("\(progress.completedSources)/\(progress.totalSources)")
+                            if progress.totalItems > 0 {
+                                Text("\(progress.completedSources)/\(progress.totalSources) · \(progress.completedItems)/\(progress.totalItems)")
+                            } else {
+                                Text("\(progress.completedSources)/\(progress.totalSources)")
+                            }
                         }
                         .controlSize(.small)
-                        .accessibilityValue("\(progress.completedSources) of \(progress.totalSources) sources")
+                        .accessibilityValue(
+                            progress.totalItems > 0
+                                ? "\(progress.completedSources) of \(progress.totalSources) sources, \(progress.completedItems) of \(progress.totalItems) items in the current source"
+                                : "\(progress.completedSources) of \(progress.totalSources) sources"
+                        )
                     } else {
                         ProgressView("Preparing sources…")
                             .controlSize(.small)

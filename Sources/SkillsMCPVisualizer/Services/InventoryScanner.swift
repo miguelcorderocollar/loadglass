@@ -65,6 +65,16 @@ struct InventoryScanner {
             progress?(InventoryScanProgress(completedSources: completedSources, totalSources: totalSources, currentSource: label))
         }
 
+        func reportDetail(_ label: String, completedItems: Int, totalItems: Int) {
+            progress?(InventoryScanProgress(
+                completedSources: completedSources,
+                totalSources: totalSources,
+                currentSource: label,
+                completedItems: completedItems,
+                totalItems: totalItems
+            ))
+        }
+
         for source in globalSkillSources() {
             try Task.checkCancellation()
             try scanSkillDirectory(
@@ -78,7 +88,8 @@ struct InventoryScanner {
                 cacheReuse: cacheReuse,
                 skills: &skills,
                 diagnostics: &diagnostics,
-                sourceCount: &sourceCount
+                sourceCount: &sourceCount,
+                progress: reportDetail
             )
             report("Skills · \(source.hint)")
         }
@@ -240,7 +251,8 @@ struct InventoryScanner {
                 cacheReuse: cacheReuse,
                 skills: &skills,
                 diagnostics: &diagnostics,
-                sourceCount: &sourceCount
+                sourceCount: &sourceCount,
+                progress: reportDetail
             )
             report("Skills · Authorized Cowork folder")
         }
@@ -261,7 +273,8 @@ struct InventoryScanner {
                     cacheReuse: cacheReuse,
                     skills: &skills,
                     diagnostics: &diagnostics,
-                    sourceCount: &sourceCount
+                    sourceCount: &sourceCount,
+                    progress: reportDetail
                 )
                 report("Skills · \(source.hint) in \(workspace.name)")
             }
@@ -501,7 +514,8 @@ struct InventoryScanner {
         cacheReuse: InventoryCacheReuse?,
         skills: inout [SkillItem],
         diagnostics: inout [InventoryDiagnostic],
-        sourceCount: inout Int
+        sourceCount: inout Int,
+        progress: ((String, Int, Int) -> Void)? = nil
     ) throws {
         guard directoryExists(directory) else { return }
         sourceCount += 1
@@ -521,7 +535,10 @@ struct InventoryScanner {
                     path: directory.path
                 ))
             }
-            for entry in entries.prefix(maximumDirectoryEntries) {
+            let boundedEntries = Array(entries.prefix(maximumDirectoryEntries))
+            progress?(sourceHint, 0, boundedEntries.count)
+            for (index, entry) in boundedEntries.enumerated() {
+                defer { progress?(sourceHint, index + 1, boundedEntries.count) }
                 try Task.checkCancellation()
                 let isSymlink = (try? fileManager.destinationOfSymbolicLink(atPath: entry.path)) != nil || ((try? entry.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) ?? false)
                 let skillFile = entry.appendingPathComponent("SKILL.md")

@@ -753,10 +753,29 @@ struct InventoryScanProgress: Sendable, Equatable {
     let completedSources: Int
     let totalSources: Int
     let currentSource: String
+    let completedItems: Int
+    let totalItems: Int
+
+    init(
+        completedSources: Int,
+        totalSources: Int,
+        currentSource: String,
+        completedItems: Int = 0,
+        totalItems: Int = 0
+    ) {
+        self.completedSources = completedSources
+        self.totalSources = totalSources
+        self.currentSource = currentSource
+        self.completedItems = completedItems
+        self.totalItems = totalItems
+    }
 
     var fractionComplete: Double {
         guard totalSources > 0 else { return 0 }
-        return min(1, max(0, Double(completedSources) / Double(totalSources)))
+        let itemProgress = totalItems > 0
+            ? min(1, max(0, Double(completedItems) / Double(totalItems)))
+            : 0
+        return min(1, max(0, (Double(completedSources) + itemProgress) / Double(totalSources)))
     }
 }
 
