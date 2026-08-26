@@ -58,10 +58,19 @@ struct ProtocolLogo: View {
     }
 }
 
+@MainActor
 private enum BrandImage {
+    private static let cache = NSCache<NSString, NSImage>()
+
     static func load(named name: String, fileExtension: String) -> NSImage? {
+        let cacheKey = "\(name).\(fileExtension)" as NSString
+        if let cached = cache.object(forKey: cacheKey) {
+            return cached
+        }
         guard let url = Bundle.module.url(forResource: name, withExtension: fileExtension) else { return nil }
-        return NSImage(contentsOf: url)
+        guard let image = NSImage(contentsOf: url) else { return nil }
+        cache.setObject(image, forKey: cacheKey)
+        return image
     }
 }
 
