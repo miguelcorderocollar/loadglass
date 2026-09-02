@@ -31,6 +31,9 @@ filesystem/config -> inventory-core -> skills-mcp -> snapshot contract
 
 No frontend imports another frontend or parser implementation. The sanitized
 snapshot and progress-event schemas are the integration boundary.
+The macOS target also contains a small `SharedInventorySnapshotV3` Codable
+adapter and contract test, so Swift can consume the CLI payload without
+coupling the Rust core to SwiftPM.
 
 ## Release ownership
 
@@ -42,7 +45,8 @@ snapshot and progress-event schemas are the integration boundary.
   dedicated mirror repository is allowed, but the runtime plugin never assumes
   it is inside this monorepo.
 - Shared changes are reviewed against `schemas/` and `fixtures/` first. CI runs
-  independent Swift and Rust jobs so one runtime cannot mask another failure.
+  independent Swift and Rust jobs (Rust on Ubuntu and macOS) so one runtime
+  cannot mask another failure.
 
 This arrangement keeps the current app working while making the CLI a stable
 base for the Linux panel, Raycast command, and future terminal UI.

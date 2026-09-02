@@ -2047,6 +2047,42 @@ mod tests {
     }
 
     #[test]
+    fn file_limits_produce_partial_snapshot_and_actionable_diagnostic() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-limit-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("workspace/.agents/skills/large")).unwrap();
+        write(
+            root.join("workspace/.agents/skills/large/SKILL.md"),
+            "---\nname: Large\n---\nThis is larger than one byte.\n",
+        )
+        .unwrap();
+        let mut options = ScanOptions::new(context(&root));
+        options.include_global = false;
+        options.workspaces = vec![root.join("workspace")];
+        options.limits.max_file_bytes = 1;
+        let snapshot = scan(options).unwrap();
+        assert_eq!(snapshot.scan.status, "partial");
+        assert!(
+            snapshot
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "file-too-large")
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn pre_cancelled_scan_does_not_read_sources() {
+        let root = std::env::temp_dir().join("skills-mcp-cancel-test");
+        let options = ScanOptions::new(context(&root));
+        options.cancellation.store(true, Ordering::Relaxed);
+        assert!(matches!(scan(options), Err(ScanError::Cancelled)));
+    }
+
+    #[test]
     fn parses_toml_nested_servers_as_single_entries() {
         let entries = parse_toml_mcps("[mcp_servers.demo]\ncommand = [\"node\", \"server.js\"]\n[mcp_servers.demo.env]\nTOKEN = \"secret\"\n").unwrap();
         assert_eq!(entries.len(), 1);
@@ -2150,6 +2186,40 @@ mod tests {
                 .iter()
                 .any(|diagnostic| diagnostic.code == "workspace-symlink-escape")
         );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn global_symlink_aliases_preserve_distinct_skill_occurrences() {
+        use std::os::unix::fs::symlink;
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-alias-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home/.agents/skills/primary")).unwrap();
+        create_dir_all(root.join("workspace")).unwrap();
+        write(
+            root.join("home/.agents/skills/primary/SKILL.md"),
+            "---\nname: Shared\n---\n",
+        )
+        .unwrap();
+        symlink(
+            root.join("home/.agents/skills/primary"),
+            root.join("home/.agents/skills/alias"),
+        )
+        .unwrap();
+        let mut options = ScanOptions::new(context(&root));
+        options.workspaces = vec![root.join("workspace")];
+        let snapshot = scan(options).unwrap();
+        let occurrences: Vec<_> = snapshot
+            .skills
+            .iter()
+            .filter(|skill| skill.name == "Shared")
+            .collect();
+        assert_eq!(occurrences.len(), 2);
+        assert_ne!(occurrences[0].id, occurrences[1].id);
         let _ = fs::remove_dir_all(root);
     }
 }
