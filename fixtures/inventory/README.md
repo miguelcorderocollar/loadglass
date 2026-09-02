@@ -7,7 +7,7 @@ Golden snapshots are consumed by the Rust core and decoded by the macOS app.
 The `fake-home` and `fake-workspace` trees exercise XDG/OpenCode JSONC,
 Codex TOML, workspace `.agents` skills, plugin/marketplace manifests, and
 secret-shaped values. They contain no usable credentials and are safe to
-commit or use as `skills-mcp scan --home ... --workspace ...` inputs.
+commit or use as `skills-mcp-visualizer scan --home ... --workspace ...` inputs.
 
 `golden-expectations.json` records the portable semantic assertions used by
 `tools/check_cli.sh`; absolute paths, timestamps, and content fingerprints are

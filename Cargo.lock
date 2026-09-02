@@ -374,7 +374,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "skills-mcp-cli"
+name = "skills-mcp-visualizer-cli"
 version = "0.1.0"
 dependencies = [
  "clap",

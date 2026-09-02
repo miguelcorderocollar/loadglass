@@ -1,6 +1,6 @@
 import Foundation
 
-/// The UI-facing decode boundary for the cross-platform `skills-mcp` CLI.
+/// The UI-facing decode boundary for the cross-platform `skills-mcp-visualizer` CLI.
 ///
 /// This intentionally remains separate from the app's richer live model: the
 /// CLI payload is a sanitized, stable interchange contract and may contain
@@ -46,8 +46,11 @@ struct SharedSourceV3: Codable, Sendable {
     let client: String
     let scope: String
     let origin: String
+    let kind: String
     let path: String
     let canonicalPath: String?
+    let workspaceName: String?
+    let sourcePrecedence: Int
     let status: String
     let hint: String?
 }
@@ -66,6 +69,7 @@ struct SharedSkillV3: Codable, Sendable {
     let workspaceName: String?
     let isSymlink: Bool
     let origin: String
+    let sourcePrecedence: Int
     let fingerprint: String
 }
 
@@ -98,6 +102,7 @@ struct SharedPluginV3: Codable, Sendable {
     let status: String
     let path: String
     let origin: String
+    let sourcePrecedence: Int
     let fingerprint: String
 }
 
@@ -109,6 +114,7 @@ struct SharedMarketplaceV3: Codable, Sendable {
     let status: String
     let path: String
     let origin: String
+    let sourcePrecedence: Int
     let fingerprint: String
 }
 

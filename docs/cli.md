@@ -1,18 +1,21 @@
 # Shared inventory CLI
 
-The `skills-mcp` binary is the read-only integration boundary for every
+The `skills-mcp-visualizer` binary is the read-only integration boundary for every
 surface in this repository. It is implemented in Rust so the same parser and
 security rules can run on Linux (including Omarchy) and macOS without a
 client-specific runtime, Node package manager, or shell command.
 
+The v3 snapshot intentionally keeps `producer.name` as `skills-mcp` for
+compatibility with snapshots created before the executable was renamed.
+
 ## Commands
 
 ```sh
-cargo run -p skills-mcp-cli -- scan --format json --output snapshot.json
-cargo run -p skills-mcp-cli -- scan --workspace ~/src/project --progress jsonl
-skills-mcp sources --client codex,claude
-skills-mcp sources --format table
-skills-mcp schema > inventory-snapshot-v3.schema.json
+cargo run -p skills-mcp-visualizer-cli -- scan --format json --output snapshot.json
+cargo run -p skills-mcp-visualizer-cli -- scan --workspace ~/src/project --progress jsonl
+skills-mcp-visualizer sources --client codex,claude
+skills-mcp-visualizer sources --format table
+skills-mcp-visualizer schema > inventory-snapshot-v3.schema.json
 ```
 
 `scan` writes the v3 `InventorySnapshot` contract. JSON goes to stdout unless
@@ -24,6 +27,25 @@ safe to pipe to another surface.
 `sources` defaults to JSON and accepts `--format table` for quick path/status
 diagnostics in a terminal.
 
+`query` filters a saved snapshot without rescanning, or runs a scan when
+`--input` is omitted. JSON output is still the complete v3 snapshot shape with
+non-selected records removed, so every surface can keep one decoder. Use
+`--input -` to read a snapshot from stdin:
+
+```sh
+skills-mcp-visualizer scan --progress off \
+  | skills-mcp-visualizer query --input - --kind mcps --transport http --format table
+skills-mcp-visualizer query --input snapshot.json --kind skills \
+  --search deploy --client codex --scope workspace
+```
+
+The query filters are `--kind` (`sources`, `skills`, `mcps`, `plugins`,
+`marketplaces`, or `diagnostics`), `--search`, repeated `--id`, and the exact
+`--client`, `--scope`, `--status`, `--origin`, `--workspace-name`, and
+`--transport` filters. The command is intended as a shell/Raycast convenience;
+the macOS app, Omarchy panel, and TUI should normally scan once and filter the
+in-memory snapshot locally.
+
 Useful flags include `--home` for fixture/sandbox testing, repeated
 `--workspace` for multi-root projects, `--client` to filter clients,
 `--include-system`, `--no-global`, `--timeout 30s`, and bounded traversal flags
@@ -33,6 +55,35 @@ provides a small machine-readable event stream; `--progress off` is quiet.
 The process exits 0 for a complete snapshot, 3 when recoverable diagnostics
 make the snapshot partial, and 4 when cancelled or timed out. A cancelled scan
 never replaces an existing output file.
+
+## Surface call contract
+
+The first call for every frontend should be a single `scan --format json`
+invocation. Keep that sanitized snapshot in memory and implement search,
+filtering, counts, list/detail views, and redacted copy/open actions locally.
+The snapshot contains occurrence IDs, source paths, client/scope/origin,
+workspace names, source precedence, redacted MCP fields, fingerprints, and
+diagnostics, so these views do not need client-specific parsers.
+
+| Surface | Primary call | Optional convenience call |
+| --- | --- | --- |
+| macOS app | `scan --format json --progress jsonl` | `query` for shell/debug export |
+| Omarchy bar | `scan --format summary --progress jsonl` | `scan --format json` for the panel |
+| TUI | `scan --format json --progress jsonl` | `query` for saved-snapshot workflows |
+| Raycast | `scan --format json --progress off` | `query --input` for quick filtered commands |
+
+`sources` is the coverage/permission view, and `schema` lets an adapter check
+the contract before decoding. `query` is deliberately occurrence-oriented;
+it does not claim that a definition is runtime-connected or effective.
+
+The next shared capability is a resolution/explanation contract that can be
+implemented once in the core and consumed by all surfaces. It should expose
+effective, shadowed, disabled, invalid, and unknown states for a selected
+`client + workspace + profile` context, plus field-level precedence evidence.
+Until that resolver is extracted from the macOS implementation, frontends must
+not invent their own precedence rules. Runtime probing, mutation/install, and a
+long-running `watch` command are also intentionally deferred; frontends can
+repeat scans and use the progress/cancellation contract in the meantime.
 
 ## Portability and trust
 
@@ -54,7 +105,8 @@ not on one another or on client parser code.
 
 ## Building release artifacts
 
-`cargo build --release -p skills-mcp-cli` produces the host binary. Release
+`cargo build --release -p skills-mcp-visualizer-cli` produces the host binary.
+The installed command is `skills-mcp-visualizer`. Release
 automation should cross-compile the supported triples, archive each binary,
 publish SHA-256 checksums, and sign/notarize only in the platform-specific
 release job. Rust's target support list is the source of truth for the matrix;

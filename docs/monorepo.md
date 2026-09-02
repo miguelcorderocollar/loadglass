@@ -22,7 +22,7 @@ Sources/          existing SwiftUI application implementation
 The dependency direction is one-way:
 
 ```text
-filesystem/config -> inventory-core -> skills-mcp -> snapshot contract
+filesystem/config -> inventory-core -> skills-mcp-visualizer -> snapshot contract
                                       -> macOS adapter
                                       -> Omarchy adapter
                                       -> Raycast adapter
@@ -34,6 +34,28 @@ snapshot and progress-event schemas are the integration boundary.
 The macOS target also contains a small `SharedInventorySnapshotV3` Codable
 adapter and contract test, so Swift can consume the CLI payload without
 coupling the Rust core to SwiftPM.
+
+## Hybrid delivery workflow
+
+The shared CLI/core is the bottom dependency and each product surface remains
+independently reviewable:
+
+```text
+main
+└── feat/cli-monorepo       shared schema/core/CLI foundation
+    ├── feat/omarchy-plugin Linux/QML surface
+    ├── feat/tui            terminal surface
+    ├── feat/raycast        Raycast surface
+    └── feat/macos-cli      macOS provider integration
+```
+
+Use draft pull requests for the parallel branches and stack only genuinely
+dependent work. The existing CLI PR remains the foundation; do not rename it
+to `v2` after review has started. If an all-at-once beta is preferable, create
+an integration `v2` branch from the accepted foundation, target the surface
+PRs at `v2`, and promote `v2` to `main` only after the complete wave passes
+cross-surface verification. This keeps `main` stable while preserving focused
+review diffs.
 
 ## Release ownership
 

@@ -20,7 +20,14 @@ The shared read-only inventory CLI is built independently of the macOS app:
 
 ```sh
 cargo test --workspace
-cargo run -p skills-mcp-cli -- scan --format summary
+cargo run -p skills-mcp-visualizer-cli -- scan --format summary
+```
+
+For a saved, machine-readable snapshot and focused lookups:
+
+```sh
+skills-mcp-visualizer scan --progress off --output snapshot.json
+skills-mcp-visualizer query --input snapshot.json --kind mcps --transport http --format table
 ```
 
 See [docs/cli.md](docs/cli.md) for cross-platform paths, output contracts,

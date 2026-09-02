@@ -10,18 +10,18 @@ if [ -z "$target" ]; then
     target=$(rustc -vV | awk '/^host: / {print $2}')
 fi
 dist_dir="$repo_root/dist"
-staging="$dist_dir/.skills-mcp-$version-$target"
-archive="$dist_dir/skills-mcp-$version-$target.tar.gz"
+staging="$dist_dir/.skills-mcp-visualizer-$version-$target"
+archive="$dist_dir/skills-mcp-visualizer-$version-$target.tar.gz"
 
 cd "$repo_root"
 mkdir -p "$dist_dir"
 rm -rf "$staging" "$archive" "$archive.sha256"
-cargo build --release -p skills-mcp-cli --target "$target"
+cargo build --release -p skills-mcp-visualizer-cli --target "$target"
 mkdir -p "$staging"
-cp "target/$target/release/skills-mcp" "$staging/skills-mcp"
-chmod +x "$staging/skills-mcp"
+cp "target/$target/release/skills-mcp-visualizer" "$staging/skills-mcp-visualizer"
+chmod +x "$staging/skills-mcp-visualizer"
 cat > "$staging/README.txt" <<README
-skills-mcp $version ($target)
+skills-mcp-visualizer $version ($target)
 
 This binary performs a local, read-only inventory. It does not execute MCP
 commands or contact MCP endpoints. Verify the published checksum before use.

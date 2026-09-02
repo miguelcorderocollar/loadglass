@@ -1,7 +1,7 @@
 # Omarchy surface boundary
 
 The Omarchy Quattro plugin is a Linux/QML frontend. It consumes the versioned
-sanitized snapshot produced by `skills-mcp` and owns only its bar/panel UI and
+sanitized snapshot produced by `skills-mcp-visualizer` and owns only its bar/panel UI and
 Omarchy-specific filesystem integration.
 
 Omarchy installs a plugin from a repository whose `manifest.json` is at the

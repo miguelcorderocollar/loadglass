@@ -18,6 +18,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 
 pub const SCHEMA_VERSION: u8 = 3;
+// Keep the v3 producer identity stable across the executable rename. This
+// lets existing snapshots remain consumable by the new `skills-mcp-visualizer`
+// command and by every frontend adapter.
 pub const PRODUCER_NAME: &str = "skills-mcp";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -74,9 +77,14 @@ pub struct SourceRecord {
     pub client: String,
     pub scope: String,
     pub origin: String,
+    pub kind: String,
     pub path: String,
     #[serde(rename = "canonicalPath")]
     pub canonical_path: Option<String>,
+    #[serde(rename = "workspaceName", skip_serializing_if = "Option::is_none")]
+    pub workspace_name: Option<String>,
+    #[serde(rename = "sourcePrecedence")]
+    pub source_precedence: i32,
     pub status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
@@ -103,6 +111,8 @@ pub struct SkillRecord {
     #[serde(rename = "isSymlink")]
     pub is_symlink: bool,
     pub origin: String,
+    #[serde(rename = "sourcePrecedence")]
+    pub source_precedence: i32,
     pub fingerprint: String,
 }
 
@@ -145,6 +155,8 @@ pub struct PluginRecord {
     pub status: String,
     pub path: String,
     pub origin: String,
+    #[serde(rename = "sourcePrecedence")]
+    pub source_precedence: i32,
     pub fingerprint: String,
 }
 
@@ -157,6 +169,8 @@ pub struct MarketplaceRecord {
     pub status: String,
     pub path: String,
     pub origin: String,
+    #[serde(rename = "sourcePrecedence")]
+    pub source_precedence: i32,
     pub fingerprint: String,
 }
 
@@ -191,6 +205,15 @@ pub enum SourceKind {
     Mcp,
     Plugin,
     Marketplace,
+}
+
+fn source_kind_name(kind: SourceKind) -> &'static str {
+    match kind {
+        SourceKind::Skill => "skill",
+        SourceKind::Mcp => "mcp",
+        SourceKind::Plugin => "plugin",
+        SourceKind::Marketplace => "marketplace",
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -734,8 +757,11 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
             client: spec.client.clone(),
             scope: spec.scope.clone(),
             origin: spec.origin.clone(),
+            kind: source_kind_name(spec.kind).into(),
             path: spec.path.display().to_string(),
             canonical_path: canonical,
+            workspace_name: spec.workspace_name.clone(),
+            source_precedence: spec.precedence,
             status: status.clone(),
             hint: spec.hint.clone(),
         });
@@ -930,6 +956,7 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
             workspace_name: spec.workspace_name.clone(),
             is_symlink: is_symlink(&path),
             origin: spec.origin.clone(),
+            source_precedence: spec.precedence,
             fingerprint,
         });
     }
@@ -1179,6 +1206,7 @@ fn parse_plugin_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path)
         status: "available".into(),
         path: path.parent().unwrap_or(path).display().to_string(),
         origin: spec.origin.clone(),
+        source_precedence: spec.precedence,
         fingerprint: stable_id("plugin-fingerprint", &canonical.display().to_string()),
     });
 }
@@ -1249,6 +1277,7 @@ fn parse_marketplace_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &
         status: "available".into(),
         path: path.display().to_string(),
         origin: spec.origin.clone(),
+        source_precedence: spec.precedence,
         fingerprint: stable_id("marketplace-fingerprint", &canonical.display().to_string()),
     });
 }

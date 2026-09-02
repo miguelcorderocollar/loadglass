@@ -55,22 +55,25 @@
     },
     "source": {
       "type": "object",
-      "required": ["id", "client", "scope", "origin", "path", "status"],
+      "required": ["id", "client", "scope", "origin", "kind", "path", "sourcePrecedence", "status"],
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "client": { "type": "string", "minLength": 1 },
         "scope": { "type": "string", "enum": ["global", "workspace"] },
         "origin": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "enum": ["skill", "mcp", "plugin", "marketplace"] },
         "path": { "type": "string", "minLength": 1 },
         "canonicalPath": { "type": ["string", "null"] },
+        "workspaceName": { "type": ["string", "null"] },
+        "sourcePrecedence": { "type": "integer" },
         "status": { "type": "string", "enum": ["present", "missing", "inaccessible", "invalid", "unsupported"] },
         "hint": { "type": "string" }
       }
     },
     "skill": {
       "type": "object",
-      "required": ["id", "name", "summary", "primaryClient", "compatibleClients", "scope", "status", "path", "canonicalPath", "origin", "fingerprint"],
+      "required": ["id", "name", "summary", "primaryClient", "compatibleClients", "scope", "status", "path", "canonicalPath", "origin", "sourcePrecedence", "fingerprint"],
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "minLength": 1 },
@@ -86,6 +89,7 @@
         "workspaceName": { "type": ["string", "null"] },
         "isSymlink": { "type": "boolean" },
         "origin": { "type": "string", "minLength": 1 },
+        "sourcePrecedence": { "type": "integer" },
         "fingerprint": { "type": "string", "minLength": 1 }
       }
     },
@@ -114,7 +118,7 @@
     },
     "plugin": {
       "type": "object",
-      "required": ["id", "name", "client", "scope", "status", "path", "origin", "fingerprint"],
+      "required": ["id", "name", "client", "scope", "status", "path", "origin", "sourcePrecedence", "fingerprint"],
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "minLength": 1 },
@@ -126,12 +130,13 @@
         "status": { "type": "string", "minLength": 1 },
         "path": { "type": "string", "minLength": 1 },
         "origin": { "type": "string", "minLength": 1 },
+        "sourcePrecedence": { "type": "integer" },
         "fingerprint": { "type": "string", "minLength": 1 }
       }
     },
     "marketplace": {
       "type": "object",
-      "required": ["id", "name", "client", "scope", "status", "path", "origin", "fingerprint"],
+      "required": ["id", "name", "client", "scope", "status", "path", "origin", "sourcePrecedence", "fingerprint"],
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "minLength": 1 },
@@ -141,6 +146,7 @@
         "status": { "type": "string", "minLength": 1 },
         "path": { "type": "string", "minLength": 1 },
         "origin": { "type": "string", "minLength": 1 },
+        "sourcePrecedence": { "type": "integer" },
         "fingerprint": { "type": "string", "minLength": 1 }
       }
     },
