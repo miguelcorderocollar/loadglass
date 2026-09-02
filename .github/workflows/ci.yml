@@ -14,3 +14,19 @@ jobs:
         run: swift build
       - name: Test
         run: swift test
+
+  inventory-cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.85.0
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Test inventory workspace
+        run: cargo test --workspace
+      - name: Lint inventory workspace
+        run: cargo clippy --workspace --all-targets -- -D warnings

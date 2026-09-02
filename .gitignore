@@ -9,6 +9,7 @@
 
 # Build and packaging output
 .build/
+target/
 *.app/
 dist/
 DerivedData/

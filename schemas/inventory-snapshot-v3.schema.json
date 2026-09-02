@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/miguelcorderocollar/skills-mcp-visualizer/schema/inventory-snapshot-v3.schema.json",
+  "title": "Skills MCP Visualizer InventorySnapshot v3",
+  "type": "object",
+  "required": ["schemaVersion", "producer", "scan", "sources", "skills", "mcps", "plugins", "marketplaces", "diagnostics"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 3 },
+    "producer": { "$ref": "#/$defs/producer" },
+    "scan": { "$ref": "#/$defs/scan" },
+    "sources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
+    "skills": { "type": "array", "items": { "$ref": "#/$defs/skill" } },
+    "mcps": { "type": "array", "items": { "$ref": "#/$defs/mcp" } },
+    "plugins": { "type": "array", "items": { "$ref": "#/$defs/plugin" } },
+    "marketplaces": { "type": "array", "items": { "$ref": "#/$defs/marketplace" } },
+    "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" } }
+  },
+  "$defs": {
+    "producer": {
+      "type": "object",
+      "required": ["name", "version", "os", "arch"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "const": "skills-mcp" },
+        "version": { "type": "string", "minLength": 1 },
+        "os": { "type": "string", "enum": ["macos", "linux", "unknown"] },
+        "arch": { "type": "string", "minLength": 1 }
+      }
+    },
+    "scan": {
+      "type": "object",
+      "required": ["status", "startedAt", "completedAt", "cwd", "workspaces", "limits", "scannedSources"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "type": "string", "enum": ["complete", "partial"] },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "cwd": { "type": "string", "minLength": 1 },
+        "workspaces": { "type": "array", "items": { "type": "string" } },
+        "limits": { "$ref": "#/$defs/limits" },
+        "scannedSources": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "required": ["maxFileBytes", "maxEntriesPerSource", "maxDepth", "timeoutMs"],
+      "additionalProperties": false,
+      "properties": {
+        "maxFileBytes": { "type": "integer", "minimum": 1 },
+        "maxEntriesPerSource": { "type": "integer", "minimum": 1 },
+        "maxDepth": { "type": "integer", "minimum": 1 },
+        "timeoutMs": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": ["id", "client", "scope", "origin", "path", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "client": { "type": "string", "minLength": 1 },
+        "scope": { "type": "string", "enum": ["global", "workspace"] },
+        "origin": { "type": "string", "minLength": 1 },
+        "path": { "type": "string", "minLength": 1 },
+        "canonicalPath": { "type": ["string", "null"] },
+        "status": { "type": "string", "enum": ["present", "missing", "inaccessible", "invalid", "unsupported"] },
+        "hint": { "type": "string" }
+      }
+    },
+    "skill": {
+      "type": "object",
+      "required": ["id", "name", "summary", "primaryClient", "compatibleClients", "scope", "status", "path", "canonicalPath", "origin", "fingerprint"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "summary": { "type": "string" },
+        "version": { "type": ["string", "null"] },
+        "primaryClient": { "type": "string", "minLength": 1 },
+        "compatibleClients": { "type": "array", "items": { "type": "string" } },
+        "scope": { "type": "string", "enum": ["global", "workspace"] },
+        "status": { "type": "string", "enum": ["available", "invalid", "inaccessible", "unknown"] },
+        "path": { "type": "string", "minLength": 1 },
+        "canonicalPath": { "type": "string", "minLength": 1 },
+        "workspaceName": { "type": ["string", "null"] },
+        "isSymlink": { "type": "boolean" },
+        "origin": { "type": "string", "minLength": 1 },
+        "fingerprint": { "type": "string", "minLength": 1 }
+      }
+    },
+    "mcp": {
+      "type": "object",
+      "required": ["id", "name", "client", "scope", "status", "transport", "endpoint", "path", "environmentKeys", "headerKeys", "queryKeys", "hasSecretRisk", "origin", "sourcePrecedence", "fingerprint"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "client": { "type": "string", "minLength": 1 },
+        "scope": { "type": "string", "enum": ["global", "workspace"] },
+        "status": { "type": "string", "enum": ["configured", "disabled", "invalid", "inaccessible", "unknown"] },
+        "transport": { "type": "string", "enum": ["stdio", "http", "sse", "webSocket", "unknown"] },
+        "endpoint": { "type": "string" },
+        "path": { "type": "string", "minLength": 1 },
+        "workspaceName": { "type": ["string", "null"] },
+        "environmentKeys": { "type": "array", "items": { "type": "string" } },
+        "headerKeys": { "type": "array", "items": { "type": "string" } },
+        "queryKeys": { "type": "array", "items": { "type": "string" } },
+        "hasSecretRisk": { "type": "boolean" },
+        "origin": { "type": "string", "minLength": 1 },
+        "sourcePrecedence": { "type": "integer" },
+        "fingerprint": { "type": "string", "minLength": 1 }
+      }
+    },
+    "plugin": {
+      "type": "object",
+      "required": ["id", "name", "client", "scope", "status", "path", "origin", "fingerprint"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "summary": { "type": "string" },
+        "version": { "type": ["string", "null"] },
+        "client": { "type": "string", "minLength": 1 },
+        "scope": { "type": "string", "enum": ["global", "workspace"] },
+        "status": { "type": "string", "minLength": 1 },
+        "path": { "type": "string", "minLength": 1 },
+        "origin": { "type": "string", "minLength": 1 },
+        "fingerprint": { "type": "string", "minLength": 1 }
+      }
+    },
+    "marketplace": {
+      "type": "object",
+      "required": ["id", "name", "client", "scope", "status", "path", "origin", "fingerprint"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "client": { "type": "string", "minLength": 1 },
+        "scope": { "type": "string", "enum": ["global", "workspace"] },
+        "status": { "type": "string", "minLength": 1 },
+        "path": { "type": "string", "minLength": 1 },
+        "origin": { "type": "string", "minLength": 1 },
+        "fingerprint": { "type": "string", "minLength": 1 }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": ["id", "severity", "code", "message", "path"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "severity": { "type": "string", "enum": ["warning", "error"] },
+        "code": { "type": "string", "minLength": 1 },
+        "client": { "type": ["string", "null"] },
+        "message": { "type": "string" },
+        "path": { "type": "string", "minLength": 1 },
+        "recovery": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

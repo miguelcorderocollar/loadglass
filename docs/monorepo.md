@@ -1,0 +1,48 @@
+# Multi-surface repository architecture
+
+This repository is a staged monorepo. The root Swift package remains the
+canonical macOS app entrypoint for the 0.x release line; moving it under
+`apps/macos/` is deferred until a coordinated major-version migration can keep
+the existing scripts and user workflows stable.
+
+## Boundaries
+
+```text
+apps/macos/       macOS-only notes/assets; root Package.swift remains stable
+apps/omarchy/     Omarchy Quattro QML plugin boundary
+apps/raycast/     Raycast TypeScript/React extension boundary
+packages/         generated/shared contracts only; no UI dependencies
+crates/           Rust inventory core and CLI
+schemas/          versioned cross-surface JSON schemas
+fixtures/         synthetic homes/workspaces and golden snapshots
+tools/            build, verification, and release orchestration
+Sources/          existing SwiftUI application implementation
+```
+
+The dependency direction is one-way:
+
+```text
+filesystem/config -> inventory-core -> skills-mcp -> snapshot contract
+                                      -> macOS adapter
+                                      -> Omarchy adapter
+                                      -> Raycast adapter
+                                      -> TUI adapter (future)
+```
+
+No frontend imports another frontend or parser implementation. The sanitized
+snapshot and progress-event schemas are the integration boundary.
+
+## Release ownership
+
+- macOS app releases own the root SwiftPM package and `script/` entrypoints.
+- CLI releases own `crates/` and publish platform archives/checksums.
+- Raycast releases stage `apps/raycast/` as a standalone extension artifact.
+- Omarchy releases stage `apps/omarchy/` into an archive with `manifest.json` at
+  its root, because Omarchy discovers plugins from a root manifest. A future
+  dedicated mirror repository is allowed, but the runtime plugin never assumes
+  it is inside this monorepo.
+- Shared changes are reviewed against `schemas/` and `fixtures/` first. CI runs
+  independent Swift and Rust jobs so one runtime cannot mask another failure.
+
+This arrangement keeps the current app working while making the CLI a stable
+base for the Linux panel, Raycast command, and future terminal UI.

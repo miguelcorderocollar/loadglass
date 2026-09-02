@@ -1,0 +1,5 @@
+{
+  "name": "fixture-plugin",
+  "description": "Synthetic plugin manifest for scanner tests.",
+  "version": "0.0.1"
+}

@@ -17,6 +17,7 @@ This directory is the build plan for a native macOS app that inventories and vis
 7. [Testing, privacy, and security](./07-testing-security.md) — test matrix, fixture strategy, threat model, secret handling, and safe optional MCP probing.
 8. [Progress tracker](./TRACKER.md) — the canonical checkbox list for implementation and `/goal` execution.
 9. [Architecture decisions](./decisions.md) — decisions already made and decisions deliberately deferred to implementation spikes.
+10. [Shared inventory CLI](./cli.md) — commands, portability, security, and release boundaries for the cross-surface binary.
 
 ## How to use this plan with `/goal`
 

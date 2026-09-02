@@ -16,6 +16,16 @@ swift build
 swift test
 ```
 
+The shared read-only inventory CLI is built independently of the macOS app:
+
+```sh
+cargo test --workspace
+cargo run -p skills-mcp-cli -- scan --format summary
+```
+
+See [docs/cli.md](docs/cli.md) for cross-platform paths, output contracts,
+redaction guarantees, progress, cancellation, and release guidance.
+
 To launch the debug build:
 
 ```sh
