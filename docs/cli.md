@@ -123,3 +123,5 @@ The Omarchy adapter is packaged independently with
 and checksum without requiring Omarchy on the packaging host. The TUI is a
 normal Rust binary and can be distributed with `cargo install --path
 crates/skills-mcp-tui --locked` or the same target-matrix process as the CLI.
+The workspace lockfile pins Ratatui's transitive dependencies to releases that
+also build with the repository's Rust 1.85 minimum.

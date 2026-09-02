@@ -31,5 +31,6 @@ read-only and never executes discovered MCP commands or contacts endpoints.
 
 The default CLI name is resolved through `PATH`; pass `--cli` for a nonstandard
 install such as `$HOME/.local/bin/skills-mcp-visualizer`. Ratatui 0.29 is used
-because it supports the repository's Rust 1.85 minimum; the TUI does not
-require a graphical desktop, Omarchy, or the macOS app.
+because it supports the repository's Rust 1.85 minimum, and the lockfile pins
+its transitive proc-macro dependencies to Rust-1.85-compatible releases. The
+TUI does not require a graphical desktop, Omarchy, or the macOS app.
