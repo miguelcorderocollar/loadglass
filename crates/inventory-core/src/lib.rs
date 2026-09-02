@@ -216,14 +216,19 @@ pub struct HostContext {
 
 impl HostContext {
     pub fn from_env() -> Result<Self, ScanError> {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .ok_or(ScanError::NoHome)?;
+        Self::from_env_with_home(None)
+    }
+
+    pub fn from_env_with_home(home_override: Option<&Path>) -> Result<Self, ScanError> {
         let cwd = std::env::current_dir().map_err(|e| ScanError::Io {
             path: PathBuf::from("."),
             source: e,
         })?;
         let env = std::env::vars().collect();
+        let home = home_override
+            .map(Path::to_path_buf)
+            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+            .ok_or(ScanError::NoHome)?;
         Ok(Self {
             home,
             cwd,
@@ -258,7 +263,7 @@ pub struct ScanOptions {
 impl ScanOptions {
     pub fn new(context: HostContext) -> Self {
         Self {
-            workspaces: vec![context.cwd.clone()],
+            workspaces: Vec::new(),
             context,
             include_global: true,
             include_system: false,
@@ -322,7 +327,7 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
             };
         add_skill(
             "codex",
-            "native",
+            "installer",
             c.home.join(".codex/skills"),
             100,
             Some("Codex user skills"),
@@ -349,11 +354,11 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
             Some("Cursor user skills"),
         );
         add_skill(
-            "vscode",
-            "compatibility",
+            "codex",
+            "native",
             c.home.join(".agents/skills"),
-            110,
-            Some("VS Code-compatible .agents skills"),
+            100,
+            Some("Shared Agent Skills"),
         );
         let xdg = xdg_config(c).join("opencode/skills");
         add_skill("opencode", "native", xdg, 100, Some("OpenCode XDG skills"));
@@ -401,11 +406,7 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
         add_mcp_globals(c, &mut out, options.include_system);
         add_plugin_globals(c, &mut out);
     }
-    let workspaces = if options.workspaces.is_empty() {
-        vec![c.cwd.clone()]
-    } else {
-        options.workspaces.clone()
-    };
+    let workspaces = workspace_roots(options);
     for workspace in workspaces {
         let workspace = absolutize(&workspace, &c.cwd);
         let workspace_name = workspace
@@ -417,10 +418,9 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
             ("claude", ".claude/skills", "native"),
             ("copilot", ".github/skills", "native"),
             ("cursor", ".cursor/skills", "native"),
-            ("vscode", ".github/skills", "compatibility"),
             ("opencode", ".opencode/skills", "native"),
             ("cowork", "Cowork/skills", "native"),
-            ("vscode", ".agents/skills", "compatibility"),
+            ("codex", ".agents/skills", "native"),
         ];
         for (client, rel, origin) in roots {
             out.push(SourceSpec {
@@ -473,8 +473,10 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
             });
         }
         for (client, rel) in [
+            ("codex", ".agents/plugins/marketplace.json"),
             ("claude", ".claude-plugin/marketplace.json"),
-            ("copilot", ".github/marketplace.json"),
+            ("copilot", ".github/plugin/marketplace.json"),
+            ("vscode", ".github/plugins/marketplace.json"),
         ] {
             out.push(SourceSpec {
                 client: client.into(),
@@ -512,11 +514,7 @@ fn add_mcp_globals(c: &HostContext, out: &mut Vec<SourceSpec>, include_system: b
             hint: Some(hint.into()),
         })
     };
-    let codex_home = c
-        .env
-        .get("CODEX_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| c.home.join(".codex"));
+    let codex_home = env_path(c, "CODEX_HOME").unwrap_or_else(|| c.home.join(".codex"));
     add(
         "codex",
         "native",
@@ -524,11 +522,7 @@ fn add_mcp_globals(c: &HostContext, out: &mut Vec<SourceSpec>, include_system: b
         100,
         "Codex config.toml",
     );
-    let claude_home = c
-        .env
-        .get("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| c.home.clone());
+    let claude_home = env_path(c, "CLAUDE_CONFIG_DIR").unwrap_or_else(|| c.home.clone());
     add(
         "claude",
         "native",
@@ -543,33 +537,7 @@ fn add_mcp_globals(c: &HostContext, out: &mut Vec<SourceSpec>, include_system: b
         100,
         "Cursor global MCP config",
     );
-    for (name, rel) in [
-        ("vscode", "Code/User/mcp.json"),
-        ("vscode", "Code - Insiders/User/mcp.json"),
-        ("vscode", "VSCodium/User/mcp.json"),
-    ] {
-        add(
-            name,
-            "native",
-            xdg.join(rel),
-            100,
-            "VS Code user MCP config",
-        );
-        if c.os == "macos" {
-            add(
-                name,
-                "native",
-                c.home.join("Library/Application Support").join(rel),
-                100,
-                "VS Code macOS user MCP config",
-            );
-        }
-    }
-    let copilot_home = c
-        .env
-        .get("COPILOT_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| c.home.join(".copilot"));
+    let copilot_home = env_path(c, "COPILOT_HOME").unwrap_or_else(|| c.home.join(".copilot"));
     add(
         "copilot",
         "native",
@@ -591,14 +559,8 @@ fn add_mcp_globals(c: &HostContext, out: &mut Vec<SourceSpec>, include_system: b
         100,
         "OpenCode XDG JSONC config",
     );
-    if let Some(path) = c.env.get("OPENCODE_CONFIG") {
-        add(
-            "opencode",
-            "authorized",
-            PathBuf::from(path),
-            120,
-            "OPENCODE_CONFIG",
-        );
+    if let Some(path) = env_path(c, "OPENCODE_CONFIG") {
+        add("opencode", "authorized", path, 120, "OPENCODE_CONFIG");
     }
     if include_system {
         add(
@@ -609,13 +571,74 @@ fn add_mcp_globals(c: &HostContext, out: &mut Vec<SourceSpec>, include_system: b
             "System Codex config",
         );
     }
+    for (name, rel) in [
+        ("vscode", "Code/User"),
+        ("vscode", "Code - Insiders/User"),
+        ("vscode", "VSCodium/User"),
+    ] {
+        add_vscode_mcp_sources(
+            out,
+            name,
+            &xdg.join(rel),
+            100,
+            "VS Code Linux user MCP config",
+        );
+        if c.os == "macos" {
+            add_vscode_mcp_sources(
+                out,
+                name,
+                &c.home.join("Library/Application Support").join(rel),
+                100,
+                "VS Code macOS user MCP config",
+            );
+        }
+    }
+}
+
+fn add_vscode_mcp_sources(
+    out: &mut Vec<SourceSpec>,
+    client: &str,
+    user_dir: &Path,
+    precedence: i32,
+    hint: &str,
+) {
+    out.push(SourceSpec {
+        client: client.into(),
+        scope: "global".into(),
+        origin: "native".into(),
+        path: user_dir.join("mcp.json"),
+        kind: SourceKind::Mcp,
+        precedence,
+        workspace_name: None,
+        hint: Some(hint.into()),
+    });
+    let profiles = user_dir.join("profiles");
+    let Ok(entries) = fs::read_dir(&profiles) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            out.push(SourceSpec {
+                client: client.into(),
+                scope: "global".into(),
+                origin: "native".into(),
+                path: path.join("mcp.json"),
+                kind: SourceKind::Mcp,
+                precedence,
+                workspace_name: None,
+                hint: Some(format!("{hint} profile")),
+            });
+        }
+    }
 }
 
 fn add_plugin_globals(c: &HostContext, out: &mut Vec<SourceSpec>) {
     let roots = [
+        ("codex", c.home.join(".agents/plugins")),
         ("codex", c.home.join(".codex/plugins")),
         ("claude", c.home.join(".claude/plugins")),
-        ("copilot", c.home.join(".copilot/plugins")),
+        ("copilot", c.home.join(".copilot/installed-plugins")),
         ("cursor", c.home.join(".cursor/plugins")),
         ("opencode", xdg_config(c).join("opencode/plugins")),
     ];
@@ -642,6 +665,16 @@ fn add_plugin_globals(c: &HostContext, out: &mut Vec<SourceSpec>) {
         hint: Some("managed plugin cache".into()),
     });
     out.push(SourceSpec {
+        client: "codex".into(),
+        scope: "global".into(),
+        origin: "marketplace".into(),
+        path: c.home.join(".agents/plugins/marketplace.json"),
+        kind: SourceKind::Marketplace,
+        precedence: 100,
+        workspace_name: None,
+        hint: Some("Codex personal marketplace".into()),
+    });
+    out.push(SourceSpec {
         client: "claude".into(),
         scope: "global".into(),
         origin: "marketplace".into(),
@@ -659,10 +692,9 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
     let started = Instant::now();
     let start_time = now_rfc3339();
     let cwd = absolutize(&options.context.cwd, &options.context.cwd);
-    let workspace_paths: Vec<String> = options
-        .workspaces
+    let workspace_paths: Vec<String> = workspace_roots(&options)
         .iter()
-        .map(|p| absolutize(p, &options.context.cwd).display().to_string())
+        .map(|path| path.display().to_string())
         .collect();
     let mut walk = WalkContext {
         options: options.clone(),
@@ -725,7 +757,7 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
         }
     }
     sort_snapshot(&mut walk);
-    let status = if walk.diagnostics.iter().any(|d| d.severity == "error") {
+    let status = if !walk.diagnostics.is_empty() {
         "partial"
     } else {
         "complete"
@@ -771,10 +803,9 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
         return;
     }
     let workspace_root = if spec.scope == "workspace" {
-        walk.options
-            .workspaces
+        workspace_roots(&walk.options)
             .iter()
-            .map(|path| absolutize(path, &walk.options.context.cwd))
+            .map(PathBuf::clone)
             .find(|root| spec.path.starts_with(root))
     } else {
         None
@@ -877,17 +908,16 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
             .cloned()
             .unwrap_or_else(|| first_content_line(&text));
         let version = parsed.get("version").cloned();
-        let compatible = if spec.client == "vscode" {
-            vec!["vscode".into(), "copilot".into()]
-        } else {
-            vec![spec.client.clone()]
-        };
+        let compatible = compatible_clients(&spec.client);
         let fingerprint = stable_id(
             "skill-fingerprint",
             &format!("{}|{}|{}", canonical.display(), name_value, summary),
         );
         walk.skills.push(SkillRecord {
-            id: stable_id("skill", &canonical.display().to_string()),
+            id: stable_id(
+                "skill",
+                &format!("{}|{}|{}", spec.client, spec.scope, path.display()),
+            ),
             name: sanitize_text(&name_value),
             summary: sanitize_text(&summary),
             version: version.map(|v| sanitize_text(&v)),
@@ -1137,7 +1167,10 @@ fn parse_plugin_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path)
         .map(str::to_owned);
     let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     walk.plugins.push(PluginRecord {
-        id: stable_id("plugin", &canonical.display().to_string()),
+        id: stable_id(
+            "plugin",
+            &format!("{}|{}|{}", spec.client, spec.scope, path.display()),
+        ),
         name: sanitize_text(name),
         summary,
         version,
@@ -1206,7 +1239,10 @@ fn parse_marketplace_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &
         .unwrap_or("Unnamed marketplace");
     let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     walk.marketplaces.push(MarketplaceRecord {
-        id: stable_id("marketplace", &canonical.display().to_string()),
+        id: stable_id(
+            "marketplace",
+            &format!("{}|{}|{}", spec.client, spec.scope, path.display()),
+        ),
         name: sanitize_text(name),
         client: spec.client.clone(),
         scope: spec.scope.clone(),
@@ -1288,6 +1324,11 @@ fn walk_files(
             files.push(path);
         }
     }
+    // Keep this set as an active recursion stack rather than a global
+    // canonical-dedup set. A symlinked directory may intentionally expose the
+    // same skill occurrence through multiple source paths; those occurrences
+    // must remain visible while true cycles are still stopped.
+    visited.remove(&canonical);
 }
 
 fn parse_frontmatter(text: &str) -> BTreeMap<String, String> {
@@ -1403,7 +1444,7 @@ fn mcp_details(
     bool,
     String,
 ) {
-    let env_keys = key_names(value.get("env"));
+    let env_keys = key_names(value.get("env").or_else(|| value.get("environment")));
     let header_keys = key_names(value.get("headers").or_else(|| value.get("header")));
     let mut query_keys = Vec::new();
     let mut endpoint = String::new();
@@ -1584,6 +1625,21 @@ fn sanitize_key(key: &str) -> String {
         })
         .collect()
 }
+
+fn compatible_clients(primary: &str) -> Vec<String> {
+    let clients: &[&str] = match primary {
+        "codex" => &["codex", "copilot", "vscode", "cursor", "opencode"],
+        "claude" => &["claude", "copilot", "vscode", "cursor", "opencode"],
+        "copilot" => &["copilot", "vscode"],
+        "cursor" => &["cursor"],
+        "vscode" => &["vscode"],
+        "opencode" => &["opencode"],
+        "cowork" => &["cowork"],
+        _ => &["unknown"],
+    };
+    clients.iter().map(|client| (*client).to_owned()).collect()
+}
+
 fn sanitize_text(value: &str) -> String {
     let value = value
         .chars()
@@ -1727,11 +1783,45 @@ fn split_paths(value: &str, separator: char) -> Vec<PathBuf> {
         .map(|s| PathBuf::from(s.trim()))
         .collect()
 }
-fn xdg_config(c: &HostContext) -> PathBuf {
-    c.env
-        .get("XDG_CONFIG_HOME")
+fn workspace_roots(options: &ScanOptions) -> Vec<PathBuf> {
+    if !options.workspaces.is_empty() {
+        return options
+            .workspaces
+            .iter()
+            .map(|path| absolutize(path, &options.context.cwd))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+    }
+    let cwd = absolutize(&options.context.cwd, &options.context.cwd);
+    let mut current = cwd.clone();
+    let mut chain = Vec::new();
+    let mut found_git_root = false;
+    loop {
+        chain.push(current.clone());
+        if current.join(".git").exists() {
+            found_git_root = true;
+            break;
+        }
+        let Some(parent) = current.parent() else {
+            break;
+        };
+        if parent == current {
+            break;
+        }
+        current = parent.to_path_buf();
+    }
+    if found_git_root { chain } else { vec![cwd] }
+}
+fn env_path(context: &HostContext, key: &str) -> Option<PathBuf> {
+    context
+        .env
+        .get(key)
+        .filter(|value| !value.trim().is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| c.home.join(".config"))
+}
+fn xdg_config(c: &HostContext) -> PathBuf {
+    env_path(c, "XDG_CONFIG_HOME").unwrap_or_else(|| c.home.join(".config"))
 }
 fn absolutize(path: &Path, cwd: &Path) -> PathBuf {
     if path.is_absolute() {
@@ -1898,6 +1988,65 @@ mod tests {
     }
 
     #[test]
+    fn checked_in_fixture_matches_portable_golden_expectations() {
+        let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let fixture_home = repository.join("../../fixtures/inventory/fake-home");
+        let fixture_workspace = repository.join("../../fixtures/inventory/fake-workspace");
+        let context = HostContext {
+            home: fixture_home.clone(),
+            cwd: fixture_workspace.clone(),
+            env: BTreeMap::from([(
+                "XDG_CONFIG_HOME".into(),
+                fixture_home.join(".config").display().to_string(),
+            )]),
+            os: "linux".into(),
+            arch: "test".into(),
+        };
+        let mut options = ScanOptions::new(context);
+        options.workspaces = vec![fixture_workspace];
+        let snapshot = scan(options).unwrap();
+        assert_eq!(snapshot.schema_version, 3);
+        assert!(
+            snapshot
+                .skills
+                .iter()
+                .any(|skill| skill.name == "Fixture Demo")
+        );
+        assert!(
+            snapshot
+                .skills
+                .iter()
+                .any(|skill| skill.name == "Workspace Demo")
+        );
+        assert!(
+            snapshot
+                .mcps
+                .iter()
+                .any(|mcp| mcp.name == "fixture" && mcp.transport == "stdio")
+        );
+        assert!(
+            snapshot
+                .mcps
+                .iter()
+                .any(|mcp| mcp.name == "fixture-http" && mcp.endpoint.contains("[redacted]"))
+        );
+        assert!(
+            snapshot
+                .plugins
+                .iter()
+                .any(|plugin| plugin.name == "fixture-plugin")
+        );
+        assert!(
+            snapshot
+                .marketplaces
+                .iter()
+                .any(|marketplace| marketplace.name == "fixture-marketplace")
+        );
+        let encoded = serde_json::to_string(&snapshot).unwrap();
+        assert!(!encoded.contains("not-a-secret"));
+    }
+
+    #[test]
     fn parses_toml_nested_servers_as_single_entries() {
         let entries = parse_toml_mcps("[mcp_servers.demo]\ncommand = [\"node\", \"server.js\"]\n[mcp_servers.demo.env]\nTOKEN = \"secret\"\n").unwrap();
         assert_eq!(entries.len(), 1);
@@ -1932,6 +2081,43 @@ mod tests {
                 .path
                 .ends_with("Library/Application Support/Code/User/mcp.json")
         }));
+    }
+
+    #[test]
+    fn vscode_profile_mcp_sources_are_discovered_without_opening_configs() {
+        let root = std::env::temp_dir().join("skills-mcp-profile-resolution-test");
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home/.config/Code/User/profiles/Profile One")).unwrap();
+        let context = context(&root);
+        let sources = discover_sources(&ScanOptions::new(context));
+        assert!(
+            sources
+                .iter()
+                .any(|source| source.path.ends_with("profiles/Profile One/mcp.json"))
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn default_workspace_discovery_walks_to_git_root() {
+        let root = std::env::temp_dir().join("skills-mcp-ancestor-resolution-test");
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("workspace/project/deep")).unwrap();
+        create_dir_all(root.join("workspace/project/.git")).unwrap();
+        let mut c = context(&root);
+        c.cwd = root.join("workspace/project/deep");
+        let sources = discover_sources(&ScanOptions::new(c));
+        assert!(
+            sources
+                .iter()
+                .any(|source| source.path == root.join("workspace/project/.codex/skills"))
+        );
+        assert!(
+            sources
+                .iter()
+                .any(|source| source.path == root.join("workspace/project/deep/.codex/skills"))
+        );
+        let _ = fs::remove_dir_all(root);
     }
 
     #[cfg(unix)]

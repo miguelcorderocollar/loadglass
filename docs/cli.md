@@ -11,6 +11,7 @@ client-specific runtime, Node package manager, or shell command.
 cargo run -p skills-mcp-cli -- scan --format json --output snapshot.json
 cargo run -p skills-mcp-cli -- scan --workspace ~/src/project --progress jsonl
 skills-mcp sources --client codex,claude
+skills-mcp sources --format table
 skills-mcp schema > inventory-snapshot-v3.schema.json
 ```
 
@@ -19,6 +20,9 @@ skills-mcp schema > inventory-snapshot-v3.schema.json
 renamed atomically. `--format summary` is intended for a human-facing shell or
 TUI status line. Progress and diagnostics are always on stderr, so stdout is
 safe to pipe to another surface.
+
+`sources` defaults to JSON and accepts `--format table` for quick path/status
+diagnostics in a terminal.
 
 Useful flags include `--home` for fixture/sandbox testing, repeated
 `--workspace` for multi-root projects, `--client` to filter clients,
@@ -56,3 +60,8 @@ publish SHA-256 checksums, and sign/notarize only in the platform-specific
 release job. Rust's target support list is the source of truth for the matrix;
 the CLI itself does not require elevated privileges or install files outside
 the user's chosen destination.
+
+For a local archive, `tools/package_cli_release.sh 0.1.0 <target-triple>`
+creates a tarball and checksum under `dist/`. Developer ID signing and
+notarization are intentionally not attempted by this helper; unsigned
+artifacts must be labeled and verified in the platform release job.

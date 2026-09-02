@@ -35,7 +35,7 @@ enum Command {
     /// Scan configured skills, MCP servers, plugins, and marketplaces.
     Scan(ScanArgs),
     /// Show the source paths the scanner will consider.
-    Sources(CommonArgs),
+    Sources(SourcesArgs),
     /// Print the versioned snapshot schema.
     Schema,
 }
@@ -57,6 +57,15 @@ struct CommonArgs {
     /// Skip global/user locations and inspect workspaces only.
     #[arg(long)]
     no_global: bool,
+}
+
+#[derive(Debug, Args, Clone)]
+struct SourcesArgs {
+    #[command(flatten)]
+    common: CommonArgs,
+    /// Output JSON or a compact human-readable table.
+    #[arg(long, value_enum, default_value_t = SourceOutputFormat::Json)]
+    format: SourceOutputFormat,
 }
 
 #[derive(Debug, Args, Clone)]
@@ -93,6 +102,12 @@ enum OutputFormat {
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq)]
+enum SourceOutputFormat {
+    Json,
+    Table,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq)]
 enum ProgressFormat {
     Auto,
     Human,
@@ -122,11 +137,10 @@ fn print_schema() -> Result<(), String> {
 }
 
 fn build_context(common: &CommonArgs) -> Result<HostContext, String> {
-    let mut context = HostContext::from_env().map_err(|e| e.to_string())?;
-    if let Some(home) = &common.home {
-        context.home = absolutize(home, &context.cwd);
-    }
-    Ok(context)
+    let cwd = std::env::current_dir()
+        .map_err(|error| format!("could not determine current directory: {error}"))?;
+    let home = common.home.as_deref().map(|path| absolutize(path, &cwd));
+    HostContext::from_env_with_home(home.as_deref()).map_err(|e| e.to_string())
 }
 
 fn build_options(
@@ -137,15 +151,11 @@ fn build_options(
 ) -> Result<ScanOptions, String> {
     let context = build_context(common)?;
     let mut options = ScanOptions::new(context);
-    options.workspaces = if common.workspaces.is_empty() {
-        vec![options.context.cwd.clone()]
-    } else {
-        common
-            .workspaces
-            .iter()
-            .map(|p| absolutize(p, &options.context.cwd))
-            .collect()
-    };
+    options.workspaces = common
+        .workspaces
+        .iter()
+        .map(|p| absolutize(p, &options.context.cwd))
+        .collect();
     options.include_global = !common.no_global;
     options.include_system = common.include_system;
     options.limits = ScanLimits {
@@ -167,22 +177,21 @@ fn build_options(
     Ok(options)
 }
 
-fn run_sources(args: CommonArgs) -> Result<(), String> {
-    let context = build_context(&args)?;
+fn run_sources(args: SourcesArgs) -> Result<(), String> {
+    let context = build_context(&args.common)?;
     let mut options = ScanOptions::new(context);
-    options.workspaces = if args.workspaces.is_empty() {
-        vec![options.context.cwd.clone()]
-    } else {
-        args.workspaces
-            .iter()
-            .map(|p| absolutize(p, &options.context.cwd))
-            .collect()
-    };
-    options.include_global = !args.no_global;
-    options.include_system = args.include_system;
-    if !args.client.is_empty() {
+    options.workspaces = args
+        .common
+        .workspaces
+        .iter()
+        .map(|p| absolutize(p, &options.context.cwd))
+        .collect();
+    options.include_global = !args.common.no_global;
+    options.include_system = args.common.include_system;
+    if !args.common.client.is_empty() {
         options.clients = Some(
-            args.client
+            args.common
+                .client
                 .iter()
                 .map(|client| client.to_ascii_lowercase())
                 .collect(),
@@ -211,8 +220,21 @@ fn run_sources(args: CommonArgs) -> Result<(), String> {
             hint: source.hint,
         })
         .collect();
-    let stdout = serde_json::to_string_pretty(&records).map_err(|e| e.to_string())?;
-    println!("{stdout}");
+    match args.format {
+        SourceOutputFormat::Json => {
+            let stdout = serde_json::to_string_pretty(&records).map_err(|e| e.to_string())?;
+            println!("{stdout}");
+        }
+        SourceOutputFormat::Table => {
+            println!("CLIENT\tSCOPE\tSTATUS\tPATH");
+            for record in records {
+                println!(
+                    "{}\t{}\t{}\t{}",
+                    record.client, record.scope, record.status, record.path
+                );
+            }
+        }
+    }
     Ok(())
 }
 

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 3,
+  "skills": ["Fixture Demo", "Workspace Demo"],
+  "mcp": [
+    {"name": "fixture", "transport": "stdio", "environmentKeys": ["FIXTURE_TOKEN"]},
+    {"name": "fixture-http", "transport": "http", "redactedEndpoint": true},
+    {"name": "workspace-http", "transport": "http"}
+  ],
+  "plugins": ["fixture-plugin"],
+  "marketplaces": ["fixture-marketplace"]
+}
