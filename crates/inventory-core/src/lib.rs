@@ -16,7 +16,6 @@ use std::sync::{
 };
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
-use url::Url;
 
 pub const SCHEMA_VERSION: u8 = 3;
 pub const PRODUCER_NAME: &str = "skills-mcp";
@@ -1518,26 +1517,50 @@ fn shell_words(value: &str) -> Vec<String> {
 }
 
 fn sanitize_url(value: &str) -> (String, Vec<String>) {
-    let Ok(mut url) = Url::parse(value) else {
+    let Some((scheme, remainder)) = value.split_once("://") else {
         return ("[redacted URL]".into(), Vec::new());
     };
-    let keys: Vec<String> = url
-        .query_pairs()
-        .map(|(k, _)| k.into_owned())
+    if scheme.is_empty() || remainder.is_empty() {
+        return ("[redacted URL]".into(), Vec::new());
+    }
+    let authority_end = remainder.find(['/', '?', '#']).unwrap_or(remainder.len());
+    let authority = &remainder[..authority_end];
+    let authority = authority
+        .rsplit_once('@')
+        .map(|(_, host)| host)
+        .unwrap_or(authority);
+    if authority.is_empty() {
+        return ("[redacted URL]".into(), Vec::new());
+    }
+    let suffix = &remainder[authority_end..];
+    let (path, query) = match suffix.split_once('?') {
+        Some((path, query)) => (
+            path.split_once('#').map(|(p, _)| p).unwrap_or(path),
+            Some(query.split_once('#').map(|(q, _)| q).unwrap_or(query)),
+        ),
+        None => (
+            suffix.split_once('#').map(|(p, _)| p).unwrap_or(suffix),
+            None,
+        ),
+    };
+    let keys = query
+        .unwrap_or_default()
+        .split('&')
+        .filter_map(|pair| {
+            pair.split_once('=')
+                .map(|(key, _)| key)
+                .or_else(|| (!pair.is_empty()).then_some(pair))
+        })
+        .map(sanitize_key)
         .collect::<BTreeSet<_>>()
         .into_iter()
-        .collect();
-    let _ = url.set_username("");
-    let _ = url.set_password(None);
-    url.set_query(if keys.is_empty() {
-        None
+        .collect::<Vec<_>>();
+    let endpoint = if keys.is_empty() {
+        format!("{scheme}://{authority}{path}")
     } else {
-        Some("[redacted]")
-    });
-    (
-        url.to_string().replace("%5Bredacted%5D", "[redacted]"),
-        keys,
-    )
+        format!("{scheme}://{authority}{path}?[redacted]")
+    };
+    (endpoint, keys)
 }
 
 fn key_names(value: Option<&Value>) -> Vec<String> {
