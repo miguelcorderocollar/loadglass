@@ -1,0 +1,35 @@
+# Skills & MCP Visualizer TUI
+
+The TUI is a cross-platform Ratatui frontend for the sanitized v3 snapshot.
+It invokes `skills-mcp-visualizer` once per refresh, consumes JSON plus JSONL
+progress, and keeps filtering/rendering logic local to the terminal process.
+
+## Run
+
+```sh
+cargo run -p skills-mcp-visualizer-tui -- --cli skills-mcp-visualizer
+```
+
+Install a release build into Cargo's user bin directory with:
+
+```sh
+cargo install --path crates/skills-mcp-tui --locked
+skills-mcp-visualizer-tui --cli skills-mcp-visualizer
+```
+
+Use a saved snapshot without scanning:
+
+```sh
+cargo run -p skills-mcp-visualizer-tui -- \
+  --cli "$HOME/.local/bin/skills-mcp-visualizer" \
+  --input snapshot.json
+```
+
+Keys: `↑/↓` or `j/k` navigate, `Enter`/`R` refresh, `/` search, `Tab`/`F`
+cycle kinds, `C` clears search, and `Q`/`Ctrl-C` quits. The first version is
+read-only and never executes discovered MCP commands or contacts endpoints.
+
+The default CLI name is resolved through `PATH`; pass `--cli` for a nonstandard
+install such as `$HOME/.local/bin/skills-mcp-visualizer`. Ratatui 0.29 is used
+because it supports the repository's Rust 1.85 minimum; the TUI does not
+require a graphical desktop, Omarchy, or the macOS app.

@@ -33,6 +33,12 @@ skills-mcp-visualizer query --input snapshot.json --kind mcps --transport http -
 See [docs/cli.md](docs/cli.md) for cross-platform paths, output contracts,
 redaction guarantees, progress, cancellation, and release guidance.
 
+The initial terminal surface is available as a separate binary:
+
+```sh
+cargo run -p skills-mcp-visualizer-tui -- --cli skills-mcp-visualizer
+```
+
 To launch the debug build:
 
 ```sh

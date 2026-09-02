@@ -69,7 +69,7 @@ diagnostics, so these views do not need client-specific parsers.
 | --- | --- | --- |
 | macOS app | `scan --format json --progress jsonl` | `query` for shell/debug export |
 | Omarchy bar | `scan --format summary --progress jsonl` | `scan --format json` for the panel |
-| TUI | `scan --format json --progress jsonl` | `query` for saved-snapshot workflows |
+| TUI | `scan --format json --progress jsonl` | `query` for saved-snapshot workflows; see `crates/skills-mcp-tui/README.md` |
 | Raycast | `scan --format json --progress off` | `query --input` for quick filtered commands |
 
 `sources` is the coverage/permission view, and `schema` lets an adapter check
@@ -117,3 +117,9 @@ For a local archive, `tools/package_cli_release.sh 0.1.0 <target-triple>`
 creates a tarball and checksum under `dist/`. Developer ID signing and
 notarization are intentionally not attempted by this helper; unsigned
 artifacts must be labeled and verified in the platform release job.
+
+The Omarchy adapter is packaged independently with
+`tools/package_omarchy_plugin.sh 0.1.0`; it produces a root-manifest archive
+and checksum without requiring Omarchy on the packaging host. The TUI is a
+normal Rust binary and can be distributed with `cargo install --path
+crates/skills-mcp-tui --locked` or the same target-matrix process as the CLI.

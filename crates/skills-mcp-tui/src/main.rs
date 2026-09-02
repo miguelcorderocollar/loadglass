@@ -1,0 +1,87 @@
+mod app;
+mod args;
+mod model;
+mod runner;
+mod ui;
+
+use app::App;
+use args::Args;
+use clap::Parser;
+use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
+use crossterm::execute;
+use crossterm::terminal::{
+    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
+};
+use ratatui::Terminal;
+use ratatui::backend::CrosstermBackend;
+use std::error::Error;
+use std::io;
+use std::time::Duration;
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let args = Args::parse();
+    let mut terminal = setup_terminal()?;
+    let result = run_app(&mut terminal, args);
+    restore_terminal(&mut terminal)?;
+    result.map_err(Into::into)
+}
+
+fn setup_terminal() -> io::Result<Terminal<CrosstermBackend<io::Stdout>>> {
+    enable_raw_mode()?;
+    let mut stdout = io::stdout();
+    execute!(stdout, EnterAlternateScreen)?;
+    Terminal::new(CrosstermBackend::new(stdout))
+}
+
+fn restore_terminal(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io::Result<()> {
+    disable_raw_mode()?;
+    execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
+    terminal.show_cursor()
+}
+
+fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, args: Args) -> io::Result<()> {
+    let mut app = App::new(args.cli, args.input);
+    while !app.should_quit {
+        app.poll_events();
+        terminal.draw(|frame| ui::draw(frame, &app))?;
+        if event::poll(Duration::from_millis(100))?
+            && let Event::Key(key) = event::read()?
+        {
+            handle_key(&mut app, key);
+        }
+        app.tick();
+    }
+    Ok(())
+}
+
+fn handle_key(app: &mut App, key: KeyEvent) {
+    if app.search_mode {
+        match key.code {
+            KeyCode::Esc => app.cancel_search(),
+            KeyCode::Enter => app.commit_search(),
+            KeyCode::Backspace => app.pop_search_char(),
+            KeyCode::Char(value) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                app.push_search_char(value)
+            }
+            _ => {}
+        }
+        return;
+    }
+
+    if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+        app.quit();
+        return;
+    }
+    match key.code {
+        KeyCode::Char('q') | KeyCode::Char('Q') => app.quit(),
+        KeyCode::Char('/') => app.begin_search(),
+        KeyCode::Char('r') | KeyCode::Char('R') | KeyCode::Enter => app.refresh(),
+        KeyCode::Char('f') | KeyCode::Char('F') | KeyCode::Tab => app.cycle_kind(),
+        KeyCode::Char('c') | KeyCode::Char('C') => app.clear_search(),
+        KeyCode::Up | KeyCode::Char('k') => app.move_selection(-1),
+        KeyCode::Down | KeyCode::Char('j') => app.move_selection(1),
+        KeyCode::PageUp => app.move_selection(-10),
+        KeyCode::PageDown => app.move_selection(10),
+        _ => {}
+    }
+}

@@ -1,0 +1,230 @@
+use crate::model::{KindFilter, Row, filter_rows, rows_for};
+use crate::runner::{ScanEvent, ScanHandle, ScanResult, spawn_scan};
+use inventory_core::InventorySnapshot;
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, Sender};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppStatus {
+    Empty,
+    Scanning,
+    Ready,
+    Partial,
+    Error,
+}
+
+pub struct App {
+    pub snapshot: Option<InventorySnapshot>,
+    pub all_rows: Vec<Row>,
+    pub visible_rows: Vec<Row>,
+    pub selected: usize,
+    pub search_input: String,
+    pub search: String,
+    pub kind: KindFilter,
+    pub status: AppStatus,
+    pub progress: String,
+    pub message: Option<String>,
+    pub tick: usize,
+    pub search_mode: bool,
+    pub should_quit: bool,
+    cli: String,
+    input: Option<PathBuf>,
+    sender: Sender<ScanEvent>,
+    receiver: Receiver<ScanEvent>,
+    scan_handle: Option<ScanHandle>,
+    last_complete: Option<InventorySnapshot>,
+}
+
+impl App {
+    pub fn new(cli: String, input: Option<PathBuf>) -> Self {
+        let (sender, receiver) = mpsc::channel();
+        let mut app = Self {
+            snapshot: None,
+            all_rows: Vec::new(),
+            visible_rows: Vec::new(),
+            selected: 0,
+            search_input: String::new(),
+            search: String::new(),
+            kind: KindFilter::default(),
+            status: AppStatus::Empty,
+            progress: "Starting inventory scan".into(),
+            message: None,
+            tick: 0,
+            search_mode: false,
+            should_quit: false,
+            cli,
+            input,
+            sender,
+            receiver,
+            scan_handle: None,
+            last_complete: None,
+        };
+        app.refresh();
+        app
+    }
+
+    pub fn refresh(&mut self) {
+        if self.scan_handle.is_some() {
+            return;
+        }
+        self.status = AppStatus::Scanning;
+        self.progress = "Starting inventory scan".into();
+        self.message = None;
+        self.scan_handle = Some(spawn_scan(
+            self.sender.clone(),
+            self.cli.clone(),
+            self.input.clone(),
+        ));
+    }
+
+    pub fn poll_events(&mut self) {
+        while let Ok(event) = self.receiver.try_recv() {
+            match event {
+                ScanEvent::Progress(progress) => {
+                    let phase = progress.phase;
+                    let status = progress.status;
+                    let path = progress.path.unwrap_or_default();
+                    let detail = progress.message.unwrap_or_default();
+                    let mut parts = vec![format!("{phase}: {status}")];
+                    if !path.is_empty() {
+                        parts.push(path);
+                    }
+                    if !detail.is_empty() {
+                        parts.push(format!("({detail})"));
+                    }
+                    self.progress = parts.join(" — ");
+                }
+                ScanEvent::Finished(result) => self.apply_result(*result),
+            }
+        }
+    }
+
+    fn apply_result(&mut self, result: ScanResult) {
+        self.scan_handle = None;
+        if let Some(snapshot) = result.snapshot {
+            let partial = snapshot.scan.status == "partial" || result.warning.is_some();
+            if partial {
+                if let Some(last_complete) = self.last_complete.clone() {
+                    self.snapshot = Some(last_complete);
+                } else {
+                    self.snapshot = Some(snapshot);
+                }
+                self.status = AppStatus::Partial;
+                self.message = result.warning;
+            } else {
+                self.last_complete = Some(snapshot.clone());
+                self.snapshot = Some(snapshot);
+                self.status = AppStatus::Ready;
+                self.message = None;
+            }
+            self.rebuild_rows();
+        } else {
+            self.status = AppStatus::Error;
+            self.message = result.error;
+        }
+    }
+
+    pub fn rebuild_rows(&mut self) {
+        self.all_rows = self.snapshot.as_ref().map(rows_for).unwrap_or_default();
+        self.visible_rows = filter_rows(&self.all_rows, self.kind, &self.search);
+        self.selected = self.selected.min(self.visible_rows.len().saturating_sub(1));
+    }
+
+    pub fn move_selection(&mut self, delta: i32) {
+        if self.visible_rows.is_empty() {
+            return;
+        }
+        let last = self.visible_rows.len() - 1;
+        self.selected = self
+            .selected
+            .saturating_add_signed(delta as isize)
+            .min(last);
+    }
+
+    pub fn cycle_kind(&mut self) {
+        self.kind = self.kind.next();
+        self.selected = 0;
+        self.rebuild_rows();
+    }
+
+    pub fn begin_search(&mut self) {
+        self.search_mode = true;
+        self.search_input.clone_from(&self.search);
+    }
+
+    pub fn push_search_char(&mut self, value: char) {
+        self.search_input.push(value);
+        self.apply_search_input();
+    }
+
+    pub fn pop_search_char(&mut self) {
+        self.search_input.pop();
+        self.apply_search_input();
+    }
+
+    pub fn commit_search(&mut self) {
+        self.search_mode = false;
+        self.apply_search_input();
+    }
+
+    pub fn cancel_search(&mut self) {
+        self.search_mode = false;
+        self.search_input.clear();
+        self.search.clear();
+        self.selected = 0;
+        self.rebuild_rows();
+    }
+
+    pub fn clear_search(&mut self) {
+        self.search_mode = false;
+        self.search_input.clear();
+        self.search.clear();
+        self.selected = 0;
+        self.rebuild_rows();
+    }
+
+    fn apply_search_input(&mut self) {
+        self.search = self.search_input.clone();
+        self.selected = 0;
+        self.visible_rows = filter_rows(&self.all_rows, self.kind, &self.search);
+    }
+
+    pub fn selected_row(&self) -> Option<&Row> {
+        self.visible_rows.get(self.selected)
+    }
+
+    pub fn total_count(&self) -> usize {
+        self.snapshot.as_ref().map_or(0, |snapshot| {
+            snapshot.sources.len()
+                + snapshot.skills.len()
+                + snapshot.mcps.len()
+                + snapshot.plugins.len()
+                + snapshot.marketplaces.len()
+                + snapshot.diagnostics.len()
+        })
+    }
+
+    pub fn spinner(&self) -> &'static str {
+        ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"][self.tick % 10]
+    }
+
+    pub fn tick(&mut self) {
+        self.tick = self.tick.wrapping_add(1);
+        self.poll_events();
+    }
+
+    pub fn quit(&mut self) {
+        if let Some(handle) = &self.scan_handle {
+            handle.cancel();
+        }
+        self.should_quit = true;
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        if let Some(handle) = &self.scan_handle {
+            handle.cancel();
+        }
+    }
+}

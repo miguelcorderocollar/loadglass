@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/inventory-core",
     "crates/skills-mcp-cli",
+    "crates/skills-mcp-tui",
 ]
 
 [workspace.package]

@@ -12,7 +12,7 @@ apps/macos/       macOS-only notes/assets; root Package.swift remains stable
 apps/omarchy/     Omarchy Quattro QML plugin boundary
 apps/raycast/     Raycast TypeScript/React extension boundary
 packages/         generated/shared contracts only; no UI dependencies
-crates/           Rust inventory core and CLI
+crates/           Rust inventory core, CLI, and TUI
 schemas/          versioned cross-surface JSON schemas
 fixtures/         synthetic homes/workspaces and golden snapshots
 tools/            build, verification, and release orchestration
@@ -26,7 +26,7 @@ filesystem/config -> inventory-core -> skills-mcp-visualizer -> snapshot contrac
                                       -> macOS adapter
                                       -> Omarchy adapter
                                       -> Raycast adapter
-                                      -> TUI adapter (future)
+                                      -> TUI adapter (`skills-mcp-visualizer-tui`)
 ```
 
 No frontend imports another frontend or parser implementation. The sanitized
@@ -71,7 +71,7 @@ independently reviewable:
 main
 └── feat/cli-monorepo       shared schema/core/CLI foundation
     ├── feat/omarchy-plugin Linux/QML surface
-    ├── feat/tui            terminal surface
+    ├── feat/tui            terminal surface (`crates/skills-mcp-tui`)
     ├── feat/raycast        Raycast surface
     └── feat/macos-cli      macOS provider integration
 ```
