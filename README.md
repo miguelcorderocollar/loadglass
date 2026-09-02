@@ -22,6 +22,12 @@ To launch the debug build:
 ./script/build_and_run.sh
 ```
 
+To package a universal beta download for macOS 14 or later:
+
+```sh
+./script/package_release.sh 0.1.0-beta.1
+```
+
 ## Project documentation
 
 Detailed product, architecture, UX, and security notes live in [docs](docs/README.md).
