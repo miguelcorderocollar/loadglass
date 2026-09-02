@@ -1,12 +1,76 @@
-# Omarchy surface boundary
+# Skills & MCP Visualizer — Omarchy plugin
 
-The Omarchy Quattro plugin is a Linux/QML frontend. It consumes the versioned
-sanitized snapshot produced by `skills-mcp-visualizer` and owns only its bar/panel UI and
-Omarchy-specific filesystem integration.
+This directory contains the first read-only Omarchy Quattro surface. It uses
+the shared `skills-mcp-visualizer` CLI and renders one compact bar widget plus a
+searchable panel. Discovery, parsing, redaction, and schema validation remain
+owned by the CLI.
 
-Omarchy installs a plugin from a repository whose `manifest.json` is at the
-repository root. The canonical source remains this monorepo; release tooling
-will stage `apps/omarchy/` into a root-manifest archive (or a dedicated mirror
-repository) so the monorepo layout does not become a runtime requirement.
+The plugin is intentionally scoped to the initial surface: scan, progress,
+search, kind filtering, counts, status, and redacted source details. It does
+not execute discovered MCP commands, contact MCP endpoints, mutate configs, or
+send notifications.
+
+## Install from a staged plugin repository
+
+Omarchy expects `manifest.json` at the plugin repository root. Until this
+directory is published as its own repository, validate and stage it manually:
+
+```sh
+omarchy plugin validate apps/omarchy
+mkdir -p "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer"
+cp apps/omarchy/{manifest.json,BarWidget.qml,Panel.qml,README.md,LICENSE} \
+  "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/"
+omarchy-shell shell rescanPlugins
+omarchy plugin enable miguelcorderocollar.skills-mcp-visualizer
+```
+
+For a distributable archive (with `manifest.json` at its root), run:
+
+```sh
+tools/package_omarchy_plugin.sh 0.1.0
+```
+
+Extract the resulting `dist/skills-mcp-visualizer-omarchy-0.1.0.tar.gz` into a
+plugin directory before running the validation and enable steps above.
+
+If the widget is enabled, place it with:
+
+```sh
+omarchy bar move miguelcorderocollar.skills-mcp-visualizer --section right
+```
+
+The panel can also be summoned through the plugin id:
+
+```sh
+omarchy-shell shell summon miguelcorderocollar.skills-mcp-visualizer '{}'
+```
+
+## CLI discovery
+
+The plugin runs `skills-mcp-visualizer scan --format json --progress jsonl` as
+an argument array. It first uses the manifest `cliPath` setting, then
+`SKILLS_MCP_VISUALIZER_CLI`, then `skills-mcp-visualizer` from `PATH`. A typical
+user install is `$HOME/.local/bin/skills-mcp-visualizer`; set an absolute
+`cliPath` when the shell does not inherit that PATH entry.
+
+The panel keeps the last complete snapshot visible during refresh and when a
+partial scan or CLI error occurs. The animated spinner and JSONL phase text
+make the scan state visible without inventing a percentage.
+
+## Validate QML
+
+On an Omarchy host, run both the manifest and QML checks:
+
+```sh
+omarchy plugin validate apps/omarchy
+qmllint -I "$OMARCHY_PATH/shell" apps/omarchy/BarWidget.qml apps/omarchy/Panel.qml
+```
+
+Plugins execute unsandboxed inside the long-lived `omarchy-shell` process. Read
+the source before enabling it and remove it with:
+
+```sh
+omarchy plugin remove miguelcorderocollar.skills-mcp-visualizer
+```
 
 The plugin must never import Rust internals or duplicate discovery logic.

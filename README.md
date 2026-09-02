@@ -33,6 +33,9 @@ skills-mcp-visualizer query --input snapshot.json --kind mcps --transport http -
 See [docs/cli.md](docs/cli.md) for cross-platform paths, output contracts,
 redaction guarantees, progress, cancellation, and release guidance.
 
+The Omarchy Quattro surface lives in [apps/omarchy](apps/omarchy) and is
+validated with `omarchy plugin validate` plus `qmllint` on an Omarchy host.
+
 To launch the debug build:
 
 ```sh

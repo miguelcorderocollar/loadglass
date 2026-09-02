@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "miguelcorderocollar.skills-mcp-visualizer",
+  "name": "Skills & MCP Visualizer",
+  "version": "0.1.0",
+  "author": "Miguel Cordero Collar",
+  "license": "Apache-2.0",
+  "description": "Read-only inventory of agent skills, MCP servers, plugins, marketplaces, and diagnostics.",
+  "kinds": ["bar-widget", "panel"],
+  "activation": "on-demand",
+  "entryPoints": {
+    "barWidget": "BarWidget.qml",
+    "panel": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Skills & MCP",
+    "description": "Compact inventory status with a searchable details panel.",
+    "category": "Developer Tools",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "cliPath": "",
+      "refreshIntervalSec": 300
+    },
+    "schema": [
+      {
+        "key": "cliPath",
+        "type": "path",
+        "label": "CLI path",
+        "defaultValue": "",
+        "description": "Optional absolute path to skills-mcp-visualizer; otherwise PATH is used."
+      },
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "min": 30,
+        "max": 3600,
+        "step": 30,
+        "defaultValue": 300
+      }
+    ]
+  }
+}
