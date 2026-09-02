@@ -51,11 +51,15 @@ main
 
 Use draft pull requests for the parallel branches and stack only genuinely
 dependent work. The existing CLI PR remains the foundation; do not rename it
-to `v2` after review has started. If an all-at-once beta is preferable, create
-an integration `v2` branch from the accepted foundation, target the surface
-PRs at `v2`, and promote `v2` to `main` only after the complete wave passes
-cross-surface verification. This keeps `main` stable while preserving focused
-review diffs.
+to `v2` after review has started. For an all-at-once beta, use the integration
+`v2` branch from the accepted foundation, target the surface PRs at `v2`, and
+promote `v2` to `main` only after the complete wave passes cross-surface
+verification. This keeps `main` stable while preserving focused review diffs.
+
+The remote `v2` branch is currently a pointer to the CLI foundation so that
+surface work has a stable starting point; it intentionally has no empty draft
+PRs. Once the foundation is accepted, branch each real surface change from
+`v2` and open its draft PR against `v2`.
 
 ## Release ownership
 
