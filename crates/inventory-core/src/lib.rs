@@ -1756,7 +1756,12 @@ fn stable_id(prefix: &str, value: &str) -> String {
     format!("{}-{}", prefix, hex_lower(&hasher.finalize()[..16]))
 }
 fn hex_lower(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    use std::fmt::Write as _;
+    let mut output = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        write!(&mut output, "{byte:02x}").expect("writing to a String cannot fail");
+    }
+    output
 }
 
 fn now_rfc3339() -> String {
