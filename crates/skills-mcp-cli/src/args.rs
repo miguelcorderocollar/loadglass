@@ -1,0 +1,167 @@
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use std::path::PathBuf;
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "skills-mcp-visualizer",
+    version,
+    about = "Read-only Skills and MCP inventory for multiple agent clients"
+)]
+pub(crate) struct Cli {
+    #[command(subcommand)]
+    pub(crate) command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum Command {
+    /// Scan configured skills, MCP servers, plugins, and marketplaces.
+    Scan(ScanArgs),
+    /// Show the source paths the scanner will consider.
+    Sources(SourcesArgs),
+    /// Filter a saved snapshot, or run a scan and filter its result.
+    Query(QueryArgs),
+    /// Print the versioned snapshot schema.
+    Schema,
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct CommonArgs {
+    /// Override the home directory (useful for fixtures and sandboxed hosts).
+    #[arg(long, value_name = "PATH")]
+    pub(crate) home: Option<PathBuf>,
+    /// Workspace root(s) to inspect. May be repeated.
+    #[arg(long = "workspace", value_name = "PATH")]
+    pub(crate) workspaces: Vec<PathBuf>,
+    /// Restrict discovery to comma-separated clients (for example `codex,claude`).
+    #[arg(long, value_name = "CLIENTS", value_delimiter = ',')]
+    pub(crate) client: Vec<String>,
+    /// Include machine-level system locations such as /etc and /usr/share.
+    #[arg(long)]
+    pub(crate) include_system: bool,
+    /// Skip global/user locations and inspect workspaces only.
+    #[arg(long)]
+    pub(crate) no_global: bool,
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct SourcesArgs {
+    #[command(flatten)]
+    pub(crate) common: CommonArgs,
+    /// Output JSON or a compact human-readable table.
+    #[arg(long, value_enum, default_value_t = SourceOutputFormat::Json)]
+    pub(crate) format: SourceOutputFormat,
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct ScanArgs {
+    #[command(flatten)]
+    pub(crate) common: CommonArgs,
+    #[command(flatten)]
+    pub(crate) controls: ScanControls,
+    /// Progress stream; human and JSONL progress always go to stderr.
+    #[arg(long, value_enum, default_value_t = ProgressFormat::Auto)]
+    pub(crate) progress: ProgressFormat,
+    /// Write JSON to a file atomically. Without this flag JSON is written to stdout.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) output: Option<PathBuf>,
+    /// Human summary instead of the complete JSON snapshot.
+    #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
+    pub(crate) format: OutputFormat,
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct ScanControls {
+    /// Stop after a duration such as `5s`, `30s`, or `2m`.
+    #[arg(long, default_value = "30s")]
+    pub(crate) timeout: String,
+    /// Maximum bytes read from any single file.
+    #[arg(long, default_value_t = 2_000_000)]
+    pub(crate) max_file_bytes: u64,
+    /// Maximum directory entries visited per source.
+    #[arg(long, default_value_t = 20_000)]
+    pub(crate) max_entries: usize,
+    /// Maximum recursive directory depth.
+    #[arg(long, default_value_t = 16)]
+    pub(crate) max_depth: usize,
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct QueryArgs {
+    #[command(flatten)]
+    pub(crate) common: CommonArgs,
+    #[command(flatten)]
+    pub(crate) controls: ScanControls,
+    /// Read an existing JSON snapshot instead of scanning. Use `-` for stdin.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) input: Option<PathBuf>,
+    /// Limit results to one inventory collection.
+    #[arg(long, value_enum, default_value_t = QueryKind::All)]
+    pub(crate) kind: QueryKind,
+    /// Case-insensitive search across safe names, descriptions, paths, and metadata.
+    #[arg(long, value_name = "TEXT")]
+    pub(crate) search: Option<String>,
+    /// Match exact stable IDs. May be repeated.
+    #[arg(long = "id", value_name = "ID")]
+    pub(crate) ids: Vec<String>,
+    /// Match comma-separated status values.
+    #[arg(long, value_name = "STATUS", value_delimiter = ',')]
+    pub(crate) status: Vec<String>,
+    /// Match comma-separated scopes such as `global,workspace`.
+    #[arg(long, value_name = "SCOPE", value_delimiter = ',')]
+    pub(crate) scope: Vec<String>,
+    /// Match a workspace display name exactly (case-insensitive).
+    #[arg(long, value_name = "NAME")]
+    pub(crate) workspace_name: Option<String>,
+    /// Match comma-separated origins such as `native,plugin,managed`.
+    #[arg(long, value_name = "ORIGIN", value_delimiter = ',')]
+    pub(crate) origin: Vec<String>,
+    /// Match comma-separated MCP transports such as `stdio,http,sse`.
+    #[arg(long, value_name = "TRANSPORT", value_delimiter = ',')]
+    pub(crate) transport: Vec<String>,
+    /// Output the filtered v3 snapshot or a compact table.
+    #[arg(long, value_enum, default_value_t = QueryOutputFormat::Json)]
+    pub(crate) format: QueryOutputFormat,
+    /// Write the result to a file atomically. Without this flag output goes to stdout.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) output: Option<PathBuf>,
+    /// Progress stream when query must run a scan; always goes to stderr.
+    #[arg(long, value_enum, default_value_t = ProgressFormat::Auto)]
+    pub(crate) progress: ProgressFormat,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq)]
+pub(crate) enum OutputFormat {
+    Json,
+    Summary,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq)]
+pub(crate) enum SourceOutputFormat {
+    Json,
+    Table,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq)]
+pub(crate) enum QueryKind {
+    All,
+    Sources,
+    Skills,
+    Mcps,
+    Plugins,
+    Marketplaces,
+    Diagnostics,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq)]
+pub(crate) enum QueryOutputFormat {
+    Json,
+    Table,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq)]
+pub(crate) enum ProgressFormat {
+    Auto,
+    Human,
+    Jsonl,
+    Off,
+}

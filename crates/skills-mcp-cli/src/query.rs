@@ -1,0 +1,233 @@
+use crate::args::{QueryArgs, QueryKind};
+use inventory_core::InventorySnapshot;
+
+pub(crate) fn filter_snapshot(snapshot: &mut InventorySnapshot, args: &QueryArgs) {
+    let kind = args.kind;
+    snapshot.sources.retain(|record| {
+        kind_includes(kind, QueryKind::Sources)
+            && matches_record(
+                args,
+                &QueryRecord {
+                    id: &record.id,
+                    clients: &[record.client.as_str()],
+                    scope: &record.scope,
+                    status: &record.status,
+                    origin: Some(&record.origin),
+                    workspace_name: record.workspace_name.as_deref(),
+                    transport: None,
+                    search_fields: &[
+                        record.id.as_str(),
+                        record.client.as_str(),
+                        record.scope.as_str(),
+                        record.origin.as_str(),
+                        record.kind.as_str(),
+                        record.path.as_str(),
+                        record.hint.as_deref().unwrap_or_default(),
+                    ],
+                },
+            )
+    });
+    snapshot.skills.retain(|record| {
+        kind_includes(kind, QueryKind::Skills)
+            && matches_record(
+                args,
+                &QueryRecord {
+                    id: &record.id,
+                    clients: &[
+                        record.primary_client.as_str(),
+                        &record.compatible_clients.join(" "),
+                    ],
+                    scope: &record.scope,
+                    status: &record.status,
+                    origin: Some(&record.origin),
+                    workspace_name: record.workspace_name.as_deref(),
+                    transport: None,
+                    search_fields: &[
+                        record.id.as_str(),
+                        record.name.as_str(),
+                        record.summary.as_str(),
+                        record.primary_client.as_str(),
+                        &record.compatible_clients.join(" "),
+                        record.scope.as_str(),
+                        record.status.as_str(),
+                        record.path.as_str(),
+                        record.canonical_path.as_str(),
+                        record.workspace_name.as_deref().unwrap_or_default(),
+                        record.origin.as_str(),
+                        record.fingerprint.as_str(),
+                    ],
+                },
+            )
+    });
+    snapshot.mcps.retain(|record| {
+        kind_includes(kind, QueryKind::Mcps)
+            && matches_record(
+                args,
+                &QueryRecord {
+                    id: &record.id,
+                    clients: &[record.client.as_str()],
+                    scope: &record.scope,
+                    status: &record.status,
+                    origin: Some(&record.origin),
+                    workspace_name: record.workspace_name.as_deref(),
+                    transport: Some(&record.transport),
+                    search_fields: &[
+                        record.id.as_str(),
+                        record.name.as_str(),
+                        record.client.as_str(),
+                        record.scope.as_str(),
+                        record.status.as_str(),
+                        record.transport.as_str(),
+                        record.endpoint.as_str(),
+                        record.path.as_str(),
+                        record.workspace_name.as_deref().unwrap_or_default(),
+                        record.environment_keys.join(" ").as_str(),
+                        record.header_keys.join(" ").as_str(),
+                        record.query_keys.join(" ").as_str(),
+                        record.origin.as_str(),
+                        record.fingerprint.as_str(),
+                    ],
+                },
+            )
+    });
+    snapshot.plugins.retain(|record| {
+        kind_includes(kind, QueryKind::Plugins)
+            && matches_record(
+                args,
+                &QueryRecord {
+                    id: &record.id,
+                    clients: &[record.client.as_str()],
+                    scope: &record.scope,
+                    status: &record.status,
+                    origin: Some(&record.origin),
+                    workspace_name: None,
+                    transport: None,
+                    search_fields: &[
+                        record.id.as_str(),
+                        record.name.as_str(),
+                        record.summary.as_deref().unwrap_or_default(),
+                        record.version.as_deref().unwrap_or_default(),
+                        record.client.as_str(),
+                        record.scope.as_str(),
+                        record.status.as_str(),
+                        record.path.as_str(),
+                        record.origin.as_str(),
+                        record.fingerprint.as_str(),
+                    ],
+                },
+            )
+    });
+    snapshot.marketplaces.retain(|record| {
+        kind_includes(kind, QueryKind::Marketplaces)
+            && matches_record(
+                args,
+                &QueryRecord {
+                    id: &record.id,
+                    clients: &[record.client.as_str()],
+                    scope: &record.scope,
+                    status: &record.status,
+                    origin: Some(&record.origin),
+                    workspace_name: None,
+                    transport: None,
+                    search_fields: &[
+                        record.id.as_str(),
+                        record.name.as_str(),
+                        record.client.as_str(),
+                        record.scope.as_str(),
+                        record.status.as_str(),
+                        record.path.as_str(),
+                        record.origin.as_str(),
+                        record.fingerprint.as_str(),
+                    ],
+                },
+            )
+    });
+    snapshot.diagnostics.retain(|record| {
+        kind_includes(kind, QueryKind::Diagnostics)
+            && matches_record(
+                args,
+                &QueryRecord {
+                    id: &record.id,
+                    clients: &[record.client.as_deref().unwrap_or_default()],
+                    scope: "",
+                    status: &record.severity,
+                    origin: None,
+                    workspace_name: None,
+                    transport: None,
+                    search_fields: &[
+                        record.id.as_str(),
+                        record.severity.as_str(),
+                        record.code.as_str(),
+                        record.client.as_deref().unwrap_or_default(),
+                        record.message.as_str(),
+                        record.path.as_str(),
+                        record.recovery.as_deref().unwrap_or_default(),
+                    ],
+                },
+            )
+    });
+}
+
+fn kind_includes(selected: QueryKind, candidate: QueryKind) -> bool {
+    selected == QueryKind::All || selected == candidate
+}
+
+pub(crate) struct QueryRecord<'a> {
+    pub(crate) id: &'a str,
+    pub(crate) clients: &'a [&'a str],
+    pub(crate) scope: &'a str,
+    pub(crate) status: &'a str,
+    pub(crate) origin: Option<&'a str>,
+    pub(crate) workspace_name: Option<&'a str>,
+    pub(crate) transport: Option<&'a str>,
+    pub(crate) search_fields: &'a [&'a str],
+}
+
+pub(crate) fn matches_record(args: &QueryArgs, record: &QueryRecord<'_>) -> bool {
+    if !args.ids.is_empty() && !args.ids.iter().any(|value| value == record.id) {
+        return false;
+    }
+    if !matches_any(&args.common.client, record.clients) {
+        return false;
+    }
+    if !matches_any(&args.scope, &[record.scope]) {
+        return false;
+    }
+    if !matches_any(&args.status, &[record.status]) {
+        return false;
+    }
+    if !matches_any(&args.origin, &[record.origin.unwrap_or_default()]) {
+        return false;
+    }
+    if !matches_any(&args.transport, &[record.transport.unwrap_or_default()]) {
+        return false;
+    }
+    if let Some(expected) = args.workspace_name.as_deref() {
+        let matches_workspace = record
+            .workspace_name
+            .is_some_and(|actual| actual.eq_ignore_ascii_case(expected));
+        if !matches_workspace {
+            return false;
+        }
+    }
+    matches_search(args.search.as_deref(), record.search_fields)
+}
+
+fn matches_any(filters: &[String], values: &[&str]) -> bool {
+    filters.is_empty()
+        || filters.iter().any(|filter| {
+            values
+                .iter()
+                .any(|value| value.eq_ignore_ascii_case(filter))
+        })
+}
+
+fn matches_search(search: Option<&str>, fields: &[&str]) -> bool {
+    let Some(search) = search.map(str::trim).filter(|value| !value.is_empty()) else {
+        return true;
+    };
+    let search = search.to_lowercase();
+    fields
+        .iter()
+        .any(|field| field.to_lowercase().contains(&search))
+}

@@ -1,0 +1,387 @@
+//! Cross-platform source-path discovery.
+
+use crate::model::{HostContext, ScanOptions, SourceKind, SourceSpec};
+use crate::util::{absolutize, env_path, split_paths, workspace_roots, xdg_config};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Return all configured source candidates. Missing paths are intentional and
+/// are retained in the final snapshot so a frontend can explain coverage.
+pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
+    let c = &options.context;
+    let mut out = Vec::new();
+    let global = options.include_global;
+    if global {
+        let mut add_skill =
+            |client: &str, origin: &str, path: PathBuf, precedence: i32, hint: Option<&str>| {
+                out.push(SourceSpec {
+                    client: client.into(),
+                    scope: "global".into(),
+                    origin: origin.into(),
+                    path,
+                    kind: SourceKind::Skill,
+                    precedence,
+                    workspace_name: None,
+                    hint: hint.map(str::to_owned),
+                });
+            };
+        add_skill(
+            "codex",
+            "installer",
+            c.home.join(".codex/skills"),
+            100,
+            Some("Codex user skills"),
+        );
+        add_skill(
+            "claude",
+            "native",
+            c.home.join(".claude/skills"),
+            100,
+            Some("Claude Code user skills"),
+        );
+        add_skill(
+            "copilot",
+            "native",
+            c.home.join(".copilot/skills"),
+            100,
+            Some("GitHub Copilot user skills"),
+        );
+        add_skill(
+            "cursor",
+            "native",
+            c.home.join(".cursor/skills"),
+            100,
+            Some("Cursor user skills"),
+        );
+        add_skill(
+            "codex",
+            "native",
+            c.home.join(".agents/skills"),
+            100,
+            Some("Shared Agent Skills"),
+        );
+        let xdg = xdg_config(c).join("opencode/skills");
+        add_skill("opencode", "native", xdg, 100, Some("OpenCode XDG skills"));
+        add_skill(
+            "opencode",
+            "compatibility",
+            c.home.join(".config/opencode/skills"),
+            110,
+            Some("OpenCode fallback skills"),
+        );
+        if let Some(extra) = c.env.get("COPILOT_SKILLS_DIRS") {
+            for path in split_paths(extra, ',') {
+                add_skill(
+                    "copilot",
+                    "authorized",
+                    path,
+                    120,
+                    Some("COPILOT_SKILLS_DIRS"),
+                );
+            }
+        }
+        if options.include_system {
+            add_skill(
+                "codex",
+                "system",
+                PathBuf::from("/etc/codex/skills"),
+                200,
+                Some("System Codex skills"),
+            );
+            add_skill(
+                "claude",
+                "system",
+                PathBuf::from("/etc/claude-code/.claude/skills"),
+                200,
+                Some("System Claude Code skills"),
+            );
+            add_skill(
+                "omarchy",
+                "system",
+                PathBuf::from("/usr/share/omarchy/default/agents/skills"),
+                200,
+                Some("Omarchy system skills"),
+            );
+        }
+        add_mcp_globals(c, &mut out, options.include_system);
+        add_plugin_globals(c, &mut out);
+    }
+    let workspaces = workspace_roots(options);
+    for workspace in workspaces {
+        let workspace = absolutize(&workspace, &c.cwd);
+        let workspace_name = workspace
+            .file_name()
+            .and_then(|s| s.to_str())
+            .map(str::to_owned);
+        let roots = [
+            ("codex", ".codex/skills", "native"),
+            ("claude", ".claude/skills", "native"),
+            ("copilot", ".github/skills", "native"),
+            ("cursor", ".cursor/skills", "native"),
+            ("opencode", ".opencode/skills", "native"),
+            ("cowork", "Cowork/skills", "native"),
+            ("codex", ".agents/skills", "native"),
+        ];
+        for (client, rel, origin) in roots {
+            out.push(SourceSpec {
+                client: client.into(),
+                scope: "workspace".into(),
+                origin: origin.into(),
+                path: workspace.join(rel),
+                kind: SourceKind::Skill,
+                precedence: 0,
+                workspace_name: workspace_name.clone(),
+                hint: Some(format!("{client} workspace skills")),
+            });
+        }
+        for (client, rel, origin, kind) in [
+            ("codex", ".codex/config.toml", "native", SourceKind::Mcp),
+            ("claude", ".mcp.json", "native", SourceKind::Mcp),
+            ("cursor", ".cursor/mcp.json", "native", SourceKind::Mcp),
+            ("vscode", ".vscode/mcp.json", "native", SourceKind::Mcp),
+            ("copilot", ".mcp.json", "compatibility", SourceKind::Mcp),
+            ("copilot", ".github/mcp.json", "native", SourceKind::Mcp),
+            ("opencode", "opencode.json", "native", SourceKind::Mcp),
+            ("opencode", "opencode.jsonc", "native", SourceKind::Mcp),
+        ] {
+            out.push(SourceSpec {
+                client: client.into(),
+                scope: "workspace".into(),
+                origin: origin.into(),
+                path: workspace.join(rel),
+                kind,
+                precedence: 0,
+                workspace_name: workspace_name.clone(),
+                hint: Some(format!("{client} workspace configuration")),
+            });
+        }
+        for (client, rel, origin) in [
+            ("claude", ".claude-plugin/plugin.json", "plugin"),
+            ("cursor", ".cursor-plugin/plugin.json", "plugin"),
+            ("copilot", ".github/plugin/plugin.json", "plugin"),
+            ("opencode", ".opencode/plugin.json", "plugin"),
+        ] {
+            out.push(SourceSpec {
+                client: client.into(),
+                scope: "workspace".into(),
+                origin: origin.into(),
+                path: workspace.join(rel),
+                kind: SourceKind::Plugin,
+                precedence: 0,
+                workspace_name: workspace_name.clone(),
+                hint: Some("workspace plugin manifest".into()),
+            });
+        }
+        for (client, rel) in [
+            ("codex", ".agents/plugins/marketplace.json"),
+            ("claude", ".claude-plugin/marketplace.json"),
+            ("copilot", ".github/plugin/marketplace.json"),
+            ("vscode", ".github/plugins/marketplace.json"),
+        ] {
+            out.push(SourceSpec {
+                client: client.into(),
+                scope: "workspace".into(),
+                origin: "marketplace".into(),
+                path: workspace.join(rel),
+                kind: SourceKind::Marketplace,
+                precedence: 0,
+                workspace_name: workspace_name.clone(),
+                hint: Some("workspace marketplace manifest".into()),
+            });
+        }
+    }
+    out.into_iter()
+        .filter(|s| {
+            options
+                .clients
+                .as_ref()
+                .is_none_or(|clients| clients.contains(&s.client))
+        })
+        .collect()
+}
+
+fn add_mcp_globals(c: &HostContext, out: &mut Vec<SourceSpec>, include_system: bool) {
+    let xdg = xdg_config(c);
+    let mut add = |client: &str, origin: &str, path: PathBuf, precedence: i32, hint: &str| {
+        out.push(SourceSpec {
+            client: client.into(),
+            scope: "global".into(),
+            origin: origin.into(),
+            path,
+            kind: SourceKind::Mcp,
+            precedence,
+            workspace_name: None,
+            hint: Some(hint.into()),
+        })
+    };
+    let codex_home = env_path(c, "CODEX_HOME").unwrap_or_else(|| c.home.join(".codex"));
+    add(
+        "codex",
+        "native",
+        codex_home.join("config.toml"),
+        100,
+        "Codex config.toml",
+    );
+    let claude_home = env_path(c, "CLAUDE_CONFIG_DIR").unwrap_or_else(|| c.home.clone());
+    add(
+        "claude",
+        "native",
+        claude_home.join(".claude.json"),
+        100,
+        "Claude Code global config",
+    );
+    add(
+        "cursor",
+        "native",
+        c.home.join(".cursor/mcp.json"),
+        100,
+        "Cursor global MCP config",
+    );
+    let copilot_home = env_path(c, "COPILOT_HOME").unwrap_or_else(|| c.home.join(".copilot"));
+    add(
+        "copilot",
+        "native",
+        copilot_home.join("mcp-config.json"),
+        100,
+        "GitHub Copilot MCP config",
+    );
+    add(
+        "opencode",
+        "native",
+        xdg.join("opencode/opencode.json"),
+        100,
+        "OpenCode XDG config",
+    );
+    add(
+        "opencode",
+        "native",
+        xdg.join("opencode/opencode.jsonc"),
+        100,
+        "OpenCode XDG JSONC config",
+    );
+    if let Some(path) = env_path(c, "OPENCODE_CONFIG") {
+        add("opencode", "authorized", path, 120, "OPENCODE_CONFIG");
+    }
+    if include_system {
+        add(
+            "codex",
+            "system",
+            PathBuf::from("/etc/codex/config.toml"),
+            200,
+            "System Codex config",
+        );
+    }
+    for (name, rel) in [
+        ("vscode", "Code/User"),
+        ("vscode", "Code - Insiders/User"),
+        ("vscode", "VSCodium/User"),
+    ] {
+        add_vscode_mcp_sources(
+            out,
+            name,
+            &xdg.join(rel),
+            100,
+            "VS Code Linux user MCP config",
+        );
+        if c.os == "macos" {
+            add_vscode_mcp_sources(
+                out,
+                name,
+                &c.home.join("Library/Application Support").join(rel),
+                100,
+                "VS Code macOS user MCP config",
+            );
+        }
+    }
+}
+
+fn add_vscode_mcp_sources(
+    out: &mut Vec<SourceSpec>,
+    client: &str,
+    user_dir: &Path,
+    precedence: i32,
+    hint: &str,
+) {
+    out.push(SourceSpec {
+        client: client.into(),
+        scope: "global".into(),
+        origin: "native".into(),
+        path: user_dir.join("mcp.json"),
+        kind: SourceKind::Mcp,
+        precedence,
+        workspace_name: None,
+        hint: Some(hint.into()),
+    });
+    let profiles = user_dir.join("profiles");
+    let Ok(entries) = fs::read_dir(&profiles) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            out.push(SourceSpec {
+                client: client.into(),
+                scope: "global".into(),
+                origin: "native".into(),
+                path: path.join("mcp.json"),
+                kind: SourceKind::Mcp,
+                precedence,
+                workspace_name: None,
+                hint: Some(format!("{hint} profile")),
+            });
+        }
+    }
+}
+
+fn add_plugin_globals(c: &HostContext, out: &mut Vec<SourceSpec>) {
+    let roots = [
+        ("codex", c.home.join(".agents/plugins")),
+        ("codex", c.home.join(".codex/plugins")),
+        ("claude", c.home.join(".claude/plugins")),
+        ("copilot", c.home.join(".copilot/installed-plugins")),
+        ("cursor", c.home.join(".cursor/plugins")),
+        ("opencode", xdg_config(c).join("opencode/plugins")),
+    ];
+    for (client, root) in roots {
+        out.push(SourceSpec {
+            client: client.into(),
+            scope: "global".into(),
+            origin: "plugin".into(),
+            path: root,
+            kind: SourceKind::Plugin,
+            precedence: 100,
+            workspace_name: None,
+            hint: Some("installed plugin manifests".into()),
+        });
+    }
+    out.push(SourceSpec {
+        client: "codex".into(),
+        scope: "global".into(),
+        origin: "managed".into(),
+        path: c.home.join(".codex/plugins/cache"),
+        kind: SourceKind::Plugin,
+        precedence: 110,
+        workspace_name: None,
+        hint: Some("managed plugin cache".into()),
+    });
+    out.push(SourceSpec {
+        client: "codex".into(),
+        scope: "global".into(),
+        origin: "marketplace".into(),
+        path: c.home.join(".agents/plugins/marketplace.json"),
+        kind: SourceKind::Marketplace,
+        precedence: 100,
+        workspace_name: None,
+        hint: Some("Codex personal marketplace".into()),
+    });
+    out.push(SourceSpec {
+        client: "claude".into(),
+        scope: "global".into(),
+        origin: "marketplace".into(),
+        path: c.home.join(".claude/plugins/marketplaces"),
+        kind: SourceKind::Marketplace,
+        precedence: 100,
+        workspace_name: None,
+        hint: Some("Claude Code marketplaces".into()),
+    });
+}

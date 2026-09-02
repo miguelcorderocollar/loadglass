@@ -35,6 +35,33 @@ The macOS target also contains a small `SharedInventorySnapshotV3` Codable
 adapter and contract test, so Swift can consume the CLI payload without
 coupling the Rust core to SwiftPM.
 
+## Rust module layout
+
+The Rust crates keep their entrypoints intentionally thin:
+
+```text
+crates/inventory-core/src/
+├── lib.rs        public API and module wiring
+├── model.rs      snapshot records, scan options, and errors
+├── discovery.rs  platform/workspace source resolution
+├── scanner.rs    bounded traversal and record construction
+├── parser.rs     config parsing and secret redaction
+└── util.rs       deterministic IDs, timing, cancellation, and diagnostics
+
+crates/skills-mcp-cli/src/
+├── main.rs       process entrypoint and command dispatch
+├── args.rs       Clap command/argument definitions
+├── commands.rs   scan, query, source, and schema orchestration
+├── query.rs      snapshot filtering semantics
+├── output.rs     JSON, table, summary, and progress output
+└── util.rs       CLI-only filesystem and duration helpers
+```
+
+Add scanner behavior to `scanner.rs`, source paths to `discovery.rs`, and
+format/config handling to `parser.rs`; keep `lib.rs` and `main.rs` focused on
+public wiring. This separation keeps each file reviewable and gives future
+surface adapters stable, narrow seams to call.
+
 ## Hybrid delivery workflow
 
 The shared CLI/core is the bottom dependency and each product surface remains

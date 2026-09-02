@@ -1,0 +1,673 @@
+//! Read-only traversal and record construction.
+
+use crate::discovery::discover_sources;
+use crate::model::{
+    Diagnostic, InventorySnapshot, MarketplaceRecord, McpRecord, PRODUCER_NAME, PluginRecord,
+    Producer, ProgressEvent, SCHEMA_VERSION, ScanError, ScanMetadata, ScanOptions, SkillRecord,
+    SourceKind, SourceRecord, SourceSpec, WalkContext, source_kind_name,
+};
+use crate::parser::{
+    compatible_clients, first_content_line, mcp_details, parse_frontmatter, parse_json_mcps,
+    parse_toml_mcps, sanitize_text, strip_jsonc,
+};
+use crate::util::{
+    absolutize, add_diag, emit, emit_cancelled, is_symlink, mark_source_status, now_rfc3339,
+    should_stop, sort_snapshot, source_status, stable_id, workspace_roots,
+};
+use serde_json::Value;
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+use std::time::Instant;
+
+/// Scan all selected sources without ever executing a discovered command or
+/// contacting a discovered endpoint.
+pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
+    let started = Instant::now();
+    let start_time = now_rfc3339();
+    let cwd = absolutize(&options.context.cwd, &options.context.cwd);
+    let workspace_paths: Vec<String> = workspace_roots(&options)
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect();
+    let mut walk = WalkContext {
+        options: options.clone(),
+        started,
+        diagnostics: Vec::new(),
+        sources: Vec::new(),
+        skills: Vec::new(),
+        mcps: Vec::new(),
+        plugins: Vec::new(),
+        marketplaces: Vec::new(),
+    };
+    let specs = discover_sources(&options);
+    emit(
+        &walk.options,
+        ProgressEvent {
+            phase: "discover".into(),
+            status: "started".into(),
+            path: None,
+            message: Some(format!("{} source candidates", specs.len())),
+            completed: Some(0),
+        },
+    );
+    for (index, spec) in specs.iter().enumerate() {
+        if should_stop(&walk) {
+            emit_cancelled(&walk);
+            return Err(ScanError::Cancelled);
+        }
+        let status = source_status(&spec.path);
+        let canonical = fs::canonicalize(&spec.path)
+            .ok()
+            .map(|p| p.display().to_string());
+        walk.sources.push(SourceRecord {
+            id: stable_id(
+                "source",
+                &format!("{}|{}|{}", spec.client, spec.scope, spec.path.display()),
+            ),
+            client: spec.client.clone(),
+            scope: spec.scope.clone(),
+            origin: spec.origin.clone(),
+            kind: source_kind_name(spec.kind).into(),
+            path: spec.path.display().to_string(),
+            canonical_path: canonical,
+            workspace_name: spec.workspace_name.clone(),
+            source_precedence: spec.precedence,
+            status: status.clone(),
+            hint: spec.hint.clone(),
+        });
+        emit(
+            &walk.options,
+            ProgressEvent {
+                phase: "scan".into(),
+                status: status.clone(),
+                path: Some(spec.path.display().to_string()),
+                message: Some(format!("{}/{}", index + 1, specs.len())),
+                completed: Some(index + 1),
+            },
+        );
+        match spec.kind {
+            SourceKind::Skill => scan_skill_source(&mut walk, spec),
+            SourceKind::Mcp => scan_mcp_source(&mut walk, spec),
+            SourceKind::Plugin => scan_plugin_source(&mut walk, spec),
+            SourceKind::Marketplace => scan_marketplace_source(&mut walk, spec),
+        }
+    }
+    sort_snapshot(&mut walk);
+    let status = if !walk.diagnostics.is_empty() {
+        "partial"
+    } else {
+        "complete"
+    };
+    emit(
+        &walk.options,
+        ProgressEvent {
+            phase: "scan".into(),
+            status: status.into(),
+            path: None,
+            message: Some("scan complete".into()),
+            completed: Some(specs.len()),
+        },
+    );
+    Ok(InventorySnapshot {
+        schema_version: SCHEMA_VERSION,
+        producer: Producer {
+            name: PRODUCER_NAME.into(),
+            version: env!("CARGO_PKG_VERSION").into(),
+            os: walk.options.context.os.clone(),
+            arch: walk.options.context.arch.clone(),
+        },
+        scan: ScanMetadata {
+            status: status.into(),
+            started_at: start_time,
+            completed_at: now_rfc3339(),
+            cwd: cwd.display().to_string(),
+            workspaces: workspace_paths,
+            limits: walk.options.limits.clone(),
+            scanned_sources: walk.sources.len(),
+        },
+        sources: walk.sources,
+        skills: walk.skills,
+        mcps: walk.mcps,
+        plugins: walk.plugins,
+        marketplaces: walk.marketplaces,
+        diagnostics: walk.diagnostics,
+    })
+}
+
+fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
+    if !spec.path.is_dir() {
+        return;
+    }
+    let workspace_root = if spec.scope == "workspace" {
+        workspace_roots(&walk.options)
+            .iter()
+            .map(PathBuf::clone)
+            .find(|root| spec.path.starts_with(root))
+    } else {
+        None
+    };
+    if let Some(root) = workspace_root.as_ref() {
+        let canonical_root = fs::canonicalize(root).unwrap_or_else(|_| root.clone());
+        let canonical_source = fs::canonicalize(&spec.path).unwrap_or_else(|_| spec.path.clone());
+        if !canonical_source.starts_with(&canonical_root) {
+            mark_source_status(walk, spec, "unsupported");
+            add_diag(
+                walk,
+                "warning",
+                "workspace-symlink-escape",
+                &spec.client,
+                &spec.path,
+                "workspace source resolves outside the selected workspace".into(),
+                Some("Add the target directory as an explicit workspace if it is trusted"),
+            );
+            return;
+        }
+    }
+    let mut visited = HashSet::new();
+    let mut files = Vec::new();
+    walk_files(
+        &spec.path,
+        0,
+        &mut visited,
+        &mut files,
+        &walk.options,
+        &mut walk.diagnostics,
+        workspace_root.as_deref(),
+    );
+    for path in files {
+        if should_stop(walk) {
+            return;
+        }
+        let Some(name) = path.file_name().and_then(|x| x.to_str()) else {
+            continue;
+        };
+        if name != "SKILL.md" {
+            continue;
+        }
+        let metadata = match fs::metadata(&path) {
+            Ok(m) => m,
+            Err(e) => {
+                add_diag(
+                    walk,
+                    "warning",
+                    "skill-inaccessible",
+                    &spec.client,
+                    &path,
+                    e.to_string(),
+                    Some("Check file permissions"),
+                );
+                continue;
+            }
+        };
+        if metadata.len() > walk.options.limits.max_file_bytes {
+            add_diag(
+                walk,
+                "warning",
+                "file-too-large",
+                &spec.client,
+                &path,
+                "SKILL.md exceeds the configured size limit".into(),
+                Some("Increase --max-file-bytes only for trusted input"),
+            );
+            continue;
+        }
+        let text = match fs::read_to_string(&path) {
+            Ok(v) => v,
+            Err(e) => {
+                add_diag(
+                    walk,
+                    "warning",
+                    "skill-inaccessible",
+                    &spec.client,
+                    &path,
+                    e.to_string(),
+                    Some("Check file encoding and permissions"),
+                );
+                continue;
+            }
+        };
+        let parsed = parse_frontmatter(&text);
+        let canonical = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        let name_value = parsed
+            .get("name")
+            .cloned()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| {
+                path.parent()
+                    .and_then(|p| p.file_name())
+                    .and_then(|x| x.to_str())
+                    .unwrap_or("Unnamed skill")
+                    .to_owned()
+            });
+        let summary = parsed
+            .get("description")
+            .cloned()
+            .unwrap_or_else(|| first_content_line(&text));
+        let version = parsed.get("version").cloned();
+        let compatible = compatible_clients(&spec.client);
+        let fingerprint = stable_id(
+            "skill-fingerprint",
+            &format!("{}|{}|{}", canonical.display(), name_value, summary),
+        );
+        walk.skills.push(SkillRecord {
+            id: stable_id(
+                "skill",
+                &format!("{}|{}|{}", spec.client, spec.scope, path.display()),
+            ),
+            name: sanitize_text(&name_value),
+            summary: sanitize_text(&summary),
+            version: version.map(|v| sanitize_text(&v)),
+            primary_client: spec.client.clone(),
+            compatible_clients: compatible,
+            scope: spec.scope.clone(),
+            status: "available".into(),
+            path: path.display().to_string(),
+            canonical_path: canonical.display().to_string(),
+            workspace_name: spec.workspace_name.clone(),
+            is_symlink: is_symlink(&path),
+            origin: spec.origin.clone(),
+            source_precedence: spec.precedence,
+            fingerprint,
+        });
+    }
+}
+
+fn scan_mcp_source(walk: &mut WalkContext, spec: &SourceSpec) {
+    if !spec.path.is_file() {
+        return;
+    }
+    let metadata = match fs::metadata(&spec.path) {
+        Ok(m) => m,
+        Err(e) => {
+            add_diag(
+                walk,
+                "warning",
+                "mcp-inaccessible",
+                &spec.client,
+                &spec.path,
+                e.to_string(),
+                Some("Check file permissions"),
+            );
+            return;
+        }
+    };
+    if metadata.len() > walk.options.limits.max_file_bytes {
+        add_diag(
+            walk,
+            "warning",
+            "file-too-large",
+            &spec.client,
+            &spec.path,
+            "MCP config exceeds the configured size limit".into(),
+            Some("Use a smaller config or adjust the limit"),
+        );
+        return;
+    }
+    let text = match fs::read_to_string(&spec.path) {
+        Ok(v) => v,
+        Err(e) => {
+            add_diag(
+                walk,
+                "warning",
+                "mcp-inaccessible",
+                &spec.client,
+                &spec.path,
+                e.to_string(),
+                Some("Check file encoding and permissions"),
+            );
+            return;
+        }
+    };
+    let extension = spec
+        .path
+        .extension()
+        .and_then(|x| x.to_str())
+        .unwrap_or_default();
+    let entries = if extension == "toml" {
+        parse_toml_mcps(&text)
+    } else {
+        parse_json_mcps(&text)
+    };
+    let entries = match entries {
+        Ok(v) => v,
+        Err(e) => {
+            mark_source_status(walk, spec, "invalid");
+            add_diag(
+                walk,
+                "error",
+                "invalid-mcp-config",
+                &spec.client,
+                &spec.path,
+                e,
+                Some("The source was skipped; fix syntax to restore inventory"),
+            );
+            return;
+        }
+    };
+    for (name, value) in entries {
+        let (transport, endpoint, env_keys, header_keys, query_keys, secret_risk, status) =
+            mcp_details(&value);
+        let name = sanitize_text(&name);
+        let fingerprint = stable_id(
+            "mcp-fingerprint",
+            &format!(
+                "{}|{}|{}|{:?}|{:?}|{:?}",
+                name, spec.client, transport, env_keys, header_keys, query_keys
+            ),
+        );
+        walk.mcps.push(McpRecord {
+            id: stable_id(
+                "mcp",
+                &format!(
+                    "{}|{}|{}|{}",
+                    spec.client,
+                    spec.scope,
+                    spec.path.display(),
+                    name
+                ),
+            ),
+            name,
+            client: spec.client.clone(),
+            scope: spec.scope.clone(),
+            status,
+            transport,
+            endpoint,
+            path: spec.path.display().to_string(),
+            workspace_name: spec.workspace_name.clone(),
+            environment_keys: env_keys,
+            header_keys,
+            query_keys,
+            has_secret_risk: secret_risk,
+            origin: spec.origin.clone(),
+            source_precedence: spec.precedence,
+            fingerprint,
+        });
+    }
+}
+
+fn scan_plugin_source(walk: &mut WalkContext, spec: &SourceSpec) {
+    if spec.path.is_file() {
+        parse_plugin_manifest(walk, spec, &spec.path);
+        return;
+    }
+    if !spec.path.is_dir() {
+        return;
+    }
+    let mut visited = HashSet::new();
+    let mut files = Vec::new();
+    walk_files(
+        &spec.path,
+        0,
+        &mut visited,
+        &mut files,
+        &walk.options,
+        &mut walk.diagnostics,
+        None,
+    );
+    for path in files {
+        let is_manifest = path.file_name().and_then(|x| x.to_str()) == Some("plugin.json")
+            || path.file_name().and_then(|x| x.to_str()) == Some("marketplace.json");
+        if is_manifest && path.file_name().and_then(|x| x.to_str()) == Some("plugin.json") {
+            parse_plugin_manifest(walk, spec, &path);
+        }
+    }
+}
+
+fn scan_marketplace_source(walk: &mut WalkContext, spec: &SourceSpec) {
+    if spec.path.is_file() {
+        parse_marketplace_manifest(walk, spec, &spec.path);
+        return;
+    }
+    if !spec.path.is_dir() {
+        return;
+    }
+    let mut visited = HashSet::new();
+    let mut files = Vec::new();
+    walk_files(
+        &spec.path,
+        0,
+        &mut visited,
+        &mut files,
+        &walk.options,
+        &mut walk.diagnostics,
+        None,
+    );
+    for path in files {
+        if path.file_name().and_then(|x| x.to_str()) == Some("marketplace.json") {
+            parse_marketplace_manifest(walk, spec, &path);
+        }
+    }
+}
+
+fn parse_plugin_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path) {
+    if let Ok(metadata) = fs::metadata(path) {
+        if metadata.len() > walk.options.limits.max_file_bytes {
+            add_diag(
+                walk,
+                "warning",
+                "file-too-large",
+                &spec.client,
+                path,
+                "plugin manifest exceeds the configured size limit".into(),
+                Some("Use a smaller manifest or adjust the limit"),
+            );
+            return;
+        }
+    }
+    let text = match fs::read_to_string(path) {
+        Ok(v) => v,
+        Err(e) => {
+            add_diag(
+                walk,
+                "warning",
+                "plugin-inaccessible",
+                &spec.client,
+                path,
+                e.to_string(),
+                None,
+            );
+            return;
+        }
+    };
+    let value: Value = match serde_json::from_str(&strip_jsonc(&text)) {
+        Ok(v) => v,
+        Err(e) => {
+            add_diag(
+                walk,
+                "warning",
+                "invalid-plugin-manifest",
+                &spec.client,
+                path,
+                e.to_string(),
+                Some("Fix plugin.json syntax"),
+            );
+            return;
+        }
+    };
+    let name = value
+        .get("name")
+        .and_then(Value::as_str)
+        .or_else(|| value.get("id").and_then(Value::as_str))
+        .or_else(|| {
+            path.parent()
+                .and_then(|p| p.file_name())
+                .and_then(|x| x.to_str())
+        })
+        .unwrap_or("Unnamed plugin");
+    let summary = value
+        .get("description")
+        .and_then(Value::as_str)
+        .map(sanitize_text);
+    let version = value
+        .get("version")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    walk.plugins.push(PluginRecord {
+        id: stable_id(
+            "plugin",
+            &format!("{}|{}|{}", spec.client, spec.scope, path.display()),
+        ),
+        name: sanitize_text(name),
+        summary,
+        version,
+        client: spec.client.clone(),
+        scope: spec.scope.clone(),
+        status: "available".into(),
+        path: path.parent().unwrap_or(path).display().to_string(),
+        origin: spec.origin.clone(),
+        source_precedence: spec.precedence,
+        fingerprint: stable_id("plugin-fingerprint", &canonical.display().to_string()),
+    });
+}
+
+fn parse_marketplace_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path) {
+    if let Ok(metadata) = fs::metadata(path) {
+        if metadata.len() > walk.options.limits.max_file_bytes {
+            add_diag(
+                walk,
+                "warning",
+                "file-too-large",
+                &spec.client,
+                path,
+                "marketplace manifest exceeds the configured size limit".into(),
+                Some("Use a smaller manifest or adjust the limit"),
+            );
+            return;
+        }
+    }
+    let text = match fs::read_to_string(path) {
+        Ok(v) => v,
+        Err(e) => {
+            add_diag(
+                walk,
+                "warning",
+                "marketplace-inaccessible",
+                &spec.client,
+                path,
+                e.to_string(),
+                None,
+            );
+            return;
+        }
+    };
+    let value: Value = match serde_json::from_str(&strip_jsonc(&text)) {
+        Ok(v) => v,
+        Err(e) => {
+            add_diag(
+                walk,
+                "warning",
+                "invalid-marketplace-manifest",
+                &spec.client,
+                path,
+                e.to_string(),
+                Some("Fix marketplace.json syntax"),
+            );
+            return;
+        }
+    };
+    let name = value
+        .get("name")
+        .and_then(Value::as_str)
+        .or_else(|| {
+            path.parent()
+                .and_then(|p| p.file_name())
+                .and_then(|x| x.to_str())
+        })
+        .unwrap_or("Unnamed marketplace");
+    let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    walk.marketplaces.push(MarketplaceRecord {
+        id: stable_id(
+            "marketplace",
+            &format!("{}|{}|{}", spec.client, spec.scope, path.display()),
+        ),
+        name: sanitize_text(name),
+        client: spec.client.clone(),
+        scope: spec.scope.clone(),
+        status: "available".into(),
+        path: path.display().to_string(),
+        origin: spec.origin.clone(),
+        source_precedence: spec.precedence,
+        fingerprint: stable_id("marketplace-fingerprint", &canonical.display().to_string()),
+    });
+}
+
+fn walk_files(
+    root: &Path,
+    depth: usize,
+    visited: &mut HashSet<PathBuf>,
+    files: &mut Vec<PathBuf>,
+    options: &ScanOptions,
+    diagnostics: &mut Vec<Diagnostic>,
+    workspace_root: Option<&Path>,
+) {
+    if depth > options.limits.max_depth || files.len() >= options.limits.max_entries_per_source {
+        return;
+    }
+    let canonical = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    if !visited.insert(canonical.clone()) {
+        return;
+    }
+    let entries = match fs::read_dir(root) {
+        Ok(v) => v,
+        Err(e) => {
+            if root.exists() {
+                diagnostics.push(Diagnostic {
+                    id: stable_id("diagnostic", &format!("walk|{}", root.display())),
+                    severity: "warning".into(),
+                    code: "source-inaccessible".into(),
+                    client: None,
+                    message: e.to_string(),
+                    path: root.display().to_string(),
+                    recovery: Some("Check permissions".into()),
+                });
+            }
+            return;
+        }
+    };
+    for entry in entries.take(options.limits.max_entries_per_source) {
+        if options.cancellation.load(Ordering::Relaxed) {
+            break;
+        }
+        if files.len() >= options.limits.max_entries_per_source {
+            break;
+        }
+        let Ok(entry) = entry else {
+            continue;
+        };
+        let path = entry.path();
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        if metadata.file_type().is_symlink() {
+            let target = fs::canonicalize(&path).ok();
+            if let (Some(root), Some(target)) = (workspace_root, target.as_ref()) {
+                let root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+                if !target.starts_with(&root) {
+                    continue;
+                }
+            }
+        }
+        if path.is_dir() {
+            walk_files(
+                &path,
+                depth + 1,
+                visited,
+                files,
+                options,
+                diagnostics,
+                workspace_root,
+            );
+        } else if path.is_file() {
+            files.push(path);
+        }
+    }
+    // Keep this set as an active recursion stack rather than a global
+    // canonical-dedup set. A symlinked directory may intentionally expose the
+    // same skill occurrence through multiple source paths; those occurrences
+    // must remain visible while true cycles are still stopped.
+    visited.remove(&canonical);
+}
