@@ -678,12 +678,13 @@ fn matches_record(args: &QueryArgs, record: &QueryRecord<'_>) -> bool {
     if !matches_any(&args.transport, &[record.transport.unwrap_or_default()]) {
         return false;
     }
-    if let Some(expected) = args.workspace_name.as_deref()
-        && !record
+    if let Some(expected) = args.workspace_name.as_deref() {
+        let matches_workspace = record
             .workspace_name
-            .is_some_and(|actual| actual.eq_ignore_ascii_case(expected))
-    {
-        return false;
+            .is_some_and(|actual| actual.eq_ignore_ascii_case(expected));
+        if !matches_workspace {
+            return false;
+        }
     }
     matches_search(args.search.as_deref(), record.search_fields)
 }
