@@ -17,6 +17,15 @@ A keep-loaded `Service.qml` owns the process, schedule, snapshot cache, and
 notification baseline. The panel and optional bar widget consume that shared
 state, so moving or hiding the widget does not start a competing scan.
 
+The QML is split by responsibility: `Service.qml` owns scanning and cache
+state, `Panel.qml` owns presentation and filtering state, and
+`InventorySurface.qml` composes the reusable `InventoryHeader.qml`,
+`InventoryList.qml`, and `InventoryDetail.qml` views. This keeps the popup and
+centered window aligned while making visual changes local to one component.
+When the centered window is shown on Hyprland, the panel asks the compositor to
+center the newly mapped floating window; other compositors simply keep their
+normal placement.
+
 Discovery notifications are quiet by default. Enable `notifyNewItems` and/or
 `notifyDiagnostics` in the manifest settings to opt in. The first complete
 scan establishes a baseline; later complete scans coalesce new-item counts and
@@ -32,7 +41,7 @@ directory is published as its own repository, validate and stage it manually:
 ```sh
 omarchy plugin validate apps/omarchy
 mkdir -p "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer"
-cp apps/omarchy/{manifest.json,Service.qml,BarWidget.qml,Panel.qml,InventorySurface.qml,README.md,LICENSE} \
+cp apps/omarchy/{manifest.json,Service.qml,BarWidget.qml,Panel.qml,InventorySurface.qml,InventoryHeader.qml,InventoryList.qml,InventoryDetail.qml,README.md,LICENSE} \
   "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/"
 omarchy-shell shell rescanPlugins
 omarchy plugin enable miguelcorderocollar.skills-mcp-visualizer
@@ -82,7 +91,10 @@ On an Omarchy host, run both the manifest and QML checks:
 
 ```sh
 omarchy plugin validate apps/omarchy
-qmllint -I "$OMARCHY_PATH/shell" apps/omarchy/BarWidget.qml apps/omarchy/Panel.qml
+qmllint -I "$OMARCHY_PATH/shell" apps/omarchy/BarWidget.qml apps/omarchy/Panel.qml \
+  apps/omarchy/Service.qml apps/omarchy/InventorySurface.qml \
+  apps/omarchy/InventoryHeader.qml apps/omarchy/InventoryList.qml \
+  apps/omarchy/InventoryDetail.qml
 ```
 
 Plugins execute unsandboxed inside the long-lived `omarchy-shell` process. Read

@@ -4,6 +4,9 @@ import Quickshell.Io
 import qs.Commons
 import qs.Ui
 
+// Presentation-only panel. Scanning, scheduling, snapshot retention, and
+// discovery notifications live in Service.qml; this file only maps that state
+// into the browse/filter/detail surface and the two window presentations.
 Panel {
   id: root
   moduleName: "miguelcorderocollar.skills-mcp-visualizer"
@@ -15,16 +18,6 @@ Panel {
   property var shell: null
   property var service: null
   property string omarchyPath: Quickshell.env("OMARCHY_PATH") || ""
-  property var snapshot: null
-  property var lastCompleteSnapshot: null
-  property bool scanning: false
-  property bool queuedRefresh: false
-  property bool closingFromHost: false
-  property bool cancelingScan: false
-  property string lastError: ""
-  property string progressPhase: "idle"
-  property string progressMessage: ""
-  property string stderrText: ""
   property string searchText: ""
   property string kindFilter: "all"
   property string clientFilter: ""
@@ -33,7 +26,9 @@ Panel {
   property string statusFilter: ""
   property string transportFilter: ""
   property int selectedIndex: 0
-  property int spinnerIndex: 0
+  property bool windowRuleReady: false
+  property bool pendingOpen: false
+  property string pendingSearch: ""
 
   readonly property string presentation: {
     var configured = String(setting("presentation", "window") || "window").toLowerCase()
@@ -47,8 +42,9 @@ Panel {
     Number(setting("popupWidth", 820)) || 820))
   readonly property int popupHeight: Math.max(440, Math.min(900,
     Number(setting("popupHeight", 640)) || 640))
-  readonly property bool notifyNewItems: String(setting("notifyNewItems", "off") || "off").toLowerCase() === "on"
-  readonly property bool notifyDiagnostics: String(setting("notifyDiagnostics", "off") || "off").toLowerCase() === "on"
+  readonly property bool hyprlandAvailable:
+    String(Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "") !== ""
+
   readonly property var externalService: service
     || (root.shell && typeof root.shell.serviceFor === "function"
       ? root.shell.serviceFor(root.moduleName) : null)
@@ -65,20 +61,24 @@ Panel {
     omarchyPath: root.omarchyPath
   }
 
-  readonly property string cliExecutable: {
-    var configured = String(setting("cliPath", "") || "").trim()
-    var environment = String(Quickshell.env("SKILLS_MCP_VISUALIZER_CLI") || "").trim()
-    return configured !== "" ? configured : environment !== "" ? environment : "skills-mcp-visualizer"
-  }
-  readonly property int refreshIntervalSec: Math.max(30, Math.min(3600,
-    Number(setting("refreshIntervalSec", 300)) || 300))
-  readonly property int timeoutSec: Math.max(5, Math.min(300,
-    Number(setting("timeoutSec", 30)) || 30))
-  readonly property var spinnerFrames: ["|", "/", "-", "\\"]
-  readonly property string spinner: spinnerFrames[spinnerIndex % spinnerFrames.length]
-  readonly property color contentForeground: root.bar ? root.bar.foreground : Color.foreground
-  readonly property color contentBackground: root.bar ? root.bar.background : Color.background
-  readonly property string contentFontFamily: root.bar ? root.bar.fontFamily : Style.font.family
+  readonly property var scanner: root.externalService || localScanner
+  readonly property var snapshot: scanner.snapshot
+  readonly property var lastCompleteSnapshot: scanner.lastCompleteSnapshot
+  readonly property bool scanning: scanner.scanning
+  readonly property bool queuedRefresh: scanner.queuedRefresh
+  readonly property string lastError: scanner.lastError
+  readonly property string progressPhase: scanner.progressPhase
+  readonly property string progressMessage: scanner.progressMessage
+  readonly property string spinner: scanner.spinner
+  readonly property string statusText: scanning
+    ? (progressMessage !== "" ? progressMessage : "Scanning inventory…")
+    : lastError !== ""
+      ? lastError
+      : snapshot
+        ? (snapshot.scan && snapshot.scan.status === "partial"
+          ? "Last scan completed with diagnostics"
+          : "Last scan completed")
+        : "No scan completed yet"
   readonly property var records: buildRecords(snapshot)
   readonly property var visibleRecords: filterRecords(records)
   readonly property var selectedRecord: visibleRecords.length > 0
@@ -94,91 +94,35 @@ Panel {
     : lastError !== ""
       ? "Skills & MCP: " + lastError
       : "Skills & MCP Visualizer"
-  readonly property string statusText: scanning
-    ? (progressMessage !== "" ? progressMessage : "Scanning inventory…")
-    : lastError !== ""
-      ? lastError
-      : snapshot
-        ? (snapshot.scan && snapshot.scan.status === "partial"
-          ? "Last scan completed with diagnostics"
-          : "Last scan completed")
-        : "No scan completed yet"
+  readonly property color contentForeground: root.bar ? root.bar.foreground : Color.foreground
+  readonly property color contentBackground: root.bar ? root.bar.background : Color.background
+  readonly property string contentFontFamily: root.bar ? root.bar.fontFamily : Style.font.family
 
-  PersistentProperties {
-    id: persisted
-    reloadableId: "miguelcorderocollar.skills-mcp-visualizer"
-    property bool baselineReady: false
-    // Newline-delimited, redacted IDs only. Keep this bounded so a long-lived
-    // shell cannot accumulate unbounded inventory history.
-    property string knownItemIds: ""
+  onSettingsChanged: {
+    if (root.externalService) root.externalService.settings = root.settings
   }
 
-  Timer {
-    id: refreshTimer
-    interval: root.refreshIntervalSec * 1000
-    running: !root.externalService
-    repeat: true
-    triggeredOnStart: true
-    onTriggered: root.refresh()
-  }
-
-  Timer {
-    id: spinnerTimer
-    interval: 120
-    repeat: true
-    onTriggered: root.spinnerIndex = (root.spinnerIndex + 1) % root.spinnerFrames.length
-  }
-
+  // FloatingWindow is a normal desktop toplevel. On Hyprland it would
+  // otherwise enter the current layout as a tiled org.quickshell window. Add
+  // the rule before mapping it so the compositor can apply float + center from
+  // the initial title, without touching the user's persistent config.
   Process {
-    id: scanProcess
+    id: windowRuleProcess
+    command: ["hyprctl", "eval",
+      "hl.window_rule({ name = 'miguelcorderocollar-skills-mcp-visualizer-window', "
+      + "match = { initial_title = '^Skills & MCP Visualizer$' }, float = true, center = true })"]
     running: false
-    command: []
 
-    stdout: StdioCollector {
-      id: scanOutput
-      waitForEnd: true
-    }
-
-    stderr: SplitParser {
-      onRead: function(line) {
-        root.stderrText += String(line) + "\n"
-        root.handleProgress(line)
+    onExited: {
+      root.windowRuleReady = true
+      if (root.pendingOpen) {
+        root.pendingOpen = false
+        root.showPanel(root.pendingSearch)
       }
     }
-
-    onExited: function(exitCode) {
-      root.finishScan(exitCode, scanOutput.text || "")
-    }
   }
-
-  function syncExternalService() {
-    if (!root.externalService) return
-    root.externalService.settings = root.settings
-    snapshot = root.externalService.snapshot
-    lastCompleteSnapshot = root.externalService.lastCompleteSnapshot
-    scanning = root.externalService.scanning
-    queuedRefresh = root.externalService.queuedRefresh
-    lastError = root.externalService.lastError
-    progressPhase = root.externalService.progressPhase
-    progressMessage = root.externalService.progressMessage
-  }
-
-  Connections {
-    target: root.externalService
-    function onSnapshotChanged() { root.syncExternalService() }
-    function onLastCompleteSnapshotChanged() { root.syncExternalService() }
-    function onScanningChanged() { root.syncExternalService() }
-    function onQueuedRefreshChanged() { root.syncExternalService() }
-    function onLastErrorChanged() { root.syncExternalService() }
-    function onProgressPhaseChanged() { root.syncExternalService() }
-    function onProgressMessageChanged() { root.syncExternalService() }
-  }
-
-  onExternalServiceChanged: root.syncExternalService()
-  onSettingsChanged: if (root.externalService) root.externalService.settings = root.settings
 
   function open(payloadJson) {
-    closingFromHost = false
     var requestedSearch = ""
     if (payloadJson) {
       try {
@@ -186,6 +130,16 @@ Panel {
         if (payload && typeof payload.search === "string") requestedSearch = payload.search
       } catch (error) { /* Ignore malformed summon payloads. */ }
     }
+    if (root.presentation === "window" && root.hyprlandAvailable && !root.windowRuleReady) {
+      root.pendingSearch = requestedSearch
+      root.pendingOpen = true
+      if (!windowRuleProcess.running) windowRuleProcess.running = true
+      return
+    }
+    root.showPanel(requestedSearch)
+  }
+
+  function showPanel(requestedSearch) {
     root.controller.show()
     root.refresh()
     Qt.callLater(function() {
@@ -194,39 +148,16 @@ Panel {
         windowContent.setSearch(requestedSearch)
       }
       if (compactSurface.visible) compactSurface.keyCatcher.forceActiveFocus()
-      if (windowSurface.visible) windowSurface.keyCatcher.forceActiveFocus()
+      if (windowSurface.visible) windowContent.keyCatcher.forceActiveFocus()
     })
   }
 
   function openFromHotkey() { open("") }
-
-  function close() {
-    closingFromHost = true
-    if (!root.externalService && scanProcess.running) {
-      cancelingScan = true
-      scanProcess.running = false
-    }
-    root.controller.hide()
-    closingFromHost = false
-  }
-
+  function close() { root.controller.hide() }
   function closeForPopoutSwitch() { root.close() }
-
-  function cancelScan() {
-    if (root.externalService) {
-      root.externalService.cancel()
-      return
-    }
-    if (scanProcess.running) {
-      cancelingScan = true
-      scanProcess.running = false
-    }
-  }
-
-  function toggle() {
-    if (root.opened) root.close()
-    else root.open("")
-  }
+  function toggle() { root.opened ? root.close() : root.open("") }
+  function refresh() { root.scanner.refresh() }
+  function cancelScan() { root.scanner.cancel() }
 
   function switchPanel(direction) {
     if (root.bar && typeof root.bar.switchPanelFrom === "function")
@@ -234,184 +165,16 @@ Panel {
     return false
   }
 
-  function refresh() {
-    if (root.externalService) {
-      root.externalService.settings = root.settings
-      root.externalService.refresh()
-      return
+  Timer {
+    id: centerWindowTimer
+    interval: 100
+    repeat: false
+    onTriggered: {
+      if (root.opened && root.presentation === "window" && root.hyprlandAvailable)
+        // Hyprland 0.55+ uses the Lua dispatcher form. The call is scoped to
+        // the newly focused FloatingWindow and keeps the user-reserved area.
+        Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.window.center()"])
     }
-    if (scanProcess.running) {
-      queuedRefresh = true
-      return
-    }
-    lastError = ""
-    stderrText = ""
-    progressPhase = "discover"
-    progressMessage = "Starting inventory scan"
-    scanning = true
-    spinnerTimer.start()
-    scanProcess.command = [root.cliExecutable, "scan", "--timeout", root.timeoutSec + "s",
-      "--format", "json", "--progress", "jsonl"]
-    scanProcess.running = true
-  }
-
-  function handleProgress(line) {
-    var value = null
-    try { value = JSON.parse(String(line || "")) } catch (error) { return }
-    if (!value || typeof value !== "object") return
-    progressPhase = String(value.phase || progressPhase)
-    var status = String(value.status || "")
-    var path = String(value.path || "")
-    var message = String(value.message || "")
-    progressMessage = progressPhase + (status !== "" ? ": " + status : "")
-      + (path !== "" ? " — " + path : "")
-      + (message !== "" ? " (" + message + ")" : "")
-  }
-
-  function finishScan(exitCode, output) {
-    if (cancelingScan) {
-      cancelingScan = false
-      scanning = false
-      spinnerTimer.stop()
-      return
-    }
-    var parsed = null
-    try { parsed = JSON.parse(String(output || "")) } catch (error) { parsed = null }
-    var compatible = parsed && parsed.schemaVersion === 3 && parsed.producer
-      && parsed.producer.name === "skills-mcp"
-    var accepted = (exitCode === 0 || exitCode === 3) && compatible
-    if (accepted) {
-      if (exitCode === 0 || !lastCompleteSnapshot) snapshot = parsed
-      else snapshot = lastCompleteSnapshot
-      if (exitCode === 0) {
-        lastCompleteSnapshot = parsed
-        root.processCompletedSnapshot(parsed)
-      }
-      if (exitCode === 3) lastError = "Partial scan; showing the last complete inventory"
-    } else if (exitCode === 4) {
-      lastError = "Scan timed out; last complete inventory retained"
-    } else {
-      var detail = stderrText.trim()
-      lastError = detail !== "" ? detail.split("\n").slice(-1)[0]
-        : "CLI scan failed (exit " + exitCode + ")"
-    }
-    scanning = false
-    spinnerTimer.stop()
-    if (queuedRefresh) {
-      queuedRefresh = false
-      Qt.callLater(root.refresh)
-    }
-  }
-
-  function completedItemIds(value) {
-    var ids = []
-    if (!value) return ids
-    var skills = value.skills || []
-    var mcps = value.mcps || []
-    for (var i = 0; i < skills.length; i++) ids.push("skill:" + String(skills[i].id || ""))
-    for (var m = 0; m < mcps.length; m++) ids.push("mcp:" + String(mcps[m].id || ""))
-    return ids.filter(function(id) { return id.slice(-1) !== ":" })
-  }
-
-  function completedDiagnosticIds(value) {
-    var ids = []
-    if (!value) return ids
-    var diagnostics = value.diagnostics || []
-    for (var i = 0; i < diagnostics.length; i++) {
-      var id = String(diagnostics[i].id || "")
-      if (id !== "") ids.push("diagnostic:" + id)
-    }
-    return ids
-  }
-
-  function rememberIds(ids) {
-    var unique = {}
-    var bounded = []
-    var existing = String(persisted.knownItemIds || "").split("\n")
-    for (var i = 0; i < existing.length; i++) {
-      var oldId = existing[i].trim()
-      if (oldId !== "" && !unique[oldId]) {
-        unique[oldId] = true
-        bounded.push(oldId)
-      }
-    }
-    for (var j = 0; j < ids.length; j++) {
-      if (ids[j] !== "" && !unique[ids[j]]) {
-        unique[ids[j]] = true
-        bounded.push(ids[j])
-      }
-    }
-    // Retain the most recent 512 identities. This is a redacted cache, not a
-    // historical inventory database.
-    persisted.knownItemIds = bounded.slice(Math.max(0, bounded.length - 512)).join("\n")
-  }
-
-  function processCompletedSnapshot(value) {
-    var current = completedItemIds(value)
-    var diagnostics = completedDiagnosticIds(value)
-    var known = {}
-    var stored = String(persisted.knownItemIds || "").split("\n")
-    for (var i = 0; i < stored.length; i++) {
-      var id = stored[i].trim()
-      if (id !== "") known[id] = true
-    }
-
-    // The first complete scan establishes a quiet baseline. Partial, failed,
-    // cancelled, and schema-incompatible scans never reach this function.
-    if (!persisted.baselineReady) {
-      persisted.baselineReady = true
-      rememberIds(current.concat(diagnostics))
-      return
-    }
-
-    var newItems = current.filter(function(id) { return !known[id] })
-    var newDiagnostics = diagnostics.filter(function(id) { return !known[id] })
-    rememberIds(current.concat(diagnostics))
-    if (!notifyNewItems && !notifyDiagnostics) return
-
-    var notifyItems = notifyNewItems ? newItems : []
-    var notifyDiagnosticsList = notifyDiagnostics ? newDiagnostics : []
-    if (notifyItems.length === 0 && notifyDiagnosticsList.length === 0) return
-    sendDiscoveryNotification(value, notifyItems, notifyDiagnosticsList)
-  }
-
-  function sendDiscoveryNotification(value, itemIds, diagnosticIds) {
-    var skills = value && value.skills ? value.skills : []
-    var mcps = value && value.mcps ? value.mcps : []
-    var names = []
-    var wanted = {}
-    for (var i = 0; i < itemIds.length; i++) wanted[itemIds[i]] = true
-    for (var s = 0; s < skills.length; s++) {
-      var skillId = "skill:" + String(skills[s].id || "")
-      if (wanted[skillId]) names.push(safeNotificationText(skills[s].name || "Unnamed skill"))
-    }
-    for (var m = 0; m < mcps.length; m++) {
-      var mcpId = "mcp:" + String(mcps[m].id || "")
-      if (wanted[mcpId]) names.push(safeNotificationText(mcps[m].name || "Unnamed MCP server"))
-    }
-    var parts = []
-    if (itemIds.length > 0) parts.push(itemIds.length + " new skill/MCP item" + (itemIds.length === 1 ? "" : "s"))
-    if (diagnosticIds.length > 0) parts.push(diagnosticIds.length + " new diagnostic" + (diagnosticIds.length === 1 ? "" : "s"))
-    if (names.length > 0) {
-      var preview = names.slice(0, 3)
-      parts.push(preview.join(", ") + (names.length > preview.length ? " and more" : ""))
-    }
-    var body = parts.join(" · ")
-    var search = names.length > 0 ? names[0] : "diagnostic"
-    var args = [root.omarchyPath + "/bin/omarchy-notification-send",
-      "--app-name", "skills-mcp-visualizer", "--glyph", "✦",
-      "New Skills & MCP inventory", body, "--exec", "omarchy-shell", "shell",
-      "summon", root.ipcTarget, JSON.stringify({ search: search })]
-    Quickshell.execDetached(args)
-  }
-
-  function safeNotificationText(value) {
-    return String(value || "Unnamed")
-      .replace(/[<>]/g, "")
-      .replace(/[\r\n]+/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 120)
   }
 
   function totalCount(value) {
@@ -516,10 +279,7 @@ Panel {
     for (var i = 0; i < records.length; i++) {
       var value = String(records[i][facet] || "")
       var key = value.toLowerCase()
-      if (value !== "" && !seen[key]) {
-        seen[key] = true
-        result.push(value)
-      }
+      if (value !== "" && !seen[key]) { seen[key] = true; result.push(value) }
     }
     result.sort(function(left, right) { return left.localeCompare(right) })
     return result
@@ -550,9 +310,19 @@ Panel {
     selectedIndex = 0
   }
 
+  function moveSelection(delta) {
+    if (visibleRecords.length === 0) {
+      selectedIndex = 0
+      return
+    }
+    selectedIndex = Math.max(0, Math.min(visibleRecords.length - 1,
+      selectedIndex + Number(delta || 0)))
+  }
+
   function clearSearch() {
     searchText = ""
-    searchInput.text = ""
+    compactSurface.setSearch("")
+    windowContent.setSearch("")
     selectedIndex = 0
   }
 
@@ -599,7 +369,8 @@ Panel {
     visible: root.opened && root.presentation === "window"
 
     onVisibleChanged: {
-      if (!visible && root.opened && !root.closingFromHost)
+      if (visible) centerWindowTimer.restart()
+      if (!visible && root.opened)
         root.controller.hide()
     }
 
