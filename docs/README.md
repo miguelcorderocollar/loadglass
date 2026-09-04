@@ -18,6 +18,7 @@ This directory is the build plan for a native macOS app that inventories and vis
 8. [Progress tracker](./TRACKER.md) — the canonical checkbox list for implementation and `/goal` execution.
 9. [Architecture decisions](./decisions.md) — decisions already made and decisions deliberately deferred to implementation spikes.
 10. [Shared inventory CLI](./cli.md) — commands, portability, security, and release boundaries for the cross-surface binary.
+11. [Design principles](./design-principles.md) — lean information architecture, keyboard-first behavior, evidence boundaries, and planned safe actions.
 
 ## How to use this plan with `/goal`
 

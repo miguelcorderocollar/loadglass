@@ -16,6 +16,20 @@ Item {
       ? "—" : String(value)
   }
 
+  readonly property string clientScopeText: detail.modelRoot.selectedRecord
+    ? [detail.modelRoot.selectedRecord.client ? "client: " + detail.modelRoot.selectedRecord.client : "",
+      detail.modelRoot.selectedRecord.scope ? "scope: " + detail.modelRoot.selectedRecord.scope : ""].filter(function(value) {
+        return value !== ""
+      }).join("  ·  ") : ""
+  readonly property string provenanceText: detail.modelRoot.selectedRecord
+    ? [detail.modelRoot.selectedRecord.origin ? "origin: " + detail.modelRoot.selectedRecord.origin : "",
+      detail.modelRoot.selectedRecord.workspace ? "workspace: " + detail.modelRoot.selectedRecord.workspace : "",
+      detail.modelRoot.selectedRecord.transport ? "transport: " + detail.modelRoot.selectedRecord.transport : ""].filter(function(value) {
+        return value !== ""
+      }).join("  ·  ") : ""
+  readonly property string pathText: detail.modelRoot.selectedRecord
+    ? String(detail.modelRoot.selectedRecord.path || "") : ""
+
   implicitHeight: detailSurface.implicitHeight
 
   BorderSurface {
@@ -45,7 +59,8 @@ Item {
 
       Text {
         text: detail.modelRoot.selectedRecord
-          ? detail.modelRoot.selectedRecord.kind.toUpperCase() + "  ·  " + detail.displayValue(detail.modelRoot.selectedRecord.status)
+          ? "kind: " + detail.modelRoot.selectedRecord.kind.toUpperCase()
+            + "  ·  status: " + detail.displayValue(detail.modelRoot.selectedRecord.status)
           : "Try another search or clear a facet"
         color: detail.foreground
         opacity: 0.75
@@ -54,12 +69,8 @@ Item {
       }
 
       Text {
-        visible: detail.modelRoot.selectedRecord !== null
-        text: detail.modelRoot.selectedRecord
-          ? [detail.modelRoot.selectedRecord.client, detail.modelRoot.selectedRecord.scope,
-            detail.modelRoot.selectedRecord.origin].filter(function(value) {
-              return value !== undefined && String(value) !== ""
-            }).join("  ·  ") : ""
+        visible: detail.clientScopeText !== ""
+        text: detail.clientScopeText
         color: detail.foreground
         opacity: 0.75
         font.family: detail.fontFamily
@@ -68,8 +79,18 @@ Item {
       }
 
       Text {
-        visible: detail.modelRoot.selectedRecord !== null
-        text: detail.modelRoot.selectedRecord ? detail.modelRoot.selectedRecord.path : ""
+        visible: detail.provenanceText !== ""
+        text: detail.provenanceText
+        color: detail.foreground
+        opacity: 0.65
+        font.family: detail.fontFamily
+        font.pixelSize: Style.font.caption
+        elide: Text.ElideMiddle
+      }
+
+      Text {
+        visible: detail.pathText !== ""
+        text: detail.pathText
         color: detail.foreground
         opacity: 0.65
         font.family: detail.fontFamily

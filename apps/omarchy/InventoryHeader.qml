@@ -27,7 +27,6 @@ Column {
     width: parent.width
     title: "Skills & MCP Visualizer"
     meta: modelRoot.statusText
-    detail: modelRoot.snapshot ? modelRoot.totalCount(modelRoot.snapshot) + " records" : "—"
     foreground: header.foreground
     fontFamily: header.fontFamily
     iconComponent: Component {
@@ -65,65 +64,9 @@ Column {
     }
   }
 
-  Row {
-    visible: header.expanded
+  Flow {
     width: parent.width
-    spacing: Style.space(8)
-
-    Repeater {
-      model: [
-        { label: "Skills", kind: "skill" },
-        { label: "MCP", kind: "mcp" },
-        { label: "Plugins", kind: "plugin" },
-        { label: "Clients", kind: "client" }
-      ]
-
-      delegate: BorderSurface {
-        required property var modelData
-        width: (parent.width - Style.space(24)) / 4
-        implicitHeight: Style.space(64)
-        color: Qt.rgba(header.foreground.r, header.foreground.g, header.foreground.b, 0.04)
-        borderSpec: Border.flat(Qt.rgba(header.foreground.r, header.foreground.g, header.foreground.b, 0.12), 1)
-        radius: Style.cornerRadius
-
-        Column {
-          anchors.fill: parent
-          anchors.margins: Style.space(10)
-          spacing: Style.space(2)
-
-          Text {
-            text: modelRoot.kindCount(modelData.kind)
-            color: header.foreground
-            font.family: header.fontFamily
-            font.pixelSize: Style.font.title
-            font.bold: true
-          }
-          Text {
-            text: modelData.label
-            color: header.foreground
-            opacity: 0.65
-            font.family: header.fontFamily
-            font.pixelSize: Style.font.caption
-          }
-        }
-      }
-    }
-  }
-
-  Row {
-    width: parent.width
-    spacing: Style.space(8)
-
-    Text {
-      width: Math.max(0, parent.width - kindButton.implicitWidth - parent.spacing)
-      text: modelRoot.statusText + "  ·  " + modelRoot.visibleRecords.length + " shown"
-      color: header.foreground
-      opacity: modelRoot.lastError !== "" ? 1.0 : 0.72
-      font.family: header.fontFamily
-      font.pixelSize: Style.font.caption
-      elide: Text.ElideRight
-      verticalAlignment: Text.AlignVCenter
-    }
+    spacing: Style.space(6)
 
     Button {
       id: kindButton
@@ -134,11 +77,6 @@ Column {
       fontSize: Style.font.caption
       onClicked: modelRoot.cycleKind()
     }
-  }
-
-  Flow {
-    width: parent.width
-    spacing: Style.space(6)
 
     Button {
       text: "Client: " + modelRoot.facetLabel("client")

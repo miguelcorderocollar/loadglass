@@ -52,7 +52,9 @@ Item {
       required property var modelData
       required property int index
       width: recordList.width
-      height: Style.space(64)
+      // Keep the list scannable while preserving a third line only when it
+      // carries provenance that is useful for distinguishing sources.
+      height: Style.space(provenanceText === "" ? 44 : 56)
       readonly property string metadataText: [
         modelData.client ? "client: " + modelData.client : "",
         modelData.scope ? "scope: " + modelData.scope : "",
@@ -82,8 +84,8 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: Style.space(12)
         anchors.rightMargin: Style.space(8)
-        anchors.topMargin: Style.space(6)
-        anchors.bottomMargin: Style.space(6)
+        anchors.topMargin: Style.space(4)
+        anchors.bottomMargin: Style.space(4)
         spacing: Style.space(2)
 
         Row {

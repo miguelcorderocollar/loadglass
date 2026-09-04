@@ -37,11 +37,11 @@ Panel {
   readonly property int windowWidth: Math.max(720, Math.min(1600,
     Number(configuredSetting("windowWidth", 1100)) || 1100))
   readonly property int windowHeight: Math.max(560, Math.min(1200,
-    Number(configuredSetting("windowHeight", 760)) || 760))
+    Number(configuredSetting("windowHeight", 900)) || 900))
   readonly property int popupWidth: Math.max(560, Math.min(960,
     Number(configuredSetting("popupWidth", 820)) || 820))
   readonly property int popupHeight: Math.max(440, Math.min(900,
-    Number(configuredSetting("popupHeight", 640)) || 640))
+    Number(configuredSetting("popupHeight", 700)) || 700))
   readonly property bool hyprlandAvailable:
     String(Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "") !== ""
 
@@ -93,9 +93,7 @@ Panel {
     + (transportFilter !== "" ? 1 : 0)
   readonly property string label: scanning
     ? spinner + " Scan"
-    : snapshot
-      ? "AI " + totalCount(snapshot)
-      : "AI —"
+    : "AI"
   readonly property string tooltip: scanning
     ? "Scanning Skills & MCP inventory"
     : lastError !== ""
@@ -223,13 +221,6 @@ Panel {
     }
   }
 
-  function totalCount(value) {
-    if (!value) return 0
-    return (value.sources || []).length + (value.skills || []).length
-      + (value.mcps || []).length + (value.plugins || []).length
-      + (value.marketplaces || []).length + (value.diagnostics || []).length
-  }
-
   function addRecord(target, kind, record, name, client, scope, status, origin,
                     workspace, transport, path, summary) {
     target.push({
@@ -306,17 +297,6 @@ Panel {
         record.status, record.origin, record.workspace, record.transport,
         record.path, record.summary].join(" ").toLowerCase().indexOf(query) !== -1
     })
-  }
-
-  function kindCount(kind) {
-    if (kind === "client") {
-      var clients = {}
-      for (var c = 0; c < records.length; c++) if (records[c].client) clients[records[c].client] = true
-      return Object.keys(clients).length
-    }
-    var count = 0
-    for (var i = 0; i < records.length; i++) if (records[i].kind === kind) count++
-    return count
   }
 
   function facetValues(facet) {
