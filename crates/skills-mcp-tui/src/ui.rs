@@ -12,7 +12,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         .constraints([
             Constraint::Length(if app.search_mode { 6 } else { 5 }),
             Constraint::Min(6),
-            Constraint::Length(3),
+            Constraint::Length(if app.search_mode { 3 } else { 4 }),
         ])
         .split(frame.area());
     draw_header(frame, vertical[0], app);
