@@ -40,7 +40,10 @@ monograms (for example `[CX]` for Codex and `[CP]` for Copilot) plus
 brand colors; this gives the same quick client distinction without relying on
 terminal-specific inline image protocols. The status line stays focused on
 scan state; counts live in the page/list and overview contexts where they help
-navigation instead of repeating the same total at the top. The TUI is
+navigation instead of repeating the same total at the top. When the selected
+record has a source path, `y` copies it through a platform clipboard helper and
+`e` opens it through the host file handler; both actions pass the path as an
+argv/stdin value and remain unavailable for pathless coverage rows. The TUI is
 read-only and never
 executes discovered MCP commands or contacts endpoints.
 

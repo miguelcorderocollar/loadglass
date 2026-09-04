@@ -3,7 +3,9 @@ use crate::model::{
 };
 use crate::runner::{ScanEvent, ScanHandle, ScanResult, spawn_scan};
 use inventory_core::InventorySnapshot;
+use std::io::Write;
 use std::path::PathBuf;
+use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -255,6 +257,57 @@ impl App {
         self.rebuild_rows();
     }
 
+    pub fn copy_selected_path(&mut self) {
+        let Some(path) = self
+            .selected_row()
+            .map(|row| row.path.clone())
+            .filter(|path| !path.is_empty())
+        else {
+            self.message = Some("selected record has no source path".into());
+            return;
+        };
+
+        for (program, args) in clipboard_commands() {
+            let Ok(mut child) = Command::new(program)
+                .args(args)
+                .stdin(Stdio::piped())
+                .spawn()
+            else {
+                continue;
+            };
+            let wrote = child
+                .stdin
+                .take()
+                .map_or(Ok(()), |mut stdin| stdin.write_all(path.as_bytes()));
+            let exited = child.wait().is_ok_and(|status| status.success());
+            if wrote.is_ok() && exited {
+                self.message = Some("source path copied to clipboard".into());
+                return;
+            }
+        }
+        self.message = Some("no supported clipboard helper was found".into());
+    }
+
+    pub fn open_selected_path(&mut self) {
+        let Some(path) = self
+            .selected_row()
+            .map(|row| row.path.clone())
+            .filter(|path| !path.is_empty())
+        else {
+            self.message = Some("selected record has no source path".into());
+            return;
+        };
+
+        #[cfg(target_os = "macos")]
+        let program = "open";
+        #[cfg(not(target_os = "macos"))]
+        let program = "xdg-open";
+        match Command::new(program).arg(path).spawn() {
+            Ok(_) => self.message = Some("opened source path".into()),
+            Err(error) => self.message = Some(format!("could not open source path: {error}")),
+        }
+    }
+
     fn apply_search_input(&mut self) {
         self.search = self.search_input.clone();
         self.selected = 0;
@@ -290,6 +343,27 @@ impl App {
             handle.cancel();
         }
         self.should_quit = true;
+    }
+}
+
+fn clipboard_commands() -> Vec<(&'static str, Vec<&'static str>)> {
+    #[cfg(target_os = "macos")]
+    {
+        vec![
+            ("pbcopy", Vec::new()),
+            ("wl-copy", vec!["--trim-newline"]),
+            ("xclip", vec!["-selection", "clipboard"]),
+            ("xsel", vec!["--clipboard", "--input"]),
+        ]
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        vec![
+            ("wl-copy", vec!["--trim-newline"]),
+            ("xclip", vec!["-selection", "clipboard"]),
+            ("xsel", vec!["--clipboard", "--input"]),
+            ("pbcopy", Vec::new()),
+        ]
     }
 }
 
@@ -357,5 +431,35 @@ mod tests {
 
         assert_eq!(app.status, AppStatus::Timeout);
         assert!(app.snapshot.is_some());
+    }
+
+    #[test]
+    fn path_actions_explain_when_selection_has_no_path() {
+        let mut app = App::new("definitely-not-installed-skills-cli".into(), None);
+        app.visible_rows = vec![Row {
+            kind: "client".into(),
+            category: "coverage".into(),
+            id: "client:codex".into(),
+            name: "codex".into(),
+            client: "codex".into(),
+            scope: "mixed".into(),
+            status: "1 record".into(),
+            origin: "coverage".into(),
+            workspace: String::new(),
+            transport: String::new(),
+            path: String::new(),
+            summary: "1 skill".into(),
+        }];
+
+        app.copy_selected_path();
+        assert_eq!(
+            app.message.as_deref(),
+            Some("selected record has no source path")
+        );
+        app.open_selected_path();
+        assert_eq!(
+            app.message.as_deref(),
+            Some("selected record has no source path")
+        );
     }
 }

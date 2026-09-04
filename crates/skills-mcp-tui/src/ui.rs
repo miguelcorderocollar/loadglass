@@ -571,7 +571,13 @@ fn footer_text(app: &App) -> String {
             app.search_input
         )
     } else {
-        "1-0 sections · Tab/Shift-Tab pages · ↑↓/j/k move · / search · c client · s scope · o origin · v status · t transport · C clear search · x clear facets · r refresh · Esc cancel · q quit".to_owned()
+        let actions = app
+            .selected_row()
+            .filter(|row| !row.path.is_empty())
+            .map_or("", |_| " · y copy path · e open path");
+        format!(
+            "1-0 sections · Tab/Shift-Tab pages · ↑↓/j/k move · / search · c client · s scope · o origin · v status · t transport · C clear search · x clear facets · r refresh · Esc cancel · q quit{actions}"
+        )
     }
 }
 

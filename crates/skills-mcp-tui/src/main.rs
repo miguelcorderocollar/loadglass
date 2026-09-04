@@ -85,6 +85,8 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Esc => app.cancel_scan(),
         KeyCode::Char('/') => app.begin_search(),
         KeyCode::Char('r') | KeyCode::Char('R') | KeyCode::Enter => app.refresh(),
+        KeyCode::Char('y') => app.copy_selected_path(),
+        KeyCode::Char('e') => app.open_selected_path(),
         KeyCode::Char('c') => app.cycle_facet(Facet::Client),
         KeyCode::Char('s') => app.cycle_facet(Facet::Scope),
         KeyCode::Char('o') => app.cycle_facet(Facet::Origin),
