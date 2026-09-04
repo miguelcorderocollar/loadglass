@@ -25,7 +25,9 @@
       "windowWidth": 1100,
       "windowHeight": 760,
       "popupWidth": 820,
-      "popupHeight": 640
+      "popupHeight": 640,
+      "notifyNewItems": "off",
+      "notifyDiagnostics": "off"
     },
     "schema": [
       {
@@ -87,6 +89,22 @@
         "max": 900,
         "step": 20,
         "defaultValue": 640
+      },
+      {
+        "key": "notifyNewItems",
+        "type": "enum",
+        "label": "New item notifications",
+        "options": ["off", "on"],
+        "defaultValue": "off",
+        "description": "Opt in to one coalesced notification when a complete scan finds new skills or MCP servers."
+      },
+      {
+        "key": "notifyDiagnostics",
+        "type": "enum",
+        "label": "Diagnostic notifications",
+        "options": ["off", "on"],
+        "defaultValue": "off",
+        "description": "Opt in to one coalesced notification when a complete scan finds new diagnostics."
       }
     ]
   }

@@ -13,6 +13,13 @@ notifications. The default presentation is a spacious, centered, resizable
 who prefer a denser bar-attached panel. Both modes share the same browse,
 search, facet, keyboard, and pointer behavior.
 
+Discovery notifications are quiet by default. Enable `notifyNewItems` and/or
+`notifyDiagnostics` in the manifest settings to opt in. The first complete
+scan establishes a baseline; later complete scans coalesce new-item counts and
+representative names into one notification, persist only bounded redacted IDs,
+and include a safe action that summons the panel focused on the new item.
+Partial, failed, cancelled, and schema-incompatible scans never notify.
+
 ## Install from a staged plugin repository
 
 Omarchy expects `manifest.json` at the plugin repository root. Until this

@@ -29,6 +29,11 @@ Item {
       ? "—" : String(value)
   }
 
+  function setSearch(value) {
+    searchInput.text = String(value || "")
+    searchInput.selectAll()
+  }
+
   PanelKeyCatcher {
     id: keyCatcher
     anchors.fill: parent
