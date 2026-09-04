@@ -138,19 +138,17 @@ impl App {
                 self.message = None;
             }
             self.rebuild_rows();
+        } else if result.error.as_deref() == Some("scan cancelled") {
+            self.status = AppStatus::Cancelled;
+            self.message = Some("scan cancelled; last complete snapshot retained".into());
+            self.rebuild_rows();
+        } else if result.error.as_deref() == Some("scan timed out") {
+            self.status = AppStatus::Timeout;
+            self.message = Some("scan timed out; last complete snapshot retained".into());
+            self.rebuild_rows();
         } else {
-            if result.error.as_deref() == Some("scan cancelled") {
-                self.status = AppStatus::Cancelled;
-                self.message = Some("scan cancelled; last complete snapshot retained".into());
-                self.rebuild_rows();
-            } else if result.error.as_deref() == Some("scan timed out") {
-                self.status = AppStatus::Timeout;
-                self.message = Some("scan timed out; last complete snapshot retained".into());
-                self.rebuild_rows();
-            } else {
-                self.status = AppStatus::Error;
-                self.message = result.error;
-            }
+            self.status = AppStatus::Error;
+            self.message = result.error;
         }
         if self.queued_refresh {
             self.queued_refresh = false;
