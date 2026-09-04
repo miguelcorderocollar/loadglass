@@ -44,7 +44,6 @@ Panel {
     Number(configuredSetting("popupHeight", 700)) || 700))
   readonly property bool hyprlandAvailable:
     String(Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "") !== ""
-
   readonly property var externalService: service
     || (root.shell && typeof root.shell.serviceFor === "function"
       ? root.shell.serviceFor(root.moduleName) : null)
@@ -127,6 +126,12 @@ Panel {
         return plugin[name]
     }
     return fallback
+  }
+
+  function anchorScreen() {
+    var anchor = root.anchorItem
+    var anchorWindow = anchor ? anchor.QsWindow : null
+    return anchorWindow && anchorWindow.screen ? anchorWindow.screen : null
   }
   readonly property color contentForeground: root.bar ? root.bar.foreground : Color.foreground
   readonly property color contentBackground: root.bar ? root.bar.background : Color.background
@@ -303,6 +308,7 @@ Panel {
     var seen = {}
     var result = []
     for (var i = 0; i < records.length; i++) {
+      if (kindFilter !== "all" && records[i].kind !== kindFilter) continue
       var value = String(records[i][facet] || "")
       var key = value.toLowerCase()
       if (value !== "" && !seen[key]) { seen[key] = true; result.push(value) }
@@ -371,9 +377,7 @@ Panel {
     anchorItem: root.anchorItem || popupAnchor
     owner: root.hostWidget || root
     bar: root.bar || (root.shell ? root.shell.bar : null)
-    screen: root.anchorItem && root.anchorItem.QsWindow
-      ? root.anchorItem.QsWindow.screen
-      : (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
+    screen: null
     open: root.opened && root.presentation === "popup"
     centerOnBar: root.anchorItem === null
     focusTarget: compactSurface.keyCatcher
@@ -386,6 +390,23 @@ Panel {
       modelRoot: root
       expanded: false
     }
+  }
+
+  // Generic summons use a logical anchor with no QsWindow. Defer the screen
+  // fallback until the model has an actual entry so startup does not assign
+  // `undefined` to KeyboardPanel's typed screen property.
+  Binding {
+    target: compactPanel
+    property: "screen"
+    when: root.anchorScreen() !== null
+    value: root.anchorScreen()
+  }
+
+  Binding {
+    target: compactPanel
+    property: "screen"
+    when: root.anchorScreen() === null && Quickshell.screens.length > 0
+    value: Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
   }
 
   FloatingWindow {

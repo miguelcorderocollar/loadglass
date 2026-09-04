@@ -54,6 +54,8 @@ mkdir -p "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualize
 mkdir -p "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets/clients"
 cp apps/omarchy/{manifest.json,Service.qml,BarWidget.qml,Panel.qml,InventorySurface.qml,InventoryHeader.qml,InventoryList.qml,InventoryDetail.qml,README.md,LICENSE} \
   "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/"
+cp apps/omarchy/InventoryField.qml \
+  "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/"
 cp apps/omarchy/assets/skills-mcp-visualizer.svg \
   "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets/"
 cp apps/omarchy/assets/clients/*.svg apps/omarchy/assets/clients/README.md \
@@ -115,7 +117,7 @@ omarchy plugin validate apps/omarchy
 qmllint -I "$OMARCHY_PATH/shell" apps/omarchy/BarWidget.qml apps/omarchy/Panel.qml \
   apps/omarchy/Service.qml apps/omarchy/InventorySurface.qml \
   apps/omarchy/InventoryHeader.qml apps/omarchy/InventoryList.qml \
-  apps/omarchy/InventoryDetail.qml
+  apps/omarchy/InventoryDetail.qml apps/omarchy/InventoryField.qml
 ```
 
 Plugins execute unsandboxed inside the long-lived `omarchy-shell` process. Read

@@ -16,20 +16,6 @@ Item {
       ? "—" : String(value)
   }
 
-  readonly property string clientScopeText: detail.modelRoot.selectedRecord
-    ? [detail.modelRoot.selectedRecord.client ? "client: " + detail.modelRoot.selectedRecord.client : "",
-      detail.modelRoot.selectedRecord.scope ? "scope: " + detail.modelRoot.selectedRecord.scope : ""].filter(function(value) {
-        return value !== ""
-      }).join("  ·  ") : ""
-  readonly property string provenanceText: detail.modelRoot.selectedRecord
-    ? [detail.modelRoot.selectedRecord.origin ? "origin: " + detail.modelRoot.selectedRecord.origin : "",
-      detail.modelRoot.selectedRecord.workspace ? "workspace: " + detail.modelRoot.selectedRecord.workspace : "",
-      detail.modelRoot.selectedRecord.transport ? "transport: " + detail.modelRoot.selectedRecord.transport : ""].filter(function(value) {
-        return value !== ""
-      }).join("  ·  ") : ""
-  readonly property string pathText: detail.modelRoot.selectedRecord
-    ? String(detail.modelRoot.selectedRecord.path || "") : ""
-
   implicitHeight: detailSurface.implicitHeight
 
   BorderSurface {
@@ -68,34 +54,64 @@ Item {
         font.pixelSize: Style.font.caption
       }
 
-      Text {
-        visible: detail.clientScopeText !== ""
-        text: detail.clientScopeText
-        color: detail.foreground
-        opacity: 0.75
-        font.family: detail.fontFamily
-        font.pixelSize: Style.font.caption
-        elide: Text.ElideRight
+      InventoryField {
+        width: parent.width
+        visible: detail.modelRoot.selectedRecord !== null
+        label: "Client"
+        value: detail.displayValue(detail.modelRoot.selectedRecord
+          ? detail.modelRoot.selectedRecord.client : "")
+        foreground: detail.foreground
+        fontFamily: detail.fontFamily
       }
 
-      Text {
-        visible: detail.provenanceText !== ""
-        text: detail.provenanceText
-        color: detail.foreground
-        opacity: 0.65
-        font.family: detail.fontFamily
-        font.pixelSize: Style.font.caption
-        elide: Text.ElideMiddle
+      InventoryField {
+        width: parent.width
+        visible: detail.modelRoot.selectedRecord !== null
+        label: "Scope"
+        value: detail.displayValue(detail.modelRoot.selectedRecord
+          ? detail.modelRoot.selectedRecord.scope : "")
+        foreground: detail.foreground
+        fontFamily: detail.fontFamily
       }
 
-      Text {
-        visible: detail.pathText !== ""
-        text: detail.pathText
-        color: detail.foreground
-        opacity: 0.65
-        font.family: detail.fontFamily
-        font.pixelSize: Style.font.caption
-        elide: Text.ElideMiddle
+      InventoryField {
+        width: parent.width
+        visible: detail.modelRoot.selectedRecord !== null
+        label: "Origin"
+        value: detail.displayValue(detail.modelRoot.selectedRecord
+          ? detail.modelRoot.selectedRecord.origin : "")
+        foreground: detail.foreground
+        fontFamily: detail.fontFamily
+      }
+
+      InventoryField {
+        width: parent.width
+        visible: detail.modelRoot.selectedRecord !== null
+        label: "Workspace"
+        value: detail.displayValue(detail.modelRoot.selectedRecord
+          ? detail.modelRoot.selectedRecord.workspace : "")
+        foreground: detail.foreground
+        fontFamily: detail.fontFamily
+      }
+
+      InventoryField {
+        width: parent.width
+        visible: detail.modelRoot.selectedRecord !== null
+        label: "Transport"
+        value: detail.displayValue(detail.modelRoot.selectedRecord
+          ? detail.modelRoot.selectedRecord.transport : "")
+        foreground: detail.foreground
+        fontFamily: detail.fontFamily
+      }
+
+      InventoryField {
+        width: parent.width
+        visible: detail.modelRoot.selectedRecord !== null
+        label: "Path"
+        value: detail.displayValue(detail.modelRoot.selectedRecord
+          ? detail.modelRoot.selectedRecord.path : "")
+        foreground: detail.foreground
+        fontFamily: detail.fontFamily
       }
 
       Text {
