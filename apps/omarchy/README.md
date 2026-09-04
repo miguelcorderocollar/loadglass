@@ -72,7 +72,9 @@ partial scan or CLI error occurs. The animated spinner and JSONL phase text
 make the scan state visible without inventing a percentage. `presentation`,
 `windowWidth`, `windowHeight`, `popupWidth`, `popupHeight`, and `timeoutSec`
 can be adjusted from plugin settings; dimensions and the scan budget are
-clamped to safe values for small and large displays.
+clamped to safe values for small and large displays. While a scan is active,
+the panel exposes an explicit Cancel action; cancellation never changes the
+persisted discovery baseline.
 
 ## Validate QML
 
