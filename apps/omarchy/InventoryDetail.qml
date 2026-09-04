@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import qs.Commons
 import qs.Ui
 
@@ -112,6 +113,62 @@ Item {
           ? detail.modelRoot.selectedRecord.path : "")
         foreground: detail.foreground
         fontFamily: detail.fontFamily
+      }
+
+      Row {
+        id: actionRow
+        visible: detail.modelRoot.selectedRecord !== null
+        width: parent.width
+        height: Style.space(32)
+        spacing: Style.space(6)
+
+        Text {
+          text: "Actions"
+          color: detail.foreground
+          opacity: 0.55
+          font.family: detail.fontFamily
+          font.pixelSize: Style.font.caption
+          anchors.verticalCenter: parent.verticalCenter
+        }
+
+        Button {
+          id: copyPathButton
+          height: parent.height
+          text: "Copy path"
+          enabled: detail.modelRoot.selectedRecord !== null
+            && detail.displayValue(detail.modelRoot.selectedRecord.path) !== "—"
+          focusable: true
+          bordered: true
+          foreground: detail.foreground
+          fontFamily: detail.fontFamily
+          fontSize: Style.font.caption
+          tooltipText: "Copy the selected source path"
+          onClicked: detail.modelRoot.copySelectedPath()
+        }
+
+        Button {
+          id: openPathButton
+          height: parent.height
+          text: "Open path"
+          enabled: detail.modelRoot.selectedRecord !== null
+            && detail.displayValue(detail.modelRoot.selectedRecord.path) !== "—"
+          focusable: true
+          bordered: true
+          foreground: detail.foreground
+          fontFamily: detail.fontFamily
+          fontSize: Style.font.caption
+          tooltipText: "Open the selected source path"
+          onClicked: detail.modelRoot.openSelectedPath()
+        }
+      }
+
+      Text {
+        visible: detail.modelRoot.actionStatus !== ""
+        text: detail.modelRoot.actionStatus
+        color: detail.foreground
+        opacity: 0.78
+        font.family: detail.fontFamily
+        font.pixelSize: Style.font.caption
       }
 
       Text {
