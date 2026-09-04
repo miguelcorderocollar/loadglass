@@ -15,7 +15,7 @@ rm -f "$archive" "$archive.sha256"
 
 (
     cd "$repo_root/apps/omarchy"
-    tar -czf "$archive" manifest.json BarWidget.qml Panel.qml InventorySurface.qml README.md LICENSE
+    tar -czf "$archive" manifest.json Service.qml BarWidget.qml Panel.qml InventorySurface.qml README.md LICENSE
 )
 
 if command -v shasum >/dev/null 2>&1; then

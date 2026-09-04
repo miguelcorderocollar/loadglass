@@ -12,6 +12,8 @@ Panel {
 
   property var anchorItem: null
   property var hostWidget: null
+  property var shell: null
+  property var service: null
   property string omarchyPath: Quickshell.env("OMARCHY_PATH") || ""
   property var snapshot: null
   property var lastCompleteSnapshot: null
@@ -47,6 +49,21 @@ Panel {
     Number(setting("popupHeight", 640)) || 640))
   readonly property bool notifyNewItems: String(setting("notifyNewItems", "off") || "off").toLowerCase() === "on"
   readonly property bool notifyDiagnostics: String(setting("notifyDiagnostics", "off") || "off").toLowerCase() === "on"
+  readonly property var externalService: service
+    || (root.shell && typeof root.shell.serviceFor === "function"
+      ? root.shell.serviceFor(root.moduleName) : null)
+    || (root.bar && root.bar.shell && typeof root.bar.shell.serviceFor === "function"
+      ? root.bar.shell.serviceFor(root.moduleName) : null)
+
+  // A standalone panel still works when loaded outside the normal shell host
+  // (for example during plugin development). In the real shell this fallback
+  // is inactive because the keep-loaded service is injected/shared instead.
+  Service {
+    id: localScanner
+    active: !root.externalService
+    settings: root.settings
+    omarchyPath: root.omarchyPath
+  }
 
   readonly property string cliExecutable: {
     var configured = String(setting("cliPath", "") || "").trim()
@@ -99,7 +116,7 @@ Panel {
   Timer {
     id: refreshTimer
     interval: root.refreshIntervalSec * 1000
-    running: true
+    running: !root.externalService
     repeat: true
     triggeredOnStart: true
     onTriggered: root.refresh()
@@ -134,6 +151,32 @@ Panel {
     }
   }
 
+  function syncExternalService() {
+    if (!root.externalService) return
+    root.externalService.settings = root.settings
+    snapshot = root.externalService.snapshot
+    lastCompleteSnapshot = root.externalService.lastCompleteSnapshot
+    scanning = root.externalService.scanning
+    queuedRefresh = root.externalService.queuedRefresh
+    lastError = root.externalService.lastError
+    progressPhase = root.externalService.progressPhase
+    progressMessage = root.externalService.progressMessage
+  }
+
+  Connections {
+    target: root.externalService
+    function onSnapshotChanged() { root.syncExternalService() }
+    function onLastCompleteSnapshotChanged() { root.syncExternalService() }
+    function onScanningChanged() { root.syncExternalService() }
+    function onQueuedRefreshChanged() { root.syncExternalService() }
+    function onLastErrorChanged() { root.syncExternalService() }
+    function onProgressPhaseChanged() { root.syncExternalService() }
+    function onProgressMessageChanged() { root.syncExternalService() }
+  }
+
+  onExternalServiceChanged: root.syncExternalService()
+  onSettingsChanged: if (root.externalService) root.externalService.settings = root.settings
+
   function open(payloadJson) {
     closingFromHost = false
     var requestedSearch = ""
@@ -159,7 +202,7 @@ Panel {
 
   function close() {
     closingFromHost = true
-    if (scanProcess.running) {
+    if (!root.externalService && scanProcess.running) {
       cancelingScan = true
       scanProcess.running = false
     }
@@ -181,6 +224,11 @@ Panel {
   }
 
   function refresh() {
+    if (root.externalService) {
+      root.externalService.settings = root.settings
+      root.externalService.refresh()
+      return
+    }
     if (scanProcess.running) {
       queuedRefresh = true
       return

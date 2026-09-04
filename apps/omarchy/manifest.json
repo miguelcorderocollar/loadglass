@@ -6,9 +6,11 @@
   "author": "Miguel Cordero Collar",
   "license": "Apache-2.0",
   "description": "Read-only inventory of agent skills, MCP servers, plugins, marketplaces, and diagnostics.",
-  "kinds": ["bar-widget", "panel"],
+  "kinds": ["service", "bar-widget", "panel"],
   "activation": "on-demand",
+  "keepLoaded": true,
   "entryPoints": {
+    "service": "Service.qml",
     "barWidget": "BarWidget.qml",
     "panel": "Panel.qml"
   },

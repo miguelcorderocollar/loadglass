@@ -13,6 +13,10 @@ notifications. The default presentation is a spacious, centered, resizable
 who prefer a denser bar-attached panel. Both modes share the same browse,
 search, facet, keyboard, and pointer behavior.
 
+A keep-loaded `Service.qml` owns the process, schedule, snapshot cache, and
+notification baseline. The panel and optional bar widget consume that shared
+state, so moving or hiding the widget does not start a competing scan.
+
 Discovery notifications are quiet by default. Enable `notifyNewItems` and/or
 `notifyDiagnostics` in the manifest settings to opt in. The first complete
 scan establishes a baseline; later complete scans coalesce new-item counts and
@@ -28,7 +32,7 @@ directory is published as its own repository, validate and stage it manually:
 ```sh
 omarchy plugin validate apps/omarchy
 mkdir -p "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer"
-cp apps/omarchy/{manifest.json,BarWidget.qml,Panel.qml,InventorySurface.qml,README.md,LICENSE} \
+cp apps/omarchy/{manifest.json,Service.qml,BarWidget.qml,Panel.qml,InventorySurface.qml,README.md,LICENSE} \
   "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/"
 omarchy-shell shell rescanPlugins
 omarchy plugin enable miguelcorderocollar.skills-mcp-visualizer
