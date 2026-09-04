@@ -1,4 +1,6 @@
-use crate::model::{KindFilter, Row, filter_rows, rows_for};
+use crate::model::{
+    Facet, Filters, KindFilter, Page, Row, cycle_facet, filter_rows, rows_for, rows_for_page,
+};
 use crate::runner::{ScanEvent, ScanHandle, ScanResult, spawn_scan};
 use inventory_core::InventorySnapshot;
 use std::path::PathBuf;
@@ -18,21 +20,24 @@ pub struct App {
     pub all_rows: Vec<Row>,
     pub visible_rows: Vec<Row>,
     pub selected: usize,
+    pub page: Page,
+    pub filters: Filters,
     pub search_input: String,
     pub search: String,
-    pub kind: KindFilter,
     pub status: AppStatus,
     pub progress: String,
     pub message: Option<String>,
     pub tick: usize,
     pub search_mode: bool,
     pub should_quit: bool,
+    pub queued_refresh: bool,
     cli: String,
     input: Option<PathBuf>,
     sender: Sender<ScanEvent>,
     receiver: Receiver<ScanEvent>,
     scan_handle: Option<ScanHandle>,
     last_complete: Option<InventorySnapshot>,
+    search_before_edit: String,
 }
 
 impl App {
@@ -43,21 +48,24 @@ impl App {
             all_rows: Vec::new(),
             visible_rows: Vec::new(),
             selected: 0,
+            page: Page::default(),
+            filters: Filters::default(),
             search_input: String::new(),
             search: String::new(),
-            kind: KindFilter::default(),
             status: AppStatus::Empty,
             progress: "Starting inventory scan".into(),
             message: None,
             tick: 0,
             search_mode: false,
             should_quit: false,
+            queued_refresh: false,
             cli,
             input,
             sender,
             receiver,
             scan_handle: None,
             last_complete: None,
+            search_before_edit: String::new(),
         };
         app.refresh();
         app
@@ -65,6 +73,8 @@ impl App {
 
     pub fn refresh(&mut self) {
         if self.scan_handle.is_some() {
+            self.queued_refresh = true;
+            self.message = Some("Refresh queued; the current scan is still running".into());
             return;
         }
         self.status = AppStatus::Scanning;
@@ -122,12 +132,55 @@ impl App {
             self.status = AppStatus::Error;
             self.message = result.error;
         }
+        if self.queued_refresh {
+            self.queued_refresh = false;
+            self.refresh();
+        }
+    }
+
+    pub fn set_page(&mut self, page: Page) {
+        if self.page == page {
+            return;
+        }
+        self.page = page;
+        self.selected = 0;
+        self.rebuild_rows();
+    }
+
+    pub fn next_page(&mut self, delta: isize) {
+        self.set_page(self.page.next(delta));
     }
 
     pub fn rebuild_rows(&mut self) {
-        self.all_rows = self.snapshot.as_ref().map(rows_for).unwrap_or_default();
-        self.visible_rows = filter_rows(&self.all_rows, self.kind, &self.search);
+        self.all_rows = self
+            .snapshot
+            .as_ref()
+            .map(|snapshot| rows_for_page(snapshot, self.page))
+            .unwrap_or_default();
+        self.visible_rows = filter_rows(
+            &self.all_rows,
+            self.page.kind().unwrap_or(KindFilter::All),
+            &self.search,
+            &self.filters,
+        );
         self.selected = self.selected.min(self.visible_rows.len().saturating_sub(1));
+    }
+
+    fn facet_rows(&self) -> Vec<Row> {
+        self.snapshot.as_ref().map(rows_for).unwrap_or_default()
+    }
+
+    pub fn cycle_facet(&mut self, facet: Facet) {
+        let rows = self.facet_rows();
+        cycle_facet(&rows, &mut self.filters, facet);
+        self.selected = 0;
+        self.rebuild_rows();
+    }
+
+    pub fn clear_filters(&mut self) {
+        self.filters.clear();
+        self.selected = 0;
+        self.rebuild_rows();
     }
 
     pub fn move_selection(&mut self, delta: i32) {
@@ -141,14 +194,17 @@ impl App {
             .min(last);
     }
 
-    pub fn cycle_kind(&mut self) {
-        self.kind = self.kind.next();
+    pub fn move_to_start(&mut self) {
         self.selected = 0;
-        self.rebuild_rows();
+    }
+
+    pub fn move_to_end(&mut self) {
+        self.selected = self.visible_rows.len().saturating_sub(1);
     }
 
     pub fn begin_search(&mut self) {
         self.search_mode = true;
+        self.search_before_edit.clone_from(&self.search);
         self.search_input.clone_from(&self.search);
     }
 
@@ -169,8 +225,8 @@ impl App {
 
     pub fn cancel_search(&mut self) {
         self.search_mode = false;
-        self.search_input.clear();
-        self.search.clear();
+        self.search_input.clone_from(&self.search_before_edit);
+        self.search.clone_from(&self.search_before_edit);
         self.selected = 0;
         self.rebuild_rows();
     }
@@ -186,7 +242,12 @@ impl App {
     fn apply_search_input(&mut self) {
         self.search = self.search_input.clone();
         self.selected = 0;
-        self.visible_rows = filter_rows(&self.all_rows, self.kind, &self.search);
+        self.visible_rows = filter_rows(
+            &self.all_rows,
+            self.page.kind().unwrap_or(KindFilter::All),
+            &self.search,
+            &self.filters,
+        );
     }
 
     pub fn selected_row(&self) -> Option<&Row> {
@@ -202,6 +263,12 @@ impl App {
                 + snapshot.marketplaces.len()
                 + snapshot.diagnostics.len()
         })
+    }
+
+    pub fn page_count(&self, page: Page) -> usize {
+        self.snapshot
+            .as_ref()
+            .map_or(0, |snapshot| rows_for_page(snapshot, page).len())
     }
 
     pub fn spinner(&self) -> &'static str {

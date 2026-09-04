@@ -12,6 +12,7 @@ use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
+use model::{Facet, Page};
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 use std::error::Error;
@@ -72,16 +73,34 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         app.quit();
         return;
     }
+    if let KeyCode::Char(value) = key.code {
+        if let Some(page) = Page::from_key(value) {
+            app.set_page(page);
+            return;
+        }
+    }
+
     match key.code {
         KeyCode::Char('q') | KeyCode::Char('Q') => app.quit(),
         KeyCode::Char('/') => app.begin_search(),
         KeyCode::Char('r') | KeyCode::Char('R') | KeyCode::Enter => app.refresh(),
-        KeyCode::Char('f') | KeyCode::Char('F') | KeyCode::Tab => app.cycle_kind(),
-        KeyCode::Char('c') | KeyCode::Char('C') => app.clear_search(),
+        KeyCode::Char('c') => app.cycle_facet(Facet::Client),
+        KeyCode::Char('s') => app.cycle_facet(Facet::Scope),
+        KeyCode::Char('o') => app.cycle_facet(Facet::Origin),
+        KeyCode::Char('v') => app.cycle_facet(Facet::Status),
+        KeyCode::Char('t') => app.cycle_facet(Facet::Transport),
+        KeyCode::Char('C') => app.clear_search(),
+        KeyCode::Char('x') | KeyCode::Char('X') => app.clear_filters(),
+        KeyCode::Tab => app.next_page(1),
+        KeyCode::BackTab => app.next_page(-1),
+        KeyCode::Right | KeyCode::Char('l') => app.next_page(1),
+        KeyCode::Left | KeyCode::Char('h') => app.next_page(-1),
         KeyCode::Up | KeyCode::Char('k') => app.move_selection(-1),
         KeyCode::Down | KeyCode::Char('j') => app.move_selection(1),
         KeyCode::PageUp => app.move_selection(-10),
         KeyCode::PageDown => app.move_selection(10),
+        KeyCode::Home | KeyCode::Char('g') => app.move_to_start(),
+        KeyCode::End | KeyCode::Char('G') => app.move_to_end(),
         _ => {}
     }
 }
