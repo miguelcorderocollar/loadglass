@@ -270,17 +270,6 @@ impl App {
         self.visible_rows.get(self.selected)
     }
 
-    pub fn total_count(&self) -> usize {
-        self.snapshot.as_ref().map_or(0, |snapshot| {
-            snapshot.sources.len()
-                + snapshot.skills.len()
-                + snapshot.mcps.len()
-                + snapshot.plugins.len()
-                + snapshot.marketplaces.len()
-                + snapshot.diagnostics.len()
-        })
-    }
-
     pub fn page_count(&self, page: Page) -> usize {
         self.snapshot
             .as_ref()

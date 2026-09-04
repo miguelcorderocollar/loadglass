@@ -102,20 +102,17 @@ fn status_line(app: &App) -> Line<'static> {
     let (label, color) = match app.status {
         AppStatus::Empty => ("ready to scan".to_owned(), Color::DarkGray),
         AppStatus::Scanning => (format!("{} {}", app.spinner(), app.progress), Color::Yellow),
-        AppStatus::Ready => (
-            format!("complete · {} records", app.total_count()),
-            Color::Green,
-        ),
+        AppStatus::Ready => ("complete".to_owned(), Color::Green),
         AppStatus::Partial => (
-            format!("partial · {} records", app.total_count()),
+            "partial · last complete snapshot retained".to_owned(),
             Color::Yellow,
         ),
         AppStatus::Cancelled => (
-            format!("cancelled · {} records retained", app.total_count()),
+            "cancelled · last complete snapshot retained".to_owned(),
             Color::Yellow,
         ),
         AppStatus::Timeout => (
-            format!("timed out · {} records retained", app.total_count()),
+            "timed out · last complete snapshot retained".to_owned(),
             Color::Yellow,
         ),
         AppStatus::Error => (

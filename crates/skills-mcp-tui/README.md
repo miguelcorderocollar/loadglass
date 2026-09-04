@@ -38,7 +38,10 @@ shown as explicit chips, and the selected-item inspector labels its content as
 read-only evidence with redacted values. Rows use stable two-letter client
 monograms (for example `[CX]` for Codex and `[CP]` for Copilot) plus
 brand colors; this gives the same quick client distinction without relying on
-terminal-specific inline image protocols. The TUI is read-only and never
+terminal-specific inline image protocols. The status line stays focused on
+scan state; counts live in the page/list and overview contexts where they help
+navigation instead of repeating the same total at the top. The TUI is
+read-only and never
 executes discovered MCP commands or contacts endpoints.
 
 The default CLI name is resolved through `PATH`; pass `--cli` for a nonstandard
