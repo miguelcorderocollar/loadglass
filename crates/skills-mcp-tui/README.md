@@ -35,7 +35,10 @@ navigate rows, `Home`/`End` jump to the bounds, `/` searches, and `c`, `s`,
 quits. `Esc` cancels an active scan; cancellation and CLI timeouts are shown as
 distinct states while retaining the last complete snapshot. Active facets are
 shown as explicit chips, and the selected-item inspector labels its content as
-read-only evidence with redacted values. The TUI is read-only and never
+read-only evidence with redacted values. Rows use stable two-letter client
+monograms (for example `[CX]` for Codex and `[CP]` for Copilot) plus
+brand colors; this gives the same quick client distinction without relying on
+terminal-specific inline image protocols. The TUI is read-only and never
 executes discovered MCP commands or contacts endpoints.
 
 The default CLI name is resolved through `PATH`; pass `--cli` for a nonstandard

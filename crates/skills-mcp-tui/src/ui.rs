@@ -289,8 +289,17 @@ fn list_item(row: &Row) -> ListItem<'static> {
         ));
     }
     let mut second = Vec::new();
+    if !row.client.is_empty() {
+        second.push(Span::styled(
+            format!("[{}]", client_mark(&row.client)),
+            Style::default().fg(client_color(&row.client)),
+        ));
+        second.push(Span::styled(
+            format!(" {}", row.client),
+            Style::default().fg(client_color(&row.client)),
+        ));
+    }
     for (value, color) in [
-        (&row.client, client_color(&row.client)),
         (&row.scope, Color::LightBlue),
         (&row.origin, Color::LightMagenta),
         (&row.transport, Color::LightYellow),
@@ -304,7 +313,9 @@ fn list_item(row: &Row) -> ListItem<'static> {
         second.push(Span::styled(value.clone(), Style::default().fg(color)));
     }
     if !row.workspace.is_empty() {
-        second.push(Span::styled("  ", Style::default()));
+        if !second.is_empty() {
+            second.push(Span::styled(" · ", Style::default().fg(Color::DarkGray)));
+        }
         second.push(Span::styled(
             format!("⌂ {}", row.workspace),
             Style::default().fg(Color::Green),
@@ -481,7 +492,10 @@ fn draw_client_summary(frame: &mut Frame<'_>, area: Rect, app: &App) {
         rows.into_iter()
             .map(|row| {
                 Line::from(vec![
-                    Span::styled("● ", Style::default().fg(client_color(&row.client))),
+                    Span::styled(
+                        format!("[{}] ", client_mark(&row.client)),
+                        Style::default().fg(client_color(&row.client)),
+                    ),
                     Span::styled(row.name, Style::default().add_modifier(Modifier::BOLD)),
                     Span::raw(format!("  · {}", row.summary)),
                 ])
@@ -639,6 +653,28 @@ fn client_color(client: &str) -> Color {
     }
 }
 
+// Terminals cannot depend on inline SVG/image protocols, so use stable ASCII
+// monograms alongside the full client name. This preserves a visual identity
+// cue over SSH, tmux, and plain ANSI terminals without adding a renderer.
+fn client_mark(client: &str) -> &'static str {
+    let value = client.to_ascii_lowercase();
+    if value.contains("codex") {
+        "CX"
+    } else if value.contains("claude") {
+        "CL"
+    } else if value.contains("cursor") {
+        "CU"
+    } else if value.contains("copilot") {
+        "CP"
+    } else if value.contains("opencode") {
+        "OC"
+    } else if value.contains("vscode") || value.contains("visual studio code") {
+        "VS"
+    } else {
+        "??"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -677,5 +713,13 @@ mod tests {
         let app = test_app();
         assert!(header_height(&app, 80) > header_height(&app, 240));
         assert!(footer_height(&app, 80) > footer_height(&app, 240));
+    }
+
+    #[test]
+    fn client_marks_are_stable_and_terminal_safe() {
+        assert_eq!(client_mark("github-copilot"), "CP");
+        assert_eq!(client_mark("claude-code"), "CL");
+        assert_eq!(client_mark("OpenCode"), "OC");
+        assert_eq!(client_mark("unknown-client"), "??");
     }
 }
