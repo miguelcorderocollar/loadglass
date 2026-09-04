@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import qs.Commons
 import qs.Ui
 
@@ -61,6 +62,29 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
+    iconComponent: Component {
+      Item {
+        anchors.fill: parent
+
+        Image {
+          id: iconSource
+          anchors.fill: parent
+          source: Qt.resolvedUrl("assets/skills-mcp-visualizer.svg")
+          fillMode: Image.PreserveAspectFit
+          sourceSize.width: Math.round(width * Screen.devicePixelRatio)
+          sourceSize.height: Math.round(height * Screen.devicePixelRatio)
+          visible: false
+          layer.enabled: true
+        }
+
+        MultiEffect {
+          anchors.fill: iconSource
+          source: iconSource
+          colorization: 1.0
+          colorizationColor: root.bar ? root.bar.foreground : Color.foreground
+        }
+      }
+    }
     text: panelLoader.item ? panelLoader.item.label : "AI —"
     tooltipText: panelLoader.item ? panelLoader.item.tooltip : "Skills & MCP Visualizer"
     slotSize: Style.bar.statusSlot
