@@ -11,6 +11,32 @@ Item {
   required property string fontFamily
   property Item keyCatcher: null
 
+  function kindGlyph(kind) {
+    switch (String(kind || "").toLowerCase()) {
+    case "skill": return "✦"
+    case "mcp": return "◆"
+    case "plugin": return "◇"
+    case "marketplace": return "▦"
+    case "source": return "⌂"
+    case "diagnostic": return "!"
+    case "client": return "●"
+    case "workspace": return "▰"
+    default: return "·"
+    }
+  }
+
+  function kindColor(kind) {
+    switch (String(kind || "").toLowerCase()) {
+    case "skill": return Color.accent
+    case "mcp": return Color.foreground
+    case "plugin": return Qt.lighter(Color.accent, 1.25)
+    case "marketplace": return Color.urgent
+    case "source": return Color.muted
+    case "diagnostic": return Color.urgent
+    default: return Color.foreground
+    }
+  }
+
   ListView {
     id: recordList
     anchors.fill: parent
@@ -26,7 +52,17 @@ Item {
       required property var modelData
       required property int index
       width: recordList.width
-      height: Style.space(50)
+      height: Style.space(64)
+      readonly property string metadataText: [
+        modelData.client ? "client: " + modelData.client : "",
+        modelData.scope ? "scope: " + modelData.scope : "",
+        modelData.status ? "status: " + modelData.status : "",
+        modelData.workspace ? "workspace: " + modelData.workspace : ""
+      ].filter(function(value) { return value !== "" }).join("  ·  ")
+      readonly property string provenanceText: [
+        modelData.origin ? "origin: " + modelData.origin : "",
+        modelData.transport ? "transport: " + modelData.transport : ""
+      ].filter(function(value) { return value !== "" }).join("  ·  ")
       // Use the shell's resolved state color. A broken binding on this
       // Rectangle previously fell back to QML's opaque white default.
       color: index === inventoryList.modelRoot.selectedIndex
@@ -46,28 +82,64 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: Style.space(12)
         anchors.rightMargin: Style.space(8)
-        anchors.topMargin: Style.space(5)
-        anchors.bottomMargin: Style.space(5)
+        anchors.topMargin: Style.space(6)
+        anchors.bottomMargin: Style.space(6)
         spacing: Style.space(2)
 
-        Text {
+        Row {
+          id: titleRow
           width: parent.width
-          text: String(modelData.kind).toUpperCase() + "  ·  " + modelData.name
-          color: inventoryList.foreground
-          font.family: inventoryList.fontFamily
-          font.pixelSize: Style.font.bodySmall
-          font.bold: index === inventoryList.modelRoot.selectedIndex
-          elide: Text.ElideRight
+          spacing: Style.space(4)
+
+          Text {
+            width: Style.space(18)
+            text: inventoryList.kindGlyph(modelData.kind)
+            color: inventoryList.kindColor(modelData.kind)
+            font.family: inventoryList.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            font.bold: true
+            horizontalAlignment: Text.AlignHCenter
+          }
+
+          Text {
+            id: kindLabel
+            width: Style.space(72)
+            text: String(modelData.kind).toUpperCase()
+            color: inventoryList.kindColor(modelData.kind)
+            font.family: inventoryList.fontFamily
+            font.pixelSize: Style.font.caption
+            font.bold: true
+            elide: Text.ElideRight
+          }
+
+          Text {
+            width: Math.max(0, titleRow.width - kindLabel.width
+              - Style.space(18) - titleRow.spacing * 2)
+            text: String(modelData.name || "Unnamed")
+            color: inventoryList.foreground
+            font.family: inventoryList.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            font.bold: index === inventoryList.modelRoot.selectedIndex
+            elide: Text.ElideRight
+          }
         }
 
         Text {
           width: parent.width
-          text: [modelData.client, modelData.scope, modelData.status,
-            modelData.workspace].filter(function(value) {
-              return value !== undefined && String(value) !== ""
-            }).join("  ·  ")
+          text: parent.parent.metadataText
           color: inventoryList.foreground
           opacity: 0.68
+          font.family: inventoryList.fontFamily
+          font.pixelSize: Style.font.caption
+          elide: Text.ElideRight
+        }
+
+        Text {
+          visible: parent.parent.provenanceText !== ""
+          width: parent.width
+          text: parent.parent.provenanceText
+          color: inventoryList.foreground
+          opacity: 0.56
           font.family: inventoryList.fontFamily
           font.pixelSize: Style.font.caption
           elide: Text.ElideRight

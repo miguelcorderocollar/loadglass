@@ -84,6 +84,13 @@ Panel {
   readonly property var selectedRecord: visibleRecords.length > 0
     ? visibleRecords[Math.min(selectedIndex, visibleRecords.length - 1)]
     : null
+  readonly property int activeFilterCount:
+    (kindFilter !== "all" ? 1 : 0)
+    + (clientFilter !== "" ? 1 : 0)
+    + (scopeFilter !== "" ? 1 : 0)
+    + (originFilter !== "" ? 1 : 0)
+    + (statusFilter !== "" ? 1 : 0)
+    + (transportFilter !== "" ? 1 : 0)
   readonly property string label: scanning
     ? spinner + " Scan"
     : snapshot
