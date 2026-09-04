@@ -116,7 +116,7 @@ Column {
 
     Text {
       width: Math.max(0, parent.width - kindButton.implicitWidth - parent.spacing)
-      text: modelRoot.statusText
+      text: modelRoot.statusText + "  ·  " + modelRoot.visibleRecords.length + " shown"
       color: header.foreground
       opacity: modelRoot.lastError !== "" ? 1.0 : 0.72
       font.family: header.fontFamily
@@ -179,6 +179,16 @@ Column {
       fontFamily: header.fontFamily
       fontSize: Style.font.caption
       onClicked: modelRoot.cycleFacet("transport")
+    }
+
+    Button {
+      visible: modelRoot.activeFilterCount > 0 || modelRoot.searchText.trim() !== ""
+      text: "Clear filters"
+      bordered: true
+      foreground: header.foreground
+      fontFamily: header.fontFamily
+      fontSize: Style.font.caption
+      onClicked: modelRoot.clearFilters()
     }
   }
 
