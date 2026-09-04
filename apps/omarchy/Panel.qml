@@ -29,6 +29,7 @@ Panel {
   property bool windowRuleReady: false
   property bool pendingOpen: false
   property string pendingSearch: ""
+  property string actionStatus: ""
 
   readonly property string presentation: {
     var configured = String(configuredSetting("presentation", "window") || "window").toLowerCase()
@@ -198,6 +199,38 @@ Panel {
   function refresh() { root.scanner.refresh() }
   function cancelScan() { root.scanner.cancel() }
 
+  function showActionStatus(message) {
+    root.actionStatus = String(message || "")
+    actionStatusTimer.restart()
+  }
+
+  function selectedPath() {
+    return root.selectedRecord ? String(root.selectedRecord.path || "") : ""
+  }
+
+  // Paths originate in the sanitized snapshot and are passed as argv values;
+  // no shell parses them. Copying uses wl-copy's direct text argument and
+  // opening goes through the user's desktop handler via uwsm-app.
+  function copySelectedPath() {
+    var path = root.selectedPath()
+    if (path === "") {
+      showActionStatus("Selected record has no source path")
+      return
+    }
+    Util.execArgv(["wl-copy", "--trim-newline", path])
+    showActionStatus("Copied source path")
+  }
+
+  function openSelectedPath() {
+    var path = root.selectedPath()
+    if (path === "") {
+      showActionStatus("Selected record has no source path")
+      return
+    }
+    Util.execArgv(["uwsm-app", "--", "xdg-open", Util.fileUrl(path)])
+    showActionStatus("Opened source path")
+  }
+
   function switchPanel(direction) {
     if (root.bar && typeof root.bar.switchPanelFrom === "function")
       return root.bar.switchPanelFrom(root.hostWidget || root, direction)
@@ -224,6 +257,13 @@ Panel {
         // the newly focused FloatingWindow and keeps the user-reserved area.
         Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.window.center()"])
     }
+  }
+
+  Timer {
+    id: actionStatusTimer
+    interval: 2200
+    repeat: false
+    onTriggered: root.actionStatus = ""
   }
 
   function addRecord(target, kind, record, name, client, scope, status, origin,
