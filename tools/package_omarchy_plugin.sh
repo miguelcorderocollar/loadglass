@@ -17,7 +17,8 @@ rm -f "$archive" "$archive.sha256"
     cd "$repo_root/apps/omarchy"
     tar -czf "$archive" manifest.json Service.qml BarWidget.qml Panel.qml \
         InventorySurface.qml InventoryHeader.qml InventoryList.qml InventoryDetail.qml \
-        README.md LICENSE assets/skills-mcp-visualizer.svg
+        README.md LICENSE assets/skills-mcp-visualizer.svg assets/clients/*.svg \
+        assets/clients/README.md
 )
 
 if command -v shasum >/dev/null 2>&1; then

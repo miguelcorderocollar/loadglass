@@ -37,6 +37,18 @@ Item {
     }
   }
 
+  function clientIcon(client) {
+    var value = String(client || "").toLowerCase()
+    if (value.indexOf("copilot") !== -1) return Qt.resolvedUrl("assets/clients/copilot.svg")
+    if (value.indexOf("claude") !== -1) return Qt.resolvedUrl("assets/clients/claude.svg")
+    if (value.indexOf("codex") !== -1) return Qt.resolvedUrl("assets/clients/codex.svg")
+    if (value.indexOf("cursor") !== -1) return Qt.resolvedUrl("assets/clients/cursor.svg")
+    if (value.indexOf("opencode") !== -1) return Qt.resolvedUrl("assets/clients/opencode.svg")
+    if (value.indexOf("vscode") !== -1 || value.indexOf("visual studio code") !== -1)
+      return Qt.resolvedUrl("assets/clients/vscode.svg")
+    return ""
+  }
+
   ListView {
     id: recordList
     anchors.fill: parent
@@ -93,7 +105,20 @@ Item {
           width: parent.width
           spacing: Style.space(4)
 
+          Image {
+            id: clientLogo
+            width: source === "" ? 0 : Style.space(18)
+            height: Style.space(18)
+            source: inventoryList.clientIcon(modelData.client)
+            sourceSize.width: Math.round(width * Screen.devicePixelRatio)
+            sourceSize.height: Math.round(height * Screen.devicePixelRatio)
+            fillMode: Image.PreserveAspectFit
+            smooth: true
+            visible: source !== ""
+          }
+
           Text {
+            id: kindGlyphText
             width: Style.space(18)
             text: inventoryList.kindGlyph(modelData.kind)
             color: inventoryList.kindColor(modelData.kind)
@@ -115,8 +140,8 @@ Item {
           }
 
           Text {
-            width: Math.max(0, titleRow.width - kindLabel.width
-              - Style.space(18) - titleRow.spacing * 2)
+            width: Math.max(0, titleRow.width - clientLogo.width - kindGlyphText.width
+              - kindLabel.width - titleRow.spacing * 3)
             text: String(modelData.name || "Unnamed")
             color: inventoryList.foreground
             font.family: inventoryList.fontFamily
