@@ -20,7 +20,12 @@
     "defaultSection": "right",
     "defaults": {
       "cliPath": "",
-      "refreshIntervalSec": 300
+      "refreshIntervalSec": 300,
+      "presentation": "window",
+      "windowWidth": 1100,
+      "windowHeight": 760,
+      "popupWidth": 820,
+      "popupHeight": 640
     },
     "schema": [
       {
@@ -38,6 +43,50 @@
         "max": 3600,
         "step": 30,
         "defaultValue": 300
+      },
+      {
+        "key": "presentation",
+        "type": "enum",
+        "label": "Presentation",
+        "options": ["window", "popup"],
+        "defaultValue": "window",
+        "description": "Use a centered resizable window by default, or an anchored bar popup for a denser surface."
+      },
+      {
+        "key": "windowWidth",
+        "type": "integer",
+        "label": "Window width",
+        "min": 720,
+        "max": 1600,
+        "step": 20,
+        "defaultValue": 1100
+      },
+      {
+        "key": "windowHeight",
+        "type": "integer",
+        "label": "Window height",
+        "min": 560,
+        "max": 1200,
+        "step": 20,
+        "defaultValue": 760
+      },
+      {
+        "key": "popupWidth",
+        "type": "integer",
+        "label": "Popup width",
+        "min": 560,
+        "max": 960,
+        "step": 20,
+        "defaultValue": 820
+      },
+      {
+        "key": "popupHeight",
+        "type": "integer",
+        "label": "Popup height",
+        "min": 440,
+        "max": 900,
+        "step": 20,
+        "defaultValue": 640
       }
     ]
   }

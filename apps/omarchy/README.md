@@ -1,14 +1,17 @@
 # Skills & MCP Visualizer — Omarchy plugin
 
-This directory contains the first read-only Omarchy Quattro surface. It uses
-the shared `skills-mcp-visualizer` CLI and renders one compact bar widget plus a
-searchable panel. Discovery, parsing, redaction, and schema validation remain
+This directory contains the read-only Omarchy surface. It uses the shared
+`skills-mcp-visualizer` CLI and renders one compact bar widget plus a searchable
+inventory surface. Discovery, parsing, redaction, and schema validation remain
 owned by the CLI.
 
-The plugin is intentionally scoped to the initial surface: scan, progress,
-search, kind filtering, counts, status, and redacted source details. It does
-not execute discovered MCP commands, contact MCP endpoints, mutate configs, or
-send notifications.
+The plugin is intentionally read-only: scan, progress, search, kind and facet
+filtering, counts, status, and redacted source details. It does not execute
+discovered MCP commands, contact MCP endpoints, mutate configs, or send
+notifications. The default presentation is a spacious, centered, resizable
+`FloatingWindow`; the manifest also exposes an anchored popup mode for users
+who prefer a denser bar-attached panel. Both modes share the same browse,
+search, facet, keyboard, and pointer behavior.
 
 ## Install from a staged plugin repository
 
@@ -18,7 +21,7 @@ directory is published as its own repository, validate and stage it manually:
 ```sh
 omarchy plugin validate apps/omarchy
 mkdir -p "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer"
-cp apps/omarchy/{manifest.json,BarWidget.qml,Panel.qml,README.md,LICENSE} \
+cp apps/omarchy/{manifest.json,BarWidget.qml,Panel.qml,InventorySurface.qml,README.md,LICENSE} \
   "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/"
 omarchy-shell shell rescanPlugins
 omarchy plugin enable miguelcorderocollar.skills-mcp-visualizer
@@ -55,7 +58,10 @@ user install is `$HOME/.local/bin/skills-mcp-visualizer`; set an absolute
 
 The panel keeps the last complete snapshot visible during refresh and when a
 partial scan or CLI error occurs. The animated spinner and JSONL phase text
-make the scan state visible without inventing a percentage.
+make the scan state visible without inventing a percentage. `presentation`,
+`windowWidth`, `windowHeight`, `popupWidth`, and `popupHeight` can be adjusted
+from plugin settings; dimensions are clamped to safe values for small and
+large displays.
 
 ## Validate QML
 

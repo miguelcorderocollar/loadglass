@@ -16,14 +16,34 @@ Panel {
   property var lastCompleteSnapshot: null
   property bool scanning: false
   property bool queuedRefresh: false
+  property bool closingFromHost: false
+  property bool cancelingScan: false
   property string lastError: ""
   property string progressPhase: "idle"
   property string progressMessage: ""
   property string stderrText: ""
   property string searchText: ""
   property string kindFilter: "all"
+  property string clientFilter: ""
+  property string scopeFilter: ""
+  property string originFilter: ""
+  property string statusFilter: ""
+  property string transportFilter: ""
   property int selectedIndex: 0
   property int spinnerIndex: 0
+
+  readonly property string presentation: {
+    var configured = String(setting("presentation", "window") || "window").toLowerCase()
+    return configured === "popup" ? "popup" : "window"
+  }
+  readonly property int windowWidth: Math.max(720, Math.min(1600,
+    Number(setting("windowWidth", 1100)) || 1100))
+  readonly property int windowHeight: Math.max(560, Math.min(1200,
+    Number(setting("windowHeight", 760)) || 760))
+  readonly property int popupWidth: Math.max(560, Math.min(960,
+    Number(setting("popupWidth", 820)) || 820))
+  readonly property int popupHeight: Math.max(440, Math.min(900,
+    Number(setting("popupHeight", 640)) || 640))
 
   readonly property string cliExecutable: {
     var configured = String(setting("cliPath", "") || "").trim()
@@ -101,25 +121,32 @@ Panel {
   }
 
   function open(payloadJson) {
+    closingFromHost = false
     root.controller.show()
     root.refresh()
+    Qt.callLater(function() {
+      if (compactSurface.visible) compactSurface.keyCatcher.forceActiveFocus()
+      if (windowSurface.visible) windowSurface.keyCatcher.forceActiveFocus()
+    })
   }
 
-  function openFromHotkey() {
-    root.controller.show()
-    root.refresh()
-  }
+  function openFromHotkey() { open("") }
 
   function close() {
-    if (scanProcess.running) scanProcess.running = false
+    closingFromHost = true
+    if (scanProcess.running) {
+      cancelingScan = true
+      scanProcess.running = false
+    }
     root.controller.hide()
+    closingFromHost = false
   }
 
   function closeForPopoutSwitch() { root.close() }
 
   function toggle() {
     if (root.opened) root.close()
-    else root.open()
+    else root.open("")
   }
 
   function switchPanel(direction) {
@@ -157,6 +184,12 @@ Panel {
   }
 
   function finishScan(exitCode, output) {
+    if (cancelingScan) {
+      cancelingScan = false
+      scanning = false
+      spinnerTimer.stop()
+      return
+    }
     var parsed = null
     try { parsed = JSON.parse(String(output || "")) } catch (error) { parsed = null }
     var compatible = parsed && parsed.schemaVersion === 3 && parsed.producer
@@ -220,8 +253,11 @@ Panel {
     }
     for (var m = 0; m < (value.mcps || []).length; m++) {
       var mcp = value.mcps[m]
+      var endpoint = String(mcp.endpoint || "")
+      var envKeys = (mcp.environmentKeys || []).join(", ")
       addRecord(result, "mcp", mcp, mcp.name, mcp.client, mcp.scope, mcp.status,
-        mcp.origin, mcp.workspaceName, mcp.transport, mcp.path, mcp.endpoint)
+        mcp.origin, mcp.workspaceName, mcp.transport, mcp.path,
+        endpoint + (envKeys !== "" ? " · env keys: " + envKeys : ""))
     }
     for (var p = 0; p < (value.plugins || []).length; p++) {
       var plugin = value.plugins[p]
@@ -244,9 +280,17 @@ Panel {
 
   function filterRecords(value) {
     var query = root.searchText.trim().toLowerCase()
-    var kind = root.kindFilter
+    var filters = [
+      ["client", root.clientFilter], ["scope", root.scopeFilter],
+      ["origin", root.originFilter], ["status", root.statusFilter],
+      ["transport", root.transportFilter]
+    ]
     return value.filter(function(record) {
-      if (kind !== "all" && record.kind !== kind) return false
+      if (root.kindFilter !== "all" && record.kind !== root.kindFilter) return false
+      for (var i = 0; i < filters.length; i++) {
+        if (filters[i][1] !== "" && String(record[filters[i][0]]).toLowerCase() !== filters[i][1].toLowerCase())
+          return false
+      }
       if (query === "") return true
       return [record.kind, record.id, record.name, record.client, record.scope,
         record.status, record.origin, record.workspace, record.transport,
@@ -254,9 +298,48 @@ Panel {
     })
   }
 
-  function moveSelection(delta) {
-    if (visibleRecords.length === 0) return
-    selectedIndex = Math.max(0, Math.min(visibleRecords.length - 1, selectedIndex + delta))
+  function kindCount(kind) {
+    if (kind === "client") {
+      var clients = {}
+      for (var c = 0; c < records.length; c++) if (records[c].client) clients[records[c].client] = true
+      return Object.keys(clients).length
+    }
+    var count = 0
+    for (var i = 0; i < records.length; i++) if (records[i].kind === kind) count++
+    return count
+  }
+
+  function facetValues(facet) {
+    var seen = {}
+    var result = []
+    for (var i = 0; i < records.length; i++) {
+      var value = String(records[i][facet] || "")
+      var key = value.toLowerCase()
+      if (value !== "" && !seen[key]) {
+        seen[key] = true
+        result.push(value)
+      }
+    }
+    result.sort(function(left, right) { return left.localeCompare(right) })
+    return result
+  }
+
+  function facetLabel(facet) {
+    var value = root[facet + "Filter"]
+    return value === "" ? "all" : value
+  }
+
+  function cycleFacet(facet) {
+    var values = facetValues(facet)
+    var property = facet + "Filter"
+    if (values.length === 0) { root[property] = ""; return }
+    var current = String(root[property] || "").toLowerCase()
+    var index = -1
+    for (var i = 0; i < values.length; i++) {
+      if (values[i].toLowerCase() === current) { index = i; break }
+    }
+    root[property] = index >= 0 && index + 1 < values.length ? values[index + 1] : index < 0 ? values[0] : ""
+    selectedIndex = 0
   }
 
   function cycleKind() {
@@ -272,277 +355,58 @@ Panel {
     selectedIndex = 0
   }
 
+  function clearFilters() {
+    kindFilter = "all"
+    clientFilter = ""
+    scopeFilter = ""
+    originFilter = ""
+    statusFilter = ""
+    transportFilter = ""
+    clearSearch()
+  }
+
   onVisibleRecordsChanged: {
     if (selectedIndex >= visibleRecords.length) selectedIndex = Math.max(0, visibleRecords.length - 1)
   }
 
   KeyboardPanel {
-    id: panel
+    id: compactPanel
     anchorItem: root.anchorItem
     owner: root.hostWidget || root
     bar: root.bar
-    open: root.opened
+    open: root.opened && root.presentation === "popup"
     centerOnBar: root.anchorItem === null
-    focusTarget: keyCatcher
-    contentWidth: panel.fittedContentWidth(Style.space(720))
-    contentHeight: panel.fittedContentHeight(content.implicitHeight, Style.space(640))
+    focusTarget: compactSurface.keyCatcher
+    contentWidth: compactPanel.fittedContentWidth(root.popupWidth)
+    contentHeight: compactPanel.fittedContentHeight(root.popupHeight, root.popupHeight)
 
-    PanelKeyCatcher {
-      id: keyCatcher
+    InventorySurface {
+      id: compactSurface
       anchors.fill: parent
-      onMoveRequested: function(dx, dy) {
-        if (dy !== 0) root.moveSelection(dy)
-        else if (dx !== 0) root.cycleKind()
-      }
-      onActivateRequested: root.refresh()
-      onCloseRequested: root.close()
-      onTabRequested: function(direction) { root.switchPanel(direction) }
-      onTextKey: function(text) {
-        if (text === "/") {
-          searchInput.forceActiveFocus()
-          searchInput.selectAll()
-        } else if (text === "r" || text === "R") {
-          root.refresh()
-        } else if (text === "f" || text === "F") {
-          root.cycleKind()
-        } else if (text === "c" || text === "C") {
-          root.clearSearch()
-        }
-      }
+      modelRoot: root
+      expanded: false
+    }
+  }
 
-      Column {
-        id: content
-        width: parent.width
-        spacing: Style.space(10)
+  FloatingWindow {
+    id: windowSurface
+    title: "Skills & MCP Visualizer"
+    color: root.contentBackground
+    implicitWidth: root.windowWidth
+    implicitHeight: root.windowHeight
+    minimumSize: Qt.size(720, 560)
+    visible: root.opened && root.presentation === "window"
 
-        Row {
-          width: parent.width
-          spacing: Style.space(10)
+    onVisibleChanged: {
+      if (!visible && root.opened && !root.closingFromHost)
+        root.controller.hide()
+    }
 
-          Text {
-            id: titleLabel
-            text: "Skills & MCP Visualizer"
-            color: root.contentForeground
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.subtitle
-            font.bold: true
-          }
-
-          Item { width: Math.max(0, parent.width - titleLabel.implicitWidth - refreshButton.implicitWidth - parent.spacing * 2) }
-
-          Button {
-            id: refreshButton
-            text: root.scanning ? root.spinner + " Scanning" : "Refresh"
-            bordered: true
-            foreground: root.contentForeground
-            fontFamily: root.contentFontFamily
-            fontSize: Style.font.bodySmall
-            onClicked: root.refresh()
-          }
-        }
-
-        Row {
-          width: parent.width
-          spacing: Style.space(8)
-
-          Text {
-            id: statusText
-            width: Math.max(0, parent.width - kindButton.implicitWidth - parent.spacing)
-            text: root.statusText
-            color: root.contentForeground
-            opacity: root.lastError !== "" ? 1.0 : 0.75
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.caption
-            elide: Text.ElideRight
-          }
-
-          Button {
-            id: kindButton
-            text: "Kind: " + root.kindFilter
-            bordered: true
-            foreground: root.contentForeground
-            fontFamily: root.contentFontFamily
-            fontSize: Style.font.caption
-            onClicked: root.cycleKind()
-          }
-        }
-
-        BorderSurface {
-          width: parent.width
-          implicitHeight: Style.space(38)
-          color: root.contentBackground
-          borderSpec: Border.flat(root.contentForeground, 1)
-          radius: Style.cornerRadius
-
-          Text {
-            visible: searchInput.text === ""
-            anchors.left: parent.left
-            anchors.leftMargin: Style.space(10)
-            anchors.verticalCenter: parent.verticalCenter
-            text: "Search (/)"
-            color: root.contentForeground
-            opacity: 0.5
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.bodySmall
-          }
-
-          TextInput {
-            id: searchInput
-            anchors.fill: parent
-            anchors.leftMargin: Style.space(10)
-            anchors.rightMargin: Style.space(10)
-            verticalAlignment: TextInput.AlignVCenter
-            color: root.contentForeground
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.bodySmall
-            clip: true
-            onTextChanged: {
-              root.searchText = text
-              root.selectedIndex = 0
-            }
-            Keys.onEscapePressed: {
-              root.clearSearch()
-              keyCatcher.forceActiveFocus()
-            }
-          }
-        }
-
-        ListView {
-          id: recordList
-          width: parent.width
-          height: Style.space(280)
-          clip: true
-          model: root.visibleRecords
-          currentIndex: root.selectedIndex
-          delegate: Rectangle {
-            required property var modelData
-            required property int index
-            width: recordList.width
-            height: Style.space(38)
-            color: index === root.selectedIndex ? root.alpha(root.contentForeground, 0.14) : "transparent"
-
-            Row {
-              anchors.fill: parent
-              anchors.leftMargin: Style.space(8)
-              anchors.rightMargin: Style.space(8)
-              spacing: Style.space(8)
-
-              Text {
-                width: Style.space(86)
-                text: String(modelData.kind).toUpperCase()
-                color: root.contentForeground
-                opacity: 0.65
-                font.family: root.contentFontFamily
-                font.pixelSize: Style.font.caption
-                verticalAlignment: Text.AlignVCenter
-              }
-
-              Text {
-                width: Math.max(0, parent.width - Style.space(250))
-                text: modelData.name
-                color: root.contentForeground
-                font.family: root.contentFontFamily
-                font.pixelSize: Style.font.bodySmall
-                elide: Text.ElideRight
-                verticalAlignment: Text.AlignVCenter
-              }
-
-              Text {
-                width: Style.space(156)
-                text: modelData.client + (modelData.status !== "" ? " · " + modelData.status : "")
-                color: root.contentForeground
-                opacity: 0.7
-                font.family: root.contentFontFamily
-                font.pixelSize: Style.font.caption
-                elide: Text.ElideRight
-                verticalAlignment: Text.AlignVCenter
-              }
-            }
-
-            MouseArea {
-              anchors.fill: parent
-              onClicked: root.selectedIndex = index
-            }
-          }
-        }
-
-        BorderSurface {
-          width: parent.width
-          implicitHeight: detailColumn.implicitHeight + Style.space(20)
-          color: root.contentBackground
-          borderSpec: Border.flat(root.contentForeground, 1)
-          radius: Style.cornerRadius
-
-          Column {
-            id: detailColumn
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: Style.space(10)
-            spacing: Style.space(4)
-
-            Text {
-              text: root.selectedRecord ? root.selectedRecord.name : "No matching records"
-              color: root.contentForeground
-              font.family: root.contentFontFamily
-              font.pixelSize: Style.font.subtitle
-              font.bold: true
-              elide: Text.ElideRight
-            }
-
-            Text {
-              text: root.selectedRecord
-                ? root.selectedRecord.kind.toUpperCase() + " · " + root.selectedRecord.status
-                : "Try another search or press F to change kind"
-              color: root.contentForeground
-              opacity: 0.75
-              font.family: root.contentFontFamily
-              font.pixelSize: Style.font.caption
-            }
-
-            Text {
-              visible: root.selectedRecord !== null
-              text: root.selectedRecord
-                ? root.selectedRecord.client + " · " + root.selectedRecord.scope
-                  + (root.selectedRecord.workspace !== "" ? " · " + root.selectedRecord.workspace : "")
-                : ""
-              color: root.contentForeground
-              opacity: 0.75
-              font.family: root.contentFontFamily
-              font.pixelSize: Style.font.caption
-              elide: Text.ElideRight
-            }
-
-            Text {
-              visible: root.selectedRecord !== null
-              text: root.selectedRecord ? root.selectedRecord.path : ""
-              color: root.contentForeground
-              opacity: 0.65
-              font.family: root.contentFontFamily
-              font.pixelSize: Style.font.caption
-              elide: Text.ElideMiddle
-            }
-
-            Text {
-              visible: root.selectedRecord !== null && root.selectedRecord.summary !== ""
-              text: root.selectedRecord ? root.selectedRecord.summary : ""
-              color: root.contentForeground
-              opacity: 0.85
-              font.family: root.contentFontFamily
-              font.pixelSize: Style.font.bodySmall
-              wrapMode: Text.WordWrap
-            }
-          }
-        }
-
-        Text {
-          text: "↑/↓ navigate · Enter refresh · / search · F kind · C clear · Esc close"
-          color: root.contentForeground
-          opacity: 0.55
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.font.caption
-        }
-      }
+    InventorySurface {
+      id: windowContent
+      anchors.fill: parent
+      modelRoot: root
+      expanded: true
     }
   }
 }
