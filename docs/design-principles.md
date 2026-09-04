@@ -21,6 +21,10 @@ where did it come from, and what can use it?” in a few keystrokes.
   diagnostic must preserve that boundary and require an explicit user action.
 - **Fast failure, useful recovery.** Keep the last complete snapshot visible,
   show progress while scanning, and make partial/error states actionable.
+- **Identity without dependency drag.** Graphical surfaces may use small,
+  vendored client marks for fast recognition; terminal surfaces use stable
+  two-letter monograms and color so the same cue works over ANSI, SSH, and
+  tmux without an image protocol or network fetch.
 
 ## Surface decisions
 
@@ -35,6 +39,11 @@ The Omarchy window allocates its list height from the measured header,
 inspector, and key-help heights. This keeps the selected record visible by
 default while still allowing the list to scroll when a user chooses a small
 window or a verbose summary is present.
+
+Known client marks used by Omarchy are vendored under
+`apps/omarchy/assets/clients/` for offline rendering. Source and trademark
+guidance are recorded beside the files; the assets identify records and do not
+imply endorsement or relicense the underlying marks.
 
 ## Deliberate follow-ups
 
