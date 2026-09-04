@@ -12,6 +12,8 @@ pub enum AppStatus {
     Scanning,
     Ready,
     Partial,
+    Cancelled,
+    Timeout,
     Error,
 }
 
@@ -87,6 +89,14 @@ impl App {
         ));
     }
 
+    pub fn cancel_scan(&mut self) {
+        if let Some(handle) = &self.scan_handle {
+            self.queued_refresh = false;
+            self.message = Some("Cancelling scan…".into());
+            handle.cancel();
+        }
+    }
+
     pub fn poll_events(&mut self) {
         while let Ok(event) = self.receiver.try_recv() {
             match event {
@@ -129,8 +139,18 @@ impl App {
             }
             self.rebuild_rows();
         } else {
-            self.status = AppStatus::Error;
-            self.message = result.error;
+            if result.error.as_deref() == Some("scan cancelled") {
+                self.status = AppStatus::Cancelled;
+                self.message = Some("scan cancelled; last complete snapshot retained".into());
+                self.rebuild_rows();
+            } else if result.error.as_deref() == Some("scan timed out") {
+                self.status = AppStatus::Timeout;
+                self.message = Some("scan timed out; last complete snapshot retained".into());
+                self.rebuild_rows();
+            } else {
+                self.status = AppStatus::Error;
+                self.message = result.error;
+            }
         }
         if self.queued_refresh {
             self.queued_refresh = false;
@@ -291,5 +311,64 @@ impl Drop for App {
         if let Some(handle) = &self.scan_handle {
             handle.cancel();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runner::ScanResult;
+
+    fn snapshot() -> InventorySnapshot {
+        serde_json::from_str(
+            r#"{
+              "schemaVersion": 3,
+              "producer": {"name":"skills-mcp","version":"0.1.0","os":"linux","arch":"x86_64"},
+              "scan": {"status":"complete","startedAt":"2026-01-01T00:00:00Z","completedAt":"2026-01-01T00:00:01Z","cwd":"/tmp","workspaces":[],"limits":{"maxFileBytes":2000000,"maxEntriesPerSource":20000,"maxDepth":16,"timeoutMs":30000},"scannedSources":0},
+              "sources": [], "skills": [], "mcps": [], "plugins": [], "marketplaces": [], "diagnostics": []
+            }"#,
+        )
+        .expect("test snapshot should decode")
+    }
+
+    #[test]
+    fn cancelled_scan_keeps_last_complete_snapshot_and_marks_state() {
+        let mut app = App::new("definitely-not-installed-skills-cli".into(), None);
+        let saved = snapshot();
+        app.last_complete = Some(saved.clone());
+        app.snapshot = Some(saved);
+        app.rebuild_rows();
+
+        app.apply_result(ScanResult {
+            snapshot: None,
+            warning: None,
+            error: Some("scan cancelled".into()),
+        });
+
+        assert_eq!(app.status, AppStatus::Cancelled);
+        assert!(app.snapshot.is_some());
+        assert!(
+            app.message
+                .as_deref()
+                .is_some_and(|message| message.contains("last complete snapshot"))
+        );
+    }
+
+    #[test]
+    fn timeout_keeps_last_complete_snapshot_and_marks_state() {
+        let mut app = App::new("definitely-not-installed-skills-cli".into(), None);
+        let saved = snapshot();
+        app.last_complete = Some(saved.clone());
+        app.snapshot = Some(saved);
+        app.rebuild_rows();
+
+        app.apply_result(ScanResult {
+            snapshot: None,
+            warning: None,
+            error: Some("scan timed out".into()),
+        });
+
+        assert_eq!(app.status, AppStatus::Timeout);
+        assert!(app.snapshot.is_some());
     }
 }

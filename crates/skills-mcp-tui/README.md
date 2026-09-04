@@ -31,8 +31,9 @@ select pages; `Tab`/`Shift-Tab` and `h/l` move between pages. `↑/↓` or `j/k`
 navigate rows, `Home`/`End` jump to the bounds, `/` searches, and `c`, `s`,
 `o`, `v`, and `t` cycle client, scope, origin, status, and transport facets.
 `C` clears the search, `x` clears facets, `Enter`/`R` refresh, and `Q`/`Ctrl-C`
-quits. The TUI is read-only and never executes discovered MCP commands or
-contacts endpoints.
+quits. `Esc` cancels an active scan; cancellation and CLI timeouts are shown as
+distinct states while retaining the last complete snapshot. The TUI is
+read-only and never executes discovered MCP commands or contacts endpoints.
 
 The default CLI name is resolved through `PATH`; pass `--cli` for a nonstandard
 install such as `$HOME/.local/bin/skills-mcp-visualizer`. Ratatui 0.29 is used

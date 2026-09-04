@@ -72,6 +72,14 @@ fn status_line(app: &App) -> Line<'static> {
             format!("partial · {} records", app.total_count()),
             Color::Yellow,
         ),
+        AppStatus::Cancelled => (
+            format!("cancelled · {} records retained", app.total_count()),
+            Color::Yellow,
+        ),
+        AppStatus::Timeout => (
+            format!("timed out · {} records retained", app.total_count()),
+            Color::Yellow,
+        ),
         AppStatus::Error => (
             "error · last complete snapshot retained".to_owned(),
             Color::Red,
@@ -490,7 +498,7 @@ fn draw_footer(frame: &mut Frame<'_>, area: Rect, app: &App) {
             app.search_input
         )
     } else {
-        "1-0 sections · Tab/Shift-Tab pages · ↑↓/j/k move · / search · c client · s scope · o origin · v status · t transport · C clear search · x clear facets · r refresh · q quit".to_owned()
+        "1-0 sections · Tab/Shift-Tab pages · ↑↓/j/k move · / search · c client · s scope · o origin · v status · t transport · C clear search · x clear facets · r refresh · Esc cancel · q quit".to_owned()
     };
     frame.render_widget(
         Paragraph::new(text)

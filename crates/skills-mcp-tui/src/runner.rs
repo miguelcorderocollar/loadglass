@@ -134,6 +134,14 @@ fn run_scan(
     let output = stdout_thread.join().unwrap_or_default();
     let stderr = stderr_thread.join().unwrap_or_default();
     let exit_code = status.code().unwrap_or(-1);
+    if exit_code == 4 {
+        let _ = sender.send(ScanEvent::Finished(Box::new(ScanResult {
+            snapshot: None,
+            warning: None,
+            error: Some("scan timed out".into()),
+        })));
+        return;
+    }
     let snapshot = match parse_snapshot(&output) {
         Ok(snapshot) => Some(snapshot),
         Err(error) => {

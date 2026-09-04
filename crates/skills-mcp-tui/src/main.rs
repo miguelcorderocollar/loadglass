@@ -82,6 +82,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
 
     match key.code {
         KeyCode::Char('q') | KeyCode::Char('Q') => app.quit(),
+        KeyCode::Esc => app.cancel_scan(),
         KeyCode::Char('/') => app.begin_search(),
         KeyCode::Char('r') | KeyCode::Char('R') | KeyCode::Enter => app.refresh(),
         KeyCode::Char('c') => app.cycle_facet(Facet::Client),
@@ -102,5 +103,36 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Home | KeyCode::Char('g') => app.move_to_start(),
         KeyCode::End | KeyCode::Char('G') => app.move_to_end(),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_and_search_keys_drive_the_app_state() {
+        let mut app = App::new("definitely-not-installed-skills-cli".into(), None);
+
+        handle_key(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('4'), KeyModifiers::NONE),
+        );
+        assert_eq!(app.page, Page::Mcps);
+
+        handle_key(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE),
+        );
+        handle_key(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE),
+        );
+        assert!(app.search_mode);
+        assert_eq!(app.search_input, "h");
+
+        handle_key(&mut app, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(!app.search_mode);
+        assert!(app.search.is_empty());
     }
 }
