@@ -212,6 +212,17 @@ Panel {
 
   function closeForPopoutSwitch() { root.close() }
 
+  function cancelScan() {
+    if (root.externalService) {
+      root.externalService.cancel()
+      return
+    }
+    if (scanProcess.running) {
+      cancelingScan = true
+      scanProcess.running = false
+    }
+  }
+
   function toggle() {
     if (root.opened) root.close()
     else root.open("")

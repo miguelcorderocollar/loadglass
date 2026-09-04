@@ -95,13 +95,27 @@ Item {
             }
           }
           trailingControl: Component {
-            Button {
-              text: modelRoot.scanning ? modelRoot.spinner + " Scanning" : "Refresh"
-              bordered: true
-              foreground: surface.foreground
-              fontFamily: surface.fontFamily
-              fontSize: Style.font.bodySmall
-              onClicked: modelRoot.refresh()
+            Row {
+              spacing: Style.space(6)
+
+              Button {
+                visible: modelRoot.scanning
+                text: "Cancel"
+                bordered: true
+                foreground: surface.foreground
+                fontFamily: surface.fontFamily
+                fontSize: Style.font.bodySmall
+                onClicked: modelRoot.cancelScan()
+              }
+
+              Button {
+                text: modelRoot.scanning ? modelRoot.spinner + " Scanning" : "Refresh"
+                bordered: true
+                foreground: surface.foreground
+                fontFamily: surface.fontFamily
+                fontSize: Style.font.bodySmall
+                onClicked: modelRoot.refresh()
+              }
             }
           }
         }
