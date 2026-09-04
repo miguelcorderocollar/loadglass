@@ -51,10 +51,13 @@ directory is published as its own repository, validate and stage it manually:
 ```sh
 omarchy plugin validate apps/omarchy
 mkdir -p "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets"
+mkdir -p "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets/clients"
 cp apps/omarchy/{manifest.json,Service.qml,BarWidget.qml,Panel.qml,InventorySurface.qml,InventoryHeader.qml,InventoryList.qml,InventoryDetail.qml,README.md,LICENSE} \
   "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/"
 cp apps/omarchy/assets/skills-mcp-visualizer.svg \
   "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets/"
+cp apps/omarchy/assets/clients/*.svg apps/omarchy/assets/clients/README.md \
+  "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets/clients/"
 omarchy-shell shell rescanPlugins
 omarchy plugin enable miguelcorderocollar.skills-mcp-visualizer
 ```
