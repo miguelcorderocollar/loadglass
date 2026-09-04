@@ -22,6 +22,9 @@ state, `Panel.qml` owns presentation and filtering state, and
 `InventorySurface.qml` composes the reusable `InventoryHeader.qml`,
 `InventoryList.qml`, and `InventoryDetail.qml` views. This keeps the popup and
 centered window aligned while making visual changes local to one component.
+The bar widget uses the transparent `assets/skills-mcp-visualizer.svg` mark: a
+closed book with a four-point sparkle, matching the macOS app artwork while
+letting Omarchy tint it with the active bar foreground color.
 When the centered window is shown on Hyprland, the panel asks the compositor to
 center the newly mapped floating window; other compositors simply keep their
 normal placement.
@@ -40,9 +43,11 @@ directory is published as its own repository, validate and stage it manually:
 
 ```sh
 omarchy plugin validate apps/omarchy
-mkdir -p "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer"
+mkdir -p "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets"
 cp apps/omarchy/{manifest.json,Service.qml,BarWidget.qml,Panel.qml,InventorySurface.qml,InventoryHeader.qml,InventoryList.qml,InventoryDetail.qml,README.md,LICENSE} \
   "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/"
+cp apps/omarchy/assets/skills-mcp-visualizer.svg \
+  "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets/"
 omarchy-shell shell rescanPlugins
 omarchy plugin enable miguelcorderocollar.skills-mcp-visualizer
 ```
