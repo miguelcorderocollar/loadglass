@@ -57,7 +57,9 @@ Detailed product, architecture, UX, and security notes live in [docs](docs/READM
 
 ## Contributing
 
-Please avoid committing credentials, local configuration, or generated build output. Environment files are ignored by default.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for issue-title prefixes, issue-writing
+best practices, shared-CLI boundaries, and privacy/security expectations. Avoid
+committing credentials, local configuration, or generated build output.
 
 ## License
 
