@@ -27,13 +27,16 @@ cargo run -p skills-mcp-visualizer-tui -- \
 
 The browser is split into Overview, All, Skills, MCP, Plugins, Marketplaces,
 Sources, Clients, Workspaces, and Diagnostics pages. Number keys `1`–`0`
-select pages; `Tab`/`Shift-Tab` and `h/l` move between pages. `↑/↓` or `j/k`
+select pages; the tab bar wraps at narrow terminal widths so every page stays
+discoverable. `Tab`/`Shift-Tab` and `h/l` move between pages. `↑/↓` or `j/k`
 navigate rows, `Home`/`End` jump to the bounds, `/` searches, and `c`, `s`,
 `o`, `v`, and `t` cycle client, scope, origin, status, and transport facets.
 `C` clears the search, `x` clears facets, `Enter`/`R` refresh, and `Q`/`Ctrl-C`
 quits. `Esc` cancels an active scan; cancellation and CLI timeouts are shown as
-distinct states while retaining the last complete snapshot. The TUI is
-read-only and never executes discovered MCP commands or contacts endpoints.
+distinct states while retaining the last complete snapshot. Active facets are
+shown as explicit chips, and the selected-item inspector labels its content as
+read-only evidence with redacted values. The TUI is read-only and never
+executes discovered MCP commands or contacts endpoints.
 
 The default CLI name is resolved through `PATH`; pass `--cli` for a nonstandard
 install such as `$HOME/.local/bin/skills-mcp-visualizer`. Ratatui 0.29 is used

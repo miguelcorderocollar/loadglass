@@ -7,12 +7,15 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap};
 
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
+    let width = frame.area().width.saturating_sub(2);
+    let header_height = header_height(app, width);
+    let footer_height = footer_height(app, width);
     let vertical = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(if app.search_mode { 6 } else { 5 }),
+            Constraint::Length(header_height),
             Constraint::Min(6),
-            Constraint::Length(if app.search_mode { 3 } else { 5 }),
+            Constraint::Length(footer_height),
         ])
         .split(frame.area());
     draw_header(frame, vertical[0], app);
@@ -36,28 +39,63 @@ fn draw_header(frame: &mut Frame<'_>, area: Rect, app: &App) {
     }
 
     let status = status_line(app);
-    frame.render_widget(Paragraph::new(status), Rect { height: 1, ..inner });
-    if inner.height < 2 {
+    let status_height = wrapped_line_count(&status, inner.width).min(inner.height);
+    frame.render_widget(
+        Paragraph::new(status).wrap(Wrap { trim: false }),
+        Rect {
+            height: status_height,
+            ..inner
+        },
+    );
+    if inner.height <= status_height {
         return;
     }
 
+    let tabs = tab_lines(app, inner.width);
+    let tabs_height = tabs
+        .len()
+        .min(inner.height.saturating_sub(status_height + 1) as usize) as u16;
+    if tabs_height == 0 {
+        return;
+    }
     let tabs_area = Rect {
-        y: inner.y + 1,
-        height: 1,
+        y: inner.y + status_height,
+        height: tabs_height,
         ..inner
     };
-    frame.render_widget(Paragraph::new(tab_line(app, tabs_area.width)), tabs_area);
-    if inner.height < 3 {
-        return;
-    }
+    frame.render_widget(Paragraph::new(tabs), tabs_area);
 
     let filters_area = Rect {
-        y: inner.y + 2,
-        height: inner.height.saturating_sub(2),
+        y: inner.y + status_height + tabs_height,
+        height: inner.height.saturating_sub(status_height + tabs_height),
         ..inner
     };
     let filters = filter_line(app);
-    frame.render_widget(Paragraph::new(filters), filters_area);
+    frame.render_widget(
+        Paragraph::new(filters).wrap(Wrap { trim: false }),
+        filters_area,
+    );
+}
+
+fn header_height(app: &App, width: u16) -> u16 {
+    let width = width.max(1);
+    let status_rows = wrapped_line_count(&status_line(app), width);
+    let tab_rows = tab_lines(app, width).len() as u16;
+    let filter_rows = wrapped_line_count(&filter_line(app), width);
+    2u16.saturating_add(status_rows)
+        .saturating_add(tab_rows)
+        .saturating_add(filter_rows)
+}
+
+fn footer_height(app: &App, width: u16) -> u16 {
+    let width = width.max(1);
+    let rows = wrapped_line_count(&Line::from(footer_text(app)), width);
+    rows.saturating_add(2)
+}
+
+fn wrapped_line_count(line: &Line<'_>, width: u16) -> u16 {
+    let width = usize::from(width.max(1));
+    line.width().max(1).div_ceil(width) as u16
 }
 
 fn status_line(app: &App) -> Line<'static> {
@@ -101,19 +139,24 @@ fn status_line(app: &App) -> Line<'static> {
     Line::from(spans)
 }
 
-fn tab_line(app: &App, width: u16) -> Line<'static> {
+fn tab_lines(app: &App, width: u16) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
     let mut spans = Vec::new();
     let mut used = 0u16;
+    let width = width.max(1);
     for page in Page::ALL {
         let label = format!("[{}] {}", page.key(), compact_page_label(page));
-        let separator = if spans.is_empty() { "" } else { "  " };
-        let needed = separator.len() as u16 + label.len() as u16;
+        let label_width = label.len() as u16;
+        let separator_width = if spans.is_empty() { 0 } else { 2 };
+        let needed = separator_width + label_width;
         if used + needed > width && !spans.is_empty() {
-            spans.push(Span::styled("  ···", Style::default().fg(Color::DarkGray)));
-            break;
+            lines.push(Line::from(spans));
+            spans = Vec::new();
+            used = 0;
         }
-        if !separator.is_empty() {
-            spans.push(Span::raw(separator.to_owned()));
+        if !spans.is_empty() {
+            spans.push(Span::raw("  "));
+            used += 2;
         }
         let style = if page == app.page {
             Style::default()
@@ -123,9 +166,12 @@ fn tab_line(app: &App, width: u16) -> Line<'static> {
             Style::default().fg(Color::DarkGray)
         };
         spans.push(Span::styled(label, style));
-        used += needed;
+        used += label_width;
     }
-    Line::from(spans)
+    if !spans.is_empty() {
+        lines.push(Line::from(spans));
+    }
+    lines
 }
 
 fn compact_page_label(page: Page) -> &'static str {
@@ -162,11 +208,12 @@ fn filter_line(app: &App) -> Line<'static> {
         ),
     ] {
         let _ = facet;
-        spans.push(Span::raw("  ".to_owned()));
+        spans.push(Span::raw("  [".to_owned()));
         spans.push(Span::styled(
             format!("{label}: {}", value.unwrap_or("—")),
             Style::default().fg(value.map_or(Color::DarkGray, |_| Color::LightCyan)),
         ));
+        spans.push(Span::raw("]".to_owned()));
     }
     spans.push(Span::styled(
         format!(
@@ -317,6 +364,10 @@ fn detail_lines(row: &Row) -> Vec<Line<'static>> {
         }
     )));
     lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled(
+        "Read-only evidence · values redacted",
+        Style::default().fg(Color::LightGreen),
+    )));
     for (label, value) in [
         ("ID", row.id.as_str()),
         ("Client", row.client.as_str()),
@@ -492,14 +543,7 @@ fn draw_scan_summary(frame: &mut Frame<'_>, area: Rect, app: &App) {
 }
 
 fn draw_footer(frame: &mut Frame<'_>, area: Rect, app: &App) {
-    let text = if app.search_mode {
-        format!(
-            "Search: {}  ·  Enter apply  ·  Esc cancel",
-            app.search_input
-        )
-    } else {
-        "1-0 sections · Tab/Shift-Tab pages · ↑↓/j/k move · / search · c client · s scope · o origin · v status · t transport · C clear search · x clear facets · r refresh · Esc cancel · q quit".to_owned()
-    };
+    let text = footer_text(app);
     frame.render_widget(
         Paragraph::new(text)
             .block(Block::default().borders(Borders::ALL))
@@ -507,6 +551,17 @@ fn draw_footer(frame: &mut Frame<'_>, area: Rect, app: &App) {
             .wrap(Wrap { trim: false }),
         area,
     );
+}
+
+fn footer_text(app: &App) -> String {
+    if app.search_mode {
+        format!(
+            "Search: {}  ·  Enter apply  ·  Esc cancel",
+            app.search_input
+        )
+    } else {
+        "1-0 sections · Tab/Shift-Tab pages · ↑↓/j/k move · / search · c client · s scope · o origin · v status · t transport · C clear search · x clear facets · r refresh · Esc cancel · q quit".to_owned()
+    }
 }
 
 fn kind_glyph(kind: &str) -> &'static str {
@@ -581,5 +636,46 @@ fn client_color(client: &str) -> Color {
         Color::LightYellow
     } else {
         Color::White
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_app() -> App {
+        // The UI helpers only need navigation state. The short-lived scan is
+        // cancelled when the test app is dropped.
+        App::new("definitely-not-installed-skills-cli".into(), None)
+    }
+
+    #[test]
+    fn tabs_wrap_without_hiding_pages() {
+        let app = test_app();
+        let lines = tab_lines(&app, 40);
+        let labels = lines
+            .iter()
+            .flat_map(|line| line.spans.iter())
+            .map(|span| span.content.as_ref())
+            .collect::<String>();
+
+        assert!(
+            lines.len() > 1,
+            "narrow tabs should wrap onto multiple rows"
+        );
+        for page in Page::ALL {
+            assert!(
+                labels.contains(&format!("[{}]", page.key())),
+                "missing {} tab",
+                page.label()
+            );
+        }
+    }
+
+    #[test]
+    fn layout_helpers_grow_for_wrapped_content() {
+        let app = test_app();
+        assert!(header_height(&app, 80) > header_height(&app, 240));
+        assert!(footer_height(&app, 80) > footer_height(&app, 240));
     }
 }
