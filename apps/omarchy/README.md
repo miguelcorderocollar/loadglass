@@ -66,9 +66,9 @@ user install is `$HOME/.local/bin/skills-mcp-visualizer`; set an absolute
 The panel keeps the last complete snapshot visible during refresh and when a
 partial scan or CLI error occurs. The animated spinner and JSONL phase text
 make the scan state visible without inventing a percentage. `presentation`,
-`windowWidth`, `windowHeight`, `popupWidth`, and `popupHeight` can be adjusted
-from plugin settings; dimensions are clamped to safe values for small and
-large displays.
+`windowWidth`, `windowHeight`, `popupWidth`, `popupHeight`, and `timeoutSec`
+can be adjusted from plugin settings; dimensions and the scan budget are
+clamped to safe values for small and large displays.
 
 ## Validate QML
 

@@ -21,6 +21,7 @@
     "defaults": {
       "cliPath": "",
       "refreshIntervalSec": 300,
+      "timeoutSec": 30,
       "presentation": "window",
       "windowWidth": 1100,
       "windowHeight": 760,
@@ -45,6 +46,16 @@
         "max": 3600,
         "step": 30,
         "defaultValue": 300
+      },
+      {
+        "key": "timeoutSec",
+        "type": "integer",
+        "label": "Scan timeout (seconds)",
+        "min": 5,
+        "max": 300,
+        "step": 5,
+        "defaultValue": 30,
+        "description": "Bound each CLI scan so a slow or inaccessible source cannot stall the shell."
       },
       {
         "key": "presentation",

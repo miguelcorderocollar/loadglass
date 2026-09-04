@@ -55,6 +55,8 @@ Panel {
   }
   readonly property int refreshIntervalSec: Math.max(30, Math.min(3600,
     Number(setting("refreshIntervalSec", 300)) || 300))
+  readonly property int timeoutSec: Math.max(5, Math.min(300,
+    Number(setting("timeoutSec", 30)) || 30))
   readonly property var spinnerFrames: ["|", "/", "-", "\\"]
   readonly property string spinner: spinnerFrames[spinnerIndex % spinnerFrames.length]
   readonly property color contentForeground: root.bar ? root.bar.foreground : Color.foreground
@@ -189,7 +191,8 @@ Panel {
     progressMessage = "Starting inventory scan"
     scanning = true
     spinnerTimer.start()
-    scanProcess.command = [root.cliExecutable, "scan", "--format", "json", "--progress", "jsonl"]
+    scanProcess.command = [root.cliExecutable, "scan", "--timeout", root.timeoutSec + "s",
+      "--format", "json", "--progress", "jsonl"]
     scanProcess.running = true
   }
 
@@ -226,6 +229,8 @@ Panel {
         root.processCompletedSnapshot(parsed)
       }
       if (exitCode === 3) lastError = "Partial scan; showing the last complete inventory"
+    } else if (exitCode === 4) {
+      lastError = "Scan timed out; last complete inventory retained"
     } else {
       var detail = stderrText.trim()
       lastError = detail !== "" ? detail.split("\n").slice(-1)[0]
