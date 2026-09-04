@@ -40,3 +40,17 @@ install such as `$HOME/.local/bin/skills-mcp-visualizer`. Ratatui 0.29 is used
 because it supports the repository's Rust 1.85 minimum, and the lockfile pins
 its transitive proc-macro dependencies to Rust-1.85-compatible releases. The
 TUI does not require a graphical desktop, Omarchy, or the macOS app.
+
+## Framework decision
+
+The TUI uses Ratatui because the scanner/core are Rust already: the UI shares
+the workspace's minimum Rust 1.85 toolchain, ships as one native binary, and
+keeps discovery and redaction in the shared crates. Ratatui renders through
+`crossterm`, so the same input and resize path works on Linux terminals, macOS
+Terminal/iTerm2, SSH, and tmux without a JavaScript runtime. OpenTUI remains a
+reasonable alternative for a future TypeScript surface, but would add a
+second language/runtime, packaging path, and contract adapter for this product.
+
+Accessibility is handled through plain text labels, semantic status words, and
+keyboard-first navigation rather than color-only cues; terminal screen-reader
+behavior still depends on the user's terminal emulator.
