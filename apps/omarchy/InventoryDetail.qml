@@ -137,7 +137,6 @@ Item {
           text: "Copy path"
           enabled: detail.modelRoot.selectedRecord !== null
             && detail.displayValue(detail.modelRoot.selectedRecord.path) !== "—"
-          focusable: true
           bordered: true
           foreground: detail.foreground
           fontFamily: detail.fontFamily
@@ -152,7 +151,6 @@ Item {
           text: "Open path"
           enabled: detail.modelRoot.selectedRecord !== null
             && detail.displayValue(detail.modelRoot.selectedRecord.path) !== "—"
-          focusable: true
           bordered: true
           foreground: detail.foreground
           fontFamily: detail.fontFamily

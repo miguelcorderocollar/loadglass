@@ -64,6 +64,10 @@ Item {
         modelRoot.cycleFacet("status")
       } else if (text === "t") {
         modelRoot.cycleFacet("transport")
+      } else if (text === "y" || text === "Y") {
+        modelRoot.copySelectedPath()
+      } else if (text === "e" || text === "E") {
+        modelRoot.openSelectedPath()
       }
     }
 
@@ -110,6 +114,9 @@ Item {
         Text {
           id: footer
           text: "↑/↓ navigate · Enter refresh · / search · c/s/o/v/t facets · x clear · Esc close"
+            + (surface.modelRoot.selectedRecord
+              && String(surface.modelRoot.selectedRecord.path || "") !== ""
+              ? " · y copy path · e open path" : "")
           color: surface.foreground
           opacity: 0.55
           font.family: surface.fontFamily

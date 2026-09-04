@@ -29,7 +29,8 @@ inspector. The centered window measures the header, list, inspector, and key
 help so the selected record is visible by default; the list remains scrollable
 for smaller windows or verbose summaries. Records with a source path also expose
 small copy/open actions; these pass the sanitized path as a direct argument and
-never evaluate it as shell code. Cross-surface rationale lives in
+never evaluate it as shell code. The same actions are available from the panel
+key catcher as `y` (copy) and `e` (open). Cross-surface rationale lives in
 [`docs/design-principles.md`](../../docs/design-principles.md).
 The bar widget uses the transparent `assets/skills-mcp-visualizer.svg` mark: a
 closed book with a four-point sparkle, matching the macOS app artwork while
