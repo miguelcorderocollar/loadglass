@@ -89,6 +89,12 @@ can be adjusted from plugin settings; dimensions and the scan budget are
 clamped to safe values for small and large displays. While a scan is active,
 the panel exposes an explicit Cancel action; cancellation never changes the
 persisted discovery baseline.
+The panel also resolves these inline settings when summoned through Omarchy's
+generic panel loader, so the popup/window choice remains effective for
+panel-only use and when the bar widget is hidden.
+In that panel-only popup case, the surface is centered along the active top bar
+instead of being placed at the screen's top-left corner; bar-triggered popups
+remain anchored to their actual widget.
 
 ## Validate QML
 

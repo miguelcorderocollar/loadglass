@@ -31,17 +31,17 @@ Panel {
   property string pendingSearch: ""
 
   readonly property string presentation: {
-    var configured = String(setting("presentation", "window") || "window").toLowerCase()
+    var configured = String(configuredSetting("presentation", "window") || "window").toLowerCase()
     return configured === "popup" ? "popup" : "window"
   }
   readonly property int windowWidth: Math.max(720, Math.min(1600,
-    Number(setting("windowWidth", 1100)) || 1100))
+    Number(configuredSetting("windowWidth", 1100)) || 1100))
   readonly property int windowHeight: Math.max(560, Math.min(1200,
-    Number(setting("windowHeight", 760)) || 760))
+    Number(configuredSetting("windowHeight", 760)) || 760))
   readonly property int popupWidth: Math.max(560, Math.min(960,
-    Number(setting("popupWidth", 820)) || 820))
+    Number(configuredSetting("popupWidth", 820)) || 820))
   readonly property int popupHeight: Math.max(440, Math.min(900,
-    Number(setting("popupHeight", 640)) || 640))
+    Number(configuredSetting("popupHeight", 640)) || 640))
   readonly property bool hyprlandAvailable:
     String(Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "") !== ""
 
@@ -101,6 +101,35 @@ Panel {
     : lastError !== ""
       ? "Skills & MCP: " + lastError
       : "Skills & MCP Visualizer"
+
+  // The shell injects settings into bar widgets, but its generic panel loader
+  // intentionally injects only the manifest/service. Resolve the same inline
+  // bar entry here so on-demand summons honor presentation and dimension
+  // settings even when the bar widget is hidden or not the active owner.
+  function configuredSetting(name, fallback) {
+    var direct = root.settings ? root.settings[name] : undefined
+    if (direct !== undefined && direct !== null) return direct
+    var config = root.shell ? root.shell.shellConfig : null
+    if (!config || !config.bar || !config.bar.layout) return fallback
+    var sections = ["left", "center", "right"]
+    for (var s = 0; s < sections.length; s++) {
+      var entries = config.bar.layout[sections[s]] || []
+      for (var i = 0; i < entries.length; i++) {
+        var entry = entries[i]
+        if (entry && String(entry.id || "") === root.moduleName
+            && entry[name] !== undefined && entry[name] !== null)
+          return entry[name]
+      }
+    }
+    var plugins = config.plugins || []
+    for (var p = 0; p < plugins.length; p++) {
+      var plugin = plugins[p]
+      if (plugin && String(plugin.id || "") === root.moduleName
+          && plugin[name] !== undefined && plugin[name] !== null)
+        return plugin[name]
+    }
+    return fallback
+  }
   readonly property color contentForeground: root.bar ? root.bar.foreground : Color.foreground
   readonly property color contentBackground: root.bar ? root.bar.background : Color.background
   readonly property string contentFontFamily: root.bar ? root.bar.fontFamily : Style.font.family
@@ -170,6 +199,16 @@ Panel {
     if (root.bar && typeof root.bar.switchPanelFrom === "function")
       return root.bar.switchPanelFrom(root.hostWidget || root, direction)
     return false
+  }
+
+  // Generic panel summons do not have the bar button that normally anchors a
+  // KeyboardPanel. Keep a tiny logical anchor so the popup can still use the
+  // shell's screen-aware positioning instead of falling back to (0, 0).
+  Item {
+    id: popupAnchor
+    width: 1
+    height: 1
+    visible: false
   }
 
   Timer {
@@ -349,9 +388,12 @@ Panel {
 
   KeyboardPanel {
     id: compactPanel
-    anchorItem: root.anchorItem
+    anchorItem: root.anchorItem || popupAnchor
     owner: root.hostWidget || root
-    bar: root.bar
+    bar: root.bar || (root.shell ? root.shell.bar : null)
+    screen: root.anchorItem && root.anchorItem.QsWindow
+      ? root.anchorItem.QsWindow.screen
+      : (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
     open: root.opened && root.presentation === "popup"
     centerOnBar: root.anchorItem === null
     focusTarget: compactSurface.keyCatcher
