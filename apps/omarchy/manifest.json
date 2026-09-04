@@ -26,9 +26,9 @@
       "timeoutSec": 30,
       "presentation": "window",
       "windowWidth": 1100,
-      "windowHeight": 760,
+      "windowHeight": 900,
       "popupWidth": 820,
-      "popupHeight": 640,
+      "popupHeight": 700,
       "notifyNewItems": "off",
       "notifyDiagnostics": "off"
     },
@@ -83,7 +83,7 @@
         "min": 560,
         "max": 1200,
         "step": 20,
-        "defaultValue": 760
+        "defaultValue": 900
       },
       {
         "key": "popupWidth",
@@ -101,7 +101,7 @@
         "min": 440,
         "max": 900,
         "step": 20,
-        "defaultValue": 640
+        "defaultValue": 700
       },
       {
         "key": "notifyNewItems",

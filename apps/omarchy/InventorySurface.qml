@@ -16,9 +16,19 @@ Item {
   readonly property color foreground: modelRoot.contentForeground
   readonly property color background: modelRoot.contentBackground
   readonly property string fontFamily: modelRoot.contentFontFamily
-  readonly property int listHeight: expanded
-    ? Math.max(Style.space(320), height - Style.space(390))
-    : Style.space(248)
+  readonly property int contentSpacing: Style.space(expanded ? 18 : 10)
+  readonly property int contentPadding: expanded ? Style.space(48) : 0
+  // Reserve measured space for the header, inspector, and key-help footer so
+  // the selected record is visible without first scrolling the whole panel.
+  // The list remains independently scrollable when the user chooses a small
+  // window or a verbose summary needs more room.
+  readonly property int listHeight: {
+    if (!expanded) return Style.space(200)
+    var reserved = header.implicitHeight + detail.implicitHeight
+      + footer.implicitHeight + contentPadding + contentSpacing * 3
+    var available = height > 0 ? height - reserved : Style.space(360)
+    return Math.max(Style.space(180), Math.min(Style.space(480), available))
+  }
 
   function setSearch(value) {
     header.setSearch(value)
@@ -66,7 +76,7 @@ Item {
 
       Column {
         width: scrollArea.availableWidth
-        spacing: Style.space(surface.expanded ? 18 : 10)
+        spacing: surface.contentSpacing
 
         InventoryHeader {
           id: header
@@ -89,6 +99,7 @@ Item {
         }
 
         InventoryDetail {
+          id: detail
           width: parent.width
           modelRoot: surface.modelRoot
           foreground: surface.foreground
@@ -97,6 +108,7 @@ Item {
         }
 
         Text {
+          id: footer
           text: "↑/↓ navigate · Enter refresh · / search · c/s/o/v/t facets · x clear · Esc close"
           color: surface.foreground
           opacity: 0.55

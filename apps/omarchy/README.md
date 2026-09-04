@@ -6,7 +6,7 @@ inventory surface. Discovery, parsing, redaction, and schema validation remain
 owned by the CLI.
 
 The plugin is intentionally read-only: scan, progress, search, kind and facet
-filtering, counts, status, and redacted source details. It does not execute
+filtering, status, and redacted source details. It does not execute
 discovered MCP commands, contact MCP endpoints, mutate configs, or send
 notifications. The default presentation is a spacious, centered, resizable
 `FloatingWindow`; the manifest also exposes an anchored popup mode for users
@@ -22,6 +22,13 @@ state, `Panel.qml` owns presentation and filtering state, and
 `InventorySurface.qml` composes the reusable `InventoryHeader.qml`,
 `InventoryList.qml`, and `InventoryDetail.qml` views. This keeps the popup and
 centered window aligned while making visual changes local to one component.
+The browse surface is deliberately list-first: aggregate record totals and
+dashboard cards are omitted, while the selected item keeps explicit client,
+scope, origin, workspace, transport, status, path, and summary evidence in the
+inspector. The centered window measures the header, list, inspector, and key
+help so the selected record is visible by default; the list remains scrollable
+for smaller windows or verbose summaries. Cross-surface rationale lives in
+[`docs/design-principles.md`](../../docs/design-principles.md).
 The bar widget uses the transparent `assets/skills-mcp-visualizer.svg` mark: a
 closed book with a four-point sparkle, matching the macOS app artwork while
 letting Omarchy tint it with the active bar foreground color.
