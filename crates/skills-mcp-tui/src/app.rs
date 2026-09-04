@@ -1,5 +1,5 @@
 use crate::model::{
-    Facet, Filters, KindFilter, Page, Row, cycle_facet, filter_rows, rows_for, rows_for_page,
+    Facet, Filters, KindFilter, Page, Row, cycle_facet, filter_rows, rows_for_page,
 };
 use crate::runner::{ScanEvent, ScanHandle, ScanResult, spawn_scan};
 use inventory_core::InventorySnapshot;
@@ -166,13 +166,11 @@ impl App {
         self.selected = self.selected.min(self.visible_rows.len().saturating_sub(1));
     }
 
-    fn facet_rows(&self) -> Vec<Row> {
-        self.snapshot.as_ref().map(rows_for).unwrap_or_default()
-    }
-
     pub fn cycle_facet(&mut self, facet: Facet) {
-        let rows = self.facet_rows();
-        cycle_facet(&rows, &mut self.filters, facet);
+        // Offer values from the current page, so cycling Client on Skills
+        // cannot select a client that only exists on another page and leave
+        // the user with an unexplained empty result set.
+        cycle_facet(&self.all_rows, &mut self.filters, facet);
         self.selected = 0;
         self.rebuild_rows();
     }
