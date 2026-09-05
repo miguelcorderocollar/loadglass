@@ -94,6 +94,7 @@ struct PluginBrowserView: View {
                 origin: originBinding,
                 marketplace: marketplaceBinding,
                 capability: capabilityBinding,
+                activeClients: store.snapshot.activeClients,
                 marketplaceNames: marketplaceNames,
                 showCatalogEntries: $showCatalogEntries,
                 installedPluginCount: installedPluginCount,
@@ -279,6 +280,7 @@ private struct PluginFilterBar: View {
     @Binding var origin: InventoryOriginFilter?
     @Binding var marketplace: String?
     @Binding var capability: PluginCapability?
+    let activeClients: [AgentClient]
     let marketplaceNames: [String]
     @Binding var showCatalogEntries: Bool
     let installedPluginCount: Int
@@ -298,7 +300,7 @@ private struct PluginFilterBar: View {
                 Picker("Client", selection: $client) {
                     Text("All clients").tag(AgentClient?.none)
                     Divider()
-                    ForEach(store.snapshot.activeClients) { client in
+                    ForEach(activeClients) { client in
                         Text(client.rawValue).tag(AgentClient?.some(client))
                     }
                 }
