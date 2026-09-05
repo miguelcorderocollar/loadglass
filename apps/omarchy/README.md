@@ -22,6 +22,12 @@ state, `Panel.qml` owns presentation and filtering state, and
 `InventorySurface.qml` composes the reusable `InventoryHeader.qml`,
 `InventoryList.qml`, and `InventoryDetail.qml` views. This keeps the popup and
 centered window aligned while making visual changes local to one component.
+Browse search and filters are persisted by the shared panel owner, but only
+for the configured `browseStateRetention` window. It defaults to one minute,
+so quickly reopening either presentation keeps the latest browse context while
+stale state returns to defaults. The header shows the last restore decision and
+age as a small diagnostic; choose `always` or `never` in the plugin settings
+when a different policy is preferred.
 The browse surface is deliberately list-first: aggregate record totals and
 dashboard cards are omitted, while the selected item keeps explicit client,
 scope, origin, workspace, transport, status, path, and summary evidence in the
@@ -113,6 +119,9 @@ panel-only use and when the bar widget is hidden.
 In that panel-only popup case, the surface is centered along the active top bar
 instead of being placed at the screen's top-left corner; bar-triggered popups
 remain anchored to their actual widget.
+The browse-state retention setting is resolved through the same manifest and
+inline settings path, so it applies consistently to both the anchored popup and
+centered window.
 
 ## Validate QML
 

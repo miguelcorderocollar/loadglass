@@ -29,6 +29,7 @@
       "windowHeight": 900,
       "popupWidth": 820,
       "popupHeight": 700,
+      "browseStateRetention": "1 minute",
       "notifyNewItems": "off",
       "notifyDiagnostics": "off"
     },
@@ -102,6 +103,14 @@
         "max": 900,
         "step": 20,
         "defaultValue": 700
+      },
+      {
+        "key": "browseStateRetention",
+        "type": "enum",
+        "label": "Browse-state retention",
+        "options": ["1 minute", "5 minutes", "15 minutes", "always", "never"],
+        "defaultValue": "1 minute",
+        "description": "Restore the last search and filters when the panel is reopened within this window; expired state starts from defaults."
       },
       {
         "key": "notifyNewItems",

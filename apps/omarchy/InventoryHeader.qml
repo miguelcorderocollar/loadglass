@@ -55,6 +55,8 @@ Column {
     return selection + (help !== "" ? " " + help : "")
   }
 
+  Component.onCompleted: searchInput.text = String(modelRoot.searchText || "")
+
   PanelHero {
     width: parent.width
     title: "Skills & MCP Visualizer"
@@ -181,6 +183,17 @@ Column {
     }
   }
 
+  Text {
+    width: parent.width
+    visible: modelRoot.browseStateDebugText !== ""
+    text: modelRoot.browseStateDebugText
+    color: header.foreground
+    opacity: 0.5
+    font.family: header.fontFamily
+    font.pixelSize: Style.font.caption
+    elide: Text.ElideRight
+  }
+
   BorderSurface {
     width: parent.width
     implicitHeight: Style.space(38)
@@ -213,6 +226,7 @@ Column {
       onTextChanged: {
         modelRoot.searchText = text
         modelRoot.selectedIndex = 0
+        modelRoot.touchBrowseState()
       }
       Keys.onEscapePressed: {
         modelRoot.clearSearch()

@@ -280,6 +280,7 @@ Item {
         anchors.fill: parent
         onClicked: {
           inventoryList.modelRoot.selectedIndex = index
+          inventoryList.modelRoot.touchBrowseState()
           if (inventoryList.keyCatcher) inventoryList.keyCatcher.forceActiveFocus()
         }
       }

@@ -5,8 +5,9 @@ import qs.Commons
 import qs.Ui
 
 // Presentation-only panel. Scanning, scheduling, snapshot retention, and
-// discovery notifications live in Service.qml; this file only maps that state
-// into the browse/filter/detail surface and the two window presentations.
+// discovery notifications live in Service.qml; this file maps that state into
+// the browse/filter/detail surface and the two window presentations. Browse
+// state is persisted here because this is the shared owner for both surfaces.
 Panel {
   id: root
   moduleName: "miguelcorderocollar.skills-mcp-visualizer"
@@ -18,14 +19,16 @@ Panel {
   property var shell: null
   property var service: null
   property string omarchyPath: Quickshell.env("OMARCHY_PATH") || ""
-  property string searchText: ""
-  property string kindFilter: "all"
-  property string clientFilter: ""
-  property string scopeFilter: ""
-  property string originFilter: ""
-  property string statusFilter: ""
-  property string transportFilter: ""
+  property alias searchText: browsePersisted.searchText
+  property alias kindFilter: browsePersisted.kindFilter
+  property alias clientFilter: browsePersisted.clientFilter
+  property alias scopeFilter: browsePersisted.scopeFilter
+  property alias originFilter: browsePersisted.originFilter
+  property alias statusFilter: browsePersisted.statusFilter
+  property alias transportFilter: browsePersisted.transportFilter
   property int selectedIndex: 0
+  property string browseStateDecision: "defaults"
+  property double browseStateDecisionAgeMs: -1
   property bool windowRuleReady: false
   property bool pendingOpen: false
   property string pendingSearch: ""
@@ -48,6 +51,23 @@ Panel {
     Number(configuredSetting("popupWidth", 820)) || 820))
   readonly property int popupHeight: Math.max(440, Math.min(900,
     Number(configuredSetting("popupHeight", 700)) || 700))
+  readonly property string browseStateRetention: {
+    var configured = String(configuredSetting("browseStateRetention", "1 minute") || "")
+      .toLowerCase().trim()
+    if (configured === "never") return "never"
+    if (configured === "always") return "always"
+    if (configured === "5 minutes") return "5 minutes"
+    if (configured === "15 minutes") return "15 minutes"
+    return "1 minute"
+  }
+  readonly property string browseStateDebugText: {
+    if (browseStateDecision === "defaults")
+      return "Browse state: defaults (no prior activity)"
+    var reason = browseStateDecision === "reset" && browseStateRetention === "never"
+      ? " (restoration disabled)" : ""
+    return "Browse state: " + browseStateDecision + " · last used "
+      + formatBrowseStateAge(browseStateDecisionAgeMs) + " ago" + reason
+  }
   readonly property bool hyprlandAvailable:
     String(Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "") !== ""
   readonly property var externalService: service
@@ -55,6 +75,23 @@ Panel {
       ? root.shell.serviceFor(root.moduleName) : null)
     || (root.bar && root.bar.shell && typeof root.bar.shell.serviceFor === "function"
       ? root.bar.shell.serviceFor(root.moduleName) : null)
+
+  // PersistentProperties survives QML reloads and backs the browse state on
+  // disk. The timestamp is refreshed on every browse interaction and checked
+  // when the panel is summoned, so a hidden keep-loaded panel does not keep
+  // stale filters forever.
+  PersistentProperties {
+    id: browsePersisted
+    reloadableId: "miguelcorderocollar.skills-mcp-visualizer-browse-state"
+    property string searchText: ""
+    property string kindFilter: "all"
+    property string clientFilter: ""
+    property string scopeFilter: ""
+    property string originFilter: ""
+    property string statusFilter: ""
+    property string transportFilter: ""
+    property double lastActivityAtMs: 0
+  }
 
   // A standalone panel still works when loaded outside the normal shell host
   // (for example during plugin development). In the real shell this fallback
@@ -132,6 +169,64 @@ Panel {
         return plugin[name]
     }
     return fallback
+  }
+
+  function browseStateRetentionMs(value) {
+    switch (String(value || "").toLowerCase().trim()) {
+    case "never": return 0
+    case "always": return -1
+    case "5 minutes": return 5 * 60 * 1000
+    case "15 minutes": return 15 * 60 * 1000
+    default: return 60 * 1000
+    }
+  }
+
+  function formatBrowseStateAge(ageMs) {
+    var age = Number(ageMs)
+    if (!isFinite(age) || age < 1000) return "less than a second"
+    var seconds = Math.floor(age / 1000)
+    if (seconds < 60) return seconds + (seconds === 1 ? " second" : " seconds")
+    var minutes = Math.floor(seconds / 60)
+    if (minutes < 60) return minutes + (minutes === 1 ? " minute" : " minutes")
+    var hours = Math.floor(minutes / 60)
+    return hours + (hours === 1 ? " hour" : " hours")
+  }
+
+  function resetBrowseState() {
+    root.searchText = ""
+    root.kindFilter = "all"
+    root.clientFilter = ""
+    root.scopeFilter = ""
+    root.originFilter = ""
+    root.statusFilter = ""
+    root.transportFilter = ""
+    root.selectedIndex = 0
+  }
+
+  function touchBrowseState() {
+    browsePersisted.lastActivityAtMs = Date.now()
+  }
+
+  function restoreBrowseStateIfNeeded() {
+    var nowMs = Date.now()
+    var lastActivityMs = Number(browsePersisted.lastActivityAtMs)
+    var hasTimestamp = isFinite(lastActivityMs) && lastActivityMs > 0
+    if (!hasTimestamp) {
+      root.browseStateDecision = "defaults"
+      root.browseStateDecisionAgeMs = -1
+      root.resetBrowseState()
+    } else {
+      var ageMs = Math.max(0, nowMs - lastActivityMs)
+      var retentionMs = root.browseStateRetentionMs(root.browseStateRetention)
+      root.browseStateDecisionAgeMs = ageMs
+      if (retentionMs < 0 || (retentionMs > 0 && ageMs < retentionMs)) {
+        root.browseStateDecision = "retained"
+      } else {
+        root.browseStateDecision = "reset"
+        root.resetBrowseState()
+      }
+    }
+    browsePersisted.lastActivityAtMs = nowMs
   }
 
   function anchorScreen() {
@@ -233,13 +328,16 @@ Panel {
   }
 
   function showPanel(requestedSearch) {
+    root.restoreBrowseStateIfNeeded()
+    if (requestedSearch !== "") {
+      root.searchText = requestedSearch
+      root.touchBrowseState()
+    }
     root.controller.show()
     root.refresh()
     Qt.callLater(function() {
-      if (requestedSearch !== "") {
-        compactSurface.setSearch(requestedSearch)
-        windowContent.setSearch(requestedSearch)
-      }
+      compactSurface.setSearch(root.searchText)
+      windowContent.setSearch(root.searchText)
       if (compactSurface.visible) compactSurface.keyCatcher.forceActiveFocus()
       if (windowSurface.visible) windowContent.keyCatcher.forceActiveFocus()
     })
@@ -466,7 +564,11 @@ Panel {
   function cycleFacet(facet) {
     var values = facetValues(facet)
     var property = facet + "Filter"
-    if (values.length === 0) { root[property] = ""; return }
+    if (values.length === 0) {
+      root[property] = ""
+      root.touchBrowseState()
+      return
+    }
     var current = String(root[property] || "").toLowerCase()
     var index = -1
     for (var i = 0; i < values.length; i++) {
@@ -474,6 +576,7 @@ Panel {
     }
     root[property] = index >= 0 && index + 1 < values.length ? values[index + 1] : index < 0 ? values[0] : ""
     selectedIndex = 0
+    root.touchBrowseState()
   }
 
   function cycleKind() {
@@ -481,6 +584,7 @@ Panel {
     var index = kinds.indexOf(kindFilter)
     kindFilter = kinds[(index + 1) % kinds.length]
     selectedIndex = 0
+    root.touchBrowseState()
   }
 
   function moveSelection(delta) {
@@ -490,6 +594,7 @@ Panel {
     }
     selectedIndex = Math.max(0, Math.min(visibleRecords.length - 1,
       selectedIndex + Number(delta || 0)))
+    root.touchBrowseState()
   }
 
   function clearSearch() {
@@ -497,6 +602,7 @@ Panel {
     compactSurface.setSearch("")
     windowContent.setSearch("")
     selectedIndex = 0
+    root.touchBrowseState()
   }
 
   function clearFilters() {
