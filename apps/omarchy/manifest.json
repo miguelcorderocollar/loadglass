@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "id": "miguelcorderocollar.skills-mcp-visualizer",
+  "name": "Skills & MCP Visualizer",
+  "version": "0.1.0",
+  "author": "Miguel Cordero Collar",
+  "license": "Apache-2.0",
+  "description": "Read-only inventory of agent skills, MCP servers, plugins, marketplaces, and diagnostics.",
+  "kinds": ["service", "bar-widget", "panel"],
+  "activation": "on-demand",
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml",
+    "panel": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Skills & MCP",
+    "description": "Compact inventory status with a searchable details panel.",
+    "category": "Developer Tools",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "cliPath": "",
+      "refreshIntervalSec": 300,
+      "timeoutSec": 30,
+      "presentation": "window",
+      "windowWidth": 1100,
+      "windowHeight": 900,
+      "popupWidth": 820,
+      "popupHeight": 700,
+      "browseStateRetention": "1 minute",
+      "defaultEvidence": "important",
+      "notifyNewItems": "off",
+      "notifyDiagnostics": "off"
+    },
+    "schema": [
+      {
+        "key": "cliPath",
+        "type": "path",
+        "label": "CLI path",
+        "defaultValue": "",
+        "description": "Optional absolute path to skills-mcp-visualizer; otherwise PATH is used."
+      },
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "min": 30,
+        "max": 3600,
+        "step": 30,
+        "defaultValue": 300
+      },
+      {
+        "key": "timeoutSec",
+        "type": "integer",
+        "label": "Scan timeout (seconds)",
+        "min": 5,
+        "max": 300,
+        "step": 5,
+        "defaultValue": 30,
+        "description": "Bound each CLI scan so a slow or inaccessible source cannot stall the shell."
+      },
+      {
+        "key": "presentation",
+        "type": "enum",
+        "label": "Presentation",
+        "options": ["window", "popup"],
+        "defaultValue": "window",
+        "description": "Use a centered resizable window by default, or an anchored bar popup for a denser surface."
+      },
+      {
+        "key": "windowWidth",
+        "type": "integer",
+        "label": "Window width",
+        "min": 720,
+        "max": 1600,
+        "step": 20,
+        "defaultValue": 1100
+      },
+      {
+        "key": "windowHeight",
+        "type": "integer",
+        "label": "Window height",
+        "min": 560,
+        "max": 1200,
+        "step": 20,
+        "defaultValue": 900
+      },
+      {
+        "key": "popupWidth",
+        "type": "integer",
+        "label": "Popup width",
+        "min": 560,
+        "max": 960,
+        "step": 20,
+        "defaultValue": 820
+      },
+      {
+        "key": "popupHeight",
+        "type": "integer",
+        "label": "Popup height",
+        "min": 440,
+        "max": 900,
+        "step": 20,
+        "defaultValue": 700
+      },
+      {
+        "key": "browseStateRetention",
+        "type": "enum",
+        "label": "Browse-state retention",
+        "options": ["1 minute", "5 minutes", "15 minutes", "always", "never"],
+        "defaultValue": "1 minute",
+        "description": "Restore the last search and filters when the panel is reopened within this window; expired state starts from defaults."
+      },
+      {
+        "key": "defaultEvidence",
+        "type": "enum",
+        "label": "Default evidence view",
+        "options": ["important", "all"],
+        "defaultValue": "important",
+        "description": "Start with actionable user and workspace items, or show every local source and catalog record. The full snapshot is always retained."
+      },
+      {
+        "key": "notifyNewItems",
+        "type": "enum",
+        "label": "New item notifications",
+        "options": ["off", "on"],
+        "defaultValue": "off",
+        "description": "Opt in to one coalesced notification when a complete scan finds new skills or MCP servers."
+      },
+      {
+        "key": "notifyDiagnostics",
+        "type": "enum",
+        "label": "Diagnostic notifications",
+        "options": ["off", "on"],
+        "defaultValue": "off",
+        "description": "Opt in to one coalesced notification when a complete scan finds new diagnostics."
+      }
+    ]
+  }
+}

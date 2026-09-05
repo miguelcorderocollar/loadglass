@@ -52,12 +52,19 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
             completed: Some(0),
         },
     );
+    if should_stop(&walk) {
+        emit_cancelled(&walk);
+        return Err(ScanError::Cancelled);
+    }
     for (index, spec) in specs.iter().enumerate() {
         if should_stop(&walk) {
             emit_cancelled(&walk);
             return Err(ScanError::Cancelled);
         }
         let status = source_status(&spec.path);
+        if status == "missing" {
+            continue;
+        }
         let canonical = fs::canonicalize(&spec.path)
             .ok()
             .map(|p| p.display().to_string());

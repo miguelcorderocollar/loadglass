@@ -20,7 +20,7 @@ enum AgentClient: String, CaseIterable, Codable, Identifiable, Hashable, Sendabl
         case .codex: "bolt.horizontal.circle"
         case .cursor: "cursorarrow.rays"
         case .opencode: "terminal"
-        case .cowork: "person.3"
+        case .cowork: "sparkles"
         }
     }
 
@@ -714,12 +714,14 @@ struct InventorySnapshot: Sendable {
     var uniqueSkillCount: Int { Set(skills.map(\.name)).count }
     var uniqueMCPCount: Int { Set(mcps.map(\.name)).count }
     var activeClients: [AgentClient] {
-        AgentClient.allCases.filter { client in
-            skills.contains(where: { $0.supports(client) })
-                || mcps.contains(where: { $0.client == client })
-                || plugins.contains(where: { $0.supports(client) })
-                || marketplaces.contains(where: { $0.client == client })
-        }
+        let observedClients = Set(
+            skills.map(\.primaryClient)
+                + mcps.map(\.client)
+                + plugins.map(\.primaryClient)
+                + marketplaces.map(\.client)
+                + diagnostics.compactMap(\.client)
+        )
+        return AgentClient.allCases.filter(observedClients.contains)
     }
 
     var invalidCount: Int {

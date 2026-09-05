@@ -41,7 +41,7 @@ struct MCPBrowserView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                InventoryFilterBar(client: $clientFilter, scope: scopeBinding, favoritesOnly: $favoritesOnly, origin: originBinding, riskOnly: $riskOnly)
+                InventoryFilterBar(client: $clientFilter, scope: scopeBinding, favoritesOnly: $favoritesOnly, availableClients: store.snapshot.activeClients, origin: originBinding, riskOnly: $riskOnly)
                 List(selection: $selectedMCPID) {
                     ForEach(items) { item in
                         MCPRow(item: item, favorite: store.isFavorite(item))
@@ -67,6 +67,11 @@ struct MCPBrowserView: View {
         }
         .searchable(text: $search, prompt: "Search MCP servers")
         .navigationTitle("MCP Servers (\(store.snapshot.mcps.count))")
+        .onChange(of: store.snapshot.activeClients) { _, clients in
+            if let clientFilter, !clients.contains(clientFilter) {
+                self.clientFilter = nil
+            }
+        }
     }
 
     private var selectedMCP: MCPItem? {

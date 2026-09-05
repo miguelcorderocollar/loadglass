@@ -178,22 +178,37 @@ mod tests {
     #[test]
     fn source_resolution_honors_xdg_and_copilot_lists() {
         let root = std::env::temp_dir().join("skills-mcp-resolution-test");
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home/.config/opencode/skills")).unwrap();
+        create_dir_all(root.join("one")).unwrap();
+        create_dir_all(root.join("two")).unwrap();
         let mut c = context(&root);
-        c.env
-            .insert("COPILOT_SKILLS_DIRS".into(), "/one,/two".into());
+        c.env.insert(
+            "COPILOT_SKILLS_DIRS".into(),
+            format!(
+                "{},{}",
+                root.join("one").display(),
+                root.join("two").display()
+            ),
+        );
         let options = ScanOptions::new(c);
         let sources = discover_sources(&options);
-        assert!(sources.iter().any(|s| s.path == Path::new("/one")));
+        assert!(sources.iter().any(|s| s.path == root.join("one")));
         assert!(
             sources
                 .iter()
                 .any(|s| s.path.ends_with(".config/opencode/skills"))
         );
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
     fn source_resolution_includes_macos_vscode_location() {
         let root = std::env::temp_dir().join("skills-mcp-macos-resolution-test");
+        let _ = fs::remove_dir_all(&root);
+        let mcp_path = root.join("home/Library/Application Support/Code/User/mcp.json");
+        create_dir_all(mcp_path.parent().unwrap()).unwrap();
+        write(&mcp_path, "{}").unwrap();
         let mut c = context(&root);
         c.os = "macos".into();
         let sources = discover_sources(&ScanOptions::new(c));
@@ -202,6 +217,7 @@ mod tests {
                 .path
                 .ends_with("Library/Application Support/Code/User/mcp.json")
         }));
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
@@ -209,6 +225,11 @@ mod tests {
         let root = std::env::temp_dir().join("skills-mcp-profile-resolution-test");
         let _ = fs::remove_dir_all(&root);
         create_dir_all(root.join("home/.config/Code/User/profiles/Profile One")).unwrap();
+        write(
+            root.join("home/.config/Code/User/profiles/Profile One/mcp.json"),
+            "{}",
+        )
+        .unwrap();
         let context = context(&root);
         let sources = discover_sources(&ScanOptions::new(context));
         assert!(
@@ -225,6 +246,8 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         create_dir_all(root.join("workspace/project/deep")).unwrap();
         create_dir_all(root.join("workspace/project/.git")).unwrap();
+        create_dir_all(root.join("workspace/project/.codex/skills")).unwrap();
+        create_dir_all(root.join("workspace/project/deep/.codex/skills")).unwrap();
         let mut c = context(&root);
         c.cwd = root.join("workspace/project/deep");
         let sources = discover_sources(&ScanOptions::new(c));
@@ -238,6 +261,101 @@ mod tests {
                 .iter()
                 .any(|source| source.path == root.join("workspace/project/deep/.codex/skills"))
         );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn missing_source_candidates_are_not_returned() {
+        let root = std::env::temp_dir().join("skills-mcp-missing-source-test");
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home")).unwrap();
+        create_dir_all(root.join("workspace")).unwrap();
+        let mut options = ScanOptions::new(context(&root));
+        options.workspaces = vec![root.join("workspace")];
+
+        let sources = discover_sources(&options);
+        assert!(sources.iter().all(|source| source.path.exists()));
+        assert!(!sources.iter().any(|source| source.client == "cowork"));
+
+        let snapshot = scan(options).unwrap();
+        assert!(
+            snapshot
+                .sources
+                .iter()
+                .all(|source| source.status != "missing")
+        );
+        assert!(
+            !snapshot
+                .sources
+                .iter()
+                .any(|source| source.client == "cowork")
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn shared_skill_roots_are_neutral_and_show_all_supported_clients() {
+        let root = std::env::temp_dir().join("skills-mcp-shared-skill-test");
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home/.agents/skills/unslop")).unwrap();
+        create_dir_all(root.join("home/.cloud/skills/cloud")).unwrap();
+        write(
+            root.join("home/.agents/skills/unslop/SKILL.md"),
+            "---\nname: unSlop\ndescription: Shared writing guidance\n---\n",
+        )
+        .unwrap();
+        write(
+            root.join("home/.cloud/skills/cloud/SKILL.md"),
+            "---\nname: Cloud\ndescription: Shared cloud guidance\n---\n",
+        )
+        .unwrap();
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let unslop = snapshot
+            .skills
+            .iter()
+            .find(|skill| skill.name == "unSlop")
+            .unwrap();
+        assert_eq!(unslop.primary_client, "shared");
+        assert_eq!(unslop.origin, "shared");
+        assert_eq!(unslop.scope, "global");
+        assert_eq!(unslop.workspace_name, None);
+        assert_eq!(
+            unslop.compatible_clients,
+            vec!["claude", "codex", "copilot", "cursor", "opencode", "vscode"]
+        );
+        assert!(
+            snapshot
+                .skills
+                .iter()
+                .all(|skill| skill.workspace_name.is_none())
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn explicit_repository_keeps_workspace_name_for_shared_skills() {
+        let root = std::env::temp_dir().join("skills-mcp-explicit-workspace-test");
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home")).unwrap();
+        create_dir_all(root.join("workspace/.git")).unwrap();
+        create_dir_all(root.join("workspace/.agents/skills/shared")).unwrap();
+        write(
+            root.join("workspace/.agents/skills/shared/SKILL.md"),
+            "---\nname: Shared Workspace\n---\n",
+        )
+        .unwrap();
+        let mut options = ScanOptions::new(context(&root));
+        options.include_global = false;
+        options.workspaces = vec![root.join("workspace")];
+        let snapshot = scan(options).unwrap();
+        let skill = snapshot
+            .skills
+            .iter()
+            .find(|skill| skill.name == "Shared Workspace")
+            .unwrap();
+        assert_eq!(skill.primary_client, "shared");
+        assert_eq!(skill.scope, "workspace");
+        assert_eq!(skill.workspace_name.as_deref(), Some("workspace"));
         let _ = fs::remove_dir_all(root);
     }
 

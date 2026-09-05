@@ -94,6 +94,7 @@ struct PluginBrowserView: View {
                 origin: originBinding,
                 marketplace: marketplaceBinding,
                 capability: capabilityBinding,
+                activeClients: store.snapshot.activeClients,
                 marketplaceNames: marketplaceNames,
                 showCatalogEntries: $showCatalogEntries,
                 installedPluginCount: installedPluginCount,
@@ -154,6 +155,10 @@ struct PluginBrowserView: View {
         .onChange(of: modeRaw) { _, newValue in
             if newValue == PluginBrowserMode.plugins.rawValue { selectedMarketplaceID = nil }
             if newValue == PluginBrowserMode.marketplaces.rawValue { selectedPluginID = nil }
+        }
+        .onChange(of: store.snapshot.activeClients) { _, clients in
+            guard let selected = AgentClient(rawValue: clientRaw), !clients.contains(selected) else { return }
+            clientRaw = ""
         }
     }
 
@@ -275,6 +280,7 @@ private struct PluginFilterBar: View {
     @Binding var origin: InventoryOriginFilter?
     @Binding var marketplace: String?
     @Binding var capability: PluginCapability?
+    let activeClients: [AgentClient]
     let marketplaceNames: [String]
     @Binding var showCatalogEntries: Bool
     let installedPluginCount: Int
@@ -294,7 +300,7 @@ private struct PluginFilterBar: View {
                 Picker("Client", selection: $client) {
                     Text("All clients").tag(AgentClient?.none)
                     Divider()
-                    ForEach(AgentClient.allCases) { client in
+                    ForEach(activeClients) { client in
                         Text(client.rawValue).tag(AgentClient?.some(client))
                     }
                 }

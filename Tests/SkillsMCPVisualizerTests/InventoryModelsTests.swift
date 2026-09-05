@@ -45,7 +45,28 @@ private final class ScanProgressGate: @unchecked Sendable {
 
     #expect(snapshot.uniqueSkillCount == 2)
     #expect(snapshot.uniqueMCPCount == 1)
-    #expect(snapshot.activeClients == [.claude, .codex, .cursor, .opencode])
+    #expect(snapshot.activeClients == [.claude, .codex, .cursor])
+}
+
+@Test func snapshotActiveClientsIgnoreCompatibilityOnlyEvidence() {
+    let snapshot = InventorySnapshot(
+        scannedAt: .now,
+        skills: [
+            SkillItem(
+                name: "shared",
+                summary: "Shared skill",
+                primaryClient: .codex,
+                compatibleClients: [.cowork, .cursor],
+                scope: .global,
+                path: "/tmp/shared/SKILL.md"
+            )
+        ],
+        mcps: [],
+        diagnostics: [],
+        scannedSources: 1
+    )
+
+    #expect(snapshot.activeClients == [.codex])
 }
 
 @Test func skillSeparatesPrimaryAndCompatibleClients() {
@@ -67,7 +88,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func coworkIsAFirstClassInventoryClient() {
     #expect(AgentClient.allCases.contains(.cowork))
-    #expect(AgentClient.cowork.symbolName == "person.3")
+    #expect(AgentClient.cowork.symbolName == "sparkles")
 }
 
 @Test func workspacePersistenceDefaultsOlderRecordsToAllClients() throws {

@@ -39,6 +39,9 @@ The initial terminal surface is available as a separate binary:
 cargo run -p skills-mcp-visualizer-tui -- --cli skills-mcp-visualizer
 ```
 
+The Omarchy Quattro surface lives in [apps/omarchy](apps/omarchy) and is
+validated with `omarchy plugin validate` plus `qmllint` on an Omarchy host.
+
 To launch the debug build:
 
 ```sh

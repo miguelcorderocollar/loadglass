@@ -25,7 +25,7 @@ fn main() {
 }
 
 #[cfg(test)]
-use inventory_core::InventorySnapshot;
+use inventory_core::{InventorySnapshot, SourceRecord};
 #[cfg(test)]
 use query::{QueryRecord, filter_snapshot, matches_record};
 
@@ -101,5 +101,76 @@ mod tests {
                 search_fields: &["shared skill"],
             },
         ));
+    }
+
+    #[test]
+    fn query_drops_missing_sources_from_legacy_snapshots() {
+        let cli = Cli::try_parse_from(["skills-mcp-visualizer", "query", "--kind", "sources"])
+            .expect("query arguments should parse");
+        let Command::Query(args) = cli.command else {
+            panic!("expected query command");
+        };
+        let mut snapshot: InventorySnapshot = serde_json::from_str(
+            r#"{
+              "schemaVersion": 3,
+              "producer": {"name":"skills-mcp","version":"0.1.0","os":"linux","arch":"x86_64"},
+              "scan": {"status":"complete","startedAt":"2026-01-01T00:00:00Z","completedAt":"2026-01-01T00:00:01Z","cwd":"/tmp","workspaces":[],"limits":{"maxFileBytes":2000000,"maxEntriesPerSource":20000,"maxDepth":16,"timeoutMs":30000},"scannedSources":0},
+              "sources": [], "skills": [], "mcps": [], "plugins": [], "marketplaces": [], "diagnostics": []
+            }"#,
+        )
+        .expect("empty test snapshot should decode");
+        snapshot.sources.push(SourceRecord {
+            id: "missing-source".into(),
+            client: "cowork".into(),
+            scope: "workspace".into(),
+            origin: "plugin".into(),
+            kind: "skill".into(),
+            path: "/missing/Cowork/skills".into(),
+            canonical_path: None,
+            workspace_name: Some("demo".into()),
+            source_precedence: 0,
+            status: "missing".into(),
+            hint: Some("cowork workspace skills".into()),
+        });
+
+        filter_snapshot(&mut snapshot, &args);
+
+        assert!(snapshot.sources.is_empty());
+    }
+
+    #[test]
+    fn query_client_filter_matches_each_compatible_client_from_snapshot() {
+        let cli = Cli::try_parse_from([
+            "skills-mcp-visualizer",
+            "query",
+            "--kind",
+            "skills",
+            "--client",
+            "claude",
+        ])
+        .expect("query arguments should parse");
+        let Command::Query(args) = cli.command else {
+            panic!("expected query command");
+        };
+        let mut snapshot: InventorySnapshot = serde_json::from_str(
+            r#"{
+              "schemaVersion": 3,
+              "producer": {"name":"skills-mcp","version":"0.1.0","os":"linux","arch":"x86_64"},
+              "scan": {"status":"complete","startedAt":"2026-01-01T00:00:00Z","completedAt":"2026-01-01T00:00:01Z","cwd":"/tmp","workspaces":[],"limits":{"maxFileBytes":2000000,"maxEntriesPerSource":20000,"maxDepth":16,"timeoutMs":30000},"scannedSources":1},
+              "sources": [],
+              "skills": [{"id":"skill-shared","name":"Shared Skill","summary":"A shared skill","primaryClient":"shared","compatibleClients":["claude","codex","copilot","cursor","opencode","vscode"],"scope":"global","status":"available","path":"/tmp/SKILL.md","canonicalPath":"/tmp/SKILL.md","isSymlink":false,"origin":"shared","sourcePrecedence":100,"fingerprint":"skill-fingerprint"}],
+              "mcps": [],
+              "plugins": [],
+              "marketplaces": [],
+              "diagnostics": []
+            }"#,
+        )
+        .expect("test snapshot should decode");
+
+        filter_snapshot(&mut snapshot, &args);
+
+        assert_eq!(snapshot.skills.len(), 1);
+        assert_eq!(snapshot.skills[0].primary_client, "shared");
+        assert_eq!(snapshot.skills[0].compatible_clients.len(), 6);
     }
 }

@@ -13,3 +13,10 @@
 - Keep the shared Rust CLI and snapshot contract as the source of truth for every surface. Use `[CLI]` for core changes and `[CROSS-SURFACE]` when a CLI contract change affects multiple consumers; use `[MACOS]`, `[OMARCHY]`, `[TUI]`, or `[RAYCAST]` for surface-specific work.
 - New discovery or network work must preserve the repository defaults: read-only, bounded, redacted, and offline unless explicit opt-in is designed. Issues must describe visible progress, partial results, cancellation, and actionable errors for multi-step operations.
 - Do not include credentials, tokens, private URLs, raw configuration, or unredacted local paths in GitHub issues, pull requests, fixtures, or logs.
+
+## Parallel sub-agents
+
+- Use parallel sub-agents only for work that can proceed independently without shared mutable state or ordering dependencies.
+- Give each sub-agent a disjoint, explicit write scope, such as separate files or non-overlapping sections, and state the files it must not change.
+- The coordinator owns the final review and integration. Check each result against the task and repository rules, resolve conflicts, run the relevant verification, and integrate only the needed changes.
+- Use a shared worktree when sub-agents must edit the same files, depend on each other's uncommitted changes, or need coordinated cross-file changes that cannot be cleanly split.

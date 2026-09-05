@@ -59,7 +59,11 @@
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "minLength": 1 },
-        "client": { "type": "string", "minLength": 1 },
+        "client": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Native owner when known; use shared for client-agnostic locations."
+        },
         "scope": { "type": "string", "enum": ["global", "workspace"] },
         "origin": { "type": "string", "minLength": 1 },
         "kind": { "type": "string", "enum": ["skill", "mcp", "plugin", "marketplace"] },
@@ -80,7 +84,11 @@
         "name": { "type": "string", "minLength": 1 },
         "summary": { "type": "string" },
         "version": { "type": ["string", "null"] },
-        "primaryClient": { "type": "string", "minLength": 1 },
+        "primaryClient": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Native owner when known; shared means discovery found no single client owner."
+        },
         "compatibleClients": { "type": "array", "items": { "type": "string" } },
         "scope": { "type": "string", "enum": ["global", "workspace"] },
         "status": { "type": "string", "enum": ["available", "invalid", "inaccessible", "unknown"] },

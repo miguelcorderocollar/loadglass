@@ -305,7 +305,7 @@ private struct OverviewView: View {
 
                 GroupBox("Clients") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 190))], spacing: 8) {
-                        ForEach(AgentClient.allCases) { client in
+                        ForEach(store.snapshot.activeClients) { client in
                             let skillCount = store.snapshot.skills.filter { $0.supports(client) }.count
                             let mcpCount = store.snapshot.mcps.filter { $0.client == client }.count
                             let pluginCount = store.snapshot.plugins.filter { $0.supports(client) }.count
@@ -392,7 +392,7 @@ private struct ClientsView: View {
                     Divider()
                         .gridCellUnsizedAxes(.horizontal)
 
-                    ForEach(AgentClient.allCases) { client in
+                    ForEach(snapshot.activeClients) { client in
                         let skills = snapshot.skills.filter { $0.supports(client) }
                         let mcp = snapshot.mcps.filter { $0.client == client }
                         let plugins = snapshot.plugins.filter { $0.supports(client) }
@@ -434,14 +434,14 @@ private struct ClientsView: View {
                     Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 10) {
                         GridRow {
                             Text("Skill").bold()
-                            ForEach(AgentClient.allCases) { client in
+                            ForEach(snapshot.activeClients) { client in
                                 Text(client.rawValue).bold()
                             }
                         }
                         ForEach(Array(Set(snapshot.skills.map(\.name))).sorted(), id: \.self) { skillName in
                             GridRow {
                                 Text(skillName)
-                                ForEach(AgentClient.allCases) { client in
+                                ForEach(snapshot.activeClients) { client in
                                     let available = snapshot.skills.contains { $0.name == skillName && $0.supports(client) }
                                     Image(systemName: available ? "checkmark.circle.fill" : "minus")
                                         .foregroundStyle(available ? .green : .secondary)
@@ -449,7 +449,7 @@ private struct ClientsView: View {
                                 }
                             }
                             .accessibilityElement(children: .combine)
-                            .accessibilityLabel("\(skillName): " + AgentClient.allCases.map { client in
+                            .accessibilityLabel("\(skillName): " + snapshot.activeClients.map { client in
                                 let available = snapshot.skills.contains { $0.name == skillName && $0.supports(client) }
                                 return "\(client.rawValue) \(available ? "available" : "not detected")"
                             }.joined(separator: ", "))
@@ -647,7 +647,7 @@ private struct DiagnosticsView: View {
                 .frame(width: 150)
                 Picker("Client", selection: $clientRaw) {
                     Text("All clients").tag("")
-                    ForEach(AgentClient.allCases) { client in
+                    ForEach(snapshot.activeClients) { client in
                         Text(client.rawValue).tag(client.rawValue)
                     }
                 }
