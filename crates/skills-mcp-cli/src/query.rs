@@ -33,15 +33,15 @@ pub(crate) fn filter_snapshot(snapshot: &mut InventorySnapshot, args: &QueryArgs
             )
     });
     snapshot.skills.retain(|record| {
+        let mut clients = vec![record.primary_client.as_str()];
+        clients.extend(record.compatible_clients.iter().map(String::as_str));
+        let compatible_clients = record.compatible_clients.join(" ");
         kind_includes(kind, QueryKind::Skills)
             && matches_record(
                 args,
                 &QueryRecord {
                     id: &record.id,
-                    clients: &[
-                        record.primary_client.as_str(),
-                        &record.compatible_clients.join(" "),
-                    ],
+                    clients: &clients,
                     scope: &record.scope,
                     status: &record.status,
                     origin: Some(&record.origin),
@@ -52,7 +52,7 @@ pub(crate) fn filter_snapshot(snapshot: &mut InventorySnapshot, args: &QueryArgs
                         record.name.as_str(),
                         record.summary.as_str(),
                         record.primary_client.as_str(),
-                        &record.compatible_clients.join(" "),
+                        compatible_clients.as_str(),
                         record.scope.as_str(),
                         record.status.as_str(),
                         record.path.as_str(),

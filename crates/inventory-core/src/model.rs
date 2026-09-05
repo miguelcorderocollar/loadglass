@@ -87,6 +87,8 @@ pub struct SkillRecord {
     pub summary: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    // `shared` means the discovery location does not establish a native
+    // client owner. It is deliberately not rendered as a branded client.
     #[serde(rename = "primaryClient")]
     pub primary_client: String,
     #[serde(rename = "compatibleClients")]

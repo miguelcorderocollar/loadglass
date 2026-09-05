@@ -293,6 +293,72 @@ mod tests {
         let _ = fs::remove_dir_all(root);
     }
 
+    #[test]
+    fn shared_skill_roots_are_neutral_and_show_all_supported_clients() {
+        let root = std::env::temp_dir().join("skills-mcp-shared-skill-test");
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home/.agents/skills/unslop")).unwrap();
+        create_dir_all(root.join("home/.cloud/skills/cloud")).unwrap();
+        write(
+            root.join("home/.agents/skills/unslop/SKILL.md"),
+            "---\nname: unSlop\ndescription: Shared writing guidance\n---\n",
+        )
+        .unwrap();
+        write(
+            root.join("home/.cloud/skills/cloud/SKILL.md"),
+            "---\nname: Cloud\ndescription: Shared cloud guidance\n---\n",
+        )
+        .unwrap();
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let unslop = snapshot
+            .skills
+            .iter()
+            .find(|skill| skill.name == "unSlop")
+            .unwrap();
+        assert_eq!(unslop.primary_client, "shared");
+        assert_eq!(unslop.origin, "shared");
+        assert_eq!(unslop.scope, "global");
+        assert_eq!(unslop.workspace_name, None);
+        assert_eq!(
+            unslop.compatible_clients,
+            vec!["claude", "codex", "copilot", "cursor", "opencode", "vscode"]
+        );
+        assert!(
+            snapshot
+                .skills
+                .iter()
+                .all(|skill| skill.workspace_name.is_none())
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn explicit_repository_keeps_workspace_name_for_shared_skills() {
+        let root = std::env::temp_dir().join("skills-mcp-explicit-workspace-test");
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home")).unwrap();
+        create_dir_all(root.join("workspace/.git")).unwrap();
+        create_dir_all(root.join("workspace/.agents/skills/shared")).unwrap();
+        write(
+            root.join("workspace/.agents/skills/shared/SKILL.md"),
+            "---\nname: Shared Workspace\n---\n",
+        )
+        .unwrap();
+        let mut options = ScanOptions::new(context(&root));
+        options.include_global = false;
+        options.workspaces = vec![root.join("workspace")];
+        let snapshot = scan(options).unwrap();
+        let skill = snapshot
+            .skills
+            .iter()
+            .find(|skill| skill.name == "Shared Workspace")
+            .unwrap();
+        assert_eq!(skill.primary_client, "shared");
+        assert_eq!(skill.scope, "workspace");
+        assert_eq!(skill.workspace_name.as_deref(), Some("workspace"));
+        let _ = fs::remove_dir_all(root);
+    }
+
     #[cfg(unix)]
     #[test]
     fn workspace_skill_symlink_cannot_escape_selected_root() {

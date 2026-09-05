@@ -16,7 +16,7 @@ Useful behavior to adopt conceptually:
 - `skills-lock.json` provides source provenance and content hashes, but the filesystem remains the source of truth for what exists.
 - The CLI’s JSON listing is useful as a development oracle, but the app should not require Node.js or shell out to `npx` in production.
 
-Important implementation detail: behavior and documentation have changed over time. The inspected `list` implementation treats project and global listing as separate scopes, while public README examples have described combined listing. The app should port the discovery concepts into Swift and test them against fixtures instead of parsing human CLI output.
+Important implementation detail: behavior and documentation have changed over time. The inspected `list` implementation treats project and global listing as separate scopes, while public README examples have described combined listing. The app should port the discovery concepts into Swift and test them against fixtures instead of parsing human CLI output. Shared roots such as `.agents/skills` are evidence of a shared location, not ownership by Codex or another client.
 
 ## Skill discovery matrix
 

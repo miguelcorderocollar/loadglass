@@ -299,7 +299,13 @@ pub(crate) fn sanitize_key(key: &str) -> String {
 }
 
 pub(crate) fn compatible_clients(primary: &str) -> Vec<String> {
+    // A shared Agent Skills directory does not establish a native owner. It
+    // is intentionally compatible with every client supported by the
+    // inventory contract, while the UI renders its `shared` identity without
+    // client branding.
+    const ALL_CLIENTS: &[&str] = &["claude", "codex", "copilot", "cursor", "opencode", "vscode"];
     let clients: &[&str] = match primary {
+        "shared" => ALL_CLIENTS,
         "codex" => &["codex", "copilot", "vscode", "cursor", "opencode"],
         "claude" => &["claude", "copilot", "vscode", "cursor", "opencode"],
         "copilot" => &["copilot", "vscode"],
@@ -307,7 +313,7 @@ pub(crate) fn compatible_clients(primary: &str) -> Vec<String> {
         "vscode" => &["vscode"],
         "opencode" => &["opencode"],
         "cowork" => &["cowork"],
-        _ => &["unknown"],
+        _ => &[],
     };
     clients.iter().map(|client| (*client).to_owned()).collect()
 }

@@ -71,6 +71,9 @@ File path alone is not a sufficient occurrence ID: one file can define many MCP 
 - Frontmatter validation diagnostics.
 - Provenance from `skills-lock.json`: source, source URL, source type, ref, skill path, computed hash, plugin name when present.
 - Availability modifiers: disabled, permission-denied pattern, internal/hidden, client-incompatible, unknown.
+- A shared or client-agnostic source uses `primaryClient: shared`; this is a
+  neutral discovery identity, not a client owner. `compatibleClients` remains
+  the independent list of clients that can consume the skill.
 - Never persist the full Markdown body in the main index.
 
 ### MCPServerOccurrence

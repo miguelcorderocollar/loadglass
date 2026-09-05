@@ -57,11 +57,18 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
             Some("Cursor user skills"),
         );
         add_skill(
-            "codex",
-            "native",
+            "shared",
+            "shared",
             c.home.join(".agents/skills"),
             100,
             Some("Shared Agent Skills"),
+        );
+        add_skill(
+            "shared",
+            "shared",
+            c.home.join(".cloud/skills"),
+            100,
+            Some("Shared cloud skills"),
         );
         let xdg = xdg_config(c).join("opencode/skills");
         add_skill("opencode", "native", xdg, 100, Some("OpenCode XDG skills"));
@@ -112,10 +119,15 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
     let workspaces = workspace_roots(options);
     for workspace in workspaces {
         let workspace = absolutize(&workspace, &c.cwd);
-        let workspace_name = workspace
-            .file_name()
-            .and_then(|s| s.to_str())
-            .map(str::to_owned);
+        let explicit_workspace = !options.workspaces.is_empty();
+        let workspace_name = if explicit_workspace || workspace.join(".git").exists() {
+            workspace
+                .file_name()
+                .and_then(|s| s.to_str())
+                .map(str::to_owned)
+        } else {
+            None
+        };
         let roots = [
             ("codex", ".codex/skills", "native"),
             ("claude", ".claude/skills", "native"),
@@ -123,7 +135,7 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
             ("cursor", ".cursor/skills", "native"),
             ("opencode", ".opencode/skills", "native"),
             ("cowork", "Cowork/skills", "native"),
-            ("codex", ".agents/skills", "native"),
+            ("shared", ".agents/skills", "shared"),
         ];
         for (client, rel, origin) in roots {
             out.push(SourceSpec {

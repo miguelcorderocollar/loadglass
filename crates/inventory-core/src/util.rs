@@ -57,7 +57,10 @@ pub(crate) fn workspace_roots(options: &ScanOptions) -> Vec<PathBuf> {
         }
         current = parent.to_path_buf();
     }
-    if found_git_root { chain } else { vec![cwd] }
+    // A non-repository CWD is not a user-selected workspace. Returning it as
+    // an implicit root makes home-level and default directories look like a
+    // workspace named after the user account.
+    if found_git_root { chain } else { Vec::new() }
 }
 pub(crate) fn env_path(context: &HostContext, key: &str) -> Option<PathBuf> {
     context
