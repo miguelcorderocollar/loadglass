@@ -30,6 +30,11 @@ Panel {
   property bool pendingOpen: false
   property string pendingSearch: ""
   property string actionStatus: ""
+  property string pendingPath: ""
+  property bool pathActionRunning: false
+  property int actionSpinnerIndex: 0
+  readonly property var actionSpinnerFrames: ["|", "/", "-", "\\"]
+  readonly property string actionSpinner: actionSpinnerFrames[actionSpinnerIndex % actionSpinnerFrames.length]
 
   readonly property string presentation: {
     var configured = String(configuredSetting("presentation", "window") || "window").toLowerCase()
@@ -162,6 +167,54 @@ Panel {
     }
   }
 
+  Timer {
+    id: actionSpinnerTimer
+    interval: 120
+    repeat: true
+    running: root.pathActionRunning
+    onTriggered: root.actionSpinnerIndex = (root.actionSpinnerIndex + 1)
+      % root.actionSpinnerFrames.length
+  }
+
+  Process {
+    id: pathExistsProcess
+    command: []
+    onExited: function(exitCode) {
+      if (exitCode !== 0) {
+        root.finishPathAction("Source path was not found. Refresh the inventory and try again.")
+        return
+      }
+      pathDirectoryProcess.command = ["test", "-d", root.pendingPath]
+      pathDirectoryProcess.running = true
+      root.actionStatus = "Checking source type"
+    }
+  }
+
+  Process {
+    id: pathDirectoryProcess
+    command: []
+    onExited: function(exitCode) {
+      var target = exitCode === 0
+        ? root.pendingPath
+        : root.containingDirectory(root.pendingPath)
+      root.actionStatus = exitCode === 0
+        ? "Opening source folder"
+        : "Opening containing folder"
+      pathOpenProcess.command = ["uwsm-app", "--", "xdg-open", Util.fileUrl(target)]
+      pathOpenProcess.running = true
+    }
+  }
+
+  Process {
+    id: pathOpenProcess
+    command: []
+    onExited: function(exitCode) {
+      root.finishPathAction(exitCode === 0
+        ? "Opened source folder"
+        : "Could not open the source folder. Check that a file manager is available.")
+    }
+  }
+
   function open(payloadJson) {
     var requestedSearch = ""
     if (payloadJson) {
@@ -204,8 +257,19 @@ Panel {
     actionStatusTimer.restart()
   }
 
+  function finishPathAction(message) {
+    root.pathActionRunning = false
+    root.showActionStatus(message)
+  }
+
   function selectedPath() {
     return root.selectedRecord ? String(root.selectedRecord.path || "") : ""
+  }
+
+  function containingDirectory(path) {
+    var value = String(path || "").replace(/\/+$/, "")
+    var separator = value.lastIndexOf("/")
+    return separator > 0 ? value.slice(0, separator) : "/"
   }
 
   // Paths originate in the sanitized snapshot and are passed as argv values;
@@ -227,8 +291,14 @@ Panel {
       showActionStatus("Selected record has no source path")
       return
     }
-    Util.execArgv(["uwsm-app", "--", "xdg-open", Util.fileUrl(path)])
-    showActionStatus("Opened source path")
+    if (root.pathActionRunning) return
+    actionStatusTimer.stop()
+    root.pendingPath = path
+    root.pathActionRunning = true
+    root.actionSpinnerIndex = 0
+    root.actionStatus = "Checking source path"
+    pathExistsProcess.command = ["test", "-e", path]
+    pathExistsProcess.running = true
   }
 
   function switchPanel(direction) {
@@ -267,7 +337,7 @@ Panel {
   }
 
   function addRecord(target, kind, record, name, client, scope, status, origin,
-                    workspace, transport, path, summary) {
+                    workspace, transport, path, summary, clients) {
     target.push({
       kind: kind,
       id: String(record.id || ""),
@@ -279,7 +349,8 @@ Panel {
       workspace: String(workspace || ""),
       transport: String(transport || ""),
       path: String(path || ""),
-      summary: String(summary || "")
+      summary: String(summary || ""),
+      clients: clients || (client ? [client] : [])
     })
   }
 
@@ -294,8 +365,11 @@ Panel {
     }
     for (var s = 0; s < (value.skills || []).length; s++) {
       var skill = value.skills[s]
+      var skillClients = [skill.primaryClient || ""]
+        .concat(skill.compatibleClients || [])
       addRecord(result, "skill", skill, skill.name, skill.primaryClient, skill.scope,
-        skill.status, skill.origin, skill.workspaceName, "", skill.path, skill.summary)
+        skill.status, skill.origin, skill.workspaceName, "", skill.path, skill.summary,
+        skillClients)
     }
     for (var m = 0; m < (value.mcps || []).length; m++) {
       var mcp = value.mcps[m]
@@ -359,7 +433,34 @@ Panel {
 
   function facetLabel(facet) {
     var value = root[facet + "Filter"]
-    return value === "" ? "all" : value
+    if (value === "") return "all"
+    return facet === "status" ? root.statusLabel(value) : value
+  }
+
+  function statusLabel(value) {
+    switch (String(value || "").toLowerCase()) {
+    case "present": return "found on disk"
+    case "missing": return "source missing"
+    case "inaccessible": return "access denied"
+    case "available": return "loadable"
+    case "effective": return "effective"
+    case "configured": return "configured"
+    case "partial": return "partial"
+    case "invalid": return "invalid"
+    case "disabled": return "disabled"
+    case "unknown": return "unknown"
+    default: return String(value || "")
+    }
+  }
+
+  function facetHelp(facet) {
+    if (facet === "status")
+      return "Found on disk means the source exists. Loadable means the scanner parsed the record. Neither is a runtime connection check."
+    if (facet === "scope")
+      return "Scope describes where the evidence was found, such as a global or selected workspace location."
+    if (facet === "client")
+      return "Client identifies the client associated with this evidence. Compatibility is shown separately when available."
+    return "Filter inventory evidence by " + facet + "."
   }
 
   function cycleFacet(facet) {

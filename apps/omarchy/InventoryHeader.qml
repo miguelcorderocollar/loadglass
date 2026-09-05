@@ -108,6 +108,7 @@ Column {
       foreground: header.foreground
       fontFamily: header.fontFamily
       fontSize: Style.font.caption
+      tooltipText: modelRoot.facetHelp("status")
       onClicked: modelRoot.cycleFacet("status")
     }
     Button {

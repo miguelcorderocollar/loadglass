@@ -17,6 +17,36 @@ Item {
       ? "—" : String(value)
   }
 
+  function statusLabel(value) {
+    switch (String(value || "").toLowerCase()) {
+    case "present": return "found on disk"
+    case "missing": return "source missing"
+    case "inaccessible": return "access denied"
+    case "available": return "loadable"
+    case "effective": return "effective"
+    case "configured": return "configured"
+    case "partial": return "partial"
+    case "invalid": return "invalid"
+    case "disabled": return "disabled"
+    case "unknown": return "unknown"
+    default: return String(value || "")
+    }
+  }
+
+  function statusExplanation(record) {
+    if (!record) return ""
+    switch (String(record.status || "").toLowerCase()) {
+    case "present": return "The source path exists."
+    case "missing": return "The expected source path was not found."
+    case "inaccessible": return "The source exists, but the scanner could not read it."
+    case "available": return "The scanner parsed this record and found it loadable."
+    case "effective": return "This is the selected definition for the current context."
+    case "invalid": return "The source could not be parsed or validated."
+    case "disabled": return "The client or definition explicitly disables this record."
+    default: return "This is static inventory evidence, not a runtime connection check."
+    }
+  }
+
   implicitHeight: detailSurface.implicitHeight
 
   BorderSurface {
@@ -35,24 +65,76 @@ Item {
       anchors.margins: Style.space(12)
       spacing: Style.space(4)
 
-      Text {
-        text: detail.modelRoot.selectedRecord ? detail.modelRoot.selectedRecord.name : "No matching records"
-        color: detail.foreground
-        font.family: detail.fontFamily
-        font.pixelSize: Style.font.subtitle
-        font.bold: true
-        elide: Text.ElideRight
+      Row {
+        id: detailHeader
+        width: parent.width
+        spacing: Style.space(8)
+
+        Text {
+          width: Math.max(0, parent.width - headerActions.implicitWidth - parent.spacing)
+          text: detail.modelRoot.selectedRecord ? detail.modelRoot.selectedRecord.name : "No matching records"
+          color: detail.foreground
+          font.family: detail.fontFamily
+          font.pixelSize: Style.font.subtitle
+          font.bold: true
+          elide: Text.ElideRight
+        }
+
+        Row {
+          id: headerActions
+          visible: detail.modelRoot.selectedRecord !== null
+            && detail.displayValue(detail.modelRoot.selectedRecord.path) !== "—"
+          spacing: Style.space(4)
+
+          PanelActionButton {
+            iconText: "⧉"
+            tooltipText: "Copy source path (y)"
+            foreground: detail.foreground
+            hoverColor: detail.foreground
+            fontFamily: detail.fontFamily
+            size: Style.space(26)
+            focusable: true
+            Accessible.name: "Copy source path"
+            onClicked: detail.modelRoot.copySelectedPath()
+          }
+
+          PanelActionButton {
+            iconText: detail.modelRoot.pathActionRunning ? detail.modelRoot.actionSpinner : "↗"
+            tooltipText: detail.modelRoot.pathActionRunning
+              ? "Opening source folder"
+              : "Open source folder (e)"
+            foreground: detail.foreground
+            hoverColor: detail.foreground
+            fontFamily: detail.fontFamily
+            size: Style.space(26)
+            focusable: true
+            enabled: !detail.modelRoot.pathActionRunning
+            Accessible.name: "Open source folder"
+            onClicked: detail.modelRoot.openSelectedPath()
+          }
+        }
       }
 
       Text {
         text: detail.modelRoot.selectedRecord
           ? "kind: " + detail.modelRoot.selectedRecord.kind.toUpperCase()
-            + "  ·  status: " + detail.displayValue(detail.modelRoot.selectedRecord.status)
+            + "  ·  status: " + detail.statusLabel(detail.modelRoot.selectedRecord.status)
           : "Try another search or clear a facet"
         color: detail.foreground
         opacity: 0.75
         font.family: detail.fontFamily
         font.pixelSize: Style.font.caption
+      }
+
+      Text {
+        visible: detail.modelRoot.selectedRecord !== null
+        text: detail.statusExplanation(detail.modelRoot.selectedRecord)
+        color: detail.foreground
+        opacity: 0.58
+        font.family: detail.fontFamily
+        font.pixelSize: Style.font.caption
+        wrapMode: Text.WordWrap
+        width: parent.width
       }
 
       InventoryField {
@@ -115,54 +197,10 @@ Item {
         fontFamily: detail.fontFamily
       }
 
-      Row {
-        id: actionRow
-        visible: detail.modelRoot.selectedRecord !== null
-        width: parent.width
-        height: Style.space(32)
-        spacing: Style.space(6)
-
-        Text {
-          text: "Actions"
-          color: detail.foreground
-          opacity: 0.55
-          font.family: detail.fontFamily
-          font.pixelSize: Style.font.caption
-          anchors.verticalCenter: parent.verticalCenter
-        }
-
-        Button {
-          id: copyPathButton
-          height: parent.height
-          text: "Copy path"
-          enabled: detail.modelRoot.selectedRecord !== null
-            && detail.displayValue(detail.modelRoot.selectedRecord.path) !== "—"
-          bordered: true
-          foreground: detail.foreground
-          fontFamily: detail.fontFamily
-          fontSize: Style.font.caption
-          tooltipText: "Copy the selected source path"
-          onClicked: detail.modelRoot.copySelectedPath()
-        }
-
-        Button {
-          id: openPathButton
-          height: parent.height
-          text: "Open path"
-          enabled: detail.modelRoot.selectedRecord !== null
-            && detail.displayValue(detail.modelRoot.selectedRecord.path) !== "—"
-          bordered: true
-          foreground: detail.foreground
-          fontFamily: detail.fontFamily
-          fontSize: Style.font.caption
-          tooltipText: "Open the selected source path"
-          onClicked: detail.modelRoot.openSelectedPath()
-        }
-      }
-
       Text {
         visible: detail.modelRoot.actionStatus !== ""
-        text: detail.modelRoot.actionStatus
+        text: (detail.modelRoot.pathActionRunning ? detail.modelRoot.actionSpinner + " " : "")
+          + detail.modelRoot.actionStatus
         color: detail.foreground
         opacity: 0.78
         font.family: detail.fontFamily
