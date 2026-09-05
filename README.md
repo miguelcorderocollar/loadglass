@@ -33,6 +33,12 @@ skills-mcp-visualizer query --input snapshot.json --kind mcps --transport http -
 See [docs/cli.md](docs/cli.md) for cross-platform paths, output contracts,
 redaction guarantees, progress, cancellation, and release guidance.
 
+The initial terminal surface is available as a separate binary:
+
+```sh
+cargo run -p skills-mcp-visualizer-tui -- --cli skills-mcp-visualizer
+```
+
 To launch the debug build:
 
 ```sh
@@ -51,7 +57,9 @@ Detailed product, architecture, UX, and security notes live in [docs](docs/READM
 
 ## Contributing
 
-Please avoid committing credentials, local configuration, or generated build output. Environment files are ignored by default.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for issue-title prefixes, issue-writing
+best practices, shared-CLI boundaries, and privacy/security expectations. Avoid
+committing credentials, local configuration, or generated build output.
 
 ## License
 
