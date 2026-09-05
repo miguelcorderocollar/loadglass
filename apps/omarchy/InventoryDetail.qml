@@ -140,9 +140,19 @@ Item {
       InventoryField {
         width: parent.width
         visible: detail.modelRoot.selectedRecord !== null
-        label: "Client"
+        label: "Identity"
         value: detail.displayValue(detail.modelRoot.selectedRecord
-          ? detail.modelRoot.selectedRecord.client : "")
+          ? detail.modelRoot.identityLabel(detail.modelRoot.selectedRecord) : "")
+        foreground: detail.foreground
+        fontFamily: detail.fontFamily
+      }
+
+      InventoryField {
+        width: parent.width
+        visible: detail.modelRoot.selectedRecord !== null
+          && detail.modelRoot.supportedClients(detail.modelRoot.selectedRecord) !== ""
+        label: "Supported clients"
+        value: detail.modelRoot.supportedClients(detail.modelRoot.selectedRecord)
         foreground: detail.foreground
         fontFamily: detail.fontFamily
       }
@@ -152,7 +162,18 @@ Item {
         visible: detail.modelRoot.selectedRecord !== null
         label: "Scope"
         value: detail.displayValue(detail.modelRoot.selectedRecord
-          ? detail.modelRoot.selectedRecord.scope : "")
+          ? detail.modelRoot.selectedRecord.scope === "workspace"
+            ? "workspace" : "global" : "")
+        foreground: detail.foreground
+        fontFamily: detail.fontFamily
+      }
+
+      InventoryField {
+        width: parent.width
+        visible: detail.modelRoot.selectedRecord !== null
+        label: "Status"
+        value: detail.statusLabel(detail.modelRoot.selectedRecord
+          ? detail.modelRoot.selectedRecord.status : "")
         foreground: detail.foreground
         fontFamily: detail.fontFamily
       }

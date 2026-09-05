@@ -30,6 +30,7 @@
       "popupWidth": 820,
       "popupHeight": 700,
       "browseStateRetention": "1 minute",
+      "defaultEvidence": "important",
       "notifyNewItems": "off",
       "notifyDiagnostics": "off"
     },
@@ -111,6 +112,14 @@
         "options": ["1 minute", "5 minutes", "15 minutes", "always", "never"],
         "defaultValue": "1 minute",
         "description": "Restore the last search and filters when the panel is reopened within this window; expired state starts from defaults."
+      },
+      {
+        "key": "defaultEvidence",
+        "type": "enum",
+        "label": "Default evidence view",
+        "options": ["important", "all"],
+        "defaultValue": "important",
+        "description": "Start with actionable user and workspace items, or show every local source and catalog record. The full snapshot is always retained."
       },
       {
         "key": "notifyNewItems",

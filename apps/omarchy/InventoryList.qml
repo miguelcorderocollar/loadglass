@@ -10,8 +10,9 @@ Item {
   required property color foreground
   required property string fontFamily
   property Item keyCatcher: null
-  readonly property color mcpColor: Color.flatColor(
-    Color.shellValues["mcp.accent"] || "#55B8C1", "#55B8C1")
+  // Keep MCP distinct even when a theme does not define a custom semantic
+  // token. This is intentionally a stable cyan rather than the foreground.
+  readonly property color mcpColor: Color.flatColor("#55B8C1", "#55B8C1")
 
   function kindGlyph(kind) {
     switch (String(kind || "").toLowerCase()) {
@@ -66,7 +67,11 @@ Item {
   }
 
   function clientLabel(client) {
-    switch (normalizedClient(client)) {
+    var normalized = normalizedClient(client)
+    if (normalized === ""
+        && String(client || "").toLowerCase().trim() === "shared")
+      return "Shared / neutral"
+    switch (normalized) {
     case "copilot": return "GitHub Copilot"
     case "cowork": return "Cowork"
     case "claude": return "Claude Code"
@@ -100,7 +105,6 @@ Item {
     var available = inventoryList.modelRoot.availableClientIds || {}
     var candidates = record && Array.isArray(record.clients) ? record.clients.slice(0) : []
     if (candidates.length === 0 && record && record.client) candidates.push(record.client)
-    if (record && record.client) candidates.push(record.client)
     for (var c = 0; c < candidates.length; c++) {
       var normalized = normalizedClient(candidates[c])
       if (normalized !== "" && available[normalized] && !seen[normalized]) {

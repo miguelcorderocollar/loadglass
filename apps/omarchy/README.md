@@ -55,6 +55,13 @@ representative names into one notification, persist only bounded redacted IDs,
 and include a safe action that summons the panel focused on the new item.
 Partial, failed, cancelled, and schema-incompatible scans never notify.
 
+The default browse mode is `Important only`. It keeps actionable skills, MCP
+records, plugins, and diagnostics while hiding low-signal source candidates,
+managed/system records, and catalog-only entries. The complete snapshot stays
+available through the `All evidence` control, and the manifest setting
+`defaultEvidence` can make that the initial mode instead. `Clear filters`
+returns to the important default.
+
 ## Install from a staged plugin repository
 
 Omarchy expects `manifest.json` at the plugin repository root. Until this

@@ -35,6 +35,8 @@ Panel {
   property string actionStatus: ""
   property string pendingPath: ""
   property bool pathActionRunning: false
+  property bool showAllEvidence: false
+  property string evidenceModeOverride: ""
   property int actionSpinnerIndex: 0
   readonly property var actionSpinnerFrames: ["|", "/", "-", "\\"]
   readonly property string actionSpinner: actionSpinnerFrames[actionSpinnerIndex % actionSpinnerFrames.length]
@@ -68,6 +70,8 @@ Panel {
     return "Browse state: " + browseStateDecision + " · last used "
       + formatBrowseStateAge(browseStateDecisionAgeMs) + " ago" + reason
   }
+  readonly property bool defaultImportantOnly:
+    String(configuredSetting("defaultEvidence", "important") || "important").toLower() !== "all"
   readonly property bool hyprlandAvailable:
     String(Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "") !== ""
   readonly property var externalService: service
@@ -123,7 +127,15 @@ Panel {
         : "No scan completed yet"
   readonly property var records: buildRecords(snapshot)
   readonly property var availableClientIds: observedClientIds(records)
+  readonly property bool importantOnly: root.evidenceModeOverride === "important"
+    ? true
+    : root.evidenceModeOverride === "all"
+      ? false
+      : root.defaultImportantOnly
   readonly property var visibleRecords: filterRecords(records)
+  readonly property int secondaryRecordCount: records.filter(function(record) {
+    return !root.isImportantRecord(record)
+  }).length
   readonly property var selectedRecord: visibleRecords.length > 0
     ? visibleRecords[Math.min(selectedIndex, visibleRecords.length - 1)]
     : null
@@ -142,6 +154,71 @@ Panel {
     : lastError !== ""
       ? "Skills & MCP: " + lastError
       : "Skills & MCP Visualizer"
+
+  function clientLabel(value) {
+    switch (String(value || "").toLowerCase()) {
+    case "shared": return "Shared / neutral"
+    case "copilot": return "GitHub Copilot"
+    case "claude": return "Claude Code"
+    case "codex": return "Codex"
+    case "cursor": return "Cursor"
+    case "opencode": return "OpenCode"
+    case "vscode": return "Visual Studio Code"
+    case "cowork": return "Cowork"
+    default: return String(value || "")
+    }
+  }
+
+  function identityLabel(record) {
+    if (!record) return ""
+    var client = String(record.client || "")
+    return client === "shared" ? "Shared / client-neutral" : clientLabel(client)
+  }
+
+  function supportedClients(record) {
+    if (!record) return ""
+    var values = record.clients || []
+    var labels = []
+    var seen = {}
+    for (var i = 0; i < values.length; i++) {
+      var value = String(values[i] || "").toLowerCase()
+      if (value === "shared" || value === "") continue
+      var label = clientLabel(value)
+      if (label !== "" && !seen[label]) {
+        seen[label] = true
+        labels.push(label)
+      }
+    }
+    if (labels.length === 0 && record.client && record.client !== "shared")
+      labels.push(clientLabel(record.client))
+    return labels.join(", ")
+  }
+
+  function isImportantRecord(record) {
+    if (!record) return false
+    var kind = String(record.kind || "").toLowerCase()
+    var origin = String(record.origin || "").toLowerCase()
+    if (kind === "source" || kind === "marketplace") return false
+    if (["managed", "system", "builtin", "built-in", "catalog", "runtime", "remote"].indexOf(origin) >= 0)
+      return false
+    return true
+  }
+
+  function evidenceModeLabel() {
+    return root.importantOnly ? "Important only" : "All evidence"
+  }
+
+  function evidenceModeDescription() {
+    if (root.importantOnly)
+      return root.secondaryRecordCount + " secondary records hidden. Click All evidence to include sources, managed items, and catalogs."
+    return "Showing the complete local snapshot, including secondary sources, managed items, and catalog evidence."
+  }
+
+  function toggleEvidenceMode() {
+    root.evidenceModeOverride = root.importantOnly ? "all" : "important"
+    root.showAllEvidence = root.evidenceModeOverride === "all"
+    root.selectedIndex = 0
+  }
 
   // The shell injects settings into bar widgets, but its generic panel loader
   // intentionally injects only the manifest/service. Resolve the same inline
@@ -528,13 +605,23 @@ Panel {
       ["transport", root.transportFilter]
     ]
     return value.filter(function(record) {
+      if (root.importantOnly && !root.isImportantRecord(record)) return false
       if (root.kindFilter !== "all" && record.kind !== root.kindFilter) return false
       for (var i = 0; i < filters.length; i++) {
-        if (filters[i][1] !== "" && String(record[filters[i][0]]).toLowerCase() !== filters[i][1].toLowerCase())
+        if (filters[i][1] === "") continue
+        if (filters[i][0] === "client") {
+          var clients = record.clients || [record.client]
+          var matchesClient = clients.some(function(client) {
+            return String(client || "").toLowerCase() === filters[i][1].toLowerCase()
+          })
+          if (!matchesClient) return false
+        } else if (String(record[filters[i][0]]).toLowerCase() !== filters[i][1].toLowerCase()) {
           return false
+        }
       }
       if (query === "") return true
-      return [record.kind, record.id, record.name, record.client, record.scope,
+      return [record.kind, record.id, record.name, record.client,
+        (record.clients || []).join(" "), record.scope,
         record.status, record.origin, record.workspace, record.transport,
         record.path, record.summary].join(" ").toLowerCase().indexOf(query) !== -1
     })
@@ -545,9 +632,14 @@ Panel {
     var result = []
     for (var i = 0; i < records.length; i++) {
       if (kindFilter !== "all" && records[i].kind !== kindFilter) continue
-      var value = String(records[i][facet] || "")
-      var key = value.toLowerCase()
-      if (value !== "" && !seen[key]) { seen[key] = true; result.push(value) }
+      var values = facet === "client"
+        ? (records[i].clients || [records[i].client])
+        : [records[i][facet]]
+      for (var v = 0; v < values.length; v++) {
+        var value = String(values[v] || "")
+        var key = value.toLowerCase()
+        if (value !== "" && !seen[key]) { seen[key] = true; result.push(value) }
+      }
     }
     result.sort(function(left, right) { return left.localeCompare(right) })
     return result
@@ -556,7 +648,9 @@ Panel {
   function facetLabel(facet) {
     var value = root[facet + "Filter"]
     if (value === "") return "all"
-    return facet === "status" ? root.statusLabel(value) : value
+    if (facet === "status") return root.statusLabel(value)
+    if (facet === "client") return root.clientLabel(value)
+    return value
   }
 
   function statusLabel(value) {
@@ -581,7 +675,7 @@ Panel {
     if (facet === "scope")
       return "Scope describes where the evidence was found, such as a global or selected workspace location."
     if (facet === "client")
-      return "Client identifies the client associated with this evidence. Compatibility is shown separately when available."
+      return "Client identifies the native owner when known. Shared records use a neutral identity; supported clients are listed separately."
     return "Filter inventory evidence by " + facet + "."
   }
 
@@ -636,6 +730,8 @@ Panel {
     originFilter = ""
     statusFilter = ""
     transportFilter = ""
+    evidenceModeOverride = ""
+    showAllEvidence = false
     clearSearch()
   }
 

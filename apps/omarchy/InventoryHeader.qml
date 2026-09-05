@@ -15,6 +15,7 @@ Column {
   required property bool expanded
   property Item keyCatcher: null
   property alias searchInput: searchInput
+  property bool advancedFilters: false
 
   spacing: Style.space(expanded ? 18 : 10)
 
@@ -56,6 +57,11 @@ Column {
   }
 
   Component.onCompleted: searchInput.text = String(modelRoot.searchText || "")
+
+  function advancedFilterCount() {
+    return (modelRoot.originFilter !== "" ? 1 : 0)
+      + (modelRoot.transportFilter !== "" ? 1 : 0)
+  }
 
   PanelHero {
     width: parent.width
@@ -116,6 +122,19 @@ Column {
     }
 
     Button {
+      text: modelRoot.importantOnly ? "All evidence" : "Important only"
+      bordered: true
+      foreground: header.foreground
+      fontFamily: header.fontFamily
+      fontSize: Style.font.caption
+      tooltipText: modelRoot.evidenceModeDescription()
+      Accessible.name: modelRoot.importantOnly
+        ? "Show all evidence" : "Show important evidence only"
+      Accessible.description: modelRoot.evidenceModeDescription()
+      onClicked: modelRoot.toggleEvidenceMode()
+    }
+
+    Button {
       text: header.filterText("client", "Client", "clients")
       bordered: true
       foreground: header.foreground
@@ -137,17 +156,7 @@ Column {
       Accessible.description: header.filterTooltip("scope", "Scope", "scopes")
       onClicked: modelRoot.cycleFacet("scope")
     }
-    Button {
-      text: header.filterText("origin", "Origin", "origins")
-      bordered: true
-      foreground: header.foreground
-      fontFamily: header.fontFamily
-      fontSize: Style.font.caption
-      tooltipText: header.filterTooltip("origin", "Origin", "origins")
-      Accessible.name: "Filter by origin"
-      Accessible.description: header.filterTooltip("origin", "Origin", "origins")
-      onClicked: modelRoot.cycleFacet("origin")
-    }
+
     Button {
       text: header.filterText("status", "Status", "statuses")
       bordered: true
@@ -159,7 +168,22 @@ Column {
       Accessible.description: header.filterTooltip("status", "Status", "statuses")
       onClicked: modelRoot.cycleFacet("status")
     }
+
     Button {
+      visible: header.advancedFilters
+      text: header.filterText("origin", "Origin", "origins")
+      bordered: true
+      foreground: header.foreground
+      fontFamily: header.fontFamily
+      fontSize: Style.font.caption
+      tooltipText: header.filterTooltip("origin", "Origin", "origins")
+      Accessible.name: "Filter by origin"
+      Accessible.description: header.filterTooltip("origin", "Origin", "origins")
+      onClicked: modelRoot.cycleFacet("origin")
+    }
+
+    Button {
+      visible: header.advancedFilters
       text: header.filterText("transport", "Transport", "transports")
       bordered: true
       foreground: header.foreground
@@ -172,15 +196,46 @@ Column {
     }
 
     Button {
+      text: header.advancedFilters
+        ? "Fewer filters"
+        : "More filters" + (header.advancedFilterCount() > 0
+          ? " (" + header.advancedFilterCount() + ")" : "")
+      bordered: true
+      foreground: header.foreground
+      fontFamily: header.fontFamily
+      fontSize: Style.font.caption
+      tooltipText: header.advancedFilters
+        ? "Hide origin and transport filters. Active filters remain applied."
+        : "Show origin and transport filters."
+      Accessible.name: header.advancedFilters ? "Hide advanced filters" : "Show advanced filters"
+      Accessible.description: tooltipText
+      onClicked: header.advancedFilters = !header.advancedFilters
+    }
+
+    Button {
       visible: modelRoot.activeFilterCount > 0 || modelRoot.searchText.trim() !== ""
+        || modelRoot.showAllEvidence
       text: "Clear filters"
       bordered: true
       foreground: header.foreground
       fontFamily: header.fontFamily
       fontSize: Style.font.caption
       Accessible.name: "Clear filters"
+      Accessible.description: "Reset search, filters, and the evidence view to defaults."
       onClicked: modelRoot.clearFilters()
     }
+
+  }
+
+  Text {
+    width: parent.width
+    text: modelRoot.evidenceModeDescription()
+    color: header.foreground
+    opacity: 0.58
+    font.family: header.fontFamily
+    font.pixelSize: Style.font.caption
+    wrapMode: Text.WordWrap
+    Accessible.name: text
   }
 
   Text {
