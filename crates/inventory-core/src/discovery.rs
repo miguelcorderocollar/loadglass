@@ -5,8 +5,11 @@ use crate::util::{absolutize, env_path, split_paths, workspace_roots, xdg_config
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Return all configured source candidates. Missing paths are intentional and
-/// are retained in the final snapshot so a frontend can explain coverage.
+/// Return configured source candidates backed by local evidence.
+///
+/// A supported client is not evidence that the client is installed. Missing
+/// paths are omitted so every frontend can show only clients present on this
+/// host while still retaining inaccessible paths for diagnostics.
 pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
     let c = &options.context;
     let mut out = Vec::new();
@@ -191,6 +194,7 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
         }
     }
     out.into_iter()
+        .filter(|source| source_is_observable(&source.path))
         .filter(|s| {
             options
                 .clients
@@ -198,6 +202,13 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
                 .is_none_or(|clients| clients.contains(&s.client))
         })
         .collect()
+}
+
+fn source_is_observable(path: &Path) -> bool {
+    match fs::metadata(path) {
+        Ok(_) => true,
+        Err(error) => error.kind() == std::io::ErrorKind::PermissionDenied,
+    }
 }
 
 fn add_mcp_globals(c: &HostContext, out: &mut Vec<SourceSpec>, include_system: bool) {

@@ -4,6 +4,7 @@ struct InventoryFilterBar: View {
     @Binding var client: AgentClient?
     @Binding var scope: InventoryScope?
     @Binding var favoritesOnly: Bool
+    let availableClients: [AgentClient]
     var origin: Binding<InventoryOriginFilter?>? = nil
     var riskOnly: Binding<Bool>? = nil
 
@@ -12,7 +13,7 @@ struct InventoryFilterBar: View {
             Picker("Client", selection: $client) {
                 Text("All clients").tag(AgentClient?.none)
                 Divider()
-                ForEach(AgentClient.allCases) { client in
+                ForEach(availableClients) { client in
                     Text(client.rawValue).tag(AgentClient?.some(client))
                 }
             }

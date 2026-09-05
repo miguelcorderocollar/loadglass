@@ -3,6 +3,11 @@ use inventory_core::InventorySnapshot;
 
 pub(crate) fn filter_snapshot(snapshot: &mut InventorySnapshot, args: &QueryArgs) {
     let kind = args.kind;
+    // Older snapshots may predate the availability rule. Do not re-expose
+    // their synthetic missing-source rows through query or table output.
+    snapshot
+        .sources
+        .retain(|record| !record.status.eq_ignore_ascii_case("missing"));
     snapshot.sources.retain(|record| {
         kind_includes(kind, QueryKind::Sources)
             && matches_record(

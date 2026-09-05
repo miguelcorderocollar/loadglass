@@ -9,6 +9,7 @@ the client associated with an inventory record.
 | `claude.svg` | [`claude-ai-icon.svg`](https://svgl.app/library/claude-ai-icon.svg) | [Claude](https://claude.ai/) |
 | `codex.svg` | [`codex_dark.svg`](https://svgl.app/library/codex_dark.svg) | [OpenAI Codex](https://openai.com/codex/) |
 | `copilot.svg` | [`copilot_dark.svg`](https://svgl.app/library/copilot_dark.svg) | [GitHub Copilot](https://github.com/features/copilot) |
+| `microsoft-copilot.svg` | [`microsoft-copilot.svg`](https://api.svgl.app/svg/microsoft-copilot.svg) | [Microsoft Copilot](https://copilot.microsoft.com/) used for Cowork |
 | `cursor.svg` | [`cursor_dark.svg`](https://svgl.app/library/cursor_dark.svg) | [Cursor brand](https://cursor.com/brand) |
 | `opencode.svg` | [`opencode-dark.svg`](https://svgl.app/library/opencode-dark.svg) | [OpenCode](https://opencode.ai/) |
 | `vscode.svg` | [`vscode.svg`](https://svgl.app/library/vscode.svg) | [Visual Studio Code brand](https://code.visualstudio.com/brand) |

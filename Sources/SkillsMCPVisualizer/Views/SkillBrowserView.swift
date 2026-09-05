@@ -45,14 +45,14 @@ struct SkillBrowserView: View {
         return HStack(spacing: 0) {
             VStack(spacing: 0) {
                 SkillModeFilterBar(mode: modeBinding, isPreparing: !indexReady)
-                InventoryFilterBar(client: $clientFilter, scope: scopeBinding, favoritesOnly: $favoritesOnly, origin: originBinding)
+                InventoryFilterBar(client: $clientFilter, scope: scopeBinding, favoritesOnly: $favoritesOnly, availableClients: store.snapshot.activeClients, origin: originBinding)
                 if indexReady {
                     List(selection: $selectedSkillID) {
                         if mode == .all || mode == .plugins {
                             ForEach(content.pluginGroups) { group in
                                 DisclosureGroup(isExpanded: expansionBinding(for: group.id)) {
                                     ForEach(group.skills) { item in
-                                        SkillRow(item: item, favorite: store.isFavorite(item))
+                                        SkillRow(item: item, favorite: store.isFavorite(item), visibleClients: store.snapshot.activeClients)
                                             .tag(item.id)
                                             .contextMenu { SkillActions(skill: item, store: store) }
                                     }
@@ -65,7 +65,7 @@ struct SkillBrowserView: View {
                         if (mode == .all || mode == .standalone) && !content.standaloneItems.isEmpty {
                             Section("Standalone skills") {
                                 ForEach(content.standaloneItems) { item in
-                                    SkillRow(item: item, favorite: store.isFavorite(item))
+                                    SkillRow(item: item, favorite: store.isFavorite(item), visibleClients: store.snapshot.activeClients)
                                         .tag(item.id)
                                         .contextMenu { SkillActions(skill: item, store: store) }
                                 }
@@ -77,7 +77,7 @@ struct SkillBrowserView: View {
                                 ForEach(content.workspaceGroups) { group in
                                     DisclosureGroup(isExpanded: workspaceExpansionBinding(for: group.id)) {
                                         ForEach(group.skills) { item in
-                                            SkillRow(item: item, favorite: store.isFavorite(item))
+                                            SkillRow(item: item, favorite: store.isFavorite(item), visibleClients: store.snapshot.activeClients)
                                                 .tag(item.id)
                                                 .contextMenu { SkillActions(skill: item, store: store) }
                                         }
@@ -107,12 +107,17 @@ struct SkillBrowserView: View {
 
             if let selectedSkill {
                 Divider()
-                SkillDetailView(skill: selectedSkill, store: store)
+                SkillDetailView(skill: selectedSkill, store: store, visibleClients: store.snapshot.activeClients)
                     .frame(minWidth: 390, idealWidth: 520, maxWidth: 680)
             }
         }
         .searchable(text: $search, prompt: "Search skills")
         .navigationTitle("Skills (\(store.snapshot.skills.count))")
+        .onChange(of: store.snapshot.activeClients) { _, clients in
+            if let clientFilter, !clients.contains(clientFilter) {
+                self.clientFilter = nil
+            }
+        }
     }
 
     private func makeContent() -> SkillBrowserContent {
@@ -311,6 +316,7 @@ private struct SkillWorkspaceGroupRow: View {
 private struct SkillRow: View {
     let item: SkillItem
     let favorite: Bool
+    let visibleClients: [AgentClient]
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -323,7 +329,7 @@ private struct SkillRow: View {
                 Text(item.summary).lineLimit(1).foregroundStyle(.secondary)
                 HStack(spacing: 7) {
                     ClientBadge(client: item.primaryClient)
-                    CompatibleClientLogos(clients: item.compatibleClients)
+                    CompatibleClientLogos(clients: item.compatibleClients.filter(visibleClients.contains))
                     ScopeBadge(scope: item.scope)
                     StatusBadge(status: item.status)
                     OriginBadge(origin: item.origin)
@@ -338,6 +344,7 @@ private struct SkillRow: View {
 private struct SkillDetailView: View {
     let skill: SkillItem
     @Bindable var store: InventoryStore
+    let visibleClients: [AgentClient]
     @State private var confirmTrash = false
     @State private var preview: RedactedSkillPreview?
     @State private var previewError: String?
@@ -365,7 +372,7 @@ private struct SkillDetailView: View {
                         Text(skill.summary).font(.title3).foregroundStyle(.secondary)
                         HStack(spacing: 8) {
                             ClientBadge(client: skill.primaryClient)
-                            CompatibleClientLogos(clients: skill.compatibleClients, logoSize: 18, showsLabel: true)
+                            CompatibleClientLogos(clients: skill.compatibleClients.filter(visibleClients.contains), logoSize: 18, showsLabel: true)
                             StatusBadge(status: skill.status, emphasis: true)
                             OriginBadge(origin: skill.origin)
                         }
@@ -380,7 +387,7 @@ private struct SkillDetailView: View {
                 GroupBox("Metadata") {
                     Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 9) {
                         MetadataRow(label: "Primary Client", value: skill.primaryClient.rawValue)
-                        MetadataRow(label: "Compatible Clients", value: skill.compatibleClients.map(\.rawValue).joined(separator: ", ").nilIfEmpty ?? "None detected")
+                        MetadataRow(label: "Compatible Clients", value: skill.compatibleClients.filter(visibleClients.contains).map(\.rawValue).joined(separator: ", ").nilIfEmpty ?? "None detected")
                         MetadataRow(label: "Scope", value: skill.scope.rawValue)
                         MetadataRow(label: "Version", value: skill.version ?? "Not declared")
                         MetadataRow(label: "Status", value: skill.status.rawValue)

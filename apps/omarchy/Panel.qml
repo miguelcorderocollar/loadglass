@@ -122,6 +122,7 @@ Panel {
           : "Last scan completed")
         : "No scan completed yet"
   readonly property var records: buildRecords(snapshot)
+  readonly property var availableClientIds: observedClientIds(records)
   readonly property var visibleRecords: filterRecords(records)
   readonly property var selectedRecord: visibleRecords.length > 0
     ? visibleRecords[Math.min(selectedIndex, visibleRecords.length - 1)]
@@ -452,11 +453,34 @@ Panel {
     })
   }
 
+  function observedClientIds(value) {
+    var result = {}
+    for (var i = 0; i < (value || []).length; i++) {
+      var normalized = normalizedClient(value[i].client)
+      if (normalized !== "") result[normalized] = true
+    }
+    return result
+  }
+
+  function normalizedClient(client) {
+    var value = String(client || "").toLowerCase().trim()
+    if (value.indexOf("cowork") !== -1) return "cowork"
+    if (value.indexOf("copilot") !== -1) return "copilot"
+    if (value.indexOf("claude") !== -1) return "claude"
+    if (value.indexOf("codex") !== -1) return "codex"
+    if (value.indexOf("cursor") !== -1) return "cursor"
+    if (value.indexOf("opencode") !== -1 || value === "open code") return "opencode"
+    if (value.indexOf("vscode") !== -1 || value.indexOf("visual studio code") !== -1)
+      return "vscode"
+    return ""
+  }
+
   function buildRecords(value) {
     var result = []
     if (!value) return result
     for (var i = 0; i < (value.sources || []).length; i++) {
       var source = value.sources[i]
+      if (String(source.status || "").toLowerCase() === "missing") continue
       addRecord(result, String(source.kind || "source"), source,
         source.hint || source.path, source.client, source.scope, source.status,
         source.origin, source.workspaceName, "", source.path, source.hint)

@@ -94,28 +94,34 @@ pub(crate) fn run_sources(args: SourcesArgs) -> Result<(), String> {
     }
     let records: Vec<SourceRecord> = discover_sources(&options)
         .into_iter()
-        .map(|source| SourceRecord {
-            id: format!(
-                "source-{}",
-                simple_hash(&format!(
-                    "{}|{}|{}",
-                    source.client,
-                    source.scope,
-                    source.path.display()
-                ))
-            ),
-            client: source.client,
-            scope: source.scope,
-            origin: source.origin,
-            kind: source_kind_name(source.kind).into(),
-            path: source.path.display().to_string(),
-            canonical_path: fs::canonicalize(&source.path)
-                .ok()
-                .map(|path| path.display().to_string()),
-            workspace_name: source.workspace_name,
-            source_precedence: source.precedence,
-            status: source_status(&source.path),
-            hint: source.hint,
+        .filter_map(|source| {
+            let status = source_status(&source.path);
+            if status == "missing" {
+                return None;
+            }
+            Some(SourceRecord {
+                id: format!(
+                    "source-{}",
+                    simple_hash(&format!(
+                        "{}|{}|{}",
+                        source.client,
+                        source.scope,
+                        source.path.display()
+                    ))
+                ),
+                client: source.client,
+                scope: source.scope,
+                origin: source.origin,
+                kind: source_kind_name(source.kind).into(),
+                path: source.path.display().to_string(),
+                canonical_path: fs::canonicalize(&source.path)
+                    .ok()
+                    .map(|path| path.display().to_string()),
+                workspace_name: source.workspace_name,
+                source_precedence: source.precedence,
+                status,
+                hint: source.hint,
+            })
         })
         .collect();
     match args.format {

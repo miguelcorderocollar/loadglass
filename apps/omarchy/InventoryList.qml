@@ -42,6 +42,7 @@ Item {
   function clientIcon(client) {
     switch (normalizedClient(client)) {
     case "copilot": return Qt.resolvedUrl("assets/clients/copilot.svg")
+    case "cowork": return Qt.resolvedUrl("assets/clients/microsoft-copilot.svg")
     case "claude": return Qt.resolvedUrl("assets/clients/claude.svg")
     case "codex": return Qt.resolvedUrl("assets/clients/codex.svg")
     case "cursor": return Qt.resolvedUrl("assets/clients/cursor.svg")
@@ -53,6 +54,7 @@ Item {
 
   function normalizedClient(client) {
     var value = String(client || "").toLowerCase().trim()
+    if (value.indexOf("cowork") !== -1) return "cowork"
     if (value.indexOf("copilot") !== -1) return "copilot"
     if (value.indexOf("claude") !== -1) return "claude"
     if (value.indexOf("codex") !== -1) return "codex"
@@ -66,6 +68,7 @@ Item {
   function clientLabel(client) {
     switch (normalizedClient(client)) {
     case "copilot": return "GitHub Copilot"
+    case "cowork": return "Cowork"
     case "claude": return "Claude Code"
     case "codex": return "Codex"
     case "cursor": return "Cursor"
@@ -94,12 +97,13 @@ Item {
   function clientIdentities(record) {
     var values = []
     var seen = {}
+    var available = inventoryList.modelRoot.availableClientIds || {}
     var candidates = record && Array.isArray(record.clients) ? record.clients.slice(0) : []
     if (candidates.length === 0 && record && record.client) candidates.push(record.client)
     if (record && record.client) candidates.push(record.client)
     for (var c = 0; c < candidates.length; c++) {
       var normalized = normalizedClient(candidates[c])
-      if (normalized !== "" && !seen[normalized]) {
+      if (normalized !== "" && available[normalized] && !seen[normalized]) {
         seen[normalized] = true
         values.push(normalized)
       }

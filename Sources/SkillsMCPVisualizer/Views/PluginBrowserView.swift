@@ -155,6 +155,10 @@ struct PluginBrowserView: View {
             if newValue == PluginBrowserMode.plugins.rawValue { selectedMarketplaceID = nil }
             if newValue == PluginBrowserMode.marketplaces.rawValue { selectedPluginID = nil }
         }
+        .onChange(of: store.snapshot.activeClients) { _, clients in
+            guard let selected = AgentClient(rawValue: clientRaw), !clients.contains(selected) else { return }
+            clientRaw = ""
+        }
     }
 
     private var pluginSectionTitle: String {
@@ -294,7 +298,7 @@ private struct PluginFilterBar: View {
                 Picker("Client", selection: $client) {
                     Text("All clients").tag(AgentClient?.none)
                     Divider()
-                    ForEach(AgentClient.allCases) { client in
+                    ForEach(store.snapshot.activeClients) { client in
                         Text(client.rawValue).tag(AgentClient?.some(client))
                     }
                 }
