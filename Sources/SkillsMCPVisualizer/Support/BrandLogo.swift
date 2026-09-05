@@ -25,6 +25,7 @@ struct ClientLogo: View {
 
     private var logoName: String {
         switch client {
+        case .shared: ""
         case .copilot: colorScheme == .dark ? "github-copilot-dark" : "github-copilot"
         case .vscode: "vscode"
         case .claude: "claude-ai"

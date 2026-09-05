@@ -60,7 +60,12 @@ records, plugins, and diagnostics while hiding low-signal source candidates,
 managed/system records, and catalog-only entries. The complete snapshot stays
 available through the `All evidence` control, and the manifest setting
 `defaultEvidence` can make that the initial mode instead. `Clear filters`
-returns to the important default.
+returns to the important default. The service asks the CLI for `--include-system`
+so Omarchy's bundled skills can be inspected in `All evidence`; an `OM` badge
+appears only when a skill's canonical path is verified inside
+`$OMARCHY_PATH/default/agents/skills` (or `/usr/share/omarchy/default/agents/skills`)
+and the detail view explains that evidence. Copies, name matches, broken links,
+and paths outside that root are not promoted to Omarchy-native.
 
 ## Install from a staged plugin repository
 
@@ -106,8 +111,8 @@ omarchy-shell shell summon miguelcorderocollar.skills-mcp-visualizer '{}'
 
 ## CLI discovery
 
-The plugin runs `skills-mcp-visualizer scan --format json --progress jsonl` as
-an argument array. It first uses the manifest `cliPath` setting, then
+The plugin runs `skills-mcp-visualizer scan --include-system --format json
+--progress jsonl` as an argument array. It first uses the manifest `cliPath` setting, then
 `SKILLS_MCP_VISUALIZER_CLI`, then `skills-mcp-visualizer` from `PATH`. A typical
 user install is `$HOME/.local/bin/skills-mcp-visualizer`; set an absolute
 `cliPath` when the shell does not inherit that PATH entry.

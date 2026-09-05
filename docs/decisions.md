@@ -130,6 +130,34 @@ Each discovered `SKILL.md` path is represented once, even when several clients r
 
 Scope remains independent and answers only where the skill lives: global or workspace. Client filters include both primary and compatible availability.
 
+## ADR-017: Default views prioritize user-controlled evidence
+
+Status: accepted for the Omarchy plugin and CLI query output.
+
+The scanner retains the complete sanitized snapshot. Human-facing default views
+show evidence that a user can act on, while secondary evidence remains
+available through an explicit control.
+
+| Evidence | Default view | Reason |
+| --- | --- | --- |
+| Native, compatibility, installer-specific, authorized, shared, and unknown artifacts | Show | These records may represent user or workspace-controlled files and can need review. |
+| Workspace artifacts | Show | A selected or repository-backed workspace is explicit user context. |
+| Managed, system, built-in, runtime-only, remote, catalog, and marketplace evidence | Hide | These records are useful context but do not imply that the user installed them. |
+| Diagnostics | Show | A warning or error is actionable even when its source is secondary. |
+
+`query` applies this policy with `--evidence important` by default. `--evidence
+all` restores every retained occurrence and source record. `scan` never applies
+the presentation filter, so filtering cannot delete provenance, diagnostics,
+or bundled relationships from the stored snapshot. The Omarchy panel follows
+the same policy with its `Important only` and `All evidence` controls; its
+default evidence setting is configurable and browse-state retention expires
+stale filters.
+
+Catalog availability, installation state, enabled state, origin, and scope
+remain separate fields. A marketplace or catalog record is not an installed
+plugin. An ambiguous origin stays visible in the all-evidence view and is not
+promoted to user-controlled evidence from its path alone.
+
 ## ADR-016: Keep identity, source evidence, resolution, and runtime state separate
 
 Status: accepted for the current v3 documentation and follow-up design.
@@ -160,11 +188,11 @@ field answers all of them. The model keeps these facts separate:
 
 The CLI remains read-only and keeps the existing redaction boundary. It does
 not execute discovered commands, connect to MCP endpoints, or infer ownership
-from a logo or a path. The current v3 skill fields express neutral identity
-with `primaryClient` and `compatibleClients`; other artifact records still use
-their existing fields. Adding first-class native-owner or compatibility fields
-for those records requires an additive, versioned CLI/schema change and
-consumer updates.
+from a logo or a path. The v3 skill and MCP records expose an additive,
+optional `identity` object alongside their existing fields. Its native owner
+is optional, shared discovery remains neutral, and runtime availability is
+`unobserved` for static scans. Other artifact records retain their existing
+fields until a consumer need justifies an additive, versioned extension.
 
 Omarchy and other surfaces should expose source accessibility as source
 coverage, not as an artifact status filter. The default inventory view can

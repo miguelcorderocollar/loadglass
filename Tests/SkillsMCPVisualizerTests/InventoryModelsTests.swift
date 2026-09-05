@@ -86,6 +86,23 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(!skill.supports(.claude))
 }
 
+@Test func sharedSkillIdentityDoesNotFabricateClientOwnership() {
+    let skill = SkillItem(
+        name: "shared",
+        summary: "Shared skill",
+        primaryClient: .shared,
+        compatibleClients: [.claude, .codex, .copilot, .cursor, .opencode, .vscode],
+        scope: .global,
+        origin: .shared,
+        path: "/tmp/.agents/skills/shared/SKILL.md"
+    )
+
+    #expect(skill.primaryClient == .shared)
+    #expect(skill.compatibleClients.count == 6)
+    #expect(!AgentClient.allCases.contains(.shared))
+    #expect(!skill.supports(.cowork))
+}
+
 @Test func coworkIsAFirstClassInventoryClient() {
     #expect(AgentClient.allCases.contains(.cowork))
     #expect(AgentClient.cowork.symbolName == "sparkles")

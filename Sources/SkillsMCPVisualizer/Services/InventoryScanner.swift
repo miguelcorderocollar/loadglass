@@ -260,7 +260,8 @@ struct InventoryScanner {
         for workspace in scanWorkspaces {
             try Task.checkCancellation()
             let root = URL(fileURLWithPath: workspace.path, isDirectory: true)
-            for source in projectSkillSources(in: root) where workspace.enabledClients.contains(source.primaryClient) {
+            for source in projectSkillSources(in: root)
+                where source.primaryClient == .shared || workspace.enabledClients.contains(source.primaryClient) {
                 try Task.checkCancellation()
                 try scanSkillDirectory(
                     source.url,
@@ -1288,6 +1289,7 @@ struct InventoryScanner {
         let components = pluginRoot.standardizedFileURL.pathComponents
         let marker: String
         switch client {
+        case .shared: return nil
         case .claude: marker = "cache"
         case .copilot: marker = "installed-plugins"
         default: return nil

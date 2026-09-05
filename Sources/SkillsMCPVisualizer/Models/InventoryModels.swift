@@ -2,6 +2,10 @@ import Foundation
 import CryptoKit
 
 enum AgentClient: String, CaseIterable, Codable, Identifiable, Hashable, Sendable {
+    // `shared` is a neutral identity for generic roots. It is intentionally
+    // excluded from `allCases` so it cannot become a selectable client or a
+    // source-scanning adapter of its own.
+    case shared = "Shared / neutral"
     case copilot = "GitHub Copilot"
     case vscode = "VS Code"
     case claude = "Claude Code"
@@ -10,10 +14,15 @@ enum AgentClient: String, CaseIterable, Codable, Identifiable, Hashable, Sendabl
     case opencode = "OpenCode"
     case cowork = "Cowork"
 
+    static let allCases: [AgentClient] = [
+        .copilot, .vscode, .claude, .codex, .cursor, .opencode, .cowork
+    ]
+
     var id: String { rawValue }
 
     var symbolName: String {
         switch self {
+        case .shared: "person.2"
         case .copilot: "sparkles"
         case .vscode: "chevron.left.forwardslash.chevron.right"
         case .claude: "text.bubble"
@@ -26,6 +35,7 @@ enum AgentClient: String, CaseIterable, Codable, Identifiable, Hashable, Sendabl
 
     var schemaSlug: String {
         switch self {
+        case .shared: "shared"
         case .copilot: "copilot"
         case .vscode: "vscode"
         case .claude: "claude"
@@ -38,10 +48,26 @@ enum AgentClient: String, CaseIterable, Codable, Identifiable, Hashable, Sendabl
 
     var expectedJSONContainer: String? {
         switch self {
+        case .shared: nil
         case .claude, .cursor, .copilot: "mcpServers"
         case .vscode: "servers"
         case .opencode: "mcp"
         case .codex, .cowork: nil
+        }
+    }
+
+    static func fromSchemaValue(_ value: String) -> AgentClient? {
+        if let raw = AgentClient(rawValue: value) { return raw }
+        switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "shared": .shared
+        case "copilot", "github copilot": .copilot
+        case "vscode", "vs code", "visual studio code": .vscode
+        case "claude", "claude code": .claude
+        case "codex": .codex
+        case "cursor": .cursor
+        case "opencode", "open code": .opencode
+        case "cowork": .cowork
+        default: nil
         }
     }
 }
@@ -59,6 +85,7 @@ enum InventoryScope: String, Codable, CaseIterable, Sendable {
 }
 
 enum InventoryOrigin: String, Codable, CaseIterable, Hashable, Sendable {
+    case shared = "Shared"
     case native = "Native"
     case compatibility = "Compatibility"
     case installer = "Installer-specific"
@@ -71,6 +98,7 @@ enum InventoryOrigin: String, Codable, CaseIterable, Hashable, Sendable {
 
     var symbolName: String {
         switch self {
+        case .shared: "person.2"
         case .native: "checkmark.seal"
         case .compatibility: "arrow.triangle.branch"
         case .installer: "shippingbox"

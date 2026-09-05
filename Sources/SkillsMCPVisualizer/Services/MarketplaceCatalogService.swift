@@ -225,6 +225,8 @@ struct MarketplaceCatalogService: Sendable {
     static func candidatePaths(for client: AgentClient) -> [String] {
         let preferred: [String]
         switch client {
+        case .shared:
+            preferred = []
         case .codex:
             preferred = [".agents/plugins/marketplace.json", ".agents/plugins/api_marketplace.json"]
         case .claude:

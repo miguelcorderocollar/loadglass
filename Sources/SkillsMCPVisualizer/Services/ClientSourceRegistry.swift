@@ -82,6 +82,8 @@ struct ClientAdapterRegistry: Sendable {
 
     func profile(for client: AgentClient) -> StaticClientProfile {
         switch client {
+        case .shared:
+            StaticClientProfile(client: client, documentationURL: nil, versionNote: "Shared roots do not identify a native client.", limitation: "A shared record shows static filesystem evidence only; compatible clients are retained separately.", pluginSupport: "Shared roots are not scanned as plugin registries.", marketplaceSupport: "Shared roots do not establish marketplace ownership.")
         case .codex:
             StaticClientProfile(client: client, documentationURL: URL(string: "https://developers.openai.com/codex/mcp"), versionNote: "Version is not probed in static-only mode.", limitation: "Codex project trust and runtime approval state are not readable from the normalized snapshot.", pluginSupport: "Reads local .codex-plugin/plugin.json manifests and bundled component markers.", marketplaceSupport: "Reads local .agents/plugins/marketplace.json catalogs; registered GitHub/URL sources can be refreshed only through explicit catalog opt-in.")
         case .claude:
@@ -165,7 +167,7 @@ struct ClientSourceRegistry: Sendable {
         var sources: [ClientSkillSource] = [
             ClientSkillSource(url: copilotHome.appendingPathComponent("skills", isDirectory: true), scope: .global, primaryClient: .copilot, compatibleClients: [.vscode], hint: "Copilot personal skills"),
             ClientSkillSource(url: claudeHome.appendingPathComponent("skills", isDirectory: true), scope: .global, primaryClient: .claude, compatibleClients: [.vscode, .opencode], hint: "Claude personal skills"),
-            ClientSkillSource(url: home.appendingPathComponent(".agents/skills", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [.copilot, .vscode, .cursor, .opencode], hint: "Shared Agent Skills"),
+            ClientSkillSource(url: home.appendingPathComponent(".agents/skills", isDirectory: true), scope: .global, primaryClient: .shared, compatibleClients: [.claude, .codex, .copilot, .cursor, .opencode, .vscode], hint: "Shared Agent Skills", origin: .shared),
             ClientSkillSource(url: codexHome.appendingPathComponent("skills", isDirectory: true), scope: .global, primaryClient: .codex, compatibleClients: [], hint: "Codex installer skills", origin: .installer),
             ClientSkillSource(url: home.appendingPathComponent(".cursor/skills", isDirectory: true), scope: .global, primaryClient: .cursor, compatibleClients: [], hint: "Cursor personal skills"),
             ClientSkillSource(url: configHome.appendingPathComponent("opencode/skills", isDirectory: true), scope: .global, primaryClient: .opencode, compatibleClients: [], hint: "OpenCode global skills"),
@@ -188,7 +190,7 @@ struct ClientSourceRegistry: Sendable {
             [
                 ClientSkillSource(url: ancestor.appendingPathComponent(".github/skills", isDirectory: true), scope: .workspace, primaryClient: .copilot, compatibleClients: [.vscode], hint: "GitHub workspace skills"),
                 ClientSkillSource(url: ancestor.appendingPathComponent(".claude/skills", isDirectory: true), scope: .workspace, primaryClient: .claude, compatibleClients: [.copilot, .vscode, .opencode], hint: "Claude workspace skills"),
-                ClientSkillSource(url: ancestor.appendingPathComponent(".agents/skills", isDirectory: true), scope: .workspace, primaryClient: .codex, compatibleClients: [.copilot, .vscode, .cursor, .opencode], hint: "Shared workspace Agent Skills"),
+                ClientSkillSource(url: ancestor.appendingPathComponent(".agents/skills", isDirectory: true), scope: .workspace, primaryClient: .shared, compatibleClients: [.claude, .codex, .copilot, .cursor, .opencode, .vscode], hint: "Shared workspace Agent Skills", origin: .shared),
                 ClientSkillSource(url: ancestor.appendingPathComponent(".cursor/skills", isDirectory: true), scope: .workspace, primaryClient: .cursor, compatibleClients: [], hint: "Cursor workspace skills"),
                 ClientSkillSource(url: ancestor.appendingPathComponent(".opencode/skills", isDirectory: true), scope: .workspace, primaryClient: .opencode, compatibleClients: [], hint: "OpenCode workspace skills"),
                 ClientSkillSource(url: ancestor.appendingPathComponent("Cowork/skills", isDirectory: true), scope: .workspace, primaryClient: .cowork, compatibleClients: [], hint: "Cowork workspace skills")
@@ -220,6 +222,7 @@ struct ClientSourceRegistry: Sendable {
 
     func projectMCPConfigPaths(for client: AgentClient) -> [String] {
         switch client {
+        case .shared: []
         case .codex: [".codex/config.toml"]
         case .claude: [".mcp.json"]
         case .cursor: [".cursor/mcp.json"]

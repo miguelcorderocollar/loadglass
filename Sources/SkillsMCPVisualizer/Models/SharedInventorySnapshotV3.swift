@@ -71,6 +71,14 @@ struct SharedSkillV3: Codable, Sendable {
     let origin: String
     let sourcePrecedence: Int
     let fingerprint: String
+    let identity: SharedIdentityV3?
+}
+
+struct SharedIdentityV3: Codable, Sendable {
+    let nativeClient: String?
+    let discoveredBy: [String]
+    let compatibleClients: [String]
+    let runtimeAvailability: String
 }
 
 struct SharedMCPV3: Codable, Sendable {
@@ -90,6 +98,7 @@ struct SharedMCPV3: Codable, Sendable {
     let origin: String
     let sourcePrecedence: Int
     let fingerprint: String
+    let identity: SharedIdentityV3?
 }
 
 struct SharedPluginV3: Codable, Sendable {

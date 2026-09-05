@@ -98,7 +98,8 @@
         "isSymlink": { "type": "boolean" },
         "origin": { "type": "string", "minLength": 1 },
         "sourcePrecedence": { "type": "integer" },
-        "fingerprint": { "type": "string", "minLength": 1 }
+        "fingerprint": { "type": "string", "minLength": 1 },
+        "identity": { "$ref": "#/$defs/identity" }
       }
     },
     "mcp": {
@@ -121,7 +122,8 @@
         "hasSecretRisk": { "type": "boolean" },
         "origin": { "type": "string", "minLength": 1 },
         "sourcePrecedence": { "type": "integer" },
-        "fingerprint": { "type": "string", "minLength": 1 }
+        "fingerprint": { "type": "string", "minLength": 1 },
+        "identity": { "$ref": "#/$defs/identity" }
       }
     },
     "plugin": {
@@ -170,6 +172,30 @@
         "message": { "type": "string" },
         "path": { "type": "string", "minLength": 1 },
         "recovery": { "type": ["string", "null"] }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["discoveredBy", "compatibleClients", "runtimeAvailability"],
+      "properties": {
+        "nativeClient": {
+          "type": ["string", "null"],
+          "description": "Verified native owner; null means the evidence does not establish one owner."
+        },
+        "discoveredBy": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "compatibleClients": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "runtimeAvailability": {
+          "type": "string",
+          "enum": ["unobserved"],
+          "description": "Static inventory does not infer runtime connection or loadability."
+        }
       }
     }
   }

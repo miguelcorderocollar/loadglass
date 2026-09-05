@@ -641,7 +641,9 @@ fn status_color(status: &str) -> Color {
 
 fn client_color(client: &str) -> Color {
     let value = client.to_ascii_lowercase();
-    if value.contains("codex") {
+    if value == "shared" || value == "shared / neutral" {
+        Color::Gray
+    } else if value.contains("codex") {
         Color::LightCyan
     } else if value.contains("claude") {
         Color::LightMagenta
@@ -661,7 +663,9 @@ fn client_color(client: &str) -> Color {
 // cue over SSH, tmux, and plain ANSI terminals without adding a renderer.
 fn client_mark(client: &str) -> &'static str {
     let value = client.to_ascii_lowercase();
-    if value.contains("codex") {
+    if value == "shared" || value == "shared / neutral" {
+        "SH"
+    } else if value.contains("codex") {
         "CX"
     } else if value.contains("claude") {
         "CL"
@@ -723,6 +727,7 @@ mod tests {
         assert_eq!(client_mark("github-copilot"), "CP");
         assert_eq!(client_mark("claude-code"), "CL");
         assert_eq!(client_mark("OpenCode"), "OC");
+        assert_eq!(client_mark("shared"), "SH");
         assert_eq!(client_mark("unknown-client"), "??");
     }
 }

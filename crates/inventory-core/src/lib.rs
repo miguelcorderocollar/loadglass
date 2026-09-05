@@ -12,9 +12,9 @@ mod util;
 
 pub use discovery::discover_sources;
 pub use model::{
-    Diagnostic, HostContext, InventorySnapshot, MarketplaceRecord, McpRecord, PRODUCER_NAME,
-    PluginRecord, Producer, ProgressEvent, SCHEMA_VERSION, ScanError, ScanLimits, ScanMetadata,
-    ScanOptions, SkillRecord, SourceKind, SourceRecord, SourceSpec,
+    Diagnostic, HostContext, IdentityRecord, InventorySnapshot, MarketplaceRecord, McpRecord,
+    PRODUCER_NAME, PluginRecord, Producer, ProgressEvent, SCHEMA_VERSION, ScanError, ScanLimits,
+    ScanMetadata, ScanOptions, SkillRecord, SourceKind, SourceRecord, SourceSpec,
 };
 pub use scanner::scan;
 
@@ -319,10 +319,15 @@ mod tests {
         assert_eq!(unslop.origin, "shared");
         assert_eq!(unslop.scope, "global");
         assert_eq!(unslop.workspace_name, None);
+        assert!(snapshot.scan.workspaces.is_empty());
         assert_eq!(
             unslop.compatible_clients,
             vec!["claude", "codex", "copilot", "cursor", "opencode", "vscode"]
         );
+        let identity = unslop.identity.as_ref().unwrap();
+        assert_eq!(identity.native_client, None);
+        assert_eq!(identity.discovered_by, vec!["shared"]);
+        assert_eq!(identity.runtime_availability, "unobserved");
         assert!(
             snapshot
                 .skills
@@ -356,6 +361,41 @@ mod tests {
         assert_eq!(skill.primary_client, "shared");
         assert_eq!(skill.scope, "workspace");
         assert_eq!(skill.workspace_name.as_deref(), Some("workspace"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn implicit_repository_chain_names_only_real_repository_roots() {
+        let root = std::env::temp_dir().join("skills-mcp-implicit-repository-test");
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home")).unwrap();
+        create_dir_all(root.join("workspace/project/.git")).unwrap();
+        create_dir_all(root.join("workspace/project/.agents/skills/repo-skill")).unwrap();
+        write(
+            root.join("workspace/project/.agents/skills/repo-skill/SKILL.md"),
+            "---\nname: Repository Skill\n---\n",
+        )
+        .unwrap();
+        let mut context = context(&root);
+        context.cwd = root.join("workspace/project/nested");
+        create_dir_all(&context.cwd).unwrap();
+        let mut options = ScanOptions::new(context);
+        options.include_global = false;
+        let snapshot = scan(options).unwrap();
+        let skill = snapshot
+            .skills
+            .iter()
+            .find(|skill| skill.name == "Repository Skill")
+            .unwrap();
+        assert_eq!(skill.scope, "workspace");
+        assert_eq!(skill.workspace_name.as_deref(), Some("project"));
+        assert!(
+            snapshot
+                .scan
+                .workspaces
+                .iter()
+                .any(|path| path.ends_with("/project"))
+        );
         let _ = fs::remove_dir_all(root);
     }
 

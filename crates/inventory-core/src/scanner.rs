@@ -2,9 +2,9 @@
 
 use crate::discovery::discover_sources;
 use crate::model::{
-    Diagnostic, InventorySnapshot, MarketplaceRecord, McpRecord, PRODUCER_NAME, PluginRecord,
-    Producer, ProgressEvent, SCHEMA_VERSION, ScanError, ScanMetadata, ScanOptions, SkillRecord,
-    SourceKind, SourceRecord, SourceSpec, WalkContext, source_kind_name,
+    Diagnostic, IdentityRecord, InventorySnapshot, MarketplaceRecord, McpRecord, PRODUCER_NAME,
+    PluginRecord, Producer, ProgressEvent, SCHEMA_VERSION, ScanError, ScanMetadata, ScanOptions,
+    SkillRecord, SourceKind, SourceRecord, SourceSpec, WalkContext, source_kind_name,
 };
 use crate::parser::{
     compatible_clients, first_content_line, mcp_details, parse_frontmatter, parse_json_mcps,
@@ -267,7 +267,7 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
             summary: sanitize_text(&summary),
             version: version.map(|v| sanitize_text(&v)),
             primary_client: spec.client.clone(),
-            compatible_clients: compatible,
+            compatible_clients: compatible.clone(),
             scope: spec.scope.clone(),
             status: "available".into(),
             path: path.display().to_string(),
@@ -277,6 +277,12 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
             origin: spec.origin.clone(),
             source_precedence: spec.precedence,
             fingerprint,
+            identity: Some(IdentityRecord {
+                native_client: (spec.client != "shared").then(|| spec.client.clone()),
+                discovered_by: vec![spec.client.clone()],
+                compatible_clients: compatible.clone(),
+                runtime_availability: "unobserved".into(),
+            }),
         });
     }
 }
@@ -390,6 +396,16 @@ fn scan_mcp_source(walk: &mut WalkContext, spec: &SourceSpec) {
             origin: spec.origin.clone(),
             source_precedence: spec.precedence,
             fingerprint,
+            identity: Some(IdentityRecord {
+                native_client: (spec.client != "shared").then(|| spec.client.clone()),
+                discovered_by: vec![spec.client.clone()],
+                compatible_clients: if spec.client == "shared" {
+                    compatible_clients("shared")
+                } else {
+                    vec![spec.client.clone()]
+                },
+                runtime_availability: "unobserved".into(),
+            }),
         });
     }
 }

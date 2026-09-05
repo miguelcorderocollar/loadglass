@@ -1,7 +1,10 @@
-use crate::args::{QueryArgs, QueryKind};
+use crate::args::{EvidenceMode, QueryArgs, QueryKind};
 use inventory_core::InventorySnapshot;
 
 pub(crate) fn filter_snapshot(snapshot: &mut InventorySnapshot, args: &QueryArgs) {
+    if args.evidence == EvidenceMode::Important {
+        filter_to_important_evidence(snapshot);
+    }
     let kind = args.kind;
     // Older snapshots may predate the availability rule. Do not re-expose
     // their synthetic missing-source rows through query or table output.
@@ -171,6 +174,37 @@ pub(crate) fn filter_snapshot(snapshot: &mut InventorySnapshot, args: &QueryArgs
                 },
             )
     });
+}
+
+fn filter_to_important_evidence(snapshot: &mut InventorySnapshot) {
+    // Query is the human-facing view over a complete snapshot. Keep the
+    // complete scan output intact and hide low-signal evidence only here.
+    snapshot.sources.clear();
+    snapshot.marketplaces.clear();
+    snapshot
+        .skills
+        .retain(|record| important_origin(&record.origin));
+    snapshot
+        .mcps
+        .retain(|record| important_origin(&record.origin));
+    snapshot
+        .plugins
+        .retain(|record| important_origin(&record.origin));
+}
+
+fn important_origin(origin: &str) -> bool {
+    !matches!(
+        origin.to_ascii_lowercase().as_str(),
+        "managed"
+            | "system"
+            | "builtin"
+            | "built-in"
+            | "catalog"
+            | "runtime"
+            | "runtime-only"
+            | "remote"
+            | "marketplace"
+    )
 }
 
 fn kind_includes(selected: QueryKind, candidate: QueryKind) -> bool {

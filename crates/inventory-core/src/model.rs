@@ -106,6 +106,24 @@ pub struct SkillRecord {
     #[serde(rename = "sourcePrecedence")]
     pub source_precedence: i32,
     pub fingerprint: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identity: Option<IdentityRecord>,
+}
+
+/// Identity evidence is separate from the path that happened to be scanned.
+/// `nativeClient` is absent when a location is shared or otherwise does not
+/// prove a single owner. Runtime availability is deliberately unobserved in
+/// static scans.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct IdentityRecord {
+    #[serde(rename = "nativeClient", skip_serializing_if = "Option::is_none")]
+    pub native_client: Option<String>,
+    #[serde(rename = "discoveredBy")]
+    pub discovered_by: Vec<String>,
+    #[serde(rename = "compatibleClients")]
+    pub compatible_clients: Vec<String>,
+    #[serde(rename = "runtimeAvailability")]
+    pub runtime_availability: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -132,6 +150,8 @@ pub struct McpRecord {
     #[serde(rename = "sourcePrecedence")]
     pub source_precedence: i32,
     pub fingerprint: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identity: Option<IdentityRecord>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

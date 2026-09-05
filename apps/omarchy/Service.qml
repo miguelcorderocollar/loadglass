@@ -96,7 +96,7 @@ Item {
     progressMessage = "Starting inventory scan"
     scanning = true
     spinnerTimer.start()
-    scanProcess.command = [root.cliExecutable, "scan", "--timeout", root.timeoutSec + "s",
+    scanProcess.command = [root.cliExecutable, "scan", "--include-system", "--timeout", root.timeoutSec + "s",
       "--format", "json", "--progress", "jsonl"]
     scanProcess.running = true
   }

@@ -157,6 +157,7 @@ Panel {
 
   function clientLabel(value) {
     switch (String(value || "").toLowerCase()) {
+    case "omarchy": return "Omarchy"
     case "shared": return "Shared / neutral"
     case "copilot": return "GitHub Copilot"
     case "claude": return "Claude Code"
@@ -172,7 +173,30 @@ Panel {
   function identityLabel(record) {
     if (!record) return ""
     var client = String(record.client || "")
+    if (record.omarchyNative) return "Omarchy-native"
     return client === "shared" ? "Shared / client-neutral" : clientLabel(client)
+  }
+
+  function omarchySkillsRoot() {
+    var base = String(root.omarchyPath || "").trim().replace(/\/+$/, "")
+    return (base === "" ? "/usr/share/omarchy" : base) + "/default/agents/skills"
+  }
+
+  function pathIsWithin(path, parent) {
+    var child = String(path || "").replace(/\/+$/, "")
+    var rootPath = String(parent || "").replace(/\/+$/, "")
+    return child !== "" && rootPath !== ""
+      && (child === rootPath || child.indexOf(rootPath + "/") === 0)
+  }
+
+  function omarchyNativeEvidence(kind, record, path) {
+    if (String(kind || "").toLowerCase() !== "skill" || !record) return ""
+    var discovered = String(path || record.path || "")
+    var canonical = String(record.canonicalPath || path || "")
+    var rootPath = root.omarchySkillsRoot()
+    return pathIsWithin(discovered, rootPath) || pathIsWithin(canonical, rootPath)
+      ? "Verified from the Omarchy default skills root"
+      : ""
   }
 
   function supportedClients(record) {
@@ -209,8 +233,27 @@ Panel {
   }
 
   function evidenceModeDescription() {
-    if (root.importantOnly)
-      return root.secondaryRecordCount + " secondary records hidden. Click All evidence to include sources, managed items, and catalogs."
+    if (root.importantOnly) {
+      var hiddenSources = 0
+      var hiddenManaged = 0
+      var hiddenCatalogs = 0
+      for (var i = 0; i < root.records.length; i++) {
+        var record = root.records[i]
+        if (root.isImportantRecord(record)) continue
+        var kind = String(record.kind || "").toLowerCase()
+        var origin = String(record.origin || "").toLowerCase()
+        if (kind === "source") hiddenSources++
+        else if (kind === "marketplace" || origin === "marketplace" || origin === "catalog") hiddenCatalogs++
+        else hiddenManaged++
+      }
+      var parts = []
+      if (hiddenSources > 0) parts.push(hiddenSources + " source" + (hiddenSources === 1 ? "" : "s"))
+      if (hiddenManaged > 0) parts.push(hiddenManaged + " managed/system record" + (hiddenManaged === 1 ? "" : "s"))
+      if (hiddenCatalogs > 0) parts.push(hiddenCatalogs + " catalog record" + (hiddenCatalogs === 1 ? "" : "s"))
+      return parts.length > 0
+        ? parts.join(", ") + " hidden. Click All evidence to include them."
+        : "Showing important user and workspace evidence."
+    }
     return "Showing the complete local snapshot, including secondary sources, managed items, and catalog evidence."
   }
 
@@ -514,6 +557,7 @@ Panel {
 
   function addRecord(target, kind, record, name, client, scope, status, origin,
                     workspace, transport, path, summary, clients) {
+    var omarchyEvidence = root.omarchyNativeEvidence(kind, record, path)
     target.push({
       kind: kind,
       id: String(record.id || ""),
@@ -526,7 +570,11 @@ Panel {
       transport: String(transport || ""),
       path: String(path || ""),
       summary: String(summary || ""),
-      clients: clients || (client ? [client] : [])
+      clients: clients || (client ? [client] : []),
+      canonicalPath: String(record.canonicalPath || ""),
+      isSymlink: record.isSymlink === true,
+      omarchyNative: omarchyEvidence !== "",
+      omarchyNativeReason: omarchyEvidence
     })
   }
 
@@ -623,7 +671,7 @@ Panel {
       return [record.kind, record.id, record.name, record.client,
         (record.clients || []).join(" "), record.scope,
         record.status, record.origin, record.workspace, record.transport,
-        record.path, record.summary].join(" ").toLowerCase().indexOf(query) !== -1
+        record.path, record.summary, record.omarchyNativeReason].join(" ").toLowerCase().indexOf(query) !== -1
     })
   }
 
@@ -660,8 +708,8 @@ Panel {
     case "inaccessible": return "access denied"
     case "available": return "loadable"
     case "effective": return "effective"
-    case "configured": return "configured"
-    case "partial": return "partial"
+    case "configured": return "configured, not verified"
+    case "partial": return "partial scan"
     case "invalid": return "invalid"
     case "disabled": return "disabled"
     case "unknown": return "unknown"

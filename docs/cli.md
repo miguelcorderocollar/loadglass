@@ -46,6 +46,11 @@ The query filters are `--kind` (`sources`, `skills`, `mcps`, `plugins`,
 the macOS app, Omarchy panel, and TUI should normally scan once and filter the
 in-memory snapshot locally.
 
+Query defaults to `--evidence important`, which keeps user and workspace
+artifacts plus actionable diagnostics. Use `--evidence all` when source,
+managed, system, or marketplace evidence is needed. A `scan` always writes the
+complete snapshot; evidence filtering is a view operation applied by `query`.
+
 ## Evidence and status
 
 The snapshot keeps source coverage separate from parsed artifact state. Use
@@ -90,6 +95,13 @@ The current CLI does not claim effective resolution or runtime connectivity.
 not mean it wins a client precedence rule, is enabled, or is connected to an
 MCP server.
 
+Skill and MCP records may also carry an additive `identity` object. Its
+`nativeClient` is optional because a shared path may not establish ownership;
+`discoveredBy` records the adapter/source evidence, `compatibleClients` records
+format or location compatibility, and `runtimeAvailability` remains
+`unobserved` in a static scan. Consumers should keep this object separate from
+the physical path, origin, resolution state, and installation state.
+
 Useful flags include `--home` for fixture/sandbox testing, repeated
 `--workspace` for multi-root projects, `--client` to filter clients,
 `--include-system`, `--no-global`, `--timeout 30s`, and bounded traversal flags
@@ -112,7 +124,7 @@ diagnostics, so these views do not need client-specific parsers.
 | Surface | Primary call | Optional convenience call |
 | --- | --- | --- |
 | macOS app | `scan --format json --progress jsonl` | `query` for shell/debug export |
-| Omarchy bar | `scan --format summary --progress jsonl` | `scan --format json` for the panel |
+| Omarchy bar | `scan --include-system --format summary --progress jsonl` | `scan --include-system --format json` for the panel |
 | TUI | `scan --format json --progress jsonl` | `query` for saved-snapshot workflows; see `crates/skills-mcp-tui/README.md` |
 | Raycast | `scan --format json --progress off` | `query --input` for quick filtered commands |
 

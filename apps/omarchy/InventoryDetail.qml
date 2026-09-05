@@ -24,8 +24,8 @@ Item {
     case "inaccessible": return "access denied"
     case "available": return "loadable"
     case "effective": return "effective"
-    case "configured": return "configured"
-    case "partial": return "partial"
+    case "configured": return "configured, not verified"
+    case "partial": return "partial scan"
     case "invalid": return "invalid"
     case "disabled": return "disabled"
     case "unknown": return "unknown"
@@ -43,6 +43,7 @@ Item {
     case "effective": return "This is the selected definition for the current context."
     case "invalid": return "The source could not be parsed or validated."
     case "disabled": return "The client or definition explicitly disables this record."
+    case "configured": return "The definition was found, but no runtime connection was checked."
     default: return "This is static inventory evidence, not a runtime connection check."
     }
   }
@@ -72,7 +73,10 @@ Item {
 
         Text {
           width: Math.max(0, parent.width - headerActions.implicitWidth - parent.spacing)
-          text: detail.modelRoot.selectedRecord ? detail.modelRoot.selectedRecord.name : "No matching records"
+          text: detail.modelRoot.selectedRecord
+            ? detail.modelRoot.selectedRecord.name
+              + (detail.modelRoot.selectedRecord.omarchyNative ? " · OMARCHY-NATIVE" : "")
+            : "No matching records"
           color: detail.foreground
           font.family: detail.fontFamily
           font.pixelSize: Style.font.subtitle
@@ -143,6 +147,17 @@ Item {
         label: "Identity"
         value: detail.displayValue(detail.modelRoot.selectedRecord
           ? detail.modelRoot.identityLabel(detail.modelRoot.selectedRecord) : "")
+        foreground: detail.foreground
+        fontFamily: detail.fontFamily
+      }
+
+      InventoryField {
+        width: parent.width
+        visible: detail.modelRoot.selectedRecord !== null
+          && detail.modelRoot.selectedRecord.omarchyNative
+        label: "Omarchy provenance"
+        value: detail.displayValue(detail.modelRoot.selectedRecord
+          ? detail.modelRoot.selectedRecord.omarchyNativeReason : "")
         foreground: detail.foreground
         fontFamily: detail.fontFamily
       }

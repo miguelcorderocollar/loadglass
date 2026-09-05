@@ -211,7 +211,7 @@ private extension JSONDecoder {
 private extension SanitizedInventoryExport {
     func inventorySnapshot() -> InventorySnapshot {
         let skills = skills.compactMap { skill -> SkillItem? in
-            guard let primaryClient = AgentClient(rawValue: skill.primaryClient),
+            guard let primaryClient = AgentClient.fromSchemaValue(skill.primaryClient),
                   let scope = InventoryScope(rawValue: skill.scope),
                   let status = ArtifactStatus(rawValue: skill.status),
                   let origin = InventoryOrigin(rawValue: skill.origin) else { return nil }
@@ -235,7 +235,7 @@ private extension SanitizedInventoryExport {
                 summary: skill.summary,
                 version: skill.version,
                 primaryClient: primaryClient,
-                compatibleClients: skill.compatibleClients.compactMap(AgentClient.init(rawValue:)),
+                compatibleClients: skill.compatibleClients.compactMap(AgentClient.fromSchemaValue),
                 scope: scope,
                 status: status,
                 path: skill.path,
@@ -247,7 +247,7 @@ private extension SanitizedInventoryExport {
             )
         }
         let mcps = mcps.compactMap { mcp -> MCPItem? in
-            guard let client = AgentClient(rawValue: mcp.client),
+            guard let client = AgentClient.fromSchemaValue(mcp.client),
                   let scope = InventoryScope(rawValue: mcp.scope),
                   let status = ArtifactStatus(rawValue: mcp.status),
                   let transport = MCPTransport(rawValue: mcp.transport),
@@ -271,7 +271,7 @@ private extension SanitizedInventoryExport {
             )
         }
         let plugins = plugins.compactMap { plugin -> PluginItem? in
-            guard let primaryClient = AgentClient(rawValue: plugin.primaryClient),
+            guard let primaryClient = AgentClient.fromSchemaValue(plugin.primaryClient),
                   let scope = InventoryScope(rawValue: plugin.scope),
                   let status = ArtifactStatus(rawValue: plugin.status),
                   let sourceKind = PluginSourceKind(rawValue: plugin.sourceKind),
@@ -305,7 +305,7 @@ private extension SanitizedInventoryExport {
                 summary: plugin.summary,
                 version: plugin.version,
                 primaryClient: primaryClient,
-                compatibleClients: plugin.compatibleClients.compactMap(AgentClient.init(rawValue:)),
+                compatibleClients: plugin.compatibleClients.compactMap(AgentClient.fromSchemaValue),
                 scope: scope,
                 status: status,
                 path: plugin.path,
@@ -323,7 +323,7 @@ private extension SanitizedInventoryExport {
             )
         }
         let marketplaces = marketplaces.compactMap { marketplace -> MarketplaceItem? in
-            guard let client = AgentClient(rawValue: marketplace.client),
+            guard let client = AgentClient.fromSchemaValue(marketplace.client),
                   let scope = InventoryScope(rawValue: marketplace.scope),
                   let status = ArtifactStatus(rawValue: marketplace.status),
                   let origin = InventoryOrigin(rawValue: marketplace.origin) else { return nil }
@@ -347,7 +347,7 @@ private extension SanitizedInventoryExport {
         let diagnostics = diagnostics.map { diagnostic in
             InventoryDiagnostic(
                 severity: DiagnosticSeverity(rawValue: diagnostic.severity) ?? .warning,
-                client: diagnostic.client.flatMap(AgentClient.init(rawValue:)),
+                client: diagnostic.client.flatMap(AgentClient.fromSchemaValue),
                 message: diagnostic.message,
                 path: diagnostic.path
             )

@@ -10,9 +10,15 @@ Item {
   required property color foreground
   required property string fontFamily
   property Item keyCatcher: null
-  // Keep MCP distinct even when a theme does not define a custom semantic
-  // token. This is intentionally a stable cyan rather than the foreground.
-  readonly property color mcpColor: Color.flatColor("#55B8C1", "#55B8C1")
+  // Omarchy exposes foundational palette roles rather than plugin-specific
+  // semantic tokens. Blend the live accent and urgent roles so MCP remains
+  // distinct from accent-based skills/plugins and urgent marketplace records.
+  readonly property color mcpColor: Qt.rgba(
+    Color.accent.r * 0.65 + Color.urgent.r * 0.35,
+    Color.accent.g * 0.65 + Color.urgent.g * 0.35,
+    Color.accent.b * 0.65 + Color.urgent.b * 0.35,
+    Color.accent.a * 0.65 + Color.urgent.a * 0.35)
+  readonly property color omarchyNativeColor: Color.flatColor("accent", "#56B980")
 
   function kindGlyph(kind) {
     switch (String(kind || "").toLowerCase()) {
@@ -90,8 +96,8 @@ Item {
     case "inaccessible": return "access denied"
     case "available": return "loadable"
     case "effective": return "effective"
-    case "configured": return "configured"
-    case "partial": return "partial"
+    case "configured": return "configured, not verified"
+    case "partial": return "partial scan"
     case "invalid": return "invalid"
     case "disabled": return "disabled"
     case "unknown": return "unknown"
@@ -251,8 +257,24 @@ Item {
           }
 
           Text {
+            id: omarchyBadge
+            visible: modelData.omarchyNative === true
+            width: visible ? Style.space(30) : 0
+            text: "OM"
+            color: inventoryList.omarchyNativeColor
+            font.family: inventoryList.fontFamily
+            font.pixelSize: Style.font.caption
+            font.bold: true
+            elide: Text.ElideRight
+            Accessible.name: "Omarchy-native"
+            Accessible.description: modelData.omarchyNativeReason
+              || "Verified from the Omarchy default skills root"
+          }
+
+          Text {
             width: Math.max(0, titleRow.width - kindGlyphText.width - kindLabel.width
-              - clientMarks.width - titleRow.spacing * 3)
+              - omarchyBadge.width
+              - clientMarks.width - titleRow.spacing * 4)
             text: String(modelData.name || "Unnamed")
             color: inventoryList.foreground
             font.family: inventoryList.fontFamily

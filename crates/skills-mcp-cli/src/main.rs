@@ -32,6 +32,7 @@ use query::{QueryRecord, filter_snapshot, matches_record};
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::args::EvidenceMode;
 
     #[test]
     fn query_filters_a_snapshot_without_changing_the_contract_shape() {
@@ -101,6 +102,73 @@ mod tests {
                 search_fields: &["shared skill"],
             },
         ));
+    }
+
+    #[test]
+    fn query_defaults_to_important_evidence_but_all_keeps_the_snapshot() {
+        let important = Cli::try_parse_from(["skills-mcp-visualizer", "query"])
+            .expect("query arguments should parse");
+        let Command::Query(important_args) = important.command else {
+            panic!("expected query command");
+        };
+        assert_eq!(important_args.evidence, EvidenceMode::Important);
+
+        let all = Cli::try_parse_from(["skills-mcp-visualizer", "query", "--evidence", "all"])
+            .expect("all-evidence query should parse");
+        let Command::Query(all_args) = all.command else {
+            panic!("expected query command");
+        };
+        assert_eq!(all_args.evidence, EvidenceMode::All);
+    }
+
+    #[test]
+    fn important_evidence_hides_secondary_records_but_keeps_diagnostics() {
+        let cli = Cli::try_parse_from(["skills-mcp-visualizer", "query"])
+            .expect("query arguments should parse");
+        let Command::Query(args) = cli.command else {
+            panic!("expected query command");
+        };
+        let mut snapshot: InventorySnapshot = serde_json::from_str(
+            r#"{
+              "schemaVersion": 3,
+              "producer": {"name":"skills-mcp","version":"0.1.0","os":"linux","arch":"x86_64"},
+              "scan": {"status":"complete","startedAt":"2026-01-01T00:00:00Z","completedAt":"2026-01-01T00:00:01Z","cwd":"/tmp","workspaces":[],"limits":{"maxFileBytes":2000000,"maxEntriesPerSource":20000,"maxDepth":16,"timeoutMs":30000},"scannedSources":1},
+              "sources": [{"id":"source-secondary","client":"codex","scope":"global","origin":"system","kind":"skill","path":"/usr/share/skills","canonicalPath":"/usr/share/skills","sourcePrecedence":0,"status":"available"}],
+              "skills": [
+                {"id":"skill-user","name":"User skill","summary":"User evidence","primaryClient":"codex","compatibleClients":["codex"],"scope":"global","status":"available","path":"/tmp/SKILL.md","canonicalPath":"/tmp/SKILL.md","isSymlink":false,"origin":"native","sourcePrecedence":100,"fingerprint":"user-fingerprint"},
+                {"id":"skill-managed","name":"Managed skill","summary":"Managed evidence","primaryClient":"codex","compatibleClients":["codex"],"scope":"global","status":"available","path":"/usr/share/SKILL.md","canonicalPath":"/usr/share/SKILL.md","isSymlink":false,"origin":"managed","sourcePrecedence":110,"fingerprint":"managed-fingerprint"}
+              ],
+              "mcps": [],
+              "plugins": [
+                {"id":"plugin-user","name":"User plugin","client":"codex","scope":"global","status":"available","path":"/tmp/plugin","origin":"plugin","sourcePrecedence":100,"fingerprint":"plugin-fingerprint"},
+                {"id":"plugin-system","name":"System plugin","client":"codex","scope":"global","status":"available","path":"/usr/share/plugin","origin":"system","sourcePrecedence":0,"fingerprint":"system-plugin-fingerprint"}
+              ],
+              "marketplaces": [{"id":"marketplace-secondary","name":"Catalog","client":"codex","scope":"global","status":"available","path":"/tmp/marketplace.json","origin":"marketplace","sourcePrecedence":100,"fingerprint":"marketplace-fingerprint"}],
+              "diagnostics": [{"id":"diagnostic-1","severity":"warning","code":"read","client":"codex","message":"A secondary source could not be read.","path":"/usr/share/skills","recovery":"Use --evidence all to inspect secondary evidence."}]
+            }"#,
+        )
+        .expect("policy fixture should decode");
+
+        let complete_snapshot = snapshot.clone();
+        filter_snapshot(&mut snapshot, &args);
+
+        assert!(snapshot.sources.is_empty());
+        assert_eq!(snapshot.skills.len(), 1);
+        assert_eq!(snapshot.skills[0].id, "skill-user");
+        assert_eq!(snapshot.plugins.len(), 1);
+        assert_eq!(snapshot.plugins[0].id, "plugin-user");
+        assert!(snapshot.marketplaces.is_empty());
+        assert_eq!(snapshot.diagnostics.len(), 1);
+
+        let mut all_args = args;
+        all_args.evidence = EvidenceMode::All;
+        let mut all_snapshot = complete_snapshot;
+        filter_snapshot(&mut all_snapshot, &all_args);
+        assert_eq!(all_snapshot.sources.len(), 1);
+        assert_eq!(all_snapshot.skills.len(), 2);
+        assert_eq!(all_snapshot.plugins.len(), 2);
+        assert_eq!(all_snapshot.marketplaces.len(), 1);
+        assert_eq!(all_snapshot.diagnostics.len(), 1);
     }
 
     #[test]
