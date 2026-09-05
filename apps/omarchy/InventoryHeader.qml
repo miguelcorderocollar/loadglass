@@ -23,6 +23,38 @@ Column {
     searchInput.selectAll()
   }
 
+  function facetValue(facet) {
+    return String(modelRoot.facetLabel(facet) || "all")
+  }
+
+  function kindValue(value) {
+    switch (String(value || "").toLowerCase()) {
+    case "source": return "Source"
+    case "skill": return "Skill"
+    case "mcp": return "MCP server"
+    case "plugin": return "Plugin"
+    case "marketplace": return "Marketplace"
+    case "diagnostic": return "Diagnostic"
+    default: return String(value || "")
+    }
+  }
+
+  function filterText(facet, label, allLabel) {
+    var value = facetValue(facet)
+    if (value.toLowerCase() === "all") return "All " + allLabel
+    return label + ": " + (facet === "kind" ? kindValue(value) : value)
+  }
+
+  function filterTooltip(facet, label, allLabel) {
+    var value = facetValue(facet)
+    var selection = value.toLowerCase() === "all"
+      ? "Showing all " + allLabel + "."
+      : "Showing only " + label.toLowerCase() + ": "
+        + (facet === "kind" ? kindValue(value) : value) + "."
+    var help = modelRoot.facetHelp(facet)
+    return selection + (help !== "" ? " " + help : "")
+  }
+
   PanelHero {
     width: parent.width
     title: "Skills & MCP Visualizer"
@@ -70,53 +102,70 @@ Column {
 
     Button {
       id: kindButton
-      text: "Kind: " + modelRoot.kindFilter
+      text: header.filterText("kind", "Type", "types")
       bordered: true
       foreground: header.foreground
       fontFamily: header.fontFamily
       fontSize: Style.font.caption
+      tooltipText: header.filterTooltip("kind", "Type", "types")
+      Accessible.name: "Filter by type"
+      Accessible.description: header.filterTooltip("kind", "Type", "types")
       onClicked: modelRoot.cycleKind()
     }
 
     Button {
-      text: "Client: " + modelRoot.facetLabel("client")
+      text: header.filterText("client", "Client", "clients")
       bordered: true
       foreground: header.foreground
       fontFamily: header.fontFamily
       fontSize: Style.font.caption
+      tooltipText: header.filterTooltip("client", "Client", "clients")
+      Accessible.name: "Filter by client"
+      Accessible.description: header.filterTooltip("client", "Client", "clients")
       onClicked: modelRoot.cycleFacet("client")
     }
     Button {
-      text: "Scope: " + modelRoot.facetLabel("scope")
+      text: header.filterText("scope", "Scope", "scopes")
       bordered: true
       foreground: header.foreground
       fontFamily: header.fontFamily
       fontSize: Style.font.caption
+      tooltipText: header.filterTooltip("scope", "Scope", "scopes")
+      Accessible.name: "Filter by scope"
+      Accessible.description: header.filterTooltip("scope", "Scope", "scopes")
       onClicked: modelRoot.cycleFacet("scope")
     }
     Button {
-      text: "Origin: " + modelRoot.facetLabel("origin")
+      text: header.filterText("origin", "Origin", "origins")
       bordered: true
       foreground: header.foreground
       fontFamily: header.fontFamily
       fontSize: Style.font.caption
+      tooltipText: header.filterTooltip("origin", "Origin", "origins")
+      Accessible.name: "Filter by origin"
+      Accessible.description: header.filterTooltip("origin", "Origin", "origins")
       onClicked: modelRoot.cycleFacet("origin")
     }
     Button {
-      text: "Status: " + modelRoot.facetLabel("status")
+      text: header.filterText("status", "Status", "statuses")
       bordered: true
       foreground: header.foreground
       fontFamily: header.fontFamily
       fontSize: Style.font.caption
-      tooltipText: modelRoot.facetHelp("status")
+      tooltipText: header.filterTooltip("status", "Status", "statuses")
+      Accessible.name: "Filter by status"
+      Accessible.description: header.filterTooltip("status", "Status", "statuses")
       onClicked: modelRoot.cycleFacet("status")
     }
     Button {
-      text: "Transport: " + modelRoot.facetLabel("transport")
+      text: header.filterText("transport", "Transport", "transports")
       bordered: true
       foreground: header.foreground
       fontFamily: header.fontFamily
       fontSize: Style.font.caption
+      tooltipText: header.filterTooltip("transport", "Transport", "transports")
+      Accessible.name: "Filter by transport"
+      Accessible.description: header.filterTooltip("transport", "Transport", "transports")
       onClicked: modelRoot.cycleFacet("transport")
     }
 
@@ -127,6 +176,7 @@ Column {
       foreground: header.foreground
       fontFamily: header.fontFamily
       fontSize: Style.font.caption
+      Accessible.name: "Clear filters"
       onClicked: modelRoot.clearFilters()
     }
   }
