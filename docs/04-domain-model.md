@@ -61,6 +61,61 @@ File path alone is not a sufficient occurrence ID: one file can define many MCP 
 - Read/trust/managed flags.
 - Discovery explanation.
 
+`SourceDescriptor` records discovery evidence, not artifact ownership. Its
+client relationship answers which adapter requested or recognized the source.
+It must not be used as a native-owner field unless the adapter has separate
+evidence for that claim.
+
+## Identity and provenance
+
+These dimensions are independent and should remain independent in snapshots,
+filters, and views:
+
+| Dimension | Question it answers | Current model or evidence | What it does not prove |
+| --- | --- | --- | --- |
+| Physical occurrence | What concrete file, directory, or provider evidence was observed? | `OccurrenceID`, source path, canonical target, and source links. Copies are separate occurrences; symlinks retain both path and target. | That the artifact has one native client owner. |
+| Source provenance | How and where did discovery find it? | `SourceID`, requesting client relationship, scope, origin, workspace/profile context, source precedence, and discovery explanation. | That the client which scanned the path owns or loads every artifact there. |
+| Native identity | Does the evidence establish a client owner? | A verified client identity when supported. Use `primaryClient: shared` for a neutral skill record when no single owner is established. | A client installation, enabled state, or runtime connection. |
+| Compatibility | Which clients recognize the location or format? | `compatibleClients` for skills and adapter/source evidence elsewhere in the current v3 model. | Current availability, selected client, precedence winner, or connection. |
+| Resolution | Which occurrence is effective for a complete context? | Derived from client, workspace, profile, version, and adapter precedence rules. Losing occurrences can be marked `shadowed` or linked as evidence. | Filesystem presence or successful parsing by itself. |
+| Runtime connection | Did a supported runtime interface observe a connection? | Timestamped runtime observation with method, outcome, and expiry. | Any static configuration claim when no observation exists. |
+
+`shared` is a neutral identity value, not another client. Surfaces should
+render it without a client logo and keep compatible-client filters available.
+When an artifact kind does not yet have a first-class native-owner or
+compatibility field, consumers must preserve the existing evidence and avoid
+deriving one from `client`, `origin`, or the path alone. A future field or
+schema change must be additive and versioned.
+
+## Source accessibility and artifact status
+
+Source accessibility and artifact status describe different stages of the
+pipeline. A source can be present but invalid, or inaccessible and therefore
+produce no artifact row. A parsed artifact can be available without being the
+effective winner for any context.
+
+For the current CLI contract:
+
+- Source rows retain permission-denied locations as `inaccessible` and retain
+  readable-but-invalid sources as `invalid`, with diagnostics explaining the
+  failure. Missing source candidates are omitted from current scans.
+- Artifact status describes the retained occurrence, for example
+  `available`, `invalid`, `inaccessible`, or `unknown` where the adapter emits
+  those values. It must not be used as a substitute for source coverage.
+- Effective and `shadowed` are resolution results. They require a selected
+  context and must not be inferred from a path, origin, or source precedence
+  number alone.
+- Compatibility is a relationship to a client parser or location rule. It is
+  not a runtime observation.
+- `connected` and `unreachable` belong only to fresh, timestamped runtime
+  observations. Without one, static records remain unverified.
+
+This separation gives the UI a plain-language filter model. Source coverage
+can explain what was checked and what was denied. Artifact filters can explain
+what was parsed or invalid. Resolution and runtime filters can stay advanced
+until their evidence exists. Empty, partial, cancelled, and error states must
+keep their scan diagnostics and must not be rendered as an empty inventory.
+
 ### SkillOccurrence
 
 - Occurrence/source/client/scope identifiers.

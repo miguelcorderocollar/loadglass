@@ -129,3 +129,53 @@ Status: accepted.
 Each discovered `SKILL.md` path is represented once, even when several clients recognize it. Its native directory determines a primary client, while clients that also recognize that directory are attached as compatible clients. The UI emphasizes the primary client and presents compatible clients secondarily.
 
 Scope remains independent and answers only where the skill lives: global or workspace. Client filters include both primary and compatible availability.
+
+## ADR-016: Keep identity, source evidence, resolution, and runtime state separate
+
+Status: accepted for the current v3 documentation and follow-up design.
+
+An inventory record can answer several different questions, but no single
+field answers all of them. The model keeps these facts separate:
+
+- A physical occurrence identifies the file, directory, or provider evidence
+  that was observed. Copies are separate occurrences. Symlinks retain their
+  source path and may also point to a shared canonical target.
+- Source provenance explains how the scanner found the occurrence: source
+  path, requesting adapter/client, scope, workspace or profile, origin, and
+  precedence evidence. A path scanned for a client is not proof that the
+  artifact belongs to that client.
+- Native ownership is a client identity only when the source or manifest
+  supports it. Otherwise a skill may use `primaryClient: shared`. `shared`
+  means that no single client owner was established. It is not a client, logo,
+  installation state, or runtime claim.
+- Compatibility lists clients that recognize or can load the occurrence's
+  location or format. Compatibility does not prove that a client is installed,
+  selected, enabled, or connected.
+- Effective and shadowed state require a complete client, workspace, and
+  profile resolution context. They are derived relationships between
+  occurrences, not properties of a source path.
+- Runtime connection state requires a timestamped observation from a supported
+  runtime interface. Static configuration remains unverified when no such
+  observation exists.
+
+The CLI remains read-only and keeps the existing redaction boundary. It does
+not execute discovered commands, connect to MCP endpoints, or infer ownership
+from a logo or a path. The current v3 skill fields express neutral identity
+with `primaryClient` and `compatibleClients`; other artifact records still use
+their existing fields. Adding first-class native-owner or compatibility fields
+for those records requires an additive, versioned CLI/schema change and
+consumer updates.
+
+Omarchy and other surfaces should expose source accessibility as source
+coverage, not as an artifact status filter. The default inventory view can
+filter by kind, client relationship, scope, and parsed artifact status.
+Effective/shadowed and runtime views stay advanced and only appear when the
+required evidence exists. Missing source candidates are omitted from current
+scans, while permission-denied sources and actionable diagnostics remain
+visible.
+
+For variable-length metadata, detail views use a measured label column and a
+wrapping or eliding value column. Paths remain copyable and redacted in the
+snapshot. Keyboard focus and accessible labels must expose the artifact,
+client relationship, scope, and status without relying on color. Theme-aware
+semantic colors may reinforce these states, but must not be their only cue.

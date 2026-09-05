@@ -46,6 +46,50 @@ The query filters are `--kind` (`sources`, `skills`, `mcps`, `plugins`,
 the macOS app, Omarchy panel, and TUI should normally scan once and filter the
 in-memory snapshot locally.
 
+## Evidence and status
+
+The snapshot keeps source coverage separate from parsed artifact state. Use
+`sources[]` to see which expected locations were inspected, the artifact arrays
+to see what the scanner parsed, and `diagnostics[]` to explain access or parse
+failures. A status in one array must not be copied into another array.
+
+### Source records
+
+`SourceRecord.status` is a coarse source-level result. Current scans handle the
+values as follows:
+
+| Status | Current meaning |
+| --- | --- |
+| `present` | The candidate path exists as a regular file or directory. |
+| `inaccessible` | Filesystem metadata reported a permission error. The source row remains so the denied location is visible. Traversal or file-read failures also produce a diagnostic. |
+| `unsupported` | The path exists, but it is not a file or directory that this source adapter can inspect. |
+| `invalid` | A readable source was found, but its document could not be parsed. The source row and parse diagnostic remain. |
+| `missing` | The expected candidate path was not found. Current scans omit this row rather than presenting an empty or missing artifact. |
+
+The v3 schema retains `missing` so older snapshots can still be decoded.
+`query` removes legacy synthetic `missing` rows before filtering or printing a
+saved snapshot. Absence from `sources[]` is therefore not evidence that a
+client has no configuration. It means this scan did not retain a source
+candidate for that path. Permission-denied failures remain visible through
+source rows, while traversal and file-read failures remain visible through
+diagnostics.
+
+### Artifact records
+
+`skills[]`, `mcps[]`, `plugins[]`, and `marketplaces[]` describe records that
+the scanner retained from a source. Their `status` describes parsing or
+artifact state, not whether the source path exists. A successfully parsed
+record is normally `available`. The schema also permits `invalid`,
+`inaccessible`, and `unknown` where an adapter has that evidence. When a
+source or individual file cannot be read, the current scanner may have no
+artifact row to show. Use the retained source row and linked diagnostic as the
+evidence for that failure.
+
+The current CLI does not claim effective resolution or runtime connectivity.
+`query` is occurrence-oriented, so a record being present or available does
+not mean it wins a client precedence rule, is enabled, or is connected to an
+MCP server.
+
 Useful flags include `--home` for fixture/sandbox testing, repeated
 `--workspace` for multi-root projects, `--client` to filter clients,
 `--include-system`, `--no-global`, `--timeout 30s`, and bounded traversal flags
@@ -90,8 +134,9 @@ repeat scans and use the progress/cancellation contract in the meantime.
 Home/config resolution uses `HOME`, `XDG_CONFIG_HOME`, and client-specific
 overrides (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `COPILOT_HOME`, `OPENCODE_CONFIG`,
 and `COPILOT_SKILLS_DIRS`). macOS VS Code locations and Linux XDG locations are
-both considered; absent paths are retained as `missing` source records so
-frontends can explain what was checked.
+both considered. Current scans omit source candidates whose paths are missing,
+retain permission-denied candidates as `inaccessible`, and attach diagnostics
+when a present source cannot be traversed or read.
 
 The engine only reads metadata and bounded text. It never invokes discovered
 commands, starts a client, opens an MCP endpoint, or stores secret-bearing
