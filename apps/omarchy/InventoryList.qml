@@ -10,6 +10,8 @@ Item {
   required property color foreground
   required property string fontFamily
   property Item keyCatcher: null
+  readonly property color mcpColor: Color.flatColor(
+    Color.shellValues["mcp.accent"] || "#55B8C1", "#55B8C1")
 
   function kindGlyph(kind) {
     switch (String(kind || "").toLowerCase()) {
@@ -28,7 +30,7 @@ Item {
   function kindColor(kind) {
     switch (String(kind || "").toLowerCase()) {
     case "skill": return Color.accent
-    case "mcp": return Color.foreground
+    case "mcp": return inventoryList.mcpColor
     case "plugin": return Qt.lighter(Color.accent, 1.25)
     case "marketplace": return Color.urgent
     case "source": return Color.muted
@@ -38,15 +40,71 @@ Item {
   }
 
   function clientIcon(client) {
-    var value = String(client || "").toLowerCase()
-    if (value.indexOf("copilot") !== -1) return Qt.resolvedUrl("assets/clients/copilot.svg")
-    if (value.indexOf("claude") !== -1) return Qt.resolvedUrl("assets/clients/claude.svg")
-    if (value.indexOf("codex") !== -1) return Qt.resolvedUrl("assets/clients/codex.svg")
-    if (value.indexOf("cursor") !== -1) return Qt.resolvedUrl("assets/clients/cursor.svg")
-    if (value.indexOf("opencode") !== -1) return Qt.resolvedUrl("assets/clients/opencode.svg")
-    if (value.indexOf("vscode") !== -1 || value.indexOf("visual studio code") !== -1)
-      return Qt.resolvedUrl("assets/clients/vscode.svg")
+    switch (normalizedClient(client)) {
+    case "copilot": return Qt.resolvedUrl("assets/clients/copilot.svg")
+    case "claude": return Qt.resolvedUrl("assets/clients/claude.svg")
+    case "codex": return Qt.resolvedUrl("assets/clients/codex.svg")
+    case "cursor": return Qt.resolvedUrl("assets/clients/cursor.svg")
+    case "opencode": return Qt.resolvedUrl("assets/clients/opencode.svg")
+    case "vscode": return Qt.resolvedUrl("assets/clients/vscode.svg")
+    }
     return ""
+  }
+
+  function normalizedClient(client) {
+    var value = String(client || "").toLowerCase().trim()
+    if (value.indexOf("copilot") !== -1) return "copilot"
+    if (value.indexOf("claude") !== -1) return "claude"
+    if (value.indexOf("codex") !== -1) return "codex"
+    if (value.indexOf("cursor") !== -1) return "cursor"
+    if (value.indexOf("opencode") !== -1 || value === "open code") return "opencode"
+    if (value.indexOf("vscode") !== -1 || value.indexOf("visual studio code") !== -1)
+      return "vscode"
+    return ""
+  }
+
+  function clientLabel(client) {
+    switch (normalizedClient(client)) {
+    case "copilot": return "GitHub Copilot"
+    case "claude": return "Claude Code"
+    case "codex": return "Codex"
+    case "cursor": return "Cursor"
+    case "opencode": return "OpenCode"
+    case "vscode": return "Visual Studio Code"
+    default: return String(client || "")
+    }
+  }
+
+  function statusLabel(status) {
+    switch (String(status || "").toLowerCase()) {
+    case "present": return "found on disk"
+    case "missing": return "source missing"
+    case "inaccessible": return "access denied"
+    case "available": return "loadable"
+    case "effective": return "effective"
+    case "configured": return "configured"
+    case "partial": return "partial"
+    case "invalid": return "invalid"
+    case "disabled": return "disabled"
+    case "unknown": return "unknown"
+    default: return String(status || "")
+    }
+  }
+
+  function clientIdentities(record) {
+    var values = []
+    var seen = {}
+    var candidates = record && Array.isArray(record.clients) ? record.clients.slice(0) : []
+    if (candidates.length === 0 && record && record.client) candidates.push(record.client)
+    if (record && record.client) candidates.push(record.client)
+    for (var c = 0; c < candidates.length; c++) {
+      var normalized = normalizedClient(candidates[c])
+      if (normalized !== "" && !seen[normalized]) {
+        seen[normalized] = true
+        values.push(normalized)
+      }
+    }
+    return values
   }
 
   ListView {
@@ -68,9 +126,9 @@ Item {
       // carries provenance that is useful for distinguishing sources.
       height: Style.space(provenanceText === "" ? 44 : 56)
       readonly property string metadataText: [
-        modelData.client ? "client: " + modelData.client : "",
+        modelData.client ? "client: " + inventoryList.clientLabel(modelData.client) : "",
         modelData.scope ? "scope: " + modelData.scope : "",
-        modelData.status ? "status: " + modelData.status : "",
+        modelData.status ? "status: " + inventoryList.statusLabel(modelData.status) : "",
         modelData.workspace ? "workspace: " + modelData.workspace : ""
       ].filter(function(value) { return value !== "" }).join("  ·  ")
       readonly property string provenanceText: [
@@ -105,21 +163,66 @@ Item {
           width: parent.width
           spacing: Style.space(4)
 
-          Image {
-            id: clientLogo
-            width: source === "" ? 0 : Style.space(18)
-            height: Style.space(18)
-            source: inventoryList.clientIcon(modelData.client)
-            sourceSize.width: Math.round(width * Screen.devicePixelRatio)
-            sourceSize.height: Math.round(height * Screen.devicePixelRatio)
-            fillMode: Image.PreserveAspectFit
-            smooth: true
-            visible: source !== ""
+          Row {
+            id: clientMarks
+            spacing: Style.space(1)
+            property var identities: inventoryList.clientIdentities(modelData)
+            property int maxVisible: 5
+            width: identities.length === 0 ? 0 : implicitWidth
+            height: Style.space(14)
+
+            Repeater {
+              model: Math.min(clientMarks.maxVisible, clientMarks.identities.length)
+
+              Item {
+                required property int index
+                width: Style.space(14)
+                height: Style.space(14)
+
+                Image {
+                  id: clientImage
+                  anchors.fill: parent
+                  source: inventoryList.clientIcon(clientMarks.identities[index])
+                  sourceSize.width: Math.round(width * Screen.devicePixelRatio)
+                  sourceSize.height: Math.round(height * Screen.devicePixelRatio)
+                  fillMode: Image.PreserveAspectFit
+                  smooth: true
+                }
+
+                Text {
+                  anchors.fill: parent
+                  visible: clientImage.status !== Image.Ready
+                  text: inventoryList.clientLabel(clientMarks.identities[index]).charAt(0)
+                  color: inventoryList.foreground
+                  opacity: 0.72
+                  font.family: inventoryList.fontFamily
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                  horizontalAlignment: Text.AlignHCenter
+                  verticalAlignment: Text.AlignVCenter
+                }
+
+                Accessible.name: inventoryList.clientLabel(clientMarks.identities[index])
+                Accessible.description: "Supported client"
+              }
+            }
+
+            Text {
+              visible: clientMarks.identities.length > clientMarks.maxVisible
+              text: "+" + (clientMarks.identities.length - clientMarks.maxVisible)
+              color: inventoryList.foreground
+              opacity: 0.7
+              font.family: inventoryList.fontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: true
+              verticalAlignment: Text.AlignVCenter
+              Accessible.name: (clientMarks.identities.length - clientMarks.maxVisible) + " more supported clients"
+            }
           }
 
           Text {
             id: kindGlyphText
-            width: Style.space(18)
+            width: Style.space(16)
             text: inventoryList.kindGlyph(modelData.kind)
             color: inventoryList.kindColor(modelData.kind)
             font.family: inventoryList.fontFamily
@@ -130,7 +233,7 @@ Item {
 
           Text {
             id: kindLabel
-            width: Style.space(72)
+            width: Style.space(64)
             text: String(modelData.kind).toUpperCase()
             color: inventoryList.kindColor(modelData.kind)
             font.family: inventoryList.fontFamily
@@ -140,8 +243,8 @@ Item {
           }
 
           Text {
-            width: Math.max(0, titleRow.width - clientLogo.width - kindGlyphText.width
-              - kindLabel.width - titleRow.spacing * 3)
+            width: Math.max(0, titleRow.width - kindGlyphText.width - kindLabel.width
+              - clientMarks.width - titleRow.spacing * 3)
             text: String(modelData.name || "Unnamed")
             color: inventoryList.foreground
             font.family: inventoryList.fontFamily
