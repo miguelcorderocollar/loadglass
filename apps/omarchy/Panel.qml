@@ -33,6 +33,7 @@ Panel {
   property bool pendingOpen: false
   property string pendingSearch: ""
   property string actionStatus: ""
+  property bool actionStatusError: false
   property string pendingPath: ""
   property bool pathActionRunning: false
   property bool showAllEvidence: false
@@ -467,13 +468,28 @@ Panel {
   function refresh() { root.scanner.refresh() }
   function cancelScan() { root.scanner.cancel() }
 
-  function showActionStatus(message) {
+  function showActionError(message) {
     root.actionStatus = String(message || "")
+    root.actionStatusError = true
+    actionStatusTimer.stop()
+  }
+
+  function showActionSuccess(message) {
+    root.actionStatus = String(message || "")
+    root.actionStatusError = false
+    actionStatusTimer.restart()
+  }
+
+  function clearActionStatus() {
+    actionStatusTimer.stop()
+    root.actionStatus = ""
+    root.actionStatusError = false
   }
 
   function finishPathAction(message) {
     root.pathActionRunning = false
-    root.actionStatus = String(message || "")
+    if (String(message || "") === "") showActionSuccess("Opened source folder")
+    else showActionError(message)
   }
 
   function selectedPath() {
@@ -492,21 +508,22 @@ Panel {
   function copySelectedPath() {
     var path = root.selectedPath()
     if (path === "") {
-      showActionStatus("Selected record has no source path")
+      showActionError("Selected record has no source path")
       return
     }
-    root.actionStatus = ""
+    clearActionStatus()
     Util.execArgv(["wl-copy", "--trim-newline", path])
+    showActionSuccess("Copied source path")
   }
 
   function openSelectedPath() {
     var path = root.selectedPath()
     if (path === "") {
-      showActionStatus("Selected record has no source path")
+      showActionError("Selected record has no source path")
       return
     }
     if (root.pathActionRunning) return
-    root.actionStatus = ""
+    clearActionStatus()
     root.pendingPath = path
     root.pathActionRunning = true
     root.actionSpinnerIndex = 0
@@ -539,6 +556,16 @@ Panel {
         // Hyprland 0.55+ uses the Lua dispatcher form. The call is scoped to
         // the newly focused FloatingWindow and keeps the user-reserved area.
         Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.window.center()"])
+    }
+  }
+
+  Timer {
+    id: actionStatusTimer
+    interval: 2400
+    repeat: false
+    onTriggered: {
+      root.actionStatus = ""
+      root.actionStatusError = false
     }
   }
 

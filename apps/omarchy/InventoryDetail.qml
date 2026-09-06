@@ -234,16 +234,6 @@ Item {
       }
 
       Text {
-        visible: detail.modelRoot.actionStatus !== ""
-        text: (detail.modelRoot.pathActionRunning ? detail.modelRoot.actionSpinner + " " : "")
-          + detail.modelRoot.actionStatus
-        color: detail.foreground
-        opacity: 0.78
-        font.family: detail.fontFamily
-        font.pixelSize: Style.font.caption
-      }
-
-      Text {
         visible: detail.modelRoot.selectedRecord !== null && detail.modelRoot.selectedRecord.summary !== ""
         text: detail.modelRoot.selectedRecord ? detail.modelRoot.selectedRecord.summary : ""
         color: detail.foreground

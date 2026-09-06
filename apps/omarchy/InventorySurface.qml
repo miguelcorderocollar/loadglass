@@ -126,6 +126,50 @@ Item {
         }
       }
     }
+
+    BorderSurface {
+      id: actionToast
+      z: 20
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.bottom: parent.bottom
+      anchors.bottomMargin: surface.expanded ? Style.space(24) : Style.space(14)
+      visible: surface.modelRoot.actionStatus !== ""
+      width: Math.min(parent.width - Style.space(24), toastRow.implicitWidth + Style.space(24))
+      height: toastRow.implicitHeight + Style.space(12)
+      radius: Style.cornerRadius
+      property color toneColor: surface.modelRoot.actionStatusError
+        ? Color.urgent
+        : Color.flatColor("green", "#6fba7a")
+      color: Util.alpha(toneColor, 0.16)
+      borderSpec: Border.flat(toneColor, Math.max(1, Style.space(1)))
+
+      Row {
+        id: toastRow
+        anchors.centerIn: parent
+        spacing: Style.space(8)
+
+        Text {
+          textFormat: Text.PlainText
+          text: surface.modelRoot.actionStatusError ? "!" : "✓"
+          color: actionToast.toneColor
+          font.family: surface.fontFamily
+          font.pixelSize: Style.font.subtitle
+          font.bold: true
+        }
+
+        Text {
+          id: toastMessage
+          textFormat: Text.PlainText
+          text: surface.modelRoot.actionStatus
+          color: actionToast.toneColor
+          font.family: surface.fontFamily
+          font.pixelSize: Style.font.caption
+          elide: Text.ElideRight
+          maximumLineCount: 1
+          width: Math.min(implicitWidth, Math.max(0, surface.width - Style.space(80)))
+        }
+      }
+    }
   }
 
   onVisibleChanged: {
