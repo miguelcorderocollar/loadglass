@@ -18,15 +18,16 @@ notification baseline. The panel and optional bar widget consume that shared
 state, so moving or hiding the widget does not start a competing scan.
 
 The QML is split by responsibility: `Service.qml` owns scanning and cache
-state, `Panel.qml` owns presentation and filtering state, and
+state; `InventoryModel.qml` normalizes and filters snapshots;
+`BrowseState.qml` persists browse controls; `PathActions.qml` owns copy/open
+commands; and `Panel.qml` coordinates settings and presentation.
 `InventorySurface.qml` composes the reusable `InventoryHeader.qml`,
 `InventoryList.qml`, and `InventoryDetail.qml` views. This keeps the popup and
-centered window aligned while making visual changes local to one component.
-Browse search and filters are persisted by the shared panel owner, but only
-for the configured `browseStateRetention` window. It defaults to one minute,
-so quickly reopening either presentation keeps the latest browse context while
-stale state returns to defaults. Choose `always` or `never` in the plugin
-settings when a different policy is preferred.
+centered window aligned while making changes local to one component. Browse
+search and filters persist only for the configured `browseStateRetention`
+window. It defaults to one minute, so quickly reopening either presentation
+keeps the latest browse context while stale state returns to defaults. Choose
+`always` or `never` in the plugin settings when a different policy is preferred.
 The browse surface is deliberately list-first: aggregate record totals and
 dashboard cards are omitted, while the selected item keeps explicit client,
 scope, origin, workspace, transport, status, path, and summary evidence in the
@@ -84,7 +85,7 @@ directory is published as its own repository, validate and stage it manually:
 omarchy plugin validate apps/omarchy
 mkdir -p "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets"
 mkdir -p "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets/clients"
-cp apps/omarchy/{manifest.json,Service.qml,BarWidget.qml,Panel.qml,InventorySurface.qml,InventoryHeader.qml,InventoryList.qml,ClientLogoStack.qml,InventoryDetail.qml,README.md,LICENSE} \
+cp apps/omarchy/{manifest.json,Service.qml,BarWidget.qml,Panel.qml,InventoryModel.qml,BrowseState.qml,PathActions.qml,InventorySurface.qml,InventoryHeader.qml,InventoryList.qml,ClientLogoStack.qml,InventoryDetail.qml,README.md,LICENSE} \
   "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/"
 cp apps/omarchy/InventoryField.qml \
   "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/"
@@ -150,7 +151,9 @@ On an Omarchy host, run both the manifest and QML checks:
 ```sh
 omarchy plugin validate apps/omarchy
 qmllint -I "$OMARCHY_PATH/shell" apps/omarchy/BarWidget.qml apps/omarchy/Panel.qml \
-  apps/omarchy/Service.qml apps/omarchy/InventorySurface.qml \
+  apps/omarchy/Service.qml apps/omarchy/InventoryModel.qml \
+  apps/omarchy/BrowseState.qml apps/omarchy/PathActions.qml \
+  apps/omarchy/InventorySurface.qml \
   apps/omarchy/InventoryHeader.qml apps/omarchy/InventoryList.qml \
   apps/omarchy/InventoryDetail.qml apps/omarchy/InventoryField.qml
 ```

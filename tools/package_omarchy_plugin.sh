@@ -16,9 +16,12 @@ rm -f "$archive" "$archive.sha256"
 (
     cd "$repo_root/apps/omarchy"
     tar -czf "$archive" manifest.json Service.qml BarWidget.qml Panel.qml \
-        InventorySurface.qml InventoryHeader.qml InventoryList.qml InventoryDetail.qml \
+        InventoryModel.qml BrowseState.qml PathActions.qml \
+        InventorySurface.qml InventoryHeader.qml InventoryList.qml ClientLogoStack.qml \
+        InventoryDetail.qml \
         InventoryField.qml \
-        README.md LICENSE assets/skills-mcp-visualizer.svg assets/clients/*.svg \
+        README.md LICENSE assets/skills-mcp-visualizer.svg assets/omarchy.png \
+        assets/clients/*.svg \
         assets/clients/README.md
 )
 
