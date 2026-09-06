@@ -133,14 +133,14 @@ Item {
     }
 
     delegate: Rectangle {
+      id: recordDelegate
       required property var modelData
       required property int index
       width: recordList.width
       // Keep the list scannable while preserving a third line only when it
       // carries provenance that is useful for distinguishing sources.
       height: Style.space(provenanceText === "" ? 44 : 56)
-      readonly property string metadataText: [
-        modelData.client ? "client: " + inventoryList.clientLabel(modelData.client) : "",
+      readonly property string metadataSuffixText: [
         modelData.scope ? "scope: " + modelData.scope : "",
         modelData.status ? "status: " + inventoryList.statusLabel(modelData.status) : "",
         modelData.workspace ? "workspace: " + modelData.workspace : ""
@@ -284,14 +284,55 @@ Item {
           }
         }
 
-        Text {
-          width: parent.width
-          text: parent.parent.metadataText
-          color: inventoryList.foreground
+        Row {
+          id: metadataRow
           opacity: 0.68
-          font.family: inventoryList.fontFamily
-          font.pixelSize: Style.font.caption
-          elide: Text.ElideRight
+          width: parent.width
+          height: Style.font.caption
+          clip: true
+
+          Text {
+            id: clientPrefix
+            text: recordDelegate.modelData.client ? "client: " : ""
+            color: inventoryList.foreground
+            font.family: inventoryList.fontFamily
+            font.pixelSize: Style.font.caption
+          }
+
+          Image {
+            id: clientImage
+            visible: recordDelegate.modelData.client
+              && inventoryList.clientIcon(recordDelegate.modelData.client) !== ""
+            width: visible ? Style.font.caption : 0
+            height: Style.font.caption
+            source: visible ? inventoryList.clientIcon(recordDelegate.modelData.client) : ""
+            sourceSize.width: Math.round(width * Screen.devicePixelRatio)
+            sourceSize.height: Math.round(height * Screen.devicePixelRatio)
+            fillMode: Image.PreserveAspectFit
+            smooth: true
+          }
+
+          Text {
+            id: clientName
+            text: recordDelegate.modelData.client
+              ? (clientImage.visible ? " " : "")
+                + inventoryList.clientLabel(recordDelegate.modelData.client)
+                + (recordDelegate.metadataSuffixText !== "" ? "  ·  " : "")
+              : ""
+            color: inventoryList.foreground
+            font.family: inventoryList.fontFamily
+            font.pixelSize: Style.font.caption
+          }
+
+          Text {
+            width: Math.max(0, metadataRow.width - clientPrefix.width
+              - clientImage.width - clientName.width)
+            text: recordDelegate.metadataSuffixText
+            color: inventoryList.foreground
+            font.family: inventoryList.fontFamily
+            font.pixelSize: Style.font.caption
+            elide: Text.ElideRight
+          }
         }
 
         Text {
