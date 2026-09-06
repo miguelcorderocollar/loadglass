@@ -233,8 +233,8 @@ Item {
             Image {
               id: omarchyBadge
               visible: modelData.omarchyNative === true
-              width: visible ? Style.space(14) : 0
-              height: Style.space(14)
+              width: visible ? Style.space(12) : 0
+              height: Style.space(12)
               anchors.verticalCenter: titleContent.verticalCenter
               source: Qt.resolvedUrl("assets/omarchy.png")
               sourceSize.width: Math.round(width * Screen.devicePixelRatio)
