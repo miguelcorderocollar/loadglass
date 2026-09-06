@@ -593,7 +593,10 @@ Panel {
     for (var i = 0; i < (value.sources || []).length; i++) {
       var source = value.sources[i]
       if (String(source.status || "").toLowerCase() === "missing") continue
-      addRecord(result, String(source.kind || "source"), source,
+      // A source describes the folder or config file that was checked. Its
+      // underlying parser kind must not turn the container into a skill or
+      // MCP item in the browse list.
+      addRecord(result, "source", source,
         source.hint || source.path, source.client, source.scope, source.status,
         source.origin, source.workspaceName, "", source.path, source.hint)
     }
