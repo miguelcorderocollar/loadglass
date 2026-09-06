@@ -228,6 +228,30 @@ Item {
       InventoryField {
         width: parent.width
         visible: detail.modelRoot.selectedRecord !== null
+          && detail.modelRoot.selectedRecord.kind === "plugin"
+        label: "Installation"
+        value: detail.modelRoot.selectedRecord && detail.modelRoot.selectedRecord.isInstalled !== false
+          ? "Installed plugin"
+          : "Marketplace catalog entry"
+        foreground: detail.foreground
+        fontFamily: detail.fontFamily
+      }
+
+      InventoryField {
+        width: parent.width
+        visible: detail.modelRoot.selectedRecord !== null
+          && detail.modelRoot.selectedRecord.kind === "plugin"
+          && detail.modelRoot.selectedRecord.marketplaceName !== ""
+        label: "Marketplace"
+        value: detail.displayValue(detail.modelRoot.selectedRecord
+          ? detail.modelRoot.selectedRecord.marketplaceName : "")
+        foreground: detail.foreground
+        fontFamily: detail.fontFamily
+      }
+
+      InventoryField {
+        width: parent.width
+        visible: detail.modelRoot.selectedRecord !== null
         label: "Origin"
         value: detail.displayValue(detail.modelRoot.selectedRecord
           ? detail.modelRoot.selectedRecord.origin : "")

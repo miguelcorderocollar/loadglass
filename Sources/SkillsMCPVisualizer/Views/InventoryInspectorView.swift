@@ -10,7 +10,7 @@ struct InventoryInspectorView: View {
             Section("Inventory") {
                 InspectorRow(label: "Skills", value: "\(snapshot.uniqueSkillCount) unique · \(snapshot.skills.count) occurrences")
                 InspectorRow(label: "MCP servers", value: "\(snapshot.uniqueMCPCount) unique · \(snapshot.mcps.count) occurrences")
-                InspectorRow(label: "Plugins", value: "\(snapshot.plugins.filter(\.isInstalled).count) installed · \(snapshot.plugins.count) total evidence")
+                InspectorRow(label: "Plugins", value: "\(snapshot.plugins.filter(\.isUserInstalled).count) user-installed · \(snapshot.plugins.filter(\.isInstalled).count) local · \(snapshot.plugins.count) total evidence")
                 InspectorRow(label: "Marketplaces", value: "\(snapshot.marketplaces.filter(\.catalogLoaded).count) catalogs · \(snapshot.marketplaces.count) refs")
                 InspectorRow(label: "Clients", value: "\(snapshot.activeClients.count) active")
                 InspectorRow(label: "Sources", value: "\(snapshot.scannedSources) read")

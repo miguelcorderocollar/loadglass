@@ -667,8 +667,30 @@ struct InventoryScanner {
     ) throws {
         guard directoryExists(directory) else { return }
         sourceCount += 1
-        let excludedDirectories: Set<String> = client == .codex && origin == .plugin ? ["cache"] : []
-        let manifests = try boundedPluginManifestPaths(in: directory, maximumDepth: 6, excluding: excludedDirectories)
+        if client == .codex,
+           origin == .plugin,
+           fileManager.fileExists(atPath: directory.appendingPathComponent("marketplace.json").path) {
+            // ~/.agents/plugins can be both the Codex marketplace checkout
+            // and the broad plugin source. The marketplace parser owns its
+            // child entries; do not turn catalog manifests into installs.
+            return
+        }
+        var excludedDirectories = Set<String>()
+        if client == .codex && origin == .plugin { excludedDirectories.insert("cache") }
+        if client == .claude && origin == .plugin { excludedDirectories.insert("marketplaces") }
+        let manifestCandidates = try boundedPluginManifestPaths(in: directory, maximumDepth: 6, excluding: excludedDirectories)
+        var manifestsByRoot: [String: URL] = [:]
+        for manifest in manifestCandidates {
+            let root = pluginRoot(for: manifest).resolvingSymlinksInPath().standardizedFileURL.path
+            if let current = manifestsByRoot[root] {
+                if preferredPluginManifest(manifest, over: current, client: client) {
+                    manifestsByRoot[root] = manifest
+                }
+            } else {
+                manifestsByRoot[root] = manifest
+            }
+        }
+        let manifests = manifestsByRoot.values.sorted { $0.path < $1.path }
         var scannedBundledRoots = Set<String>()
         for manifest in manifests {
             try Task.checkCancellation()
@@ -1226,13 +1248,31 @@ struct InventoryScanner {
     private func pluginRoot(for manifest: URL) -> URL {
         let parent = manifest.deletingLastPathComponent()
         switch parent.lastPathComponent {
-        case ".codex-plugin", ".claude-plugin", ".cursor-plugin":
+        case ".codex-plugin", ".claude-plugin", ".cursor-plugin", ".plugin":
             return parent.deletingLastPathComponent()
         case "plugin" where parent.deletingLastPathComponent().lastPathComponent == ".github":
             return parent.deletingLastPathComponent().deletingLastPathComponent()
         default:
             return parent
         }
+    }
+
+    private func preferredPluginManifest(_ candidate: URL, over current: URL, client: AgentClient) -> Bool {
+        func rank(_ manifest: URL) -> Int {
+            let parent = manifest.deletingLastPathComponent().lastPathComponent
+            switch (client, parent) {
+            case (.codex, ".codex-plugin"), (.claude, ".claude-plugin"), (.cursor, ".cursor-plugin"), (.copilot, "plugin"):
+                return 0
+            case (_, ".codex-plugin"), (_, ".claude-plugin"), (_, ".cursor-plugin"), (_, ".plugin"):
+                return 1
+            default:
+                return 2
+            }
+        }
+        let candidateRank = rank(candidate)
+        let currentRank = rank(current)
+        return candidateRank < currentRank
+            || (candidateRank == currentRank && candidate.path < current.path)
     }
 
     private func marketplaceRoot(for file: URL) -> URL {
@@ -1290,6 +1330,7 @@ struct InventoryScanner {
         let marker: String
         switch client {
         case .shared: return nil
+        case .codex: marker = "cache"
         case .claude: marker = "cache"
         case .copilot: marker = "installed-plugins"
         default: return nil

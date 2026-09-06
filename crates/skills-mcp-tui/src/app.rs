@@ -447,6 +447,8 @@ mod tests {
             origin: "coverage".into(),
             workspace: String::new(),
             transport: String::new(),
+            installed: None,
+            marketplace: String::new(),
             path: String::new(),
             summary: "1 skill".into(),
         }];

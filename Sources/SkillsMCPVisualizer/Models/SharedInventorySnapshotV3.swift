@@ -111,6 +111,8 @@ struct SharedPluginV3: Codable, Sendable {
     let scope: String
     let status: String
     let path: String
+    let isInstalled: Bool?
+    let marketplaceName: String?
     let origin: String
     let sourcePrecedence: Int
     let fingerprint: String

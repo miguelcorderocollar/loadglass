@@ -84,8 +84,9 @@ pub(crate) fn write_query_table(
     snapshot: &InventorySnapshot,
     output: Option<&Path>,
 ) -> Result<(), String> {
-    let mut text =
-        String::from("KIND\tID\tNAME\tCLIENT\tSCOPE\tSTATUS\tTRANSPORT\tWORKSPACE\tORIGIN\tPATH\n");
+    let mut text = String::from(
+        "KIND\tID\tNAME\tCLIENT\tSCOPE\tSTATUS\tTRANSPORT\tWORKSPACE\tORIGIN\tINSTALLED\tMARKETPLACE\tPATH\n",
+    );
     for source in &snapshot.sources {
         text.push_str(&query_table_row(QueryTableRow {
             kind: &source.kind,
@@ -97,6 +98,8 @@ pub(crate) fn write_query_table(
             transport: "",
             workspace: source.workspace_name.as_deref().unwrap_or_default(),
             origin: &source.origin,
+            installed: "",
+            marketplace: "",
             path: &source.path,
         }));
     }
@@ -111,6 +114,8 @@ pub(crate) fn write_query_table(
             transport: "",
             workspace: skill.workspace_name.as_deref().unwrap_or_default(),
             origin: &skill.origin,
+            installed: "",
+            marketplace: "",
             path: &skill.path,
         }));
     }
@@ -125,6 +130,8 @@ pub(crate) fn write_query_table(
             transport: &mcp.transport,
             workspace: mcp.workspace_name.as_deref().unwrap_or_default(),
             origin: &mcp.origin,
+            installed: "",
+            marketplace: "",
             path: &mcp.path,
         }));
     }
@@ -139,6 +146,8 @@ pub(crate) fn write_query_table(
             transport: "",
             workspace: "",
             origin: &plugin.origin,
+            installed: if plugin.is_installed { "yes" } else { "no" },
+            marketplace: plugin.marketplace_name.as_deref().unwrap_or_default(),
             path: &plugin.path,
         }));
     }
@@ -153,6 +162,8 @@ pub(crate) fn write_query_table(
             transport: "",
             workspace: "",
             origin: &marketplace.origin,
+            installed: "",
+            marketplace: "",
             path: &marketplace.path,
         }));
     }
@@ -167,6 +178,8 @@ pub(crate) fn write_query_table(
             transport: "",
             workspace: "",
             origin: "",
+            installed: "",
+            marketplace: "",
             path: &diagnostic.path,
         }));
     }
@@ -188,12 +201,14 @@ struct QueryTableRow<'a> {
     transport: &'a str,
     workspace: &'a str,
     origin: &'a str,
+    installed: &'a str,
+    marketplace: &'a str,
     path: &'a str,
 }
 
 fn query_table_row(row: QueryTableRow<'_>) -> String {
     format!(
-        "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+        "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
         table_cell(row.kind),
         table_cell(row.id),
         table_cell(row.name),
@@ -203,6 +218,8 @@ fn query_table_row(row: QueryTableRow<'_>) -> String {
         table_cell(row.transport),
         table_cell(row.workspace),
         table_cell(row.origin),
+        table_cell(row.installed),
+        table_cell(row.marketplace),
         table_cell(row.path),
     )
 }

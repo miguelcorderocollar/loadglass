@@ -381,6 +381,12 @@ fn detail_lines(row: &Row) -> Vec<Line<'static>> {
         ("Client", row.client.as_str()),
         ("Scope", row.scope.as_str()),
         ("Origin", row.origin.as_str()),
+        (
+            "Installed",
+            row.installed
+                .map_or("", |value| if value { "yes" } else { "no" }),
+        ),
+        ("Marketplace", row.marketplace.as_str()),
         ("Workspace", row.workspace.as_str()),
         ("Transport", row.transport.as_str()),
         ("Path", row.path.as_str()),

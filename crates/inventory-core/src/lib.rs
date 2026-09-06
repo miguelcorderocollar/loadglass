@@ -636,7 +636,7 @@ mod tests {
             .filter(|plugin| plugin.name == "test-plugin")
             .collect();
         assert_eq!(test_plugins.len(), 1);
-        assert_eq!(test_plugins[0].origin, "managed");
+        assert_eq!(test_plugins[0].origin, "plugin");
         assert!(
             snapshot
                 .skills
@@ -654,6 +654,105 @@ mod tests {
                 .iter()
                 .all(|marketplace| marketplace.client == "codex")
         );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn deduplicates_plugin_manifest_variants_and_excludes_marketplace_catalog_plugins() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-plugin-provenance-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+
+        let installed =
+            root.join("home/.claude/plugins/cache/example-marketplace/example-plugin/1.0.0");
+        for manifest_dir in [".claude-plugin", ".cursor-plugin", ".plugin"] {
+            create_dir_all(installed.join(manifest_dir)).unwrap();
+            write(
+                installed.join(manifest_dir).join("plugin.json"),
+                r#"{"name":"example-plugin","version":"1.0.0"}"#,
+            )
+            .unwrap();
+        }
+        create_dir_all(installed.join("skills/example")).unwrap();
+        write(
+            installed.join("skills/example/SKILL.md"),
+            "---\nname: Bundled example\ndescription: Installed plugin skill\n---\n",
+        )
+        .unwrap();
+        write(
+            installed.join(".mcp.json"),
+            r#"{"mcpServers":{"example":{"command":["node","server.js"]}}}"#,
+        )
+        .unwrap();
+
+        let marketplace_root = root.join("home/.claude/plugins/marketplaces/catalog");
+        create_dir_all(marketplace_root.join(".claude-plugin")).unwrap();
+        write(
+            marketplace_root.join(".claude-plugin/marketplace.json"),
+            r#"{"name":"catalog","plugins":[{"name":"catalog-plugin","source":"./plugins/catalog-plugin"}]}"#,
+        )
+        .unwrap();
+        create_dir_all(marketplace_root.join("plugins/catalog-plugin/.claude-plugin")).unwrap();
+        write(
+            marketplace_root.join("plugins/catalog-plugin/.claude-plugin/plugin.json"),
+            r#"{"name":"catalog-plugin","version":"1.0.0"}"#,
+        )
+        .unwrap();
+
+        let codex_marketplace_root = root.join("home/.agents/plugins");
+        create_dir_all(codex_marketplace_root.join("plugins/codex-catalog-plugin/.codex-plugin"))
+            .unwrap();
+        write(
+            codex_marketplace_root.join("marketplace.json"),
+            r#"{"name":"personal-catalog","plugins":[{"name":"codex-catalog-plugin","source":"./plugins/codex-catalog-plugin"}]}"#,
+        )
+        .unwrap();
+        write(
+            codex_marketplace_root.join("plugins/codex-catalog-plugin/.codex-plugin/plugin.json"),
+            r#"{"name":"codex-catalog-plugin","version":"1.0.0"}"#,
+        )
+        .unwrap();
+
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let installed_plugins: Vec<_> = snapshot
+            .plugins
+            .iter()
+            .filter(|plugin| plugin.name == "example-plugin")
+            .collect();
+        assert_eq!(installed_plugins.len(), 1);
+        assert!(installed_plugins[0].is_installed);
+        assert_eq!(
+            installed_plugins[0].marketplace_name.as_deref(),
+            Some("example-marketplace")
+        );
+        assert!(!snapshot.plugins.iter().any(|plugin| {
+            plugin.name == "catalog-plugin" || plugin.name == "codex-catalog-plugin"
+        }));
+        assert_eq!(
+            snapshot
+                .skills
+                .iter()
+                .filter(|skill| skill.name == "Bundled example")
+                .count(),
+            1
+        );
+        assert_eq!(
+            snapshot
+                .mcps
+                .iter()
+                .filter(|mcp| mcp.name == "example")
+                .count(),
+            1
+        );
+        assert!(
+            snapshot
+                .marketplaces
+                .iter()
+                .any(|marketplace| marketplace.name == "catalog")
+        );
+
         let _ = fs::remove_dir_all(root);
     }
 

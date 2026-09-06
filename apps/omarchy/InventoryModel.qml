@@ -170,6 +170,7 @@ QtObject {
     var kind = String(record.kind || "").toLowerCase()
     var origin = String(record.origin || "").toLowerCase()
     if (kind === "source" || kind === "marketplace") return false
+    if (kind === "plugin" && record.isInstalled === false) return false
     if (root.isCodexBundledRecord(record)) return false
     // Broad Codex plugin-root discovery can report a user-created cache entry
     // with managed provenance. Keep it while hiding known managed namespaces.
@@ -191,8 +192,8 @@ QtObject {
         var kind = String(record.kind || "").toLowerCase()
         var origin = String(record.origin || "").toLowerCase()
         if (kind === "source") hiddenSources++
-        else if (kind === "marketplace" || origin === "marketplace"
-                 || origin === "catalog") hiddenCatalogs++
+        else if (kind === "marketplace" || (kind === "plugin" && record.isInstalled === false)
+                 || origin === "marketplace" || origin === "catalog") hiddenCatalogs++
         else hiddenBundled++
       }
       var parts = []
@@ -227,6 +228,8 @@ QtObject {
       transport: String(transport || ""),
       path: String(path || ""),
       summary: String(summary || ""),
+      isInstalled: record.isInstalled !== false,
+      marketplaceName: String(record.marketplaceName || ""),
       clients: clients || (client ? [client] : []),
       canonicalPath: String(record.canonicalPath || ""),
       isSymlink: record.isSymlink === true,

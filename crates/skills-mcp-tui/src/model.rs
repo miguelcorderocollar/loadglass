@@ -163,6 +163,8 @@ pub struct Row {
     pub origin: String,
     pub workspace: String,
     pub transport: String,
+    pub installed: Option<bool>,
+    pub marketplace: String,
     pub path: String,
     pub summary: String,
 }
@@ -183,6 +185,7 @@ impl Row {
             self.origin.as_str(),
             self.workspace.as_str(),
             self.transport.as_str(),
+            self.marketplace.as_str(),
             self.path.as_str(),
             self.summary.as_str(),
         ]
@@ -297,6 +300,10 @@ pub fn rows_for(snapshot: &InventorySnapshot) -> Vec<Row> {
             &plugin.path,
             plugin.summary.as_deref().unwrap_or_default(),
         );
+        if let Some(row) = rows.last_mut() {
+            row.installed = Some(plugin.is_installed);
+            row.marketplace = plugin.marketplace_name.clone().unwrap_or_default();
+        }
     }
     for marketplace in &snapshot.marketplaces {
         push_row(
@@ -379,6 +386,8 @@ fn client_rows(rows: &[Row]) -> Vec<Row> {
                 origin: "coverage".into(),
                 workspace: String::new(),
                 transport: String::new(),
+                installed: None,
+                marketplace: String::new(),
                 path: String::new(),
                 summary: format!(
                     "{skills} skills · {mcps} MCP · {plugins} plugins · {diagnostics} diagnostics"
@@ -419,6 +428,8 @@ fn workspace_rows(rows: &[Row]) -> Vec<Row> {
                 origin: "coverage".into(),
                 workspace,
                 transport: String::new(),
+                installed: None,
+                marketplace: String::new(),
                 path: String::new(),
                 summary: format!("{skills} skills · {mcps} MCP configurations"),
             }
@@ -507,6 +518,8 @@ fn push_row(
         origin: origin.into(),
         workspace: workspace.into(),
         transport: transport.into(),
+        installed: None,
+        marketplace: String::new(),
         path: path.into(),
         summary: summary.into(),
     });
@@ -528,6 +541,8 @@ mod tests {
             origin: "native".into(),
             workspace: String::new(),
             transport: String::new(),
+            installed: None,
+            marketplace: String::new(),
             path: "/tmp/item".into(),
             summary: String::new(),
         }

@@ -133,7 +133,7 @@
     },
     "plugin": {
       "type": "object",
-      "required": ["id", "name", "client", "scope", "status", "path", "origin", "sourcePrecedence", "fingerprint"],
+      "required": ["id", "name", "client", "scope", "status", "path", "isInstalled", "origin", "sourcePrecedence", "fingerprint"],
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "minLength": 1 },
@@ -144,6 +144,14 @@
         "scope": { "type": "string", "enum": ["global", "workspace"] },
         "status": { "type": "string", "minLength": 1 },
         "path": { "type": "string", "minLength": 1 },
+        "isInstalled": {
+          "type": "boolean",
+          "description": "True when the record comes from an installed/cache plugin root; catalog-only entries are false."
+        },
+        "marketplaceName": {
+          "type": ["string", "null"],
+          "description": "Local marketplace/cache namespace when the installed plugin belongs to one."
+        },
         "origin": { "type": "string", "minLength": 1 },
         "sourcePrecedence": { "type": "integer" },
         "fingerprint": { "type": "string", "minLength": 1 }

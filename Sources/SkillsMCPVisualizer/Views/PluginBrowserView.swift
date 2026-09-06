@@ -9,7 +9,9 @@ struct PluginBrowserView: View {
     @SceneStorage("skills-mcp-visualizer.plugin-origin") private var originRaw = ""
     @SceneStorage("skills-mcp-visualizer.plugin-marketplace") private var marketplaceRaw = ""
     @SceneStorage("skills-mcp-visualizer.plugin-capability") private var capabilityRaw = ""
-    @SceneStorage("skills-mcp-visualizer.plugin-show-catalog") private var showCatalogEntries = false
+    // Version the key so a previous session that opted into catalog/all-entry
+    // mode cannot make the corrected user-installed default appear broken.
+    @SceneStorage("skills-mcp-visualizer.plugin-show-catalog-v2") private var showCatalogEntries = false
     @State private var selectedPluginID: UUID?
     @State private var selectedMarketplaceID: UUID?
 
@@ -49,10 +51,11 @@ struct PluginBrowserView: View {
             let matchesMarketplace = marketplaceRaw.isEmpty
                 || (marketplaceRaw == "__direct__" ? plugin.marketplaceName == nil : plugin.marketplaceName == marketplaceRaw)
             let matchesCapability = selectedCapability.map { plugin.capabilities.contains($0) } ?? true
-            let matchesInstallState = showCatalogEntries || plugin.isInstalled
+            let matchesInstallState = showCatalogEntries || plugin.isUserInstalled
             return matchesQuery && matchesClient && matchesScope && matchesOrigin && matchesMarketplace && matchesCapability && matchesInstallState
         }
         .sorted { left, right in
+            if left.isUserInstalled != right.isUserInstalled { return left.isUserInstalled }
             if left.isInstalled != right.isInstalled { return left.isInstalled }
             if left.isActive != right.isActive { return left.isActive }
             return left.name.localizedStandardCompare(right.name) == .orderedAscending
@@ -97,7 +100,7 @@ struct PluginBrowserView: View {
                 activeClients: store.snapshot.activeClients,
                 marketplaceNames: marketplaceNames,
                 showCatalogEntries: $showCatalogEntries,
-                installedPluginCount: installedPluginCount,
+                installedPluginCount: userInstalledPluginCount,
                 catalogPluginCount: catalogPluginCount
             )
 
@@ -164,13 +167,17 @@ struct PluginBrowserView: View {
 
     private var pluginSectionTitle: String {
         if showCatalogEntries {
-            return "Plugins · \(filteredPlugins.count) shown · \(installedPluginCount) installed · \(catalogPluginCount) catalog"
+            return "Plugins · \(filteredPlugins.count) shown · \(userInstalledPluginCount) user-installed · \(installedPluginCount) local · \(catalogPluginCount) evidence"
         }
-        return "Plugins · \(filteredPlugins.count) installed · \(catalogPluginCount) catalog total"
+        return "Plugins · \(filteredPlugins.count) user-installed · \(installedPluginCount) local · \(catalogPluginCount) evidence"
     }
 
     private var installedPluginCount: Int {
         store.snapshot.plugins.filter { $0.isInstalled }.count
+    }
+
+    private var userInstalledPluginCount: Int {
+        store.snapshot.plugins.filter(\.isUserInstalled).count
     }
 
     private var catalogPluginCount: Int {
@@ -185,7 +192,7 @@ struct PluginBrowserView: View {
 
     private func installedPluginCount(in marketplace: MarketplaceItem) -> Int {
         let plugins = marketplacePlugins(for: marketplace)
-        return plugins.filter(\.isInstalled).count
+        return plugins.filter(\.isUserInstalled).count
     }
 
     private func marketplacePlugins(for marketplace: MarketplaceItem) -> [PluginItem] {
@@ -351,12 +358,12 @@ private struct PluginFilterBar: View {
 
                 Toggle(isOn: $showCatalogEntries) {
                     Label(
-                        showCatalogEntries ? "All entries" : "Installed only",
+                        showCatalogEntries ? "All evidence" : "User-installed only",
                         systemImage: showCatalogEntries ? "rectangle.stack" : "checkmark.circle"
                     )
                 }
                 .toggleStyle(.button)
-                .help("Installed: \(installedPluginCount) · catalog entries: \(catalogPluginCount)")
+                .help("User-installed: \(installedPluginCount) · all evidence: \(catalogPluginCount)")
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
@@ -378,9 +385,9 @@ private struct PluginRow: View {
                     Text(plugin.name)
                         .font(.headline)
                         .lineLimit(1)
-                    Text(plugin.isInstalled ? "Installed" : "Catalog")
+                    Text(installationLabel)
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(plugin.isInstalled ? .green : .secondary)
+                        .foregroundStyle(plugin.isUserInstalled ? .green : .secondary)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(.quaternary, in: Capsule())
@@ -406,7 +413,12 @@ private struct PluginRow: View {
         }
         .padding(.vertical, 3)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Plugin \(plugin.name), \(plugin.status.rawValue), \(plugin.isInstalled ? "installed" : "catalog entry"), \(plugin.origin.displayName)")
+        .accessibilityLabel("Plugin \(plugin.name), \(plugin.status.rawValue), \(installationLabel.lowercased()), \(plugin.origin.displayName)")
+    }
+
+    private var installationLabel: String {
+        if !plugin.isInstalled { return "Catalog" }
+        return plugin.isUserInstalled ? "User-installed" : "Client-managed"
     }
 }
 
@@ -444,9 +456,9 @@ private struct MarketplaceRow: View {
 
     private var marketplaceSummary: String {
         if let total = marketplace.catalogPluginCount {
-            return "\(marketplace.client.rawValue) · \(installedCount) installed of \(total) catalog plugins"
+            return "\(marketplace.client.rawValue) · \(installedCount) user-installed of \(total) catalog plugins"
         }
-        return "\(marketplace.client.rawValue) · \(installedCount) installed · catalog not fetched"
+        return "\(marketplace.client.rawValue) · \(installedCount) user-installed · catalog not fetched"
     }
 }
 
@@ -639,7 +651,7 @@ private struct MarketplaceDetail: View {
 
                 GroupBox("Plugins inside marketplace") {
                     if !marketplace.catalogLoaded {
-                        Text("The marketplace is registered, but its catalog has not been fetched or is not available locally. Installed plugins that identify this marketplace are shown below when possible.")
+                        Text("The marketplace is registered, but its catalog has not been fetched or is not available locally. User-installed plugins that identify this marketplace are shown below when possible.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else if marketplace.pluginNames.isEmpty {

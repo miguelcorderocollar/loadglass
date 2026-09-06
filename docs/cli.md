@@ -110,6 +110,17 @@ with plugin-root `SKILL.md` files and `.mcp.json` declarations, so bundled
 child artifacts remain visible as static evidence while commands and MCP
 endpoints are never executed.
 
+Plugin records are occurrence records for installed/cache roots only. Each one
+sets `isInstalled: true`, and `marketplaceName` identifies a local cache or
+marketplace namespace when the path establishes one. A marketplace checkout is
+catalog evidence: its `marketplace.json` is retained, but plugin entries from
+that catalog are not promoted to installed plugins. If one physical plugin
+ships several client-specific manifest variants, the scanner emits one record
+and scans its bundled skills and MCP configuration once. Child records use the
+`plugin` origin for user/plugin bundles and `managed` for client-managed
+bundles, so consumers can explain both ownership and installation state
+without treating a catalog entry as installed.
+
 Skill records also carry an optional `contentFingerprint`. It is salted for the
 current scan and is intended only for grouping byte-identical `SKILL.md`
 occurrences in a frontend; it is not stable across scans and must not be used

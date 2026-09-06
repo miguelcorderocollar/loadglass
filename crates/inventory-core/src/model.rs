@@ -13,6 +13,10 @@ pub const SCHEMA_VERSION: u8 = 3;
 // command and by every frontend adapter.
 pub const PRODUCER_NAME: &str = "skills-mcp";
 
+fn default_plugin_installed() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct InventorySnapshot {
     #[serde(rename = "schemaVersion")]
@@ -170,6 +174,14 @@ pub struct PluginRecord {
     pub scope: String,
     pub status: String,
     pub path: String,
+    /// A plugin manifest found in an installed/cache root is installed
+    /// evidence. Marketplace catalog entries are deliberately not emitted as
+    /// plugin records by the shared scanner; this remains explicit so future
+    /// catalog adapters can preserve that distinction safely.
+    #[serde(rename = "isInstalled", default = "default_plugin_installed")]
+    pub is_installed: bool,
+    #[serde(rename = "marketplaceName", skip_serializing_if = "Option::is_none")]
+    pub marketplace_name: Option<String>,
     pub origin: String,
     #[serde(rename = "sourcePrecedence")]
     pub source_precedence: i32,

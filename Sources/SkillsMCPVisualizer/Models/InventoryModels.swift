@@ -134,7 +134,13 @@ enum InventoryOrigin: String, Codable, CaseIterable, Hashable, Sendable {
             return reported
         }
         let marketplace = components[cacheIndex + 1]
-        return ["openai-bundled", "openai-primary-runtime"].contains(marketplace) ? .managed : .plugin
+        let managedNamespaces = [
+            "openai-bundled",
+            "openai-primary-runtime",
+            "openai-curated",
+            "openai-curated-remote"
+        ]
+        return managedNamespaces.contains(marketplace) ? .managed : .plugin
     }
 }
 
@@ -314,6 +320,14 @@ struct PluginItem: Identifiable, Hashable, Sendable {
     }
 
     var isClientManaged: Bool { origin == .managed }
+
+    /// The default browser view is about plugins installed by the user. A
+    /// client-managed bundle can be installed on disk while still being
+    /// provisioned by the client, so it remains available through the
+    /// explicit all-evidence view and the managed-origin filter.
+    var isUserInstalled: Bool {
+        isInstalled && origin == .plugin
+    }
 
     var installedVersionLabels: [String] {
         installations

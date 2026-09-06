@@ -750,12 +750,14 @@ private final class ScanProgressGate: @unchecked Sendable {
 
     let marketplaceDirectory = root.appendingPathComponent(".agents/plugins", isDirectory: true)
     let codexPlugin = root.appendingPathComponent("plugins/codex-fixture", isDirectory: true)
+    let codexCatalogPlugin = marketplaceDirectory.appendingPathComponent("plugins/catalog-codex", isDirectory: true)
     let copilotPlugin = root.appendingPathComponent(".copilot/installed-plugins/fixture-marketplace/copilot-fixture", isDirectory: true)
     let vscodePlugin = root.appendingPathComponent("vscode-plugin", isDirectory: true)
     let openCodePlugins = root.appendingPathComponent(".config/opencode/plugins", isDirectory: true)
     let vscodeSettingsDirectory = root.appendingPathComponent("Library/Application Support/Code/User", isDirectory: true)
     try fileManager.createDirectory(at: marketplaceDirectory, withIntermediateDirectories: true)
     try fileManager.createDirectory(at: codexPlugin.appendingPathComponent(".codex-plugin", isDirectory: true), withIntermediateDirectories: true)
+    try fileManager.createDirectory(at: codexCatalogPlugin.appendingPathComponent(".codex-plugin", isDirectory: true), withIntermediateDirectories: true)
     try fileManager.createDirectory(at: codexPlugin.appendingPathComponent("skills", isDirectory: true), withIntermediateDirectories: true)
     try fileManager.createDirectory(at: copilotPlugin.appendingPathComponent("skills/copilot-skill", isDirectory: true), withIntermediateDirectories: true)
     try fileManager.createDirectory(at: vscodePlugin, withIntermediateDirectories: true)
@@ -763,11 +765,14 @@ private final class ScanProgressGate: @unchecked Sendable {
     try fileManager.createDirectory(at: vscodeSettingsDirectory, withIntermediateDirectories: true)
 
     try Data("""
-    {"name":"fixture-marketplace","plugins":[{"name":"codex-fixture","source":"./plugins/codex-fixture","version":"1.0.0"}]}
+    {"name":"fixture-marketplace","plugins":[{"name":"catalog-codex","source":"./plugins/catalog-codex","version":"1.0.0"}]}
     """.utf8).write(to: marketplaceDirectory.appendingPathComponent("marketplace.json"))
     try Data("""
     {"name":"codex-fixture","description":"Codex fixture","version":"1.0.0"}
     """.utf8).write(to: codexPlugin.appendingPathComponent(".codex-plugin/plugin.json"))
+    try Data("""
+    {"name":"catalog-codex","description":"Catalog-only Codex fixture","version":"1.0.0"}
+    """.utf8).write(to: codexCatalogPlugin.appendingPathComponent(".codex-plugin/plugin.json"))
     try Data("""
     {"name":"copilot-fixture","description":"Copilot fixture","mcpServers":".mcp.json"}
     """.utf8).write(to: copilotPlugin.appendingPathComponent("plugin.json"))
@@ -791,10 +796,12 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(snapshot.marketplaces.contains { $0.name == "fixture-marketplace" && $0.client == .codex })
     #expect(snapshot.marketplaces.contains { $0.name == "fixture-marketplace" && $0.client == .vscode && !$0.isLocal })
     #expect(snapshot.marketplaces.contains { $0.name == "fixture-marketplace" && $0.client == .vscode && !$0.catalogLoaded })
-    #expect(snapshot.plugins.contains { $0.name == "codex-fixture" && !$0.isInstalled && $0.marketplaceName == "fixture-marketplace" })
+    #expect(snapshot.plugins.contains { $0.name == "catalog-codex" && !$0.isInstalled && $0.marketplaceName == "fixture-marketplace" })
     #expect(snapshot.plugins.contains { $0.name == "copilot-fixture" && $0.supports(.vscode) })
     let installedCopilot = try #require(snapshot.plugins.first { $0.name == "copilot-fixture" && $0.isInstalled })
     #expect(installedCopilot.marketplaceName == "fixture-marketplace")
+    #expect(installedCopilot.isUserInstalled)
+    #expect(snapshot.plugins.contains { $0.name == "catalog-codex" && !$0.isUserInstalled })
     let bundledSkill = try #require(snapshot.skills.first { $0.name == "copilot-skill" })
     #expect(bundledSkill.origin == .plugin)
     #expect(snapshot.activePlugins(containing: bundledSkill).contains { $0.id == installedCopilot.id })
@@ -833,6 +840,7 @@ private final class ScanProgressGate: @unchecked Sendable {
     let plugin = try #require(snapshot.plugins.first { $0.name == "computer-use" && $0.origin == .managed })
     #expect(plugin.isInstalled)
     #expect(plugin.isClientManaged)
+    #expect(!plugin.isUserInstalled)
     #expect(plugin.marketplaceName == "openai-bundled")
 
     let runtimeManaged = try #require(snapshot.plugins.first { $0.name == "spreadsheets" })

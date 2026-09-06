@@ -15,7 +15,7 @@ use crate::util::{
     path_contains_symlink, should_stop, sort_snapshot, source_status, stable_id, workspace_roots,
 };
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -480,16 +480,53 @@ fn scan_plugin_source(walk: &mut WalkContext, spec: &SourceSpec) {
     );
     let skip_managed_cache =
         spec.client == "codex" && spec.origin == "plugin" && spec.path.ends_with(".codex/plugins");
+    let skip_codex_marketplace_root = spec.client == "codex"
+        && spec.origin == "plugin"
+        && spec.path.join("marketplace.json").is_file();
     let managed_cache_root = spec.path.join("cache");
+    let mut manifests_by_root = BTreeMap::new();
     for path in files {
         if skip_managed_cache && path.starts_with(&managed_cache_root) {
             continue;
         }
-        let is_manifest = path.file_name().and_then(|x| x.to_str()) == Some("plugin.json")
-            || path.file_name().and_then(|x| x.to_str()) == Some("marketplace.json");
-        if is_manifest && path.file_name().and_then(|x| x.to_str()) == Some("plugin.json") {
-            parse_plugin_manifest(walk, spec, &path);
+        // Codex personal marketplace checkouts use ~/.agents/plugins as both
+        // the marketplace root and a broad plugin discovery root. Once that
+        // root has a marketplace manifest, its child plugin manifests are
+        // catalog entries, not installed plugin roots.
+        if skip_codex_marketplace_root {
+            continue;
         }
+        // A cloned marketplace is catalog evidence, not an installation. Its
+        // plugin manifests are owned by the marketplace adapter, so do not
+        // promote them to installed plugins through this broad root walk.
+        if spec.client == "claude"
+            && spec.origin == "plugin"
+            && path
+                .strip_prefix(&spec.path)
+                .ok()
+                .and_then(|relative| relative.components().next())
+                .and_then(|component| component.as_os_str().to_str())
+                == Some("marketplaces")
+        {
+            continue;
+        }
+        if path.file_name().and_then(|x| x.to_str()) != Some("plugin.json") {
+            continue;
+        }
+        let Some(plugin_root) = plugin_root_for_manifest(spec, &path) else {
+            continue;
+        };
+        let canonical_root = fs::canonicalize(&plugin_root).unwrap_or(plugin_root);
+        let key = format!("{}|{}", spec.client, canonical_root.display());
+        let should_replace = manifests_by_root
+            .get(&key)
+            .is_none_or(|current: &PathBuf| preferred_manifest(spec, &path, current));
+        if should_replace {
+            manifests_by_root.insert(key, path);
+        }
+    }
+    for path in manifests_by_root.into_values() {
+        parse_plugin_manifest(walk, spec, &path);
     }
 }
 
@@ -582,11 +619,21 @@ fn parse_plugin_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path)
         .get("version")
         .and_then(Value::as_str)
         .map(str::to_owned);
-    let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let Some(plugin_root) = plugin_root_for_manifest(spec, path) else {
+        return;
+    };
+    let canonical_root = fs::canonicalize(&plugin_root).unwrap_or_else(|_| plugin_root.clone());
+    let origin = plugin_origin(spec, &canonical_root);
+    let marketplace_name = inferred_marketplace_name(spec, &canonical_root);
     walk.plugins.push(PluginRecord {
         id: stable_id(
             "plugin",
-            &format!("{}|{}|{}", spec.client, spec.scope, path.display()),
+            &format!(
+                "{}|{}|{}",
+                spec.client,
+                spec.scope,
+                canonical_root.display()
+            ),
         ),
         name: sanitize_text(name),
         summary,
@@ -594,10 +641,12 @@ fn parse_plugin_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path)
         client: spec.client.clone(),
         scope: spec.scope.clone(),
         status: "available".into(),
-        path: path.parent().unwrap_or(path).display().to_string(),
-        origin: spec.origin.clone(),
+        path: canonical_root.display().to_string(),
+        is_installed: true,
+        marketplace_name,
+        origin,
         source_precedence: spec.precedence,
-        fingerprint: stable_id("plugin-fingerprint", &canonical.display().to_string()),
+        fingerprint: stable_id("plugin-fingerprint", &canonical_root.display().to_string()),
     });
     scan_plugin_children(walk, spec, path);
 }
@@ -610,7 +659,7 @@ fn scan_plugin_children(walk: &mut WalkContext, spec: &SourceSpec, manifest_path
     let skill_spec = SourceSpec {
         client: spec.client.clone(),
         scope: spec.scope.clone(),
-        origin: "plugin".into(),
+        origin: plugin_origin(spec, &plugin_root),
         path: plugin_root.clone(),
         kind: SourceKind::Skill,
         precedence: spec.precedence,
@@ -626,7 +675,7 @@ fn scan_plugin_children(walk: &mut WalkContext, spec: &SourceSpec, manifest_path
     let mcp_spec = SourceSpec {
         client: spec.client.clone(),
         scope: spec.scope.clone(),
-        origin: "plugin".into(),
+        origin: plugin_origin(spec, &plugin_root),
         path: mcp_path,
         kind: SourceKind::Mcp,
         precedence: spec.precedence,
@@ -636,13 +685,75 @@ fn scan_plugin_children(walk: &mut WalkContext, spec: &SourceSpec, manifest_path
     scan_mcp_source(walk, &mcp_spec);
 }
 
-fn plugin_root_for_manifest(spec: &SourceSpec, manifest_path: &Path) -> Option<PathBuf> {
+fn plugin_root_for_manifest(_spec: &SourceSpec, manifest_path: &Path) -> Option<PathBuf> {
     let parent = manifest_path.parent()?;
-    let root = match spec.client.as_str() {
-        "copilot" => parent.parent()?.parent()?.to_path_buf(),
-        _ => parent.parent()?.to_path_buf(),
+    let parent_name = parent.file_name().and_then(|value| value.to_str());
+    let root = match parent_name {
+        Some(".codex-plugin")
+        | Some(".claude-plugin")
+        | Some(".cursor-plugin")
+        | Some(".plugin") => parent.parent()?.to_path_buf(),
+        Some("plugin")
+            if parent
+                .parent()?
+                .file_name()
+                .and_then(|value| value.to_str())
+                == Some(".github") =>
+        {
+            parent.parent()?.parent()?.to_path_buf()
+        }
+        _ => parent.to_path_buf(),
     };
     root.is_dir().then_some(root)
+}
+
+fn preferred_manifest(spec: &SourceSpec, candidate: &Path, current: &Path) -> bool {
+    let rank = |path: &Path| {
+        let parent = path
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|value| value.to_str())
+            .unwrap_or_default();
+        match (spec.client.as_str(), parent) {
+            ("codex", ".codex-plugin") => 0,
+            ("claude", ".claude-plugin") => 0,
+            ("cursor", ".cursor-plugin") => 0,
+            ("copilot", "plugin") => 0,
+            (_, ".codex-plugin" | ".claude-plugin" | ".cursor-plugin" | ".plugin") => 1,
+            _ => 2,
+        }
+    };
+    (rank(candidate), candidate.display().to_string())
+        < (rank(current), current.display().to_string())
+}
+
+fn inferred_marketplace_name(spec: &SourceSpec, plugin_root: &Path) -> Option<String> {
+    if spec.client != "codex" && spec.client != "claude" {
+        return None;
+    }
+    let components: Vec<_> = plugin_root.components().collect();
+    let index = components
+        .iter()
+        .rposition(|component| component.as_os_str() == "cache")?;
+    components
+        .get(index + 1)
+        .and_then(|component| component.as_os_str().to_str())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+}
+
+fn plugin_origin(spec: &SourceSpec, plugin_root: &Path) -> String {
+    if spec.client != "codex" || spec.origin != "managed" {
+        return spec.origin.clone();
+    }
+    let marketplace = inferred_marketplace_name(spec, plugin_root).unwrap_or_default();
+    match marketplace.as_str() {
+        "openai-bundled"
+        | "openai-primary-runtime"
+        | "openai-curated"
+        | "openai-curated-remote" => "managed".into(),
+        _ => "plugin".into(),
+    }
 }
 
 fn parse_marketplace_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path) {
