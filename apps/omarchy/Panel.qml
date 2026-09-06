@@ -76,6 +76,13 @@ Panel {
     var allowed = ["skill", "mcp", "plugin", "marketplace", "diagnostic"]
     return allowed.indexOf(configured) >= 0 ? configured : "skill"
   }
+  readonly property var supportedKindFilters:
+    ["skill", "mcp", "plugin", "marketplace", "diagnostic", "source"]
+  readonly property string effectiveKindFilter: {
+    var configured = String(root.kindFilter || "").toLowerCase().trim()
+    return root.supportedKindFilters.indexOf(configured) >= 0
+      ? configured : root.defaultKindFilter
+  }
   readonly property bool defaultUserOnly:
     String(configuredSetting("defaultEvidence", "user") || "user").toLower() !== "all"
   readonly property bool hyprlandAvailable:
@@ -147,7 +154,7 @@ Panel {
     ? visibleRecords[Math.min(selectedIndex, visibleRecords.length - 1)]
     : null
   readonly property int activeFilterCount:
-    (kindFilter !== root.defaultKindFilter ? 1 : 0)
+    (root.effectiveKindFilter !== root.defaultKindFilter ? 1 : 0)
     + (clientFilter !== "" ? 1 : 0)
     + (scopeFilter !== "" ? 1 : 0)
     + (originFilter !== "" ? 1 : 0)
@@ -356,6 +363,10 @@ Panel {
   }
 
   function restoreBrowseStateIfNeeded() {
+    // Older panel instances persisted an "all" type sentinel. It is no
+    // longer a valid mode, so normalize it before evaluating retention.
+    if (root.kindFilter !== root.effectiveKindFilter)
+      root.kindFilter = root.effectiveKindFilter
     var nowMs = Date.now()
     var lastActivityMs = Number(browsePersisted.lastActivityAtMs)
     var hasTimestamp = isFinite(lastActivityMs) && lastActivityMs > 0
@@ -697,7 +708,7 @@ Panel {
     ]
     return value.filter(function(record) {
       if (root.userOnly && !root.isUserInstalledRecord(record)) return false
-      if (record.kind !== root.kindFilter) return false
+      if (record.kind !== root.effectiveKindFilter) return false
       for (var i = 0; i < filters.length; i++) {
         if (filters[i][1] === "") continue
         if (filters[i][0] === "client") {
@@ -722,7 +733,7 @@ Panel {
     var seen = {}
     var result = []
     for (var i = 0; i < records.length; i++) {
-      if (records[i].kind !== kindFilter) continue
+      if (records[i].kind !== root.effectiveKindFilter) continue
       var values = facet === "client"
         ? (records[i].clients || [records[i].client])
         : [records[i][facet]]
@@ -737,6 +748,7 @@ Panel {
   }
 
   function facetLabel(facet) {
+    if (facet === "kind") return root.effectiveKindFilter
     var value = root[facet + "Filter"]
     if (value === "") return "all"
     if (facet === "status") return root.statusLabel(value)
@@ -789,9 +801,8 @@ Panel {
   }
 
   function cycleKind() {
-    var kinds = ["skill", "mcp", "plugin", "marketplace", "diagnostic", "source"]
-    var index = kinds.indexOf(kindFilter)
-    if (index < 0) index = kinds.indexOf(root.defaultKindFilter)
+    var kinds = root.supportedKindFilters
+    var index = kinds.indexOf(root.effectiveKindFilter)
     kindFilter = kinds[(index + 1) % kinds.length]
     selectedIndex = 0
     root.touchBrowseState()

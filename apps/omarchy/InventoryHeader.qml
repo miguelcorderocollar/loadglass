@@ -42,13 +42,13 @@ Column {
 
   function filterText(facet, label, allLabel) {
     var value = facetValue(facet)
-    if (value.toLowerCase() === "all") return "All " + allLabel
+    if (facet !== "kind" && value.toLowerCase() === "all") return "All " + allLabel
     return label + ": " + (facet === "kind" ? kindValue(value) : value)
   }
 
   function filterTooltip(facet, label, allLabel) {
     var value = facetValue(facet)
-    var selection = value.toLowerCase() === "all"
+    var selection = facet !== "kind" && value.toLowerCase() === "all"
       ? "Showing all " + allLabel + "."
       : "Showing only " + label.toLowerCase() + ": "
         + (facet === "kind" ? kindValue(value) : value) + "."
