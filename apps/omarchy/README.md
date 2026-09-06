@@ -80,7 +80,7 @@ cp apps/omarchy/{manifest.json,Service.qml,BarWidget.qml,Panel.qml,InventorySurf
   "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/"
 cp apps/omarchy/InventoryField.qml \
   "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/"
-cp apps/omarchy/assets/skills-mcp-visualizer.svg \
+cp apps/omarchy/assets/{skills-mcp-visualizer.svg,omarchy.png} \
   "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets/"
 cp apps/omarchy/assets/clients/*.svg apps/omarchy/assets/clients/README.md \
   "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets/clients/"

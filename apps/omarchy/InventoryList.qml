@@ -18,7 +18,6 @@ Item {
     Color.accent.g * 0.65 + Color.urgent.g * 0.35,
     Color.accent.b * 0.65 + Color.urgent.b * 0.35,
     Color.accent.a * 0.65 + Color.urgent.a * 0.35)
-  readonly property color omarchyNativeColor: Color.flatColor("accent", "#56B980")
 
   function kindGlyph(kind) {
     switch (String(kind || "").toLowerCase()) {
@@ -224,35 +223,40 @@ Item {
             verticalAlignment: Text.AlignVCenter
           }
 
-          Text {
-            id: omarchyBadge
-            visible: modelData.omarchyNative === true
-            width: visible ? Style.space(30) : 0
-            text: "OM"
-            color: inventoryList.omarchyNativeColor
-            font.family: inventoryList.fontFamily
-            font.pixelSize: Style.font.caption
-            font.bold: true
-            height: titleRow.height
-            elide: Text.ElideRight
-            verticalAlignment: Text.AlignVCenter
-            Accessible.name: "Omarchy-native"
-            Accessible.description: modelData.omarchyNativeReason
-              || "Verified from the Omarchy default skills root"
-          }
-
-          Text {
+          Row {
+            id: titleContent
             width: Math.max(0, titleRow.width - kindGlyphText.width - kindLabel.width
-              - omarchyBadge.width
-              - titleRow.spacing * 3)
-            text: String(modelData.name || "Unnamed")
-            color: inventoryList.foreground
-            font.family: inventoryList.fontFamily
-            font.pixelSize: Style.font.bodySmall
-            font.bold: index === inventoryList.modelRoot.selectedIndex
+              - titleRow.spacing * 2)
             height: titleRow.height
-            elide: Text.ElideRight
-            verticalAlignment: Text.AlignVCenter
+            spacing: modelData.omarchyNative === true ? Style.space(2) : 0
+
+            Image {
+              id: omarchyBadge
+              visible: modelData.omarchyNative === true
+              width: visible ? Style.space(16) : 0
+              height: titleContent.height
+              source: Qt.resolvedUrl("assets/omarchy.png")
+              sourceSize.width: Math.round(width * Screen.devicePixelRatio)
+              sourceSize.height: Math.round(height * Screen.devicePixelRatio)
+              fillMode: Image.PreserveAspectFit
+              smooth: true
+              Accessible.name: "Omarchy-native"
+              Accessible.description: modelData.omarchyNativeReason
+                || "Verified from the Omarchy default skills root"
+            }
+
+            Text {
+              width: Math.max(0, titleContent.width - omarchyBadge.width
+                - titleContent.spacing)
+              text: String(modelData.name || "Unnamed")
+              color: inventoryList.foreground
+              font.family: inventoryList.fontFamily
+              font.pixelSize: Style.font.bodySmall
+              font.bold: index === inventoryList.modelRoot.selectedIndex
+              height: titleContent.height
+              elide: Text.ElideRight
+              verticalAlignment: Text.AlignVCenter
+            }
           }
         }
 
