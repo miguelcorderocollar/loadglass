@@ -122,14 +122,14 @@ Column {
     }
 
     Button {
-      text: modelRoot.importantOnly ? "All evidence" : "Important only"
+      text: modelRoot.userOnly ? "All evidence" : "User-installed only"
       bordered: true
       foreground: header.foreground
       fontFamily: header.fontFamily
       fontSize: Style.font.caption
       tooltipText: modelRoot.evidenceModeDescription()
-      Accessible.name: modelRoot.importantOnly
-        ? "Show all evidence" : "Show important evidence only"
+      Accessible.name: modelRoot.userOnly
+        ? "Show all evidence" : "Show user-installed evidence only"
       Accessible.description: modelRoot.evidenceModeDescription()
       onClicked: modelRoot.toggleEvidenceMode()
     }

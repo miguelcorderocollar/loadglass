@@ -54,12 +54,13 @@ representative names into one notification, persist only bounded redacted IDs,
 and include a safe action that summons the panel focused on the new item.
 Partial, failed, cancelled, and schema-incompatible scans never notify.
 
-The default browse mode is `Important only`. It keeps actionable skills, MCP
-records, plugins, and diagnostics while hiding low-signal source candidates,
+The default browse mode is one record type, `skill`, with `User-installed only`
+evidence. This keeps the first view focused on user-installed skills and
+workspace records while hiding low-signal source candidates, client-bundled,
 managed/system records, and catalog-only entries. The complete snapshot stays
-available through the `All evidence` control, and the manifest setting
-`defaultEvidence` can make that the initial mode instead. `Clear filters`
-returns to the important default. The service asks the CLI for `--include-system`
+available through the `All evidence` control, and the manifest settings
+`defaultKind` and `defaultEvidence` can change the initial type and evidence
+scope. `Clear filters` returns to those configured defaults. The service asks the CLI for `--include-system`
 so Omarchy's bundled skills can be inspected in `All evidence`; an `OM` badge
 appears only when a skill's canonical path is verified inside
 `$OMARCHY_PATH/default/agents/skills` (or `/usr/share/omarchy/default/agents/skills`)

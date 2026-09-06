@@ -30,7 +30,8 @@
       "popupWidth": 820,
       "popupHeight": 700,
       "browseStateRetention": "1 minute",
-      "defaultEvidence": "important",
+      "defaultKind": "skill",
+      "defaultEvidence": "user",
       "notifyNewItems": "off",
       "notifyDiagnostics": "off"
     },
@@ -114,12 +115,20 @@
         "description": "Restore the last search and filters when the panel is reopened within this window; expired state starts from defaults."
       },
       {
+        "key": "defaultKind",
+        "type": "enum",
+        "label": "Default record type",
+        "options": ["skill", "mcp", "plugin", "marketplace", "diagnostic"],
+        "defaultValue": "skill",
+        "description": "Choose the single record type shown when the panel opens or filters are cleared."
+      },
+      {
         "key": "defaultEvidence",
         "type": "enum",
         "label": "Default evidence view",
-        "options": ["important", "all"],
-        "defaultValue": "important",
-        "description": "Start with actionable user and workspace items, or show every local source and catalog record. The full snapshot is always retained."
+        "options": ["user", "all"],
+        "defaultValue": "user",
+        "description": "Show user-installed and workspace records by default, or include client-bundled, system, source, and catalog evidence."
       },
       {
         "key": "notifyNewItems",

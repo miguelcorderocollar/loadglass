@@ -71,8 +71,13 @@ Panel {
     return "Browse state: " + browseStateDecision + " · last used "
       + formatBrowseStateAge(browseStateDecisionAgeMs) + " ago" + reason
   }
-  readonly property bool defaultImportantOnly:
-    String(configuredSetting("defaultEvidence", "important") || "important").toLower() !== "all"
+  readonly property string defaultKindFilter: {
+    var configured = String(configuredSetting("defaultKind", "skill") || "skill").toLower().trim()
+    var allowed = ["skill", "mcp", "plugin", "marketplace", "diagnostic"]
+    return allowed.indexOf(configured) >= 0 ? configured : "skill"
+  }
+  readonly property bool defaultUserOnly:
+    String(configuredSetting("defaultEvidence", "user") || "user").toLower() !== "all"
   readonly property bool hyprlandAvailable:
     String(Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "") !== ""
   readonly property var externalService: service
@@ -87,9 +92,9 @@ Panel {
   // stale filters forever.
   PersistentProperties {
     id: browsePersisted
-    reloadableId: "miguelcorderocollar.skills-mcp-visualizer-browse-state"
+    reloadableId: "miguelcorderocollar.skills-mcp-visualizer-browse-state-v2"
     property string searchText: ""
-    property string kindFilter: "all"
+    property string kindFilter: "skill"
     property string clientFilter: ""
     property string scopeFilter: ""
     property string originFilter: ""
@@ -128,20 +133,21 @@ Panel {
         : "No scan completed yet"
   readonly property var records: buildRecords(snapshot)
   readonly property var availableClientIds: observedClientIds(records)
-  readonly property bool importantOnly: root.evidenceModeOverride === "important"
+  readonly property bool userOnly: root.evidenceModeOverride === "user"
+    || root.evidenceModeOverride === "important"
     ? true
     : root.evidenceModeOverride === "all"
       ? false
-      : root.defaultImportantOnly
+      : root.defaultUserOnly
   readonly property var visibleRecords: filterRecords(records)
   readonly property int secondaryRecordCount: records.filter(function(record) {
-    return !root.isImportantRecord(record)
+    return !root.isUserInstalledRecord(record)
   }).length
   readonly property var selectedRecord: visibleRecords.length > 0
     ? visibleRecords[Math.min(selectedIndex, visibleRecords.length - 1)]
     : null
   readonly property int activeFilterCount:
-    (kindFilter !== "all" ? 1 : 0)
+    (kindFilter !== root.defaultKindFilter ? 1 : 0)
     + (clientFilter !== "" ? 1 : 0)
     + (scopeFilter !== "" ? 1 : 0)
     + (originFilter !== "" ? 1 : 0)
@@ -219,47 +225,67 @@ Panel {
     return labels.join(", ")
   }
 
-  function isImportantRecord(record) {
+  function isCodexPluginCacheRecord(record) {
+    if (!record || root.normalizedClient(record.client) !== "codex") return false
+    var path = String(record.path || record.canonicalPath || "").toLowerCase()
+    return path.indexOf("/.codex/plugins/cache/") >= 0
+  }
+
+  function isCodexBundledRecord(record) {
+    if (!root.isCodexPluginCacheRecord(record)) return false
+    var path = String(record.path || record.canonicalPath || "").toLowerCase()
+    var marker = "/.codex/plugins/cache/"
+    var namespace = path.slice(path.indexOf(marker) + marker.length).split("/")[0]
+    return ["openai-bundled", "openai-curated", "openai-curated-remote",
+      "openai-primary-runtime"].indexOf(namespace) >= 0
+  }
+
+  function isUserInstalledRecord(record) {
     if (!record) return false
     var kind = String(record.kind || "").toLowerCase()
     var origin = String(record.origin || "").toLowerCase()
     if (kind === "source" || kind === "marketplace") return false
+    if (root.isCodexBundledRecord(record)) return false
+    // The CLI's broad Codex plugin-root discovery can report a user-created
+    // cache entry with managed provenance. Keep it visible while the known
+    // OpenAI-managed namespaces remain hidden by default.
+    if (origin === "managed" && root.isCodexPluginCacheRecord(record)) return true
     if (["managed", "system", "builtin", "built-in", "catalog", "runtime", "remote"].indexOf(origin) >= 0)
       return false
     return true
   }
 
   function evidenceModeLabel() {
-    return root.importantOnly ? "Important only" : "All evidence"
+    return root.userOnly ? "User-installed only" : "All evidence"
   }
 
   function evidenceModeDescription() {
-    if (root.importantOnly) {
+    if (root.userOnly) {
       var hiddenSources = 0
-      var hiddenManaged = 0
+      var hiddenBundled = 0
       var hiddenCatalogs = 0
       for (var i = 0; i < root.records.length; i++) {
         var record = root.records[i]
-        if (root.isImportantRecord(record)) continue
+        if (root.isUserInstalledRecord(record)) continue
         var kind = String(record.kind || "").toLowerCase()
         var origin = String(record.origin || "").toLowerCase()
         if (kind === "source") hiddenSources++
         else if (kind === "marketplace" || origin === "marketplace" || origin === "catalog") hiddenCatalogs++
-        else hiddenManaged++
+        else hiddenBundled++
       }
       var parts = []
       if (hiddenSources > 0) parts.push(hiddenSources + " source" + (hiddenSources === 1 ? "" : "s"))
-      if (hiddenManaged > 0) parts.push(hiddenManaged + " managed/system record" + (hiddenManaged === 1 ? "" : "s"))
+      if (hiddenBundled > 0) parts.push(hiddenBundled + " bundled/system record" + (hiddenBundled === 1 ? "" : "s"))
       if (hiddenCatalogs > 0) parts.push(hiddenCatalogs + " catalog record" + (hiddenCatalogs === 1 ? "" : "s"))
       return parts.length > 0
         ? parts.join(", ") + " hidden. Click All evidence to include them."
-        : "Showing important user and workspace evidence."
+        : "Showing user-installed and workspace evidence."
     }
-    return "Showing the complete local snapshot, including secondary sources, managed items, and catalog evidence."
+    return "Showing the complete local snapshot, including bundled sources, managed items, and catalog evidence."
   }
 
   function toggleEvidenceMode() {
-    root.evidenceModeOverride = root.importantOnly ? "all" : "important"
+    root.evidenceModeOverride = root.userOnly ? "all" : "user"
     root.showAllEvidence = root.evidenceModeOverride === "all"
     root.selectedIndex = 0
   }
@@ -316,7 +342,7 @@ Panel {
 
   function resetBrowseState() {
     root.searchText = ""
-    root.kindFilter = "all"
+    root.kindFilter = root.defaultKindFilter
     root.clientFilter = ""
     root.scopeFilter = ""
     root.originFilter = ""
@@ -670,8 +696,8 @@ Panel {
       ["transport", root.transportFilter]
     ]
     return value.filter(function(record) {
-      if (root.importantOnly && !root.isImportantRecord(record)) return false
-      if (root.kindFilter !== "all" && record.kind !== root.kindFilter) return false
+      if (root.userOnly && !root.isUserInstalledRecord(record)) return false
+      if (record.kind !== root.kindFilter) return false
       for (var i = 0; i < filters.length; i++) {
         if (filters[i][1] === "") continue
         if (filters[i][0] === "client") {
@@ -696,7 +722,7 @@ Panel {
     var seen = {}
     var result = []
     for (var i = 0; i < records.length; i++) {
-      if (kindFilter !== "all" && records[i].kind !== kindFilter) continue
+      if (records[i].kind !== kindFilter) continue
       var values = facet === "client"
         ? (records[i].clients || [records[i].client])
         : [records[i][facet]]
@@ -763,8 +789,9 @@ Panel {
   }
 
   function cycleKind() {
-    var kinds = ["all", "source", "skill", "mcp", "plugin", "marketplace", "diagnostic"]
+    var kinds = ["skill", "mcp", "plugin", "marketplace", "diagnostic", "source"]
     var index = kinds.indexOf(kindFilter)
+    if (index < 0) index = kinds.indexOf(root.defaultKindFilter)
     kindFilter = kinds[(index + 1) % kinds.length]
     selectedIndex = 0
     root.touchBrowseState()
@@ -789,7 +816,7 @@ Panel {
   }
 
   function clearFilters() {
-    kindFilter = "all"
+    kindFilter = root.defaultKindFilter
     clientFilter = ""
     scopeFilter = ""
     originFilter = ""
