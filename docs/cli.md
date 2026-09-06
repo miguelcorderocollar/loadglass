@@ -102,6 +102,14 @@ format or location compatibility, and `runtimeAvailability` remains
 `unobserved` in a static scan. Consumers should keep this object separate from
 the physical path, origin, resolution state, and installation state.
 
+For Codex, marketplace discovery follows local `[marketplaces.*]` entries in
+`$CODEX_HOME/config.toml` and the CLI-managed marketplace roots below
+`$CODEX_HOME/.tmp/`. The scanner reads those local manifests without fetching
+or upgrading a marketplace. Installed plugin manifests are scanned together
+with plugin-root `SKILL.md` files and `.mcp.json` declarations, so bundled
+child artifacts remain visible as static evidence while commands and MCP
+endpoints are never executed.
+
 Skill records also carry an optional `contentFingerprint`. It is salted for the
 current scan and is intended only for grouping byte-identical `SKILL.md`
 occurrences in a frontend; it is not stable across scans and must not be used

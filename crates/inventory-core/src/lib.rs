@@ -534,6 +534,130 @@ mod tests {
     }
 
     #[test]
+    fn discovers_codex_configured_and_runtime_marketplaces() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-codex-marketplaces-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let configured = root.join("marketplaces/team-tools");
+        create_dir_all(configured.join(".agents/plugins")).unwrap();
+        write(
+            configured.join(".agents/plugins/marketplace.json"),
+            r#"{"name":"team-tools","plugins":[]}"#,
+        )
+        .unwrap();
+        create_dir_all(root.join("home/.codex/.tmp/plugins/.agents/plugins")).unwrap();
+        write(
+            root.join("home/.codex/.tmp/plugins/.agents/plugins/marketplace.json"),
+            r#"{"name":"openai-curated","plugins":[]}"#,
+        )
+        .unwrap();
+        create_dir_all(
+            root.join("home/.codex/.tmp/bundled-marketplaces/openai-bundled/.agents/plugins"),
+        )
+        .unwrap();
+        write(
+            root.join(
+                "home/.codex/.tmp/bundled-marketplaces/openai-bundled/.agents/plugins/marketplace.json",
+            ),
+            r#"{"name":"openai-bundled","plugins":[]}"#,
+        )
+        .unwrap();
+        create_dir_all(root.join("home/.codex/.tmp/marketplaces/codex-plugins/.agents/plugins"))
+            .unwrap();
+        write(
+            root.join(
+                "home/.codex/.tmp/marketplaces/codex-plugins/.agents/plugins/marketplace.json",
+            ),
+            r#"{"name":"codex-plugins","plugins":[]}"#,
+        )
+        .unwrap();
+        create_dir_all(
+            root.join("home/.codex/plugins/cache/test-marketplace/test-plugin/1.0.0/.codex-plugin"),
+        )
+        .unwrap();
+        write(
+            root.join(
+                "home/.codex/plugins/cache/test-marketplace/test-plugin/1.0.0/.codex-plugin/plugin.json",
+            ),
+            r#"{"name":"test-plugin","version":"1.0.0"}"#,
+        )
+        .unwrap();
+        create_dir_all(root.join(
+            "home/.codex/plugins/cache/test-marketplace/test-plugin/1.0.0/skills/test-skill",
+        ))
+        .unwrap();
+        write(
+            root.join(
+                "home/.codex/plugins/cache/test-marketplace/test-plugin/1.0.0/skills/test-skill/SKILL.md",
+            ),
+            "---\nname: Test plugin skill\ndescription: Skill bundled by the test plugin\n---\n",
+        )
+        .unwrap();
+        write(
+            root.join(
+                "home/.codex/plugins/cache/test-marketplace/test-plugin/1.0.0/.mcp.json",
+            ),
+            r#"{"mcpServers":{"test-plugin-server":{"command":["node","server.js"],"env":{"TOKEN":"secret"}}}}"#,
+        )
+        .unwrap();
+        create_dir_all(root.join("home/.codex")).unwrap();
+        write(
+            root.join("home/.codex/config.toml"),
+            format!(
+                "[marketplaces.team-tools]\nsource_type = \"local\"\nsource = \"{}\"\n\n[marketplaces.openai-bundled]\nsource_type = \"local\"\nsource = \"{}\"\n",
+                configured.display(),
+                root.join("home/.codex/.tmp/bundled-marketplaces/openai-bundled")
+                    .display()
+            ),
+        )
+        .unwrap();
+
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let names: Vec<_> = snapshot
+            .marketplaces
+            .iter()
+            .map(|marketplace| marketplace.name.as_str())
+            .collect();
+        assert!(names.contains(&"team-tools"));
+        assert!(names.contains(&"openai-curated"));
+        assert!(names.contains(&"codex-plugins"));
+        assert_eq!(
+            names
+                .iter()
+                .filter(|name| **name == "openai-bundled")
+                .count(),
+            1
+        );
+        let test_plugins: Vec<_> = snapshot
+            .plugins
+            .iter()
+            .filter(|plugin| plugin.name == "test-plugin")
+            .collect();
+        assert_eq!(test_plugins.len(), 1);
+        assert_eq!(test_plugins[0].origin, "managed");
+        assert!(
+            snapshot
+                .skills
+                .iter()
+                .any(|skill| skill.name == "Test plugin skill" && skill.origin == "plugin")
+        );
+        assert!(snapshot.mcps.iter().any(|mcp| {
+            mcp.name == "test-plugin-server"
+                && mcp.origin == "plugin"
+                && mcp.endpoint == "node server.js"
+        }));
+        assert!(
+            snapshot
+                .marketplaces
+                .iter()
+                .all(|marketplace| marketplace.client == "codex")
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn classifies_symlinked_omarchy_skills_as_system_across_clients() {
         use std::os::unix::fs::symlink;
 

@@ -2,8 +2,11 @@
 
 use crate::model::{HostContext, ScanOptions, SourceKind, SourceSpec};
 use crate::util::{absolutize, env_path, split_paths, workspace_roots, xdg_config};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+const MAX_CODEX_CONFIG_BYTES: u64 = 2_000_000;
 
 /// Return configured source candidates backed by local evidence.
 ///
@@ -387,16 +390,7 @@ fn add_plugin_globals(c: &HostContext, out: &mut Vec<SourceSpec>) {
         workspace_name: None,
         hint: Some("managed plugin cache".into()),
     });
-    out.push(SourceSpec {
-        client: "codex".into(),
-        scope: "global".into(),
-        origin: "marketplace".into(),
-        path: c.home.join(".agents/plugins/marketplace.json"),
-        kind: SourceKind::Marketplace,
-        precedence: 100,
-        workspace_name: None,
-        hint: Some("Codex personal marketplace".into()),
-    });
+    add_codex_marketplace_sources(c, out);
     out.push(SourceSpec {
         client: "claude".into(),
         scope: "global".into(),
@@ -407,4 +401,106 @@ fn add_plugin_globals(c: &HostContext, out: &mut Vec<SourceSpec>) {
         workspace_name: None,
         hint: Some("Claude Code marketplaces".into()),
     });
+}
+
+/// Codex marketplace roots are not all below `~/.agents/plugins`.
+///
+/// User/team marketplaces are registered in `config.toml` and may point at a
+/// local checkout anywhere on disk. The CLI also provisions bundled and
+/// curated catalogs below its own runtime directory. Keep this discovery
+/// read-only and bounded: only local paths already present on disk are added,
+/// and no marketplace source is fetched here.
+fn add_codex_marketplace_sources(c: &HostContext, out: &mut Vec<SourceSpec>) {
+    let codex_home = env_path(c, "CODEX_HOME").unwrap_or_else(|| c.home.join(".codex"));
+    let mut seen = BTreeSet::new();
+
+    let mut add = |path: PathBuf, precedence: i32, hint: String| {
+        if !seen.insert(path.clone()) {
+            return;
+        }
+        out.push(SourceSpec {
+            client: "codex".into(),
+            scope: "global".into(),
+            origin: "marketplace".into(),
+            path,
+            kind: SourceKind::Marketplace,
+            precedence,
+            workspace_name: None,
+            hint: Some(hint),
+        });
+    };
+
+    add(
+        c.home.join(".agents/plugins/marketplace.json"),
+        100,
+        "Codex personal marketplace".into(),
+    );
+
+    for (path, name) in configured_codex_marketplaces(&codex_home) {
+        add(path, 100, format!("Codex configured marketplace: {name}"));
+    }
+
+    // These roots are used by the installed Codex CLI for provisioned
+    // marketplaces that do not have a user-authored `[marketplaces.*]` table.
+    add(
+        codex_home.join(".tmp/plugins"),
+        110,
+        "Codex curated marketplace root".into(),
+    );
+    add(
+        codex_home.join(".tmp/bundled-marketplaces"),
+        110,
+        "Codex bundled marketplace root".into(),
+    );
+    add(
+        codex_home.join(".tmp/marketplaces"),
+        110,
+        "Codex installed Git marketplace root".into(),
+    );
+    add(
+        codex_home.join("plugins/marketplaces"),
+        100,
+        "Codex installed marketplace roots".into(),
+    );
+}
+
+fn configured_codex_marketplaces(codex_home: &Path) -> Vec<(PathBuf, String)> {
+    let config_path = codex_home.join("config.toml");
+    let Ok(metadata) = fs::metadata(&config_path) else {
+        return Vec::new();
+    };
+    if metadata.len() > MAX_CODEX_CONFIG_BYTES {
+        return Vec::new();
+    }
+    let Ok(text) = fs::read_to_string(config_path) else {
+        return Vec::new();
+    };
+    let Ok(value) = text.parse::<toml::Value>() else {
+        return Vec::new();
+    };
+    let Some(marketplaces) = value.get("marketplaces").and_then(toml::Value::as_table) else {
+        return Vec::new();
+    };
+
+    marketplaces
+        .iter()
+        .filter_map(|(name, entry)| {
+            let table = entry.as_table()?;
+            let source_type = table
+                .get("source_type")
+                .and_then(toml::Value::as_str)
+                .unwrap_or("local");
+            if source_type != "local" {
+                return None;
+            }
+            let source = table.get("source").and_then(toml::Value::as_str)?;
+            let path = PathBuf::from(source);
+            let path = if path.is_absolute() {
+                path
+            } else {
+                codex_home.join(path)
+            };
+            Some((path, name.clone()))
+        })
+        .collect()
 }

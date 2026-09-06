@@ -478,7 +478,13 @@ fn scan_plugin_source(walk: &mut WalkContext, spec: &SourceSpec) {
         &mut walk.diagnostics,
         None,
     );
+    let skip_managed_cache =
+        spec.client == "codex" && spec.origin == "plugin" && spec.path.ends_with(".codex/plugins");
+    let managed_cache_root = spec.path.join("cache");
     for path in files {
+        if skip_managed_cache && path.starts_with(&managed_cache_root) {
+            continue;
+        }
         let is_manifest = path.file_name().and_then(|x| x.to_str()) == Some("plugin.json")
             || path.file_name().and_then(|x| x.to_str()) == Some("marketplace.json");
         if is_manifest && path.file_name().and_then(|x| x.to_str()) == Some("plugin.json") {
@@ -593,6 +599,50 @@ fn parse_plugin_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path)
         source_precedence: spec.precedence,
         fingerprint: stable_id("plugin-fingerprint", &canonical.display().to_string()),
     });
+    scan_plugin_children(walk, spec, path);
+}
+
+fn scan_plugin_children(walk: &mut WalkContext, spec: &SourceSpec, manifest_path: &Path) {
+    let Some(plugin_root) = plugin_root_for_manifest(spec, manifest_path) else {
+        return;
+    };
+
+    let skill_spec = SourceSpec {
+        client: spec.client.clone(),
+        scope: spec.scope.clone(),
+        origin: "plugin".into(),
+        path: plugin_root.clone(),
+        kind: SourceKind::Skill,
+        precedence: spec.precedence,
+        workspace_name: spec.workspace_name.clone(),
+        hint: Some("installed plugin skills".into()),
+    };
+    scan_skill_source(walk, &skill_spec);
+
+    let mcp_path = plugin_root.join(".mcp.json");
+    if !mcp_path.is_file() {
+        return;
+    }
+    let mcp_spec = SourceSpec {
+        client: spec.client.clone(),
+        scope: spec.scope.clone(),
+        origin: "plugin".into(),
+        path: mcp_path,
+        kind: SourceKind::Mcp,
+        precedence: spec.precedence,
+        workspace_name: spec.workspace_name.clone(),
+        hint: Some("installed plugin MCP configuration".into()),
+    };
+    scan_mcp_source(walk, &mcp_spec);
+}
+
+fn plugin_root_for_manifest(spec: &SourceSpec, manifest_path: &Path) -> Option<PathBuf> {
+    let parent = manifest_path.parent()?;
+    let root = match spec.client.as_str() {
+        "copilot" => parent.parent()?.parent()?.to_path_buf(),
+        _ => parent.parent()?.to_path_buf(),
+    };
+    root.is_dir().then_some(root)
 }
 
 fn parse_marketplace_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path) {
@@ -650,6 +700,14 @@ fn parse_marketplace_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &
         })
         .unwrap_or("Unnamed marketplace");
     let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let fingerprint = stable_id("marketplace-fingerprint", &canonical.display().to_string());
+    if walk.marketplaces.iter().any(|marketplace| {
+        marketplace.client == spec.client
+            && marketplace.scope == spec.scope
+            && marketplace.fingerprint == fingerprint
+    }) {
+        return;
+    }
     walk.marketplaces.push(MarketplaceRecord {
         id: stable_id(
             "marketplace",
@@ -662,7 +720,7 @@ fn parse_marketplace_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &
         path: path.display().to_string(),
         origin: spec.origin.clone(),
         source_precedence: spec.precedence,
-        fingerprint: stable_id("marketplace-fingerprint", &canonical.display().to_string()),
+        fingerprint,
     });
 }
 
