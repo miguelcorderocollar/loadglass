@@ -249,9 +249,8 @@ Item {
 
         Row {
           id: metadataRow
-          opacity: 0.68
           width: parent.width
-          height: Style.font.caption + Style.space(2)
+          height: Math.max(Style.font.caption + Style.space(2), Style.space(16))
           clip: true
 
           Text {
@@ -260,6 +259,7 @@ Item {
               && (!recordDelegate.isSharedClient || recordDelegate.showClientStack)
               ? "client: " : ""
             color: inventoryList.foreground
+            opacity: 0.68
             font.family: inventoryList.fontFamily
             font.pixelSize: Style.font.caption
             height: metadataRow.height
@@ -301,6 +301,7 @@ Item {
               : (recordDelegate.showClientStack && recordDelegate.metadataSuffixText !== ""
                 ? "  ·  " : "")
             color: inventoryList.foreground
+            opacity: 0.68
             font.family: inventoryList.fontFamily
             font.pixelSize: Style.font.caption
             height: metadataRow.height
@@ -312,6 +313,7 @@ Item {
               - metadataClientMarks.width - clientImage.width - clientName.width)
             text: recordDelegate.metadataSuffixText
             color: inventoryList.foreground
+            opacity: 0.68
             font.family: inventoryList.fontFamily
             font.pixelSize: Style.font.caption
             height: metadataRow.height

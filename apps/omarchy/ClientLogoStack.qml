@@ -12,8 +12,8 @@ Item {
   required property string fontFamily
 
   property int maxVisible: 5
-  property int markSize: Style.space(14)
-  property int overlap: Style.space(7)
+  property int markSize: Style.space(16)
+  property int overlap: Style.space(8)
 
   readonly property int visibleCount: Math.min(maxVisible, identities.length)
   readonly property int overflowCount: Math.max(0, identities.length - maxVisible)
@@ -42,16 +42,15 @@ Item {
       Rectangle {
         anchors.fill: parent
         radius: width / 2
-        color: "transparent"
+        color: Color.background
         border.color: logoStack.foreground
         border.width: 1
-        opacity: 0.44
       }
 
       Image {
         id: clientImage
         anchors.fill: parent
-        anchors.margins: Style.space(1)
+        anchors.margins: Style.space(2)
         source: logoStack.iconForClient(logoStack.identities[index])
         sourceSize.width: Math.round(width * Screen.devicePixelRatio)
         sourceSize.height: Math.round(height * Screen.devicePixelRatio)
@@ -83,11 +82,9 @@ Item {
     height: logoStack.markSize
     radius: width / 2
     z: 0
-    color: Qt.rgba(logoStack.foreground.r, logoStack.foreground.g,
-      logoStack.foreground.b, 0.18)
+    color: Color.background
     border.color: logoStack.foreground
     border.width: 1
-    opacity: 0.82
 
     Text {
       anchors.fill: parent
