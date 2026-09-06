@@ -46,8 +46,6 @@ Item {
         anchors.fill: parent
         radius: width / 2
         color: logoStack.chipBackground
-        border.color: logoStack.foreground
-        border.width: 1
       }
 
       Image {
