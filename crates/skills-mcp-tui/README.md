@@ -26,9 +26,7 @@ cargo run -p skills-mcp-visualizer-tui -- \
 ```
 
 The browser is split into Overview, All, Skills, MCP, Plugins, Marketplaces,
-Sources, Clients, Workspaces, and Diagnostics pages. All shows discovered
-artifacts, while Sources keeps the folders and configuration files checked for
-provenance. Number keys `1`–`0`
+Sources, Clients, Workspaces, and Diagnostics pages. Number keys `1`–`0`
 select pages; the tab bar wraps at narrow terminal widths so every page stays
 discoverable. `Tab`/`Shift-Tab` and `h/l` move between pages. `↑/↓` or `j/k`
 navigate rows, `Home`/`End` jump to the bounds, `/` searches, and `c`, `s`,

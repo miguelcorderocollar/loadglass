@@ -341,14 +341,6 @@ pub fn rows_for_page(snapshot: &InventorySnapshot, page: Page) -> Vec<Row> {
         Page::Overview => Vec::new(),
         Page::Clients => client_rows(&rows),
         Page::Workspaces => workspace_rows(&rows),
-        // Source descriptors describe the folders and files that were checked,
-        // not inventory artifacts. Keep them on the dedicated Sources page so
-        // provenance remains inspectable without making containers look like
-        // skills or MCP servers in the mixed inventory.
-        Page::All => rows
-            .into_iter()
-            .filter(|row| row.kind != "source")
-            .collect(),
         _ => rows
             .into_iter()
             .filter(|row| page.kind().is_none_or(|kind| kind.matches(&row.kind)))
@@ -567,31 +559,5 @@ mod tests {
         assert_eq!(filters.client.as_deref(), Some("codex"));
         cycle_facet(&rows, &mut filters, Facet::Client);
         assert!(filters.client.is_none());
-    }
-
-    #[test]
-    fn all_page_hides_source_containers_but_sources_page_keeps_them() {
-        let snapshot: InventorySnapshot = serde_json::from_str(
-            r#"{
-              "schemaVersion": 3,
-              "producer": {"name":"skills-mcp","version":"0.1.0","os":"linux","arch":"x86_64"},
-              "scan": {"status":"complete","startedAt":"2026-01-01T00:00:00Z","completedAt":"2026-01-01T00:00:01Z","cwd":"/tmp","workspaces":[],"limits":{"maxFileBytes":2000000,"maxEntriesPerSource":20000,"maxDepth":16,"timeoutMs":30000},"scannedSources":1},
-              "sources": [{"id":"source-1","client":"codex","scope":"global","origin":"installer","kind":"skill","path":"/tmp/.codex/skills","canonicalPath":"/tmp/.codex/skills","sourcePrecedence":100,"status":"present","hint":"Codex user skills"}],
-              "skills": [{"id":"skill-1","name":"Deploy","summary":"Deploys apps","primaryClient":"codex","compatibleClients":["codex"],"scope":"global","status":"available","path":"/tmp/.codex/skills/deploy/SKILL.md","canonicalPath":"/tmp/.codex/skills/deploy/SKILL.md","isSymlink":false,"origin":"installer","sourcePrecedence":100,"fingerprint":"skill-fingerprint"}],
-              "mcps": [], "plugins": [], "marketplaces": [], "diagnostics": []
-            }"#,
-        )
-        .expect("test snapshot should decode");
-
-        let all = rows_for_page(&snapshot, Page::All);
-        assert_eq!(
-            all.iter().map(|row| row.kind.as_str()).collect::<Vec<_>>(),
-            ["skill"]
-        );
-        assert_eq!(all[0].name, "Deploy");
-
-        let sources = rows_for_page(&snapshot, Page::Sources);
-        assert_eq!(sources.len(), 1);
-        assert_eq!(sources[0].name, "Codex user skills");
     }
 }
