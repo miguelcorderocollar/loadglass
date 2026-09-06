@@ -57,7 +57,8 @@ Partial, failed, cancelled, and schema-incompatible scans never notify.
 The default browse mode is one record type, `skill`, with `User-installed only`
 evidence. This keeps the first view focused on user-installed skills and
 workspace records while hiding low-signal source candidates, client-bundled,
-managed/system records, and catalog-only entries. The complete snapshot stays
+installer-provided system skills, managed/system records, and catalog-only
+entries. The complete snapshot stays
 available through the `All evidence` control, and the manifest settings
 `defaultKind` and `defaultEvidence` can change the initial type and evidence
 scope. `Clear filters` returns to those configured defaults. The service asks the CLI for `--include-system`

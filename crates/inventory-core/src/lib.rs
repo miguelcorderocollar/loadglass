@@ -203,6 +203,43 @@ mod tests {
     }
 
     #[test]
+    fn classifies_codex_system_skills_without_hiding_installer_skills() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-codex-system-skills-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home/.codex/skills/.system/openai-docs")).unwrap();
+        create_dir_all(root.join("home/.codex/skills/user-skill")).unwrap();
+        write(
+            root.join("home/.codex/skills/.system/openai-docs/SKILL.md"),
+            "---\nname: openai-docs\ndescription: Built-in documentation\n---\n",
+        )
+        .unwrap();
+        write(
+            root.join("home/.codex/skills/user-skill/SKILL.md"),
+            "---\nname: User skill\ndescription: User-installed skill\n---\n",
+        )
+        .unwrap();
+
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let system = snapshot
+            .skills
+            .iter()
+            .find(|skill| skill.name == "openai-docs")
+            .unwrap();
+        let user = snapshot
+            .skills
+            .iter()
+            .find(|skill| skill.name == "User skill")
+            .unwrap();
+        assert_eq!(system.origin, "system");
+        assert_eq!(user.origin, "installer");
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn source_resolution_includes_macos_vscode_location() {
         let root = std::env::temp_dir().join("skills-mcp-macos-resolution-test");
         let _ = fs::remove_dir_all(&root);
