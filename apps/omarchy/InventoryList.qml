@@ -72,11 +72,16 @@ Item {
     return ""
   }
 
+  function isSharedClient(client) {
+    var value = String(client || "").toLowerCase().trim()
+    return value === "shared"
+      || value.indexOf("shared / neutral") !== -1
+      || value.indexOf("shared / client-neutral") !== -1
+  }
+
   function clientLabel(client) {
     var normalized = normalizedClient(client)
-    if (normalized === ""
-        && String(client || "").toLowerCase().trim() === "shared")
-      return "Shared / neutral"
+    if (isSharedClient(client)) return ""
     switch (normalized) {
     case "copilot": return "GitHub Copilot"
     case "cowork": return "Cowork"
@@ -118,6 +123,17 @@ Item {
         values.push(normalized)
       }
     }
+    // Shared roots have no native owner. Show the installed client identities
+    // observed elsewhere in the inventory instead of rendering "Shared".
+    if (values.length === 0 && record && isSharedClient(record.client)) {
+      var installed = Object.keys(available).sort()
+      for (var i = 0; i < installed.length; i++) {
+        if (!seen[installed[i]]) {
+          seen[installed[i]] = true
+          values.push(installed[i])
+        }
+      }
+    }
     return values
   }
 
@@ -145,6 +161,10 @@ Item {
         modelData.status ? "status: " + inventoryList.statusLabel(modelData.status) : "",
         modelData.workspace ? "workspace: " + modelData.workspace : ""
       ].filter(function(value) { return value !== "" }).join("  ·  ")
+      readonly property var clientIdentities: inventoryList.clientIdentities(modelData)
+      readonly property bool isSharedClient: inventoryList.isSharedClient(modelData.client)
+      readonly property bool showClientStack: clientIdentities.length > 1
+        || (isSharedClient && clientIdentities.length > 0)
       readonly property string provenanceText: [
         modelData.origin ? "origin: " + modelData.origin : "",
         modelData.transport ? "transport: " + modelData.transport : ""
@@ -231,33 +251,39 @@ Item {
           id: metadataRow
           opacity: 0.68
           width: parent.width
-          height: Style.font.caption
+          height: Style.font.caption + Style.space(2)
           clip: true
 
           Text {
             id: clientPrefix
-            text: recordDelegate.modelData.client ? "client: " : ""
+            text: recordDelegate.modelData.client
+              && (!recordDelegate.isSharedClient || recordDelegate.showClientStack)
+              ? "client: " : ""
             color: inventoryList.foreground
             font.family: inventoryList.fontFamily
             font.pixelSize: Style.font.caption
+            height: metadataRow.height
+            verticalAlignment: Text.AlignVCenter
           }
 
           ClientLogoStack {
             id: metadataClientMarks
-            identities: inventoryList.clientIdentities(recordDelegate.modelData)
+            identities: recordDelegate.clientIdentities
             iconForClient: inventoryList.clientIcon
             foreground: inventoryList.foreground
             fontFamily: inventoryList.fontFamily
-            visible: identities.length > 1
+            visible: recordDelegate.showClientStack
           }
 
           Image {
             id: clientImage
             visible: recordDelegate.modelData.client
-              && metadataClientMarks.identities.length <= 1
+              && !recordDelegate.showClientStack
+              && recordDelegate.clientIdentities.length <= 1
               && inventoryList.clientIcon(recordDelegate.modelData.client) !== ""
             width: visible ? Style.font.caption : 0
             height: Style.font.caption
+            anchors.verticalCenter: metadataRow.verticalCenter
             source: visible ? inventoryList.clientIcon(recordDelegate.modelData.client) : ""
             sourceSize.width: Math.round(width * Screen.devicePixelRatio)
             sourceSize.height: Math.round(height * Screen.devicePixelRatio)
@@ -267,14 +293,18 @@ Item {
 
           Text {
             id: clientName
-            text: recordDelegate.modelData.client && metadataClientMarks.identities.length <= 1
+            text: recordDelegate.modelData.client
+              && !recordDelegate.isSharedClient
+              && !recordDelegate.showClientStack
               ? (clientImage.visible ? " " : "")
                 + inventoryList.clientLabel(recordDelegate.modelData.client)
-              : (metadataClientMarks.visible && recordDelegate.metadataSuffixText !== ""
+              : (recordDelegate.showClientStack && recordDelegate.metadataSuffixText !== ""
                 ? "  ·  " : "")
             color: inventoryList.foreground
             font.family: inventoryList.fontFamily
             font.pixelSize: Style.font.caption
+            height: metadataRow.height
+            verticalAlignment: Text.AlignVCenter
           }
 
           Text {
@@ -284,6 +314,8 @@ Item {
             color: inventoryList.foreground
             font.family: inventoryList.fontFamily
             font.pixelSize: Style.font.caption
+            height: metadataRow.height
+            verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
           }
         }
