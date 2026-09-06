@@ -102,6 +102,14 @@ format or location compatibility, and `runtimeAvailability` remains
 `unobserved` in a static scan. Consumers should keep this object separate from
 the physical path, origin, resolution state, and installation state.
 
+Skill records also carry an optional `contentFingerprint`. It is salted for the
+current scan and is intended only for grouping byte-identical `SKILL.md`
+occurrences in a frontend; it is not stable across scans and must not be used
+as a persisted identity. `isSymlink` is true when the file itself or any
+parent path component is a symlink. A frontend can therefore collapse records
+with the same content fingerprint, retain every `path` as location evidence,
+and warn only when those locations resolve to different canonical targets.
+
 Useful flags include `--home` for fixture/sandbox testing, repeated
 `--workspace` for multi-root projects, `--client` to filter clients,
 `--include-system`, `--no-global`, `--timeout 30s`, and bounded traversal flags
@@ -118,8 +126,9 @@ The first call for every frontend should be a single `scan --format json`
 invocation. Keep that sanitized snapshot in memory and implement search,
 filtering, counts, list/detail views, and redacted copy/open actions locally.
 The snapshot contains occurrence IDs, source paths, client/scope/origin,
-workspace names, source precedence, redacted MCP fields, fingerprints, and
-diagnostics, so these views do not need client-specific parsers.
+workspace names, source precedence, redacted MCP fields, fingerprints,
+per-scan skill content identities, and diagnostics, so these views do not need
+client-specific parsers.
 
 | Surface | Primary call | Optional convenience call |
 | --- | --- | --- |

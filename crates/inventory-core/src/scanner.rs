@@ -11,8 +11,8 @@ use crate::parser::{
     parse_toml_mcps, sanitize_text, strip_jsonc,
 };
 use crate::util::{
-    absolutize, add_diag, emit, emit_cancelled, is_symlink, mark_source_status, now_rfc3339,
-    should_stop, sort_snapshot, source_status, stable_id, workspace_roots,
+    absolutize, add_diag, emit, emit_cancelled, mark_source_status, now_rfc3339,
+    path_contains_symlink, should_stop, sort_snapshot, source_status, stable_id, workspace_roots,
 };
 use serde_json::Value;
 use std::collections::HashSet;
@@ -34,6 +34,10 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
     let mut walk = WalkContext {
         options: options.clone(),
         started,
+        skill_fingerprint_salt: stable_id(
+            "skill-fingerprint-salt",
+            &format!("{}|{}|{}", start_time, std::process::id(), cwd.display()),
+        ),
         diagnostics: Vec::new(),
         sources: Vec::new(),
         skills: Vec::new(),
@@ -258,6 +262,10 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
             "skill-fingerprint",
             &format!("{}|{}|{}", canonical.display(), name_value, summary),
         );
+        let content_fingerprint = stable_id(
+            "skill-content-fingerprint",
+            &format!("{}|{}", walk.skill_fingerprint_salt, text),
+        );
         walk.skills.push(SkillRecord {
             id: stable_id(
                 "skill",
@@ -273,10 +281,11 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
             path: path.display().to_string(),
             canonical_path: canonical.display().to_string(),
             workspace_name: spec.workspace_name.clone(),
-            is_symlink: is_symlink(&path),
+            is_symlink: path_contains_symlink(&path),
             origin: spec.origin.clone(),
             source_precedence: spec.precedence,
             fingerprint,
+            content_fingerprint: Some(content_fingerprint),
             identity: Some(IdentityRecord {
                 native_client: (spec.client != "shared").then(|| spec.client.clone()),
                 discovered_by: vec![spec.client.clone()],

@@ -99,6 +99,11 @@
         "origin": { "type": "string", "minLength": 1 },
         "sourcePrecedence": { "type": "integer" },
         "fingerprint": { "type": "string", "minLength": 1 },
+        "contentFingerprint": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Per-scan salted identity for grouping byte-identical skill files; not stable across scans."
+        },
         "identity": { "$ref": "#/$defs/identity" }
       }
     },

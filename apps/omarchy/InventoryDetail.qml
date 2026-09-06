@@ -91,6 +91,20 @@ Item {
           spacing: Style.space(4)
 
           PanelActionButton {
+            visible: detail.modelRoot.selectedRecord
+              && detail.modelRoot.selectedRecord.duplicateKind === "copy"
+            iconText: "⚠"
+            tooltipText: detail.modelRoot.duplicateWarning(detail.modelRoot.selectedRecord)
+            foreground: Color.flatColor("yellow", "#e5b94c")
+            hoverColor: Color.flatColor("yellow", "#e5b94c")
+            fontFamily: detail.fontFamily
+            size: Style.space(26)
+            focusable: true
+            Accessible.name: "Exact copy warning"
+            Accessible.description: tooltipText
+          }
+
+          PanelActionButton {
             iconText: "⧉"
             tooltipText: "Copy source path (y)"
             foreground: detail.foreground
@@ -229,6 +243,22 @@ Item {
         label: "Path"
         value: detail.displayValue(detail.modelRoot.selectedRecord
           ? detail.modelRoot.selectedRecord.path : "")
+        foreground: detail.foreground
+        fontFamily: detail.fontFamily
+      }
+
+      InventoryField {
+        width: parent.width
+        visible: detail.modelRoot.selectedRecord !== null
+          && detail.modelRoot.selectedRecord.kind === "skill"
+          && detail.modelRoot.selectedRecord.locationsText !== ""
+        label: detail.modelRoot.selectedRecord
+          && detail.modelRoot.selectedRecord.duplicateLocationCount > 1
+          ? "Locations (" + detail.modelRoot.selectedRecord.duplicateLocationCount + ")"
+          : "Location"
+        value: detail.modelRoot.selectedRecord
+          ? detail.modelRoot.selectedRecord.locationsText : ""
+        multiline: true
         foreground: detail.foreground
         fontFamily: detail.fontFamily
       }

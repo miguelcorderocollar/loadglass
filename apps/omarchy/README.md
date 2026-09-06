@@ -67,6 +67,13 @@ appears only when a skill's canonical path is verified inside
 and the detail view explains that evidence. Copies, name matches, broken links,
 and paths outside that root are not promoted to Omarchy-native.
 
+The Skills list groups occurrences with the same per-scan CLI content identity
+into one row. The inspector keeps every discovered location, including the
+client, origin, and symlink evidence. An exact copy that resolves to a
+different canonical target gets a yellow warning with a hover explanation;
+multiple paths that resolve to the same target are treated as symlink aliases
+and do not get the copy warning.
+
 ## Install from a staged plugin repository
 
 Omarchy expects `manifest.json` at the plugin repository root. Until this

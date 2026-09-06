@@ -191,6 +191,12 @@ Panel {
     return client === "shared" ? "Shared / client-neutral" : clientLabel(client)
   }
 
+  function duplicateWarning(record) {
+    if (!record || record.duplicateKind !== "copy") return ""
+    var count = Number(record.duplicateLocationCount || 0)
+    return "Exact copy found in " + count + " locations. This row is shown once; see Locations below."
+  }
+
   function omarchySkillsRoot() {
     var base = String(root.omarchyPath || "").trim().replace(/\/+$/, "")
     return (base === "" ? "/usr/share/omarchy" : base) + "/default/agents/skills"
@@ -624,9 +630,87 @@ Panel {
       clients: clients || (client ? [client] : []),
       canonicalPath: String(record.canonicalPath || ""),
       isSymlink: record.isSymlink === true,
+      contentFingerprint: String(record.contentFingerprint || ""),
+      duplicateKind: "",
+      duplicateLocationCount: 0,
+      locations: [],
+      locationsText: "",
       omarchyNative: omarchyEvidence !== "",
       omarchyNativeReason: omarchyEvidence
     })
+  }
+
+  function skillGroupKey(skill) {
+    var content = String(skill.contentFingerprint || "")
+    if (content !== "") return "content:" + content
+    var canonical = String(skill.canonicalPath || "")
+    if (canonical !== "") return "target:" + canonical
+    return "occurrence:" + String(skill.id || "")
+  }
+
+  function skillLocation(skill) {
+    return {
+      path: String(skill.path || ""),
+      canonicalPath: String(skill.canonicalPath || ""),
+      client: String(skill.primaryClient || ""),
+      scope: String(skill.scope || ""),
+      origin: String(skill.origin || ""),
+      workspace: String(skill.workspaceName || ""),
+      isSymlink: skill.isSymlink === true
+    }
+  }
+
+  function skillLocationKey(location) {
+    return [location.path, location.client, location.scope,
+      location.origin, location.workspace].join("|")
+  }
+
+  function preferredSkill(skill) {
+    // Keep a user/workspace occurrence as the representative when the same
+    // skill also exists in the bundled/system roots. This keeps the normal
+    // user-only view useful while locations still retain every occurrence.
+    var origin = String(skill.origin || "").toLowerCase()
+    var secondary = ["managed", "system", "builtin", "built-in", "catalog", "runtime", "remote"]
+    return secondary.indexOf(origin) >= 0 ? 1 : 0
+  }
+
+  function skillLocationsText(locations) {
+    return locations.map(function(location) {
+      var details = []
+      if (location.client !== "") details.push(root.clientLabel(location.client))
+      if (location.origin !== "") details.push(location.origin)
+      if (location.isSymlink) details.push("symlink")
+      return location.path + (details.length > 0 ? "  ·  " + details.join(" · ") : "")
+    }).join("\n")
+  }
+
+  function decorateSkillRecord(record, locations) {
+    var uniqueLocations = []
+    var seen = {}
+    for (var i = 0; i < locations.length; i++) {
+      var location = locations[i]
+      var key = skillLocationKey(location)
+      if (!seen[key]) {
+        seen[key] = true
+        uniqueLocations.push(location)
+      }
+    }
+    uniqueLocations.sort(function(left, right) {
+      return left.path.localeCompare(right.path)
+    })
+    var canonicalPaths = {}
+    var hasUnknownCanonical = false
+    for (var c = 0; c < uniqueLocations.length; c++) {
+      var canonical = String(uniqueLocations[c].canonicalPath || "")
+      if (canonical === "") hasUnknownCanonical = true
+      else canonicalPaths[canonical] = true
+    }
+    var canonicalCount = Object.keys(canonicalPaths).length
+    record.locations = uniqueLocations
+    record.locationsText = skillLocationsText(uniqueLocations)
+    record.duplicateLocationCount = uniqueLocations.length
+    if (uniqueLocations.length > 1)
+      record.duplicateKind = canonicalCount === 1 && !hasUnknownCanonical ? "symlink" : "copy"
   }
 
   function observedClientIds(value) {
@@ -664,13 +748,40 @@ Panel {
         source.hint || source.path, source.client, source.scope, source.status,
         source.origin, source.workspaceName, "", source.path, source.hint)
     }
+    var skillGroups = {}
+    var skillGroupOrder = []
     for (var s = 0; s < (value.skills || []).length; s++) {
       var skill = value.skills[s]
+      var groupKey = skillGroupKey(skill)
+      if (!skillGroups[groupKey]) {
+        skillGroups[groupKey] = { records: [], clients: {} }
+        skillGroupOrder.push(groupKey)
+      }
+      var group = skillGroups[groupKey]
+      group.records.push(skill)
       var skillClients = [skill.primaryClient || ""]
         .concat(skill.compatibleClients || [])
-      addRecord(result, "skill", skill, skill.name, skill.primaryClient, skill.scope,
-        skill.status, skill.origin, skill.workspaceName, "", skill.path, skill.summary,
-        skillClients)
+      for (var sc = 0; sc < skillClients.length; sc++) {
+        var client = String(skillClients[sc] || "")
+        if (client !== "") group.clients[client] = true
+      }
+    }
+    for (var g = 0; g < skillGroupOrder.length; g++) {
+      var skillGroup = skillGroups[skillGroupOrder[g]]
+      var primary = skillGroup.records[0]
+      for (var candidate = 1; candidate < skillGroup.records.length; candidate++) {
+        if (root.preferredSkill(skillGroup.records[candidate])
+            < root.preferredSkill(primary))
+          primary = skillGroup.records[candidate]
+      }
+      var clients = Object.keys(skillGroup.clients)
+      clients.sort()
+      addRecord(result, "skill", primary, primary.name, primary.primaryClient, primary.scope,
+        primary.status, primary.origin, primary.workspaceName, "", primary.path, primary.summary,
+        clients)
+      var aggregated = result[result.length - 1]
+      var locations = skillGroup.records.map(root.skillLocation)
+      root.decorateSkillRecord(aggregated, locations)
     }
     for (var m = 0; m < (value.mcps || []).length; m++) {
       var mcp = value.mcps[m]
@@ -725,7 +836,8 @@ Panel {
       return [record.kind, record.id, record.name, record.client,
         (record.clients || []).join(" "), record.scope,
         record.status, record.origin, record.workspace, record.transport,
-        record.path, record.summary, record.omarchyNativeReason].join(" ").toLowerCase().indexOf(query) !== -1
+        record.path, record.summary, record.locationsText,
+        record.omarchyNativeReason].join(" ").toLowerCase().indexOf(query) !== -1
     })
   }
 

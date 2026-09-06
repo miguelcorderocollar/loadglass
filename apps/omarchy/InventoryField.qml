@@ -12,6 +12,7 @@ Item {
   required property string value
   required property color foreground
   required property string fontFamily
+  property bool multiline: false
   // Preferred width keeps values aligned across the inspector. The layout
   // falls back to a stacked presentation when the label and value cannot both
   // retain a useful amount of space.
@@ -67,9 +68,9 @@ Item {
       font.family: field.fontFamily
       font.pixelSize: Style.font.caption
       textFormat: Text.PlainText
-      wrapMode: field.stacked ? Text.WrapAnywhere : Text.NoWrap
-      maximumLineCount: field.stacked ? 3 : 1
-      elide: field.stacked ? Text.ElideRight : Text.ElideMiddle
+      wrapMode: field.multiline || field.stacked ? Text.WrapAnywhere : Text.NoWrap
+      maximumLineCount: field.multiline ? 12 : field.stacked ? 3 : 1
+      elide: field.multiline || field.stacked ? Text.ElideRight : Text.ElideMiddle
       Accessible.name: field.value
       Accessible.description: field.label
     }

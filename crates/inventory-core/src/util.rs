@@ -22,6 +22,20 @@ pub(crate) fn is_symlink(path: &Path) -> bool {
         .map(|m| m.file_type().is_symlink())
         .unwrap_or(false)
 }
+
+/// A skill file can be a regular file reached through a symlinked skill
+/// directory. Inspect every component so the snapshot describes that source
+/// path accurately instead of only checking the final `SKILL.md` entry.
+pub(crate) fn path_contains_symlink(path: &Path) -> bool {
+    let mut current = Some(path);
+    while let Some(candidate) = current {
+        if is_symlink(candidate) {
+            return true;
+        }
+        current = candidate.parent();
+    }
+    false
+}
 pub(crate) fn split_paths(value: &str, separator: char) -> Vec<PathBuf> {
     value
         .split(separator)

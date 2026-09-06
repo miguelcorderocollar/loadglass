@@ -463,6 +463,36 @@ mod tests {
             .collect();
         assert_eq!(occurrences.len(), 2);
         assert_ne!(occurrences[0].id, occurrences[1].id);
+        assert!(occurrences.iter().any(|skill| skill.is_symlink));
+        assert_eq!(occurrences[0].canonical_path, occurrences[1].canonical_path);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn exact_skill_copies_share_a_per_scan_content_identity() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-copy-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        for directory in [".claude/skills/copy", ".codex/skills/copy"] {
+            create_dir_all(root.join("home").join(directory)).unwrap();
+            write(
+                root.join("home").join(directory).join("SKILL.md"),
+                "---\nname: Exact Copy\ndescription: Same bytes\n---\n# Guidance\n",
+            )
+            .unwrap();
+        }
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let copies: Vec<_> = snapshot
+            .skills
+            .iter()
+            .filter(|skill| skill.name == "Exact Copy")
+            .collect();
+        assert_eq!(copies.len(), 2);
+        assert_eq!(copies[0].content_fingerprint, copies[1].content_fingerprint);
+        assert!(copies[0].content_fingerprint.is_some());
+        assert!(copies.iter().all(|skill| !skill.is_symlink));
         let _ = fs::remove_dir_all(root);
     }
 }

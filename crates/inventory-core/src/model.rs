@@ -106,6 +106,10 @@ pub struct SkillRecord {
     #[serde(rename = "sourcePrecedence")]
     pub source_precedence: i32,
     pub fingerprint: String,
+    // This is a per-scan, salted content identity used by frontends to group
+    // exact copies without exposing a reusable hash of skill contents.
+    #[serde(rename = "contentFingerprint", skip_serializing_if = "Option::is_none")]
+    pub content_fingerprint: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub identity: Option<IdentityRecord>,
 }
@@ -332,6 +336,7 @@ pub enum ScanError {
 pub(crate) struct WalkContext {
     pub(crate) options: ScanOptions,
     pub(crate) started: Instant,
+    pub(crate) skill_fingerprint_salt: String,
     pub(crate) diagnostics: Vec<Diagnostic>,
     pub(crate) sources: Vec<SourceRecord>,
     pub(crate) skills: Vec<SkillRecord>,

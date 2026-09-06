@@ -71,6 +71,7 @@ struct SharedSkillV3: Codable, Sendable {
     let origin: String
     let sourcePrecedence: Int
     let fingerprint: String
+    let contentFingerprint: String?
     let identity: SharedIdentityV3?
 }
 
