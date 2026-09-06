@@ -187,7 +187,7 @@ Panel {
   function identityLabel(record) {
     if (!record) return ""
     var client = String(record.client || "")
-    if (record.omarchyNative) return "Omarchy-native"
+    if (record.omarchyNative) return "Omarchy"
     return client === "shared" ? "Shared / client-neutral" : clientLabel(client)
   }
 

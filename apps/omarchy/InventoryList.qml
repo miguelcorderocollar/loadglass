@@ -241,7 +241,7 @@ Item {
               sourceSize.height: Math.round(height * Screen.devicePixelRatio)
               fillMode: Image.PreserveAspectFit
               smooth: true
-              Accessible.name: "Omarchy-native"
+              Accessible.name: "Omarchy"
               Accessible.description: modelData.omarchyNativeReason
                 || "Verified from the Omarchy default skills root"
             }

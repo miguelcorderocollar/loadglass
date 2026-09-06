@@ -65,7 +65,7 @@ so Omarchy's bundled skills can be inspected in `All evidence`; an `OM` badge
 appears only when a skill's canonical path is verified inside
 `$OMARCHY_PATH/default/agents/skills` (or `/usr/share/omarchy/default/agents/skills`)
 and the detail view explains that evidence. Copies, name matches, broken links,
-and paths outside that root are not promoted to Omarchy-native.
+and paths outside that root are not marked with the Omarchy logo.
 
 The Skills list groups occurrences with the same per-scan CLI content identity
 into one row. The inspector keeps every discovered location, including the

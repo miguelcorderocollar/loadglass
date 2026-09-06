@@ -71,11 +71,29 @@ Item {
         width: parent.width
         spacing: Style.space(8)
 
+        Image {
+          id: omarchyBadge
+          visible: detail.modelRoot.selectedRecord !== null
+            && detail.modelRoot.selectedRecord.omarchyNative === true
+          width: visible ? Style.space(16) : 0
+          height: Style.space(16)
+          source: visible ? Qt.resolvedUrl("assets/omarchy.png") : ""
+          sourceSize.width: Math.round(width * Screen.devicePixelRatio)
+          sourceSize.height: Math.round(height * Screen.devicePixelRatio)
+          fillMode: Image.PreserveAspectFit
+          smooth: true
+          Accessible.name: "Omarchy"
+          Accessible.description: detail.modelRoot.selectedRecord
+            ? detail.modelRoot.selectedRecord.omarchyNativeReason
+              || "Verified from the Omarchy default skills root"
+            : ""
+        }
+
         Text {
-          width: Math.max(0, parent.width - headerActions.implicitWidth - parent.spacing)
+          width: Math.max(0, parent.width - headerActions.implicitWidth
+            - omarchyBadge.width - parent.spacing * 2)
           text: detail.modelRoot.selectedRecord
             ? detail.modelRoot.selectedRecord.name
-              + (detail.modelRoot.selectedRecord.omarchyNative ? " · OMARCHY-NATIVE" : "")
             : "No matching records"
           color: detail.foreground
           font.family: detail.fontFamily
