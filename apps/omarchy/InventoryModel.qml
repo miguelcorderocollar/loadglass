@@ -13,26 +13,32 @@ QtObject {
   property string clientFilter: ""
   property string scopeFilter: ""
   property string originFilter: ""
-  property string statusFilter: ""
-  property string transportFilter: ""
   property string defaultKindFilter: "skill"
-  property bool defaultUserOnly: true
+  property string defaultEvidenceMode: "important"
   property string evidenceModeOverride: ""
   property int selectedIndex: 0
 
   readonly property var supportedKindFilters:
     ["skill", "mcp", "plugin", "marketplace", "diagnostic", "source"]
-  readonly property string effectiveKindFilter: {
+  readonly property string effectiveKindFilter: root.currentKindFilter()
+
+  function currentKindFilter() {
     var configured = String(root.kindFilter || "").toLowerCase().trim()
     return root.supportedKindFilters.indexOf(configured) >= 0
       ? configured : root.defaultKindFilter
   }
-  readonly property bool userOnly: root.evidenceModeOverride === "user"
-    || root.evidenceModeOverride === "important"
-    ? true
-    : root.evidenceModeOverride === "all"
-      ? false
-      : root.defaultUserOnly
+  readonly property var supportedEvidenceModes:
+    ["important", "system", "catalog", "all"]
+  readonly property string effectiveEvidenceMode: root.currentEvidenceMode()
+
+  function currentEvidenceMode() {
+    var configured = String(root.evidenceModeOverride || "").toLowerCase().trim()
+    if (configured === "user") configured = "important"
+    if (root.supportedEvidenceModes.indexOf(configured) >= 0) return configured
+    var fallback = String(root.defaultEvidenceMode || "important").toLowerCase().trim()
+    return fallback === "user" || root.supportedEvidenceModes.indexOf(fallback) < 0
+      ? "important" : fallback
+  }
 
   property var records: []
   property var visibleRecords: []
@@ -48,8 +54,6 @@ QtObject {
     + (clientFilter !== "" ? 1 : 0)
     + (scopeFilter !== "" ? 1 : 0)
     + (originFilter !== "" ? 1 : 0)
-    + (statusFilter !== "" ? 1 : 0)
-    + (transportFilter !== "" ? 1 : 0)
 
   onSnapshotChanged: rebuildRecords()
   onOmarchyPathChanged: rebuildRecords()
@@ -58,10 +62,8 @@ QtObject {
   onClientFilterChanged: rebuildVisibleRecords()
   onScopeFilterChanged: rebuildVisibleRecords()
   onOriginFilterChanged: rebuildVisibleRecords()
-  onStatusFilterChanged: rebuildVisibleRecords()
-  onTransportFilterChanged: rebuildVisibleRecords()
   onDefaultKindFilterChanged: rebuildVisibleRecords()
-  onDefaultUserOnlyChanged: rebuildVisibleRecords()
+  onDefaultEvidenceModeChanged: rebuildVisibleRecords()
   onEvidenceModeOverrideChanged: rebuildVisibleRecords()
   Component.onCompleted: rebuildRecords()
 
@@ -82,8 +84,8 @@ QtObject {
 
   function clientLabel(value) {
     switch (String(value || "").toLowerCase()) {
-    case "omarchy": return "Omarchy"
-    case "shared": return "Shared / neutral"
+    case "shared":
+    case "omarchy": return "Shared / neutral"
     case "copilot": return "GitHub Copilot"
     case "claude": return "Claude Code"
     case "codex": return "Codex"
@@ -97,9 +99,9 @@ QtObject {
 
   function identityLabel(record) {
     if (!record) return ""
-    var client = String(record.client || "")
-    if (record.omarchyNative) return "Omarchy"
-    return client === "shared" ? "Shared / client-neutral" : clientLabel(client)
+    var client = String(record.client || "").toLowerCase()
+    return client === "shared" || client === "omarchy" || client === ""
+      ? "Shared / client-neutral" : clientLabel(client)
   }
 
   function duplicateWarning(record) {
@@ -138,7 +140,7 @@ QtObject {
     var seen = {}
     for (var i = 0; i < values.length; i++) {
       var value = String(values[i] || "").toLowerCase()
-      if (value === "shared" || value === "") continue
+      if (value === "shared" || value === "omarchy" || value === "") continue
       var label = clientLabel(value)
       if (label !== "" && !seen[label]) {
         seen[label] = true
@@ -182,13 +184,14 @@ QtObject {
   }
 
   function evidenceModeDescription() {
-    if (root.userOnly) {
+    var mode = root.currentEvidenceMode()
+    if (mode === "important") {
       var hiddenSources = 0
       var hiddenBundled = 0
       var hiddenCatalogs = 0
       for (var i = 0; i < root.records.length; i++) {
         var record = root.records[i]
-        if (root.isUserInstalledRecord(record)) continue
+        if (root.isImportantEvidenceRecord(record)) continue
         var kind = String(record.kind || "").toLowerCase()
         var origin = String(record.origin || "").toLowerCase()
         if (kind === "source") hiddenSources++
@@ -207,10 +210,56 @@ QtObject {
           + (hiddenCatalogs === 1 ? "" : "s"))
       return parts.length > 0
         ? parts.join(", ") + " hidden. Click All evidence to include them."
-        : "Showing user-installed and workspace evidence."
+        : "Showing important user and workspace evidence."
     }
-    return "Showing the complete local snapshot, including bundled sources, "
-      + "managed items, and catalog evidence."
+    if (mode === "system")
+      return "Showing bundled, system, and client-managed evidence."
+    if (mode === "catalog")
+      return "Showing marketplace and catalog evidence."
+    return "Showing the complete local snapshot, including user, system, "
+      + "managed, and catalog evidence."
+  }
+
+  function evidenceModeLabel() {
+    switch (root.currentEvidenceMode()) {
+    case "important": return "Important evidence"
+    case "system": return "System / managed"
+    case "catalog": return "Catalog evidence"
+    case "all": return "All evidence"
+    default: return "Important evidence"
+    }
+  }
+
+  function isCatalogEvidence(record) {
+    if (!record) return false
+    var kind = String(record.kind || "").toLowerCase()
+    var origin = String(record.origin || "").toLowerCase()
+    return kind === "marketplace"
+      || origin === "catalog"
+      || origin === "marketplace"
+      || (kind === "plugin" && record.isInstalled === false)
+  }
+
+  function isImportantEvidenceRecord(record) {
+    if (!record) return false
+    return String(record.kind || "").toLowerCase() === "diagnostic"
+      || root.isUserInstalledRecord(record)
+  }
+
+  function isSystemEvidence(record) {
+    if (!record || root.isCatalogEvidence(record)) return false
+    if (String(record.kind || "").toLowerCase() === "diagnostic") return false
+    return !root.isUserInstalledRecord(record)
+  }
+
+  function evidenceMatches(record) {
+    switch (root.currentEvidenceMode()) {
+    case "important": return root.isImportantEvidenceRecord(record)
+    case "system": return root.isSystemEvidence(record)
+    case "catalog": return root.isCatalogEvidence(record)
+    case "all": return true
+    default: return root.isImportantEvidenceRecord(record)
+    }
   }
 
   function addRecord(target, kind, record, name, client, scope, status, origin,
@@ -414,12 +463,11 @@ QtObject {
     var query = root.searchText.trim().toLowerCase()
     var filters = [
       ["client", root.clientFilter], ["scope", root.scopeFilter],
-      ["origin", root.originFilter], ["status", root.statusFilter],
-      ["transport", root.transportFilter]
+      ["origin", root.originFilter]
     ]
     return (value || []).filter(function(record) {
-      if (root.userOnly && !root.isUserInstalledRecord(record)) return false
-      if (record.kind !== root.effectiveKindFilter) return false
+      if (!root.evidenceMatches(record)) return false
+      if (record.kind !== root.currentKindFilter()) return false
       for (var i = 0; i < filters.length; i++) {
         if (filters[i][1] === "") continue
         if (filters[i][0] === "client") {
@@ -436,8 +484,8 @@ QtObject {
       }
       if (query === "") return true
       return [record.kind, record.id, record.name, record.client,
-        (record.clients || []).join(" "), record.scope, record.status,
-        record.origin, record.workspace, record.transport, record.path,
+        (record.clients || []).join(" "), record.scope,
+        record.origin, record.workspace, record.path,
         record.summary, record.locationsText, record.omarchyNativeReason]
         .join(" ").toLowerCase().indexOf(query) !== -1
     })
@@ -447,10 +495,12 @@ QtObject {
     var seen = {}
     var result = []
     for (var i = 0; i < root.records.length; i++) {
-      if (root.records[i].kind !== root.effectiveKindFilter) continue
+      var record = root.records[i]
+      if (record.kind !== root.currentKindFilter()
+          || !root.evidenceMatches(record)) continue
       var values = facet === "client"
-        ? (root.records[i].clients || [root.records[i].client])
-        : [root.records[i][facet]]
+        ? (record.clients || [record.client])
+        : [record[facet]]
       for (var v = 0; v < values.length; v++) {
         var value = String(values[v] || "")
         var key = value.toLowerCase()
@@ -465,33 +515,14 @@ QtObject {
   }
 
   function facetLabel(facet) {
-    if (facet === "kind") return root.effectiveKindFilter
+    if (facet === "kind") return root.currentKindFilter()
     var value = root[facet + "Filter"]
     if (value === "") return "all"
-    if (facet === "status") return root.statusLabel(value)
     if (facet === "client") return root.clientLabel(value)
     return value
   }
 
-  function statusLabel(value) {
-    switch (String(value || "").toLowerCase()) {
-    case "present": return "found on disk"
-    case "missing": return "source missing"
-    case "inaccessible": return "access denied"
-    case "available": return "loadable"
-    case "effective": return "effective"
-    case "configured": return "configured, not verified"
-    case "partial": return "partial scan"
-    case "invalid": return "invalid"
-    case "disabled": return "disabled"
-    case "unknown": return "unknown"
-    default: return String(value || "")
-    }
-  }
-
   function facetHelp(facet) {
-    if (facet === "status")
-      return "Found on disk means the source exists. Loadable means the scanner parsed the record. Neither is a runtime connection check."
     if (facet === "scope")
       return "Scope describes where the evidence was found, such as a global or selected workspace location."
     if (facet === "client")

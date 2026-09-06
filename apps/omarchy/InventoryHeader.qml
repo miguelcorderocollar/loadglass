@@ -15,7 +15,6 @@ Column {
   required property bool expanded
   property Item keyCatcher: null
   property alias searchInput: searchInput
-  property bool advancedFilters: false
 
   spacing: Style.space(expanded ? 18 : 10)
 
@@ -57,11 +56,6 @@ Column {
   }
 
   Component.onCompleted: searchInput.text = String(modelRoot.searchText || "")
-
-  function advancedFilterCount() {
-    return (modelRoot.originFilter !== "" ? 1 : 0)
-      + (modelRoot.transportFilter !== "" ? 1 : 0)
-  }
 
   PanelHero {
     width: parent.width
@@ -122,16 +116,15 @@ Column {
     }
 
     Button {
-      text: modelRoot.userOnly ? "All evidence" : "User-installed only"
+      text: modelRoot.evidenceModeLabel()
       bordered: true
       foreground: header.foreground
       fontFamily: header.fontFamily
       fontSize: Style.font.caption
       tooltipText: modelRoot.evidenceModeDescription()
-      Accessible.name: modelRoot.userOnly
-        ? "Show all evidence" : "Show user-installed evidence only"
+      Accessible.name: "Evidence view: " + modelRoot.evidenceModeLabel()
       Accessible.description: modelRoot.evidenceModeDescription()
-      onClicked: modelRoot.toggleEvidenceMode()
+      onClicked: modelRoot.cycleEvidenceMode()
     }
 
     Button {
@@ -158,19 +151,6 @@ Column {
     }
 
     Button {
-      text: header.filterText("status", "Status", "statuses")
-      bordered: true
-      foreground: header.foreground
-      fontFamily: header.fontFamily
-      fontSize: Style.font.caption
-      tooltipText: header.filterTooltip("status", "Status", "statuses")
-      Accessible.name: "Filter by status"
-      Accessible.description: header.filterTooltip("status", "Status", "statuses")
-      onClicked: modelRoot.cycleFacet("status")
-    }
-
-    Button {
-      visible: header.advancedFilters
       text: header.filterText("origin", "Origin", "origins")
       bordered: true
       foreground: header.foreground
@@ -183,38 +163,8 @@ Column {
     }
 
     Button {
-      visible: header.advancedFilters
-      text: header.filterText("transport", "Transport", "transports")
-      bordered: true
-      foreground: header.foreground
-      fontFamily: header.fontFamily
-      fontSize: Style.font.caption
-      tooltipText: header.filterTooltip("transport", "Transport", "transports")
-      Accessible.name: "Filter by transport"
-      Accessible.description: header.filterTooltip("transport", "Transport", "transports")
-      onClicked: modelRoot.cycleFacet("transport")
-    }
-
-    Button {
-      text: header.advancedFilters
-        ? "Fewer filters"
-        : "More filters" + (header.advancedFilterCount() > 0
-          ? " (" + header.advancedFilterCount() + ")" : "")
-      bordered: true
-      foreground: header.foreground
-      fontFamily: header.fontFamily
-      fontSize: Style.font.caption
-      tooltipText: header.advancedFilters
-        ? "Hide origin and transport filters. Active filters remain applied."
-        : "Show origin and transport filters."
-      Accessible.name: header.advancedFilters ? "Hide advanced filters" : "Show advanced filters"
-      Accessible.description: tooltipText
-      onClicked: header.advancedFilters = !header.advancedFilters
-    }
-
-    Button {
       visible: modelRoot.activeFilterCount > 0 || modelRoot.searchText.trim() !== ""
-        || modelRoot.showAllEvidence
+        || modelRoot.evidenceModeOverride !== ""
       text: "Clear filters"
       bordered: true
       foreground: header.foreground

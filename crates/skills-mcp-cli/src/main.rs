@@ -119,6 +119,19 @@ mod tests {
             panic!("expected query command");
         };
         assert_eq!(all_args.evidence, EvidenceMode::All);
+
+        for (value, expected) in [
+            ("user", EvidenceMode::Important),
+            ("system", EvidenceMode::System),
+            ("catalog", EvidenceMode::Catalog),
+        ] {
+            let cli = Cli::try_parse_from(["skills-mcp-visualizer", "query", "--evidence", value])
+                .expect("evidence mode should parse");
+            let Command::Query(args) = cli.command else {
+                panic!("expected query command");
+            };
+            assert_eq!(args.evidence, expected);
+        }
     }
 
     #[test]
@@ -160,15 +173,35 @@ mod tests {
         assert!(snapshot.marketplaces.is_empty());
         assert_eq!(snapshot.diagnostics.len(), 1);
 
-        let mut all_args = args;
+        let mut all_args = args.clone();
         all_args.evidence = EvidenceMode::All;
-        let mut all_snapshot = complete_snapshot;
+        let mut all_snapshot = complete_snapshot.clone();
         filter_snapshot(&mut all_snapshot, &all_args);
         assert_eq!(all_snapshot.sources.len(), 1);
         assert_eq!(all_snapshot.skills.len(), 2);
         assert_eq!(all_snapshot.plugins.len(), 2);
         assert_eq!(all_snapshot.marketplaces.len(), 1);
         assert_eq!(all_snapshot.diagnostics.len(), 1);
+
+        let mut system_args = args;
+        system_args.evidence = EvidenceMode::System;
+        let mut system_snapshot = complete_snapshot.clone();
+        filter_snapshot(&mut system_snapshot, &system_args);
+        assert_eq!(system_snapshot.sources.len(), 1);
+        assert_eq!(system_snapshot.skills[0].id, "skill-managed");
+        assert_eq!(system_snapshot.plugins[0].id, "plugin-system");
+        assert!(system_snapshot.marketplaces.is_empty());
+        assert_eq!(system_snapshot.diagnostics.len(), 1);
+
+        let mut catalog_args = system_args;
+        catalog_args.evidence = EvidenceMode::Catalog;
+        let mut catalog_snapshot = complete_snapshot;
+        filter_snapshot(&mut catalog_snapshot, &catalog_args);
+        assert!(catalog_snapshot.sources.is_empty());
+        assert!(catalog_snapshot.skills.is_empty());
+        assert!(catalog_snapshot.plugins.is_empty());
+        assert_eq!(catalog_snapshot.marketplaces.len(), 1);
+        assert_eq!(catalog_snapshot.diagnostics.len(), 1);
     }
 
     #[test]

@@ -5,8 +5,8 @@ This directory contains the read-only Omarchy surface. It uses the shared
 inventory surface. Discovery, parsing, redaction, and schema validation remain
 owned by the CLI.
 
-The plugin is intentionally read-only: scan, progress, search, kind and facet
-filtering, status, and redacted source details. It does not execute
+The plugin is intentionally read-only: scan, progress, search, type, evidence,
+client, scope, and origin filtering, plus redacted source details. It does not execute
 discovered MCP commands, contact MCP endpoints, mutate configs, or send
 notifications. The default presentation is a spacious, centered, resizable
 `FloatingWindow`; the manifest also exposes an anchored popup mode for users
@@ -30,8 +30,7 @@ keeps the latest browse context while stale state returns to defaults. Choose
 `always` or `never` in the plugin settings when a different policy is preferred.
 The browse surface is deliberately list-first: aggregate record totals and
 dashboard cards are omitted, while the selected item keeps explicit client,
-scope, origin, workspace, transport, status, path, and summary evidence in the
-inspector. The centered window measures the header, list, inspector, and key
+scope, origin, workspace, path, and summary evidence in the inspector. The centered window measures the header, list, inspector, and key
 help so the selected record is visible by default; the list remains scrollable
 for smaller windows or verbose summaries. Records with a source path also expose
 small copy/open actions in the inspector header; these pass the sanitized path
@@ -55,15 +54,13 @@ representative names into one notification, persist only bounded redacted IDs,
 and include a safe action that summons the panel focused on the new item.
 Partial, failed, cancelled, and schema-incompatible scans never notify.
 
-The default browse mode is one record type, `skill`, with `User-installed only`
-evidence. This keeps the first view focused on user-installed skills and
-workspace records while hiding low-signal source candidates, client-bundled,
-installer-provided system skills, managed/system records, and catalog-only
-entries. The complete snapshot stays
-available through the `All evidence` control, and the manifest settings
-`defaultKind` and `defaultEvidence` can change the initial type and evidence
-scope. `Clear filters` returns to those configured defaults. The service asks the CLI for `--include-system`
-so Omarchy's bundled skills can be inspected in `All evidence`; an `OM` badge
+The default browse mode is one record type, `skill`, with `Important evidence`.
+The evidence control cycles through important user/workspace records, bundled
+and managed system records, marketplace/catalog records, and the complete
+snapshot. The manifest settings `defaultKind` and `defaultEvidence` can change
+the initial type and evidence scope. `Clear filters` returns to those configured
+defaults. The service asks the CLI for `--include-system` so Omarchy's bundled
+skills can be inspected in the system or all-evidence views; an `OM` badge
 appears only when a skill's canonical path is verified inside
 `$OMARCHY_PATH/default/agents/skills` (or `/usr/share/omarchy/default/agents/skills`)
 and the detail view explains that evidence. Copies, name matches, broken links,

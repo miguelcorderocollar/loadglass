@@ -22,14 +22,11 @@ Panel {
   property alias clientFilter: browseState.clientFilter
   property alias scopeFilter: browseState.scopeFilter
   property alias originFilter: browseState.originFilter
-  property alias statusFilter: browseState.statusFilter
-  property alias transportFilter: browseState.transportFilter
   property alias selectedIndex: browseState.selectedIndex
   property bool windowRuleReady: false
   property bool pendingOpen: false
   property string pendingSearch: ""
-  property bool showAllEvidence: false
-  property string evidenceModeOverride: ""
+  property alias evidenceModeOverride: browseState.evidenceMode
   readonly property string actionStatus: pathActions.status
   readonly property bool actionStatusError: pathActions.statusError
   readonly property bool pathActionRunning: pathActions.running
@@ -64,7 +61,9 @@ Panel {
   property string defaultKindFilter: "skill"
   readonly property var supportedKindFilters: inventoryModel.supportedKindFilters
   readonly property string effectiveKindFilter: inventoryModel.effectiveKindFilter
-  property bool defaultUserOnly: true
+  property string defaultEvidenceMode: "important"
+  readonly property var supportedEvidenceModes: inventoryModel.supportedEvidenceModes
+  readonly property string effectiveEvidenceMode: inventoryModel.effectiveEvidenceMode
   readonly property bool hyprlandAvailable:
     String(Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "") !== ""
   readonly property var externalService: service
@@ -76,7 +75,6 @@ Panel {
   BrowseState {
     id: browseState
     defaultKindFilter: root.defaultKindFilter
-    effectiveKindFilter: root.effectiveKindFilter
     retention: root.browseStateRetention
   }
 
@@ -117,10 +115,8 @@ Panel {
     clientFilter: root.clientFilter
     scopeFilter: root.scopeFilter
     originFilter: root.originFilter
-    statusFilter: root.statusFilter
-    transportFilter: root.transportFilter
     defaultKindFilter: root.defaultKindFilter
-    defaultUserOnly: root.defaultUserOnly
+    defaultEvidenceMode: root.defaultEvidenceMode
     evidenceModeOverride: root.evidenceModeOverride
     selectedIndex: root.selectedIndex
   }
@@ -133,7 +129,6 @@ Panel {
   readonly property int recordsRevision: inventoryModel.recordsRevision
   readonly property var records: inventoryModel.records
   readonly property var availableClientIds: inventoryModel.availableClientIds
-  readonly property bool userOnly: inventoryModel.userOnly
   readonly property var visibleRecords: inventoryModel.visibleRecords
   readonly property int secondaryRecordCount: inventoryModel.secondaryRecordCount
   readonly property var selectedRecord: inventoryModel.selectedRecord
@@ -158,10 +153,20 @@ Panel {
     return inventoryModel.evidenceModeDescription()
   }
 
-  function toggleEvidenceMode() {
-    root.evidenceModeOverride = root.userOnly ? "all" : "user"
-    root.showAllEvidence = root.evidenceModeOverride === "all"
+  function evidenceModeLabel() {
+    return inventoryModel.evidenceModeLabel()
+  }
+
+  function cycleEvidenceMode() {
+    var modes = root.supportedEvidenceModes
+    var current = inventoryModel.currentEvidenceMode()
+    var index = modes.indexOf(current)
+    root.evidenceModeOverride = modes[(index + 1) % modes.length]
+    // Keep the list synchronized with the button label immediately after the
+    // persisted alias changes, just like the kind filter path above.
+    inventoryModel.rebuildVisibleRecords()
     root.selectedIndex = 0
+    root.touchBrowseState()
   }
 
   // The shell injects settings into bar widgets, but its generic panel loader
@@ -200,14 +205,17 @@ Panel {
     return allowed.indexOf(configured) >= 0 ? configured : "skill"
   }
 
-  function resolveDefaultUserOnly() {
-    return String(configuredSetting("defaultEvidence", "user") || "user")
-      .toLowerCase().trim() !== "all"
+  function resolveDefaultEvidenceMode() {
+    var configured = String(configuredSetting("defaultEvidence", "important") || "important")
+      .toLowerCase().trim()
+    if (configured === "user") configured = "important"
+    var allowed = ["important", "system", "catalog", "all"]
+    return allowed.indexOf(configured) >= 0 ? configured : "important"
   }
 
   function applyConfiguredDefaults() {
     root.defaultKindFilter = root.resolveDefaultKindFilter()
-    root.defaultUserOnly = root.resolveDefaultUserOnly()
+    root.defaultEvidenceMode = root.resolveDefaultEvidenceMode()
   }
 
   function resetBrowseState() { browseState.reset() }
@@ -325,7 +333,6 @@ Panel {
 
   function facetValues(facet) { return inventoryModel.facetValues(facet) }
   function facetLabel(facet) { return inventoryModel.facetLabel(facet) }
-  function statusLabel(value) { return inventoryModel.statusLabel(value) }
   function facetHelp(facet) { return inventoryModel.facetHelp(facet) }
 
   function cycleFacet(facet) {
@@ -348,8 +355,14 @@ Panel {
 
   function cycleKind() {
     var kinds = root.supportedKindFilters
-    var index = kinds.indexOf(root.effectiveKindFilter)
-    kindFilter = kinds[(index + 1) % kinds.length]
+    var configured = String(root.kindFilter || "").toLowerCase().trim()
+    var index = kinds.indexOf(configured)
+    if (index < 0) index = kinds.indexOf(root.defaultKindFilter)
+    root.kindFilter = kinds[(index + 1) % kinds.length]
+    // The persisted property is an alias owned by BrowseState. Rebuild once
+    // after the assignment so the list and the label observe the same kind
+    // during the same click, even while QML bindings are settling.
+    inventoryModel.rebuildVisibleRecords()
     selectedIndex = 0
     root.touchBrowseState()
   }
@@ -377,10 +390,7 @@ Panel {
     clientFilter = ""
     scopeFilter = ""
     originFilter = ""
-    statusFilter = ""
-    transportFilter = ""
     evidenceModeOverride = ""
-    showAllEvidence = false
     clearSearch()
   }
 

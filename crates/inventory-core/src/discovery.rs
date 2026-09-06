@@ -109,7 +109,10 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
                 Some("System Claude Code skills"),
             );
             add_skill(
-                "omarchy",
+                // Omarchy supplies system files, but it is not an agent
+                // client. Keep the source neutral so surfaces can show the
+                // provenance without inventing an Omarchy client identity.
+                "shared",
                 "system",
                 PathBuf::from("/usr/share/omarchy/default/agents/skills"),
                 200,

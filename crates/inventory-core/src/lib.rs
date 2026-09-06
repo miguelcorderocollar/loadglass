@@ -313,6 +313,7 @@ mod tests {
         let sources = discover_sources(&options);
         assert!(sources.iter().all(|source| source.path.exists()));
         assert!(!sources.iter().any(|source| source.client == "cowork"));
+        assert!(!sources.iter().any(|source| source.client == "omarchy"));
 
         let snapshot = scan(options).unwrap();
         assert!(

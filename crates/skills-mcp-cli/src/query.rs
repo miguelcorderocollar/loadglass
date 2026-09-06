@@ -2,9 +2,7 @@ use crate::args::{EvidenceMode, QueryArgs, QueryKind};
 use inventory_core::InventorySnapshot;
 
 pub(crate) fn filter_snapshot(snapshot: &mut InventorySnapshot, args: &QueryArgs) {
-    if args.evidence == EvidenceMode::Important {
-        filter_to_important_evidence(snapshot);
-    }
+    filter_to_evidence(snapshot, args.evidence);
     let kind = args.kind;
     // Older snapshots may predate the availability rule. Do not re-expose
     // their synthetic missing-source rows through query or table output.
@@ -176,20 +174,59 @@ pub(crate) fn filter_snapshot(snapshot: &mut InventorySnapshot, args: &QueryArgs
     });
 }
 
-fn filter_to_important_evidence(snapshot: &mut InventorySnapshot) {
+fn filter_to_evidence(snapshot: &mut InventorySnapshot, mode: EvidenceMode) {
     // Query is the human-facing view over a complete snapshot. Keep the
-    // complete scan output intact and hide low-signal evidence only here.
-    snapshot.sources.clear();
-    snapshot.marketplaces.clear();
-    snapshot
-        .skills
-        .retain(|record| important_origin(&record.origin));
-    snapshot
-        .mcps
-        .retain(|record| important_origin(&record.origin));
-    snapshot
-        .plugins
-        .retain(|record| important_origin(&record.origin));
+    // complete scan output intact and select one evidence class only here.
+    if mode == EvidenceMode::All {
+        return;
+    }
+
+    snapshot.sources.retain(|record| match mode {
+        EvidenceMode::Important => false,
+        EvidenceMode::System => system_origin(&record.origin),
+        EvidenceMode::Catalog => catalog_evidence("source", &record.origin, true),
+        EvidenceMode::All => true,
+    });
+    snapshot.skills.retain(|record| match mode {
+        EvidenceMode::Important => important_origin(&record.origin),
+        EvidenceMode::System => system_origin(&record.origin),
+        EvidenceMode::Catalog => catalog_evidence("skill", &record.origin, true),
+        EvidenceMode::All => true,
+    });
+    snapshot.mcps.retain(|record| match mode {
+        EvidenceMode::Important => important_origin(&record.origin),
+        EvidenceMode::System => system_origin(&record.origin),
+        EvidenceMode::Catalog => catalog_evidence("mcp", &record.origin, true),
+        EvidenceMode::All => true,
+    });
+    snapshot.plugins.retain(|record| match mode {
+        EvidenceMode::Important => important_origin(&record.origin),
+        EvidenceMode::System => system_origin(&record.origin),
+        EvidenceMode::Catalog => catalog_evidence("plugin", &record.origin, record.is_installed),
+        EvidenceMode::All => true,
+    });
+    snapshot.marketplaces.retain(|record| match mode {
+        EvidenceMode::Important => false,
+        EvidenceMode::System => false,
+        EvidenceMode::Catalog => catalog_evidence("marketplace", &record.origin, true),
+        EvidenceMode::All => true,
+    });
+    // Diagnostics are actionable regardless of which evidence class they
+    // describe, so every mode retains them.
+}
+
+fn catalog_evidence(kind: &str, origin: &str, is_installed: bool) -> bool {
+    kind == "marketplace"
+        || origin.eq_ignore_ascii_case("catalog")
+        || origin.eq_ignore_ascii_case("marketplace")
+        || (kind == "plugin" && !is_installed)
+}
+
+fn system_origin(origin: &str) -> bool {
+    matches!(
+        origin.to_ascii_lowercase().as_str(),
+        "managed" | "system" | "builtin" | "built-in" | "runtime" | "runtime-only" | "remote"
+    )
 }
 
 fn important_origin(origin: &str) -> bool {

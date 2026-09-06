@@ -60,10 +60,10 @@ Item {
         modelRoot.cycleFacet("scope")
       } else if (text === "o") {
         modelRoot.cycleFacet("origin")
-      } else if (text === "v") {
-        modelRoot.cycleFacet("status")
-      } else if (text === "t") {
-        modelRoot.cycleFacet("transport")
+      } else if (text === "i" || text === "I") {
+        modelRoot.cycleEvidenceMode()
+      } else if (text === "x" || text === "X") {
+        modelRoot.clearFilters()
       } else if (text === "y" || text === "Y") {
         modelRoot.copySelectedPath()
       } else if (text === "e" || text === "E") {
@@ -113,7 +113,7 @@ Item {
 
         Text {
           id: footer
-          text: "↑/↓ navigate · Enter refresh · / search · c/s/o/v/t facets · x clear · Esc close"
+          text: "↑/↓ navigate · Enter refresh · / search · i evidence · c/s/o facets · x clear · Esc close"
             + (surface.modelRoot.selectedRecord
               && String(surface.modelRoot.selectedRecord.path || "") !== ""
               ? " · y copy path · e open path" : "")

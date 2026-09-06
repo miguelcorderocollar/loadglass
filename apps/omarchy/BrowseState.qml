@@ -7,7 +7,6 @@ Item {
   visible: false
 
   property string defaultKindFilter: "skill"
-  property string effectiveKindFilter: "skill"
   property string retention: "1 minute"
   property int selectedIndex: 0
   property string decision: "defaults"
@@ -18,8 +17,7 @@ Item {
   property alias clientFilter: persisted.clientFilter
   property alias scopeFilter: persisted.scopeFilter
   property alias originFilter: persisted.originFilter
-  property alias statusFilter: persisted.statusFilter
-  property alias transportFilter: persisted.transportFilter
+  property alias evidenceMode: persisted.evidenceMode
 
   readonly property string debugText: {
     if (root.decision === "defaults")
@@ -32,16 +30,20 @@ Item {
 
   PersistentProperties {
     id: persisted
-    reloadableId: "miguelcorderocollar.skills-mcp-visualizer-browse-state-v2"
+    reloadableId: "miguelcorderocollar.skills-mcp-visualizer-browse-state-v3"
     property string searchText: ""
     property string kindFilter: "skill"
     property string clientFilter: ""
     property string scopeFilter: ""
     property string originFilter: ""
-    property string statusFilter: ""
-    property string transportFilter: ""
+    property string evidenceMode: ""
     property double lastActivityAtMs: 0
   }
+
+  readonly property var supportedKindFilters:
+    ["skill", "mcp", "plugin", "marketplace", "diagnostic", "source"]
+  readonly property var supportedEvidenceModes:
+    ["important", "system", "catalog", "all"]
 
   function retentionMs(value) {
     switch (String(value || "").toLowerCase().trim()) {
@@ -72,8 +74,7 @@ Item {
     root.clientFilter = ""
     root.scopeFilter = ""
     root.originFilter = ""
-    root.statusFilter = ""
-    root.transportFilter = ""
+    root.evidenceMode = ""
     root.selectedIndex = 0
   }
 
@@ -82,10 +83,18 @@ Item {
   }
 
   function restore() {
-    // Older versions persisted an "all" kind sentinel. Normalize it before
-    // deciding whether the rest of the state is recent enough to retain.
-    if (root.kindFilter !== root.effectiveKindFilter)
-      root.kindFilter = root.effectiveKindFilter
+    // Older versions persisted an "all" kind sentinel and a binary evidence
+    // override. Normalize both before deciding whether the rest of the state
+    // is recent enough to retain.
+    var normalizedKind = String(root.kindFilter || "").toLowerCase().trim()
+    if (root.supportedKindFilters.indexOf(normalizedKind) < 0)
+      root.kindFilter = root.defaultKindFilter
+    var normalizedEvidence = String(root.evidenceMode || "").toLowerCase().trim()
+    if (normalizedEvidence === "user") normalizedEvidence = "important"
+    if (normalizedEvidence !== "" && root.supportedEvidenceModes.indexOf(normalizedEvidence) < 0)
+      root.evidenceMode = ""
+    else if (normalizedEvidence !== root.evidenceMode)
+      root.evidenceMode = normalizedEvidence
     var nowMs = Date.now()
     var lastActivityMs = Number(persisted.lastActivityAtMs)
     var hasTimestamp = isFinite(lastActivityMs) && lastActivityMs > 0

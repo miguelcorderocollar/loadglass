@@ -127,8 +127,7 @@ pub(crate) struct QueryArgs {
     /// Progress stream when query must run a scan; always goes to stderr.
     #[arg(long, value_enum, default_value_t = ProgressFormat::Auto)]
     pub(crate) progress: ProgressFormat,
-    /// Start with user/workspace-controlled evidence; use `all` to include
-    /// managed, system, source, and catalog evidence.
+    /// Select the evidence class: important, system, catalog, or all.
     #[arg(long, value_enum, default_value_t = EvidenceMode::Important)]
     pub(crate) evidence: EvidenceMode,
 }
@@ -164,7 +163,10 @@ pub(crate) enum QueryOutputFormat {
 
 #[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq)]
 pub(crate) enum EvidenceMode {
+    #[value(alias = "user")]
     Important,
+    System,
+    Catalog,
     All,
 }
 

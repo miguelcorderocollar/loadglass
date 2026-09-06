@@ -47,9 +47,11 @@ the macOS app, Omarchy panel, and TUI should normally scan once and filter the
 in-memory snapshot locally.
 
 Query defaults to `--evidence important`, which keeps user and workspace
-artifacts plus actionable diagnostics. Use `--evidence all` when source,
-managed, system, or marketplace evidence is needed. A `scan` always writes the
-complete snapshot; evidence filtering is a view operation applied by `query`.
+artifacts plus actionable diagnostics. Use `--evidence system` for bundled,
+managed, and system records, `--evidence catalog` for marketplace/catalog
+records, or `--evidence all` for the complete snapshot. `user` remains an alias
+for `important`. A `scan` always writes the complete snapshot; evidence
+filtering is a view operation applied by `query`.
 
 ## Evidence and status
 

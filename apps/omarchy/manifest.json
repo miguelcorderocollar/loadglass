@@ -31,7 +31,7 @@
       "popupHeight": 700,
       "browseStateRetention": "1 minute",
       "defaultKind": "skill",
-      "defaultEvidence": "user",
+      "defaultEvidence": "important",
       "notifyNewItems": "off",
       "notifyDiagnostics": "off"
     },
@@ -126,9 +126,9 @@
         "key": "defaultEvidence",
         "type": "enum",
         "label": "Default evidence view",
-        "options": ["user", "all"],
-        "defaultValue": "user",
-        "description": "Show user-installed and workspace records by default, or include client-bundled, system, source, and catalog evidence."
+        "options": ["important", "system", "catalog", "all"],
+        "defaultValue": "important",
+        "description": "Choose important user/workspace evidence, system and managed evidence, catalog evidence, or the complete snapshot."
       },
       {
         "key": "notifyNewItems",

@@ -93,22 +93,6 @@ Item {
     }
   }
 
-  function statusLabel(status) {
-    switch (String(status || "").toLowerCase()) {
-    case "present": return "found on disk"
-    case "missing": return "source missing"
-    case "inaccessible": return "access denied"
-    case "available": return "loadable"
-    case "effective": return "effective"
-    case "configured": return "configured, not verified"
-    case "partial": return "partial scan"
-    case "invalid": return "invalid"
-    case "disabled": return "disabled"
-    case "unknown": return "unknown"
-    default: return String(status || "")
-    }
-  }
-
   function clientIdentities(record) {
     var values = []
     var seen = {}
@@ -164,7 +148,6 @@ Item {
       height: Style.space(provenanceText === "" ? 44 : 56)
       readonly property string metadataSuffixText: [
         modelData.scope ? "scope: " + modelData.scope : "",
-        modelData.status ? "status: " + inventoryList.statusLabel(modelData.status) : "",
         modelData.workspace ? "workspace: " + modelData.workspace : ""
       ].filter(function(value) { return value !== "" }).join("  ·  ")
       readonly property var clientIdentities: inventoryList.clientIdentities(modelData)
@@ -172,8 +155,7 @@ Item {
       readonly property bool showClientStack: clientIdentities.length > 1
         || (isSharedClient && clientIdentities.length > 0)
       readonly property string provenanceText: [
-        modelData.origin ? "origin: " + modelData.origin : "",
-        modelData.transport ? "transport: " + modelData.transport : ""
+        modelData.origin ? "origin: " + modelData.origin : ""
       ].filter(function(value) { return value !== "" }).join("  ·  ")
       // Use the shell's resolved state color. A broken binding on this
       // Rectangle previously fell back to QML's opaque white default.

@@ -17,37 +17,6 @@ Item {
       ? "—" : String(value)
   }
 
-  function statusLabel(value) {
-    switch (String(value || "").toLowerCase()) {
-    case "present": return "found on disk"
-    case "missing": return "source missing"
-    case "inaccessible": return "access denied"
-    case "available": return "loadable"
-    case "effective": return "effective"
-    case "configured": return "configured, not verified"
-    case "partial": return "partial scan"
-    case "invalid": return "invalid"
-    case "disabled": return "disabled"
-    case "unknown": return "unknown"
-    default: return String(value || "")
-    }
-  }
-
-  function statusExplanation(record) {
-    if (!record) return ""
-    switch (String(record.status || "").toLowerCase()) {
-    case "present": return "The source path exists."
-    case "missing": return "The expected source path was not found."
-    case "inaccessible": return "The source exists, but the scanner could not read it."
-    case "available": return "The scanner parsed this record and found it loadable."
-    case "effective": return "This is the selected definition for the current context."
-    case "invalid": return "The source could not be parsed or validated."
-    case "disabled": return "The client or definition explicitly disables this record."
-    case "configured": return "The definition was found, but no runtime connection was checked."
-    default: return "This is static inventory evidence, not a runtime connection check."
-    }
-  }
-
   implicitHeight: detailSurface.implicitHeight
 
   BorderSurface {
@@ -154,23 +123,11 @@ Item {
       Text {
         text: detail.modelRoot.selectedRecord
           ? "kind: " + detail.modelRoot.selectedRecord.kind.toUpperCase()
-            + "  ·  status: " + detail.statusLabel(detail.modelRoot.selectedRecord.status)
           : "Try another search or clear a facet"
         color: detail.foreground
         opacity: 0.75
         font.family: detail.fontFamily
         font.pixelSize: Style.font.caption
-      }
-
-      Text {
-        visible: detail.modelRoot.selectedRecord !== null
-        text: detail.statusExplanation(detail.modelRoot.selectedRecord)
-        color: detail.foreground
-        opacity: 0.58
-        font.family: detail.fontFamily
-        font.pixelSize: Style.font.caption
-        wrapMode: Text.WordWrap
-        width: parent.width
       }
 
       InventoryField {
@@ -218,16 +175,6 @@ Item {
       InventoryField {
         width: parent.width
         visible: detail.modelRoot.selectedRecord !== null
-        label: "Status"
-        value: detail.statusLabel(detail.modelRoot.selectedRecord
-          ? detail.modelRoot.selectedRecord.status : "")
-        foreground: detail.foreground
-        fontFamily: detail.fontFamily
-      }
-
-      InventoryField {
-        width: parent.width
-        visible: detail.modelRoot.selectedRecord !== null
           && detail.modelRoot.selectedRecord.kind === "plugin"
         label: "Installation"
         value: detail.modelRoot.selectedRecord && detail.modelRoot.selectedRecord.isInstalled !== false
@@ -265,16 +212,6 @@ Item {
         label: "Workspace"
         value: detail.displayValue(detail.modelRoot.selectedRecord
           ? detail.modelRoot.selectedRecord.workspace : "")
-        foreground: detail.foreground
-        fontFamily: detail.fontFamily
-      }
-
-      InventoryField {
-        width: parent.width
-        visible: detail.modelRoot.selectedRecord !== null
-        label: "Transport"
-        value: detail.displayValue(detail.modelRoot.selectedRecord
-          ? detail.modelRoot.selectedRecord.transport : "")
         foreground: detail.foreground
         fontFamily: detail.fontFamily
       }

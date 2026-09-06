@@ -146,12 +146,13 @@ available through an explicit control.
 | Diagnostics | Show | A warning or error is actionable even when its source is secondary. |
 
 `query` applies this policy with `--evidence important` by default. `--evidence
-all` restores every retained occurrence and source record. `scan` never applies
-the presentation filter, so filtering cannot delete provenance, diagnostics,
-or bundled relationships from the stored snapshot. The Omarchy panel follows
-the same policy with its `Important only` and `All evidence` controls; its
-default evidence setting is configurable and browse-state retention expires
-stale filters.
+system` and `--evidence catalog` isolate the secondary classes, while
+`--evidence all` restores every retained occurrence and source record. `scan`
+never applies the presentation filter, so filtering cannot delete provenance,
+diagnostics, or bundled relationships from the stored snapshot. The Omarchy
+panel follows the same policy with a cycling evidence control; its default
+evidence setting is configurable and browse-state retention expires stale
+filters.
 
 Catalog availability, installation state, enabled state, origin, and scope
 remain separate fields. A marketplace or catalog record is not an installed
