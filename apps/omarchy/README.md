@@ -25,9 +25,8 @@ centered window aligned while making visual changes local to one component.
 Browse search and filters are persisted by the shared panel owner, but only
 for the configured `browseStateRetention` window. It defaults to one minute,
 so quickly reopening either presentation keeps the latest browse context while
-stale state returns to defaults. The header shows the last restore decision and
-age as a small diagnostic; choose `always` or `never` in the plugin settings
-when a different policy is preferred.
+stale state returns to defaults. Choose `always` or `never` in the plugin
+settings when a different policy is preferred.
 The browse surface is deliberately list-first: aggregate record totals and
 dashboard cards are omitted, while the selected item keeps explicit client,
 scope, origin, workspace, transport, status, path, and summary evidence in the
