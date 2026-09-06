@@ -532,4 +532,49 @@ mod tests {
         assert!(copies.iter().all(|skill| !skill.is_symlink));
         let _ = fs::remove_dir_all(root);
     }
+
+    #[test]
+    fn classifies_symlinked_omarchy_skills_as_system_across_clients() {
+        use std::os::unix::fs::symlink;
+
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-omarchy-skill-aliases-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let omarchy_skill = root.join("omarchy/default/agents/skills/omarchy");
+        create_dir_all(&omarchy_skill).unwrap();
+        write(
+            omarchy_skill.join("SKILL.md"),
+            "---\nname: Omarchy\ndescription: System skill\n---\n",
+        )
+        .unwrap();
+        for source in [
+            "home/.agents/skills",
+            "home/.codex/skills",
+            "home/.claude/skills",
+        ] {
+            create_dir_all(root.join(source)).unwrap();
+        }
+        symlink(&omarchy_skill, root.join("home/.agents/skills/omarchy")).unwrap();
+        symlink(&omarchy_skill, root.join("home/.codex/skills/omarchy")).unwrap();
+        symlink(&omarchy_skill, root.join("home/.claude/skills/omarchy")).unwrap();
+
+        let mut context = context(&root);
+        context.env.insert(
+            "OMARCHY_PATH".into(),
+            root.join("omarchy").display().to_string(),
+        );
+        let snapshot = scan(ScanOptions::new(context)).unwrap();
+        let aliases: Vec<_> = snapshot
+            .skills
+            .iter()
+            .filter(|skill| skill.name == "Omarchy")
+            .collect();
+        assert_eq!(aliases.len(), 3);
+        assert!(aliases.iter().all(|skill| skill.origin == "system"));
+        assert!(aliases.iter().all(|skill| skill.is_symlink));
+
+        let _ = fs::remove_dir_all(root);
+    }
 }

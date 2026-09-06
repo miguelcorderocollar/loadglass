@@ -241,6 +241,7 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
         };
         let parsed = parse_frontmatter(&text);
         let canonical = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        let origin = skill_origin(&walk.options, spec, &path, &canonical);
         let name_value = parsed
             .get("name")
             .cloned()
@@ -266,7 +267,6 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
             "skill-content-fingerprint",
             &format!("{}|{}", walk.skill_fingerprint_salt, text),
         );
-        let origin = skill_origin(spec, &path);
         walk.skills.push(SkillRecord {
             id: stable_id(
                 "skill",
@@ -298,21 +298,42 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
 }
 
 /// Codex keeps its own built-in skills below the installer-managed skills
-/// root. The root also contains user-installed skills, so the source origin
-/// alone cannot classify every occurrence. Preserve user skills as
-/// `installer`, but mark the reserved `.system` subtree as system evidence so
-/// default user-facing views do not present it as user-installed.
-fn skill_origin(spec: &SourceSpec, path: &Path) -> String {
+/// root, while Omarchy symlinks system skills into multiple client roots. The
+/// source origin alone cannot classify every occurrence. Preserve user skills
+/// as `installer`, but mark those reserved paths and canonical system targets
+/// as system evidence so default user-facing views do not present them as
+/// user-installed.
+fn skill_origin(options: &ScanOptions, spec: &SourceSpec, path: &Path, canonical: &Path) -> String {
     let codex_system_root = spec.path.join(".system");
-    if spec.client == "codex"
+    if (spec.client == "codex"
         && spec.scope == "global"
         && spec.origin == "installer"
-        && path.starts_with(codex_system_root)
+        && path.starts_with(codex_system_root))
+        || known_system_skill_roots(options)
+            .iter()
+            .any(|root| canonical.starts_with(root))
     {
         "system".into()
     } else {
         spec.origin.clone()
     }
+}
+
+fn known_system_skill_roots(options: &ScanOptions) -> Vec<PathBuf> {
+    let mut roots = vec![PathBuf::from("/usr/share/omarchy/default/agents/skills")];
+    if let Some(base) = options
+        .context
+        .env
+        .get("OMARCHY_PATH")
+        .filter(|value| !value.trim().is_empty())
+    {
+        let base = absolutize(Path::new(base), &options.context.cwd);
+        let root = base.join("default/agents/skills");
+        if !roots.contains(&root) {
+            roots.push(root);
+        }
+    }
+    roots
 }
 
 fn scan_mcp_source(walk: &mut WalkContext, spec: &SourceSpec) {
