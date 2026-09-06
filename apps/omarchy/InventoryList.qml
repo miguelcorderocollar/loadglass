@@ -140,7 +140,14 @@ Item {
     id: recordList
     anchors.fill: parent
     clip: true
-    model: inventoryList.modelRoot.visibleRecords
+    model: {
+      // Re-evaluate the JS-array model after the shared scanner publishes a
+      // snapshot. Without an explicit revision dependency, the first scan
+      // can leave ListView showing the pre-scan empty array until a filter
+      // interaction causes a second evaluation.
+      var revision = inventoryList.modelRoot.recordsRevision
+      return inventoryList.modelRoot.visibleRecords
+    }
     currentIndex: inventoryList.modelRoot.selectedIndex
     onCurrentIndexChanged: {
       if (currentIndex >= 0 && currentIndex < count)

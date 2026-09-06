@@ -71,11 +71,11 @@ Panel {
     return "Browse state: " + browseStateDecision + " · last used "
       + formatBrowseStateAge(browseStateDecisionAgeMs) + " ago" + reason
   }
-  readonly property string defaultKindFilter: {
-    var configured = String(configuredSetting("defaultKind", "skill") || "skill").toLower().trim()
-    var allowed = ["skill", "mcp", "plugin", "marketplace", "diagnostic"]
-    return allowed.indexOf(configured) >= 0 ? configured : "skill"
-  }
+  // Keep the defaults as ordinary properties and resolve them explicitly.
+  // Some Quickshell loader paths populate settings after declarative bindings
+  // have already evaluated, which otherwise leaves the initial browse state
+  // stuck at the property's QML default.
+  property string defaultKindFilter: "skill"
   readonly property var supportedKindFilters:
     ["skill", "mcp", "plugin", "marketplace", "diagnostic", "source"]
   readonly property string effectiveKindFilter: {
@@ -83,8 +83,7 @@ Panel {
     return root.supportedKindFilters.indexOf(configured) >= 0
       ? configured : root.defaultKindFilter
   }
-  readonly property bool defaultUserOnly:
-    String(configuredSetting("defaultEvidence", "user") || "user").toLower() !== "all"
+  property bool defaultUserOnly: true
   readonly property bool hyprlandAvailable:
     String(Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "") !== ""
   readonly property var externalService: service
@@ -138,7 +137,11 @@ Panel {
           ? "Last scan completed with diagnostics"
           : "Last scan completed")
         : "No scan completed yet"
-  readonly property var records: buildRecords(snapshot)
+  property int recordsRevision: 0
+  readonly property var records: {
+    var revision = root.recordsRevision
+    return buildRecords(snapshot)
+  }
   readonly property var availableClientIds: observedClientIds(records)
   readonly property bool userOnly: root.evidenceModeOverride === "user"
     || root.evidenceModeOverride === "important"
@@ -146,7 +149,10 @@ Panel {
     : root.evidenceModeOverride === "all"
       ? false
       : root.defaultUserOnly
-  readonly property var visibleRecords: filterRecords(records)
+  readonly property var visibleRecords: {
+    var revision = root.recordsRevision
+    return filterRecords(records)
+  }
   readonly property int secondaryRecordCount: records.filter(function(record) {
     return !root.isUserInstalledRecord(record)
   }).length
@@ -168,6 +174,11 @@ Panel {
     : lastError !== ""
       ? "Skills & MCP: " + lastError
       : "Skills & MCP Visualizer"
+
+  Connections {
+    target: root.scanner
+    function onSnapshotChanged() { root.recordsRevision++ }
+  }
 
   function clientLabel(value) {
     switch (String(value || "").toLowerCase()) {
@@ -332,6 +343,23 @@ Panel {
     return fallback
   }
 
+  function resolveDefaultKindFilter() {
+    var configured = String(configuredSetting("defaultKind", "skill") || "skill")
+      .toLowerCase().trim()
+    var allowed = ["skill", "mcp", "plugin", "marketplace", "diagnostic"]
+    return allowed.indexOf(configured) >= 0 ? configured : "skill"
+  }
+
+  function resolveDefaultUserOnly() {
+    return String(configuredSetting("defaultEvidence", "user") || "user")
+      .toLowerCase().trim() !== "all"
+  }
+
+  function applyConfiguredDefaults() {
+    root.defaultKindFilter = root.resolveDefaultKindFilter()
+    root.defaultUserOnly = root.resolveDefaultUserOnly()
+  }
+
   function browseStateRetentionMs(value) {
     switch (String(value || "").toLowerCase().trim()) {
     case "never": return 0
@@ -404,8 +432,13 @@ Panel {
   readonly property string contentFontFamily: root.bar ? root.bar.fontFamily : Style.font.family
 
   onSettingsChanged: {
+    root.applyConfiguredDefaults()
     if (root.externalService) root.externalService.settings = root.settings
   }
+
+  onShellChanged: root.applyConfiguredDefaults()
+  onBarChanged: root.applyConfiguredDefaults()
+  Component.onCompleted: root.applyConfiguredDefaults()
 
   // FloatingWindow is a normal desktop toplevel. On Hyprland it would
   // otherwise enter the current layout as a tiled org.quickshell window. Add
