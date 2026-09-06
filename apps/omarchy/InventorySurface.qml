@@ -130,7 +130,8 @@ Item {
     BorderSurface {
       id: actionToast
       z: 20
-      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.right: parent.right
+      anchors.rightMargin: surface.expanded ? Style.space(24) : Style.space(14)
       anchors.bottom: parent.bottom
       anchors.bottomMargin: surface.expanded ? Style.space(24) : Style.space(14)
       visible: surface.modelRoot.actionStatus !== ""
