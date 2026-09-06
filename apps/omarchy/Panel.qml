@@ -402,7 +402,6 @@ Panel {
       }
       pathDirectoryProcess.command = ["test", "-d", root.pendingPath]
       pathDirectoryProcess.running = true
-      root.actionStatus = "Checking source type"
     }
   }
 
@@ -413,9 +412,6 @@ Panel {
       var target = exitCode === 0
         ? root.pendingPath
         : root.containingDirectory(root.pendingPath)
-      root.actionStatus = exitCode === 0
-        ? "Opening source folder"
-        : "Opening containing folder"
       pathOpenProcess.command = ["uwsm-app", "--", "xdg-open", Util.fileUrl(target)]
       pathOpenProcess.running = true
     }
@@ -426,7 +422,7 @@ Panel {
     command: []
     onExited: function(exitCode) {
       root.finishPathAction(exitCode === 0
-        ? "Opened source folder"
+        ? ""
         : "Could not open the source folder. Check that a file manager is available.")
     }
   }
@@ -473,12 +469,11 @@ Panel {
 
   function showActionStatus(message) {
     root.actionStatus = String(message || "")
-    actionStatusTimer.restart()
   }
 
   function finishPathAction(message) {
     root.pathActionRunning = false
-    root.showActionStatus(message)
+    root.actionStatus = String(message || "")
   }
 
   function selectedPath() {
@@ -500,8 +495,8 @@ Panel {
       showActionStatus("Selected record has no source path")
       return
     }
+    root.actionStatus = ""
     Util.execArgv(["wl-copy", "--trim-newline", path])
-    showActionStatus("Copied source path")
   }
 
   function openSelectedPath() {
@@ -511,11 +506,10 @@ Panel {
       return
     }
     if (root.pathActionRunning) return
-    actionStatusTimer.stop()
+    root.actionStatus = ""
     root.pendingPath = path
     root.pathActionRunning = true
     root.actionSpinnerIndex = 0
-    root.actionStatus = "Checking source path"
     pathExistsProcess.command = ["test", "-e", path]
     pathExistsProcess.running = true
   }
@@ -546,13 +540,6 @@ Panel {
         // the newly focused FloatingWindow and keeps the user-reserved area.
         Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.window.center()"])
     }
-  }
-
-  Timer {
-    id: actionStatusTimer
-    interval: 2200
-    repeat: false
-    onTriggered: root.actionStatus = ""
   }
 
   function addRecord(target, kind, record, name, client, scope, status, origin,
