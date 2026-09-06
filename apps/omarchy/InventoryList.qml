@@ -228,13 +228,14 @@ Item {
             width: Math.max(0, titleRow.width - kindGlyphText.width - kindLabel.width
               - titleRow.spacing * 2)
             height: titleRow.height
-            spacing: modelData.omarchyNative === true ? Style.space(2) : 0
+            spacing: modelData.omarchyNative === true ? Style.space(4) : 0
 
             Image {
               id: omarchyBadge
               visible: modelData.omarchyNative === true
-              width: visible ? Style.space(16) : 0
-              height: titleContent.height
+              width: visible ? Style.space(14) : 0
+              height: Style.space(14)
+              anchors.verticalCenter: titleContent.verticalCenter
               source: Qt.resolvedUrl("assets/omarchy.png")
               sourceSize.width: Math.round(width * Screen.devicePixelRatio)
               sourceSize.height: Math.round(height * Screen.devicePixelRatio)
