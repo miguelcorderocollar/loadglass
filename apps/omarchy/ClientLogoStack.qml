@@ -13,7 +13,10 @@ Item {
 
   property int maxVisible: 5
   property int markSize: Style.space(16)
-  property int overlap: Style.space(8)
+  property int overlap: Style.space(7)
+
+  readonly property color chipBackground: Qt.rgba(
+    Color.background.r, Color.background.g, Color.background.b, 1)
 
   readonly property int visibleCount: Math.min(maxVisible, identities.length)
   readonly property int overflowCount: Math.max(0, identities.length - maxVisible)
@@ -42,7 +45,7 @@ Item {
       Rectangle {
         anchors.fill: parent
         radius: width / 2
-        color: Color.background
+        color: logoStack.chipBackground
         border.color: logoStack.foreground
         border.width: 1
       }
@@ -82,7 +85,7 @@ Item {
     height: logoStack.markSize
     radius: width / 2
     z: 0
-    color: Color.background
+    color: logoStack.chipBackground
     border.color: logoStack.foreground
     border.width: 1
 

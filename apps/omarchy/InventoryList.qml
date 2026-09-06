@@ -195,6 +195,7 @@ Item {
         Row {
           id: titleRow
           width: parent.width
+          height: Style.space(16)
           spacing: Style.space(4)
 
           Text {
@@ -205,7 +206,9 @@ Item {
             font.family: inventoryList.fontFamily
             font.pixelSize: Style.font.bodySmall
             font.bold: true
+            height: titleRow.height
             horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
           }
 
           Text {
@@ -216,7 +219,9 @@ Item {
             font.family: inventoryList.fontFamily
             font.pixelSize: Style.font.caption
             font.bold: true
+            height: titleRow.height
             elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
           }
 
           Text {
@@ -228,7 +233,9 @@ Item {
             font.family: inventoryList.fontFamily
             font.pixelSize: Style.font.caption
             font.bold: true
+            height: titleRow.height
             elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
             Accessible.name: "Omarchy-native"
             Accessible.description: modelData.omarchyNativeReason
               || "Verified from the Omarchy default skills root"
@@ -243,7 +250,9 @@ Item {
             font.family: inventoryList.fontFamily
             font.pixelSize: Style.font.bodySmall
             font.bold: index === inventoryList.modelRoot.selectedIndex
+            height: titleRow.height
             elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
           }
         }
 
