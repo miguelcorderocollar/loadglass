@@ -1,6 +1,6 @@
 # Repository workflow
 
-- After completing and verifying a feature, commit all changes belonging to that feature with a focused commit message.
+- After completing and verifying a feature, commit all changes belonging to that feature with a focused commit message, then push the commit to the current branch's configured upstream and verify that the remote contains `HEAD`.
 - Preserve unrelated user changes and keep them out of the feature commit.
 - On macOS hosts, after the commit succeeds, relaunch the freshly built macOS app with `./script/build_and_run.sh --verify` so the user can immediately inspect the result. On non-macOS hosts, skip all macOS/Swift build, launch, and relaunch steps and verify only the relevant surface.
 - For Omarchy plugin changes, sync the checked-in `apps/omarchy/` files into the local review install at `~/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/`, run `omarchy-shell shell rescanPlugins`, and verify the installed changed files match the repository before handoff. A rescan does not replace QML already loaded by an open panel: close and reopen the plugin panel, or run `omarchy restart shell` and summon it again, then verify the refreshed UI.
