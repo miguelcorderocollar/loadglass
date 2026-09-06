@@ -177,63 +177,6 @@ Item {
           width: parent.width
           spacing: Style.space(4)
 
-          Row {
-            id: clientMarks
-            spacing: Style.space(1)
-            property var identities: inventoryList.clientIdentities(modelData)
-            property int maxVisible: 5
-            width: identities.length === 0 ? 0 : implicitWidth
-            height: Style.space(14)
-
-            Repeater {
-              model: Math.min(clientMarks.maxVisible, clientMarks.identities.length)
-
-              Item {
-                required property int index
-                width: Style.space(14)
-                height: Style.space(14)
-
-                Image {
-                  id: clientImage
-                  anchors.fill: parent
-                  source: inventoryList.clientIcon(clientMarks.identities[index])
-                  sourceSize.width: Math.round(width * Screen.devicePixelRatio)
-                  sourceSize.height: Math.round(height * Screen.devicePixelRatio)
-                  fillMode: Image.PreserveAspectFit
-                  smooth: true
-                }
-
-                Text {
-                  anchors.fill: parent
-                  visible: clientImage.status !== Image.Ready
-                  text: inventoryList.clientLabel(clientMarks.identities[index]).charAt(0)
-                  color: inventoryList.foreground
-                  opacity: 0.72
-                  font.family: inventoryList.fontFamily
-                  font.pixelSize: Style.font.caption
-                  font.bold: true
-                  horizontalAlignment: Text.AlignHCenter
-                  verticalAlignment: Text.AlignVCenter
-                }
-
-                Accessible.name: inventoryList.clientLabel(clientMarks.identities[index])
-                Accessible.description: "Supported client"
-              }
-            }
-
-            Text {
-              visible: clientMarks.identities.length > clientMarks.maxVisible
-              text: "+" + (clientMarks.identities.length - clientMarks.maxVisible)
-              color: inventoryList.foreground
-              opacity: 0.7
-              font.family: inventoryList.fontFamily
-              font.pixelSize: Style.font.caption
-              font.bold: true
-              verticalAlignment: Text.AlignVCenter
-              Accessible.name: (clientMarks.identities.length - clientMarks.maxVisible) + " more supported clients"
-            }
-          }
-
           Text {
             id: kindGlyphText
             width: Style.space(16)
@@ -274,7 +217,7 @@ Item {
           Text {
             width: Math.max(0, titleRow.width - kindGlyphText.width - kindLabel.width
               - omarchyBadge.width
-              - clientMarks.width - titleRow.spacing * 4)
+              - titleRow.spacing * 3)
             text: String(modelData.name || "Unnamed")
             color: inventoryList.foreground
             font.family: inventoryList.fontFamily
@@ -299,9 +242,19 @@ Item {
             font.pixelSize: Style.font.caption
           }
 
+          ClientLogoStack {
+            id: metadataClientMarks
+            identities: inventoryList.clientIdentities(recordDelegate.modelData)
+            iconForClient: inventoryList.clientIcon
+            foreground: inventoryList.foreground
+            fontFamily: inventoryList.fontFamily
+            visible: identities.length > 1
+          }
+
           Image {
             id: clientImage
             visible: recordDelegate.modelData.client
+              && metadataClientMarks.identities.length <= 1
               && inventoryList.clientIcon(recordDelegate.modelData.client) !== ""
             width: visible ? Style.font.caption : 0
             height: Style.font.caption
@@ -314,11 +267,11 @@ Item {
 
           Text {
             id: clientName
-            text: recordDelegate.modelData.client
+            text: recordDelegate.modelData.client && metadataClientMarks.identities.length <= 1
               ? (clientImage.visible ? " " : "")
                 + inventoryList.clientLabel(recordDelegate.modelData.client)
-                + (recordDelegate.metadataSuffixText !== "" ? "  ·  " : "")
-              : ""
+              : (metadataClientMarks.visible && recordDelegate.metadataSuffixText !== ""
+                ? "  ·  " : "")
             color: inventoryList.foreground
             font.family: inventoryList.fontFamily
             font.pixelSize: Style.font.caption
@@ -326,7 +279,7 @@ Item {
 
           Text {
             width: Math.max(0, metadataRow.width - clientPrefix.width
-              - clientImage.width - clientName.width)
+              - metadataClientMarks.width - clientImage.width - clientName.width)
             text: recordDelegate.metadataSuffixText
             color: inventoryList.foreground
             font.family: inventoryList.fontFamily

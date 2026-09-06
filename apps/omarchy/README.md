@@ -76,7 +76,7 @@ directory is published as its own repository, validate and stage it manually:
 omarchy plugin validate apps/omarchy
 mkdir -p "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets"
 mkdir -p "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets/clients"
-cp apps/omarchy/{manifest.json,Service.qml,BarWidget.qml,Panel.qml,InventorySurface.qml,InventoryHeader.qml,InventoryList.qml,InventoryDetail.qml,README.md,LICENSE} \
+cp apps/omarchy/{manifest.json,Service.qml,BarWidget.qml,Panel.qml,InventorySurface.qml,InventoryHeader.qml,InventoryList.qml,ClientLogoStack.qml,InventoryDetail.qml,README.md,LICENSE} \
   "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/"
 cp apps/omarchy/InventoryField.qml \
   "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/"
