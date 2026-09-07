@@ -9,8 +9,13 @@ This directory is the reserved home for macOS-only assets that should not be
 imported by the shared inventory core. A future major release may move the
 Swift package here after updating the compatibility scripts in one change.
 
-The app currently has a small v3 snapshot decoder and contract test, but its
-live scanner and UI still use the native Swift implementation. A future
-`feat/macos-cli` surface branch will add a provider abstraction so the app can
-consume `skills-mcp-visualizer scan` without duplicating Rust discovery rules,
-while retaining a safe native fallback during migration.
+The app consumes the shared v3 snapshot through a process provider. A build
+places `skills-mcp-visualizer` in `Contents/Helpers`, and the UI starts one
+read-only `scan --format json --progress jsonl` process per refresh. Swift
+still owns cache persistence, local filtering and indexes, marketplace network
+refresh, previews, resolution explanations, and file watching because those
+capabilities are not part of the current v3 CLI contract.
+
+This keeps the migration boundary explicit: Rust owns discovery, bounded
+parsing, redaction, diagnostics, and snapshot production; Swift owns app
+orchestration and presentation.

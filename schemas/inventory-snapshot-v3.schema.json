@@ -104,7 +104,9 @@
           "minLength": 1,
           "description": "Per-scan salted identity for grouping byte-identical skill files; not stable across scans."
         },
-        "identity": { "$ref": "#/$defs/identity" }
+        "identity": { "$ref": "#/$defs/identity" },
+        "sourceHint": { "type": ["string", "null"] },
+        "lockfileProvenance": { "$ref": "#/$defs/skillLockProvenance" }
       }
     },
     "mcp": {
@@ -144,17 +146,18 @@
         "scope": { "type": "string", "enum": ["global", "workspace"] },
         "status": { "type": "string", "minLength": 1 },
         "path": { "type": "string", "minLength": 1 },
-        "isInstalled": {
-          "type": "boolean",
-          "description": "True when the record comes from an installed/cache plugin root; catalog-only entries are false."
-        },
-        "marketplaceName": {
-          "type": ["string", "null"],
-          "description": "Local marketplace/cache namespace when the installed plugin belongs to one."
-        },
         "origin": { "type": "string", "minLength": 1 },
         "sourcePrecedence": { "type": "integer" },
-        "fingerprint": { "type": "string", "minLength": 1 }
+        "fingerprint": { "type": "string", "minLength": 1 },
+        "compatibleClients": { "type": "array", "items": { "type": "string" } },
+        "manifestPath": { "type": ["string", "null"] },
+        "workspaceName": { "type": ["string", "null"] },
+        "marketplaceName": { "type": ["string", "null"] },
+        "source": { "type": ["string", "null"] },
+        "sourceKind": { "type": ["string", "null"] },
+        "capabilities": { "type": "array", "items": { "type": "string" } },
+        "enabled": { "type": ["boolean", "null"] },
+        "isInstalled": { "type": ["boolean", "null"] }
       }
     },
     "marketplace": {
@@ -170,7 +173,14 @@
         "path": { "type": "string", "minLength": 1 },
         "origin": { "type": "string", "minLength": 1 },
         "sourcePrecedence": { "type": "integer" },
-        "fingerprint": { "type": "string", "minLength": 1 }
+        "fingerprint": { "type": "string", "minLength": 1 },
+        "owner": { "type": ["string", "null"] },
+        "version": { "type": ["string", "null"] },
+        "source": { "type": ["string", "null"] },
+        "pluginNames": { "type": "array", "items": { "type": "string" } },
+        "catalogLoaded": { "type": ["boolean", "null"] },
+        "isLocal": { "type": ["boolean", "null"] },
+        "isRegistered": { "type": ["boolean", "null"] }
       }
     },
     "diagnostic": {
@@ -209,6 +219,21 @@
           "enum": ["unobserved"],
           "description": "Static inventory does not infer runtime connection or loadability."
         }
+      }
+    },
+    "skillLockProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lockfilePath"],
+      "properties": {
+        "source": { "type": ["string", "null"] },
+        "sourceURL": { "type": ["string", "null"] },
+        "sourceType": { "type": ["string", "null"] },
+        "reference": { "type": ["string", "null"] },
+        "contentHash": { "type": ["string", "null"] },
+        "skillPath": { "type": ["string", "null"] },
+        "pluginName": { "type": ["string", "null"] },
+        "lockfilePath": { "type": "string", "minLength": 1 }
       }
     }
   }

@@ -14,7 +14,8 @@ pub use discovery::discover_sources;
 pub use model::{
     Diagnostic, HostContext, IdentityRecord, InventorySnapshot, MarketplaceRecord, McpRecord,
     PRODUCER_NAME, PluginRecord, Producer, ProgressEvent, SCHEMA_VERSION, ScanError, ScanLimits,
-    ScanMetadata, ScanOptions, SkillRecord, SourceKind, SourceRecord, SourceSpec,
+    ScanMetadata, ScanOptions, SkillLockProvenanceRecord, SkillRecord, SourceKind, SourceRecord,
+    SourceSpec,
 };
 pub use scanner::scan;
 
@@ -26,7 +27,7 @@ pub(crate) use util::{now_rfc3339, stable_id};
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::fs::{self, create_dir_all, write};
     use std::path::{Path, PathBuf};
     use std::sync::atomic::Ordering;
@@ -160,6 +161,79 @@ mod tests {
     }
 
     #[test]
+    fn skills_lock_provenance_is_sanitized_and_joined_to_skills() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-lock-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home/.agents/skills/locked")).unwrap();
+        create_dir_all(root.join("workspace")).unwrap();
+        write(
+            root.join("home/.agents/skills/locked/SKILL.md"),
+            "---\nname: Locked\ndescription: A locked skill\n---\n",
+        )
+        .unwrap();
+        write(
+            root.join("home/.agents/skills/skills-lock.json"),
+            r#"{"skills":{"Locked":{"source":"npm-token=secret","sourceUrl":"https://example.test/skill?token=secret","sourceType":"npm","ref":"v1","computedHash":"sha256:abc","skillPath":"locked/SKILL.md","plugin":"fixture"}}}"#,
+        )
+        .unwrap();
+
+        let mut options = ScanOptions::new(context(&root));
+        options.workspaces = vec![root.join("workspace")];
+        let snapshot = scan(options).unwrap();
+        let skill = snapshot
+            .skills
+            .iter()
+            .find(|skill| skill.name == "Locked")
+            .unwrap();
+        let lock = skill.lockfile_provenance.as_ref().unwrap();
+        assert_eq!(lock.source_type.as_deref(), Some("npm"));
+        assert!(lock.source_url.as_deref().unwrap().contains("[redacted]"));
+        let encoded = serde_json::to_string(&snapshot).unwrap();
+        assert!(!encoded.contains("token=secret"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn vscode_marketplace_registrations_are_read_only_and_redacted() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-marketplace-settings-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let settings = root.join("home/Library/Application Support/Code/User");
+        create_dir_all(&settings).unwrap();
+        create_dir_all(root.join("workspace")).unwrap();
+        write(
+            settings.join("settings.json"),
+            r#"{"chat.plugins.marketplaces":["https://user:secret@example.test/catalog?token=secret"],"extraKnownMarketplaces":{"fixture":{"source":"github:example/fixture"}}}"#,
+        )
+        .unwrap();
+
+        let mut context = context(&root);
+        context.os = "macos".into();
+        let mut options = ScanOptions::new(context);
+        options.workspaces = vec![root.join("workspace")];
+        let snapshot = scan(options).unwrap();
+        assert!(snapshot.marketplaces.iter().any(|marketplace| {
+            marketplace.name == "fixture"
+                && marketplace.is_registered == Some(true)
+                && marketplace.is_local == Some(false)
+        }));
+        assert!(snapshot.marketplaces.iter().any(|marketplace| {
+            marketplace
+                .source
+                .as_deref()
+                .is_some_and(|source| source.contains("[redacted]"))
+        }));
+        let encoded = serde_json::to_string(&snapshot).unwrap();
+        assert!(!encoded.contains("token=secret"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn pre_cancelled_scan_does_not_read_sources() {
         let root = std::env::temp_dir().join("skills-mcp-cancel-test");
         let options = ScanOptions::new(context(&root));
@@ -237,6 +311,35 @@ mod tests {
         assert_eq!(user.origin, "installer");
 
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn source_resolution_honors_workspace_client_filters_and_authorized_skill_roots() {
+        let root = std::env::temp_dir().join("skills-mcp-workspace-client-filter-test");
+        let workspace = root.join("workspace");
+        let authorized = root.join("authorized-cowork");
+        let mut options = ScanOptions::new(context(&root));
+        options.include_global = false;
+        options.workspaces = vec![workspace.clone()];
+        options
+            .workspace_clients
+            .insert(workspace.clone(), BTreeSet::from(["cursor".into()]));
+        options.skill_roots = vec![authorized.clone()];
+
+        let sources = discover_sources(&options);
+        assert!(sources.iter().any(|source| {
+            source.client == "cursor" && source.path == workspace.join(".cursor/mcp.json")
+        }));
+        assert!(
+            !sources
+                .iter()
+                .any(|source| { source.client == "codex" && source.scope == "workspace" })
+        );
+        assert!(sources.iter().any(|source| {
+            source.client == "cowork"
+                && source.origin == "authorized"
+                && source.path == authorized.join("skills")
+        }));
     }
 
     #[test]

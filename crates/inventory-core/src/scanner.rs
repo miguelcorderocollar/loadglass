@@ -4,11 +4,12 @@ use crate::discovery::discover_sources;
 use crate::model::{
     Diagnostic, IdentityRecord, InventorySnapshot, MarketplaceRecord, McpRecord, PRODUCER_NAME,
     PluginRecord, Producer, ProgressEvent, SCHEMA_VERSION, ScanError, ScanMetadata, ScanOptions,
-    SkillRecord, SourceKind, SourceRecord, SourceSpec, WalkContext, source_kind_name,
+    SkillLockProvenanceRecord, SkillRecord, SourceKind, SourceRecord, SourceSpec, WalkContext,
+    source_kind_name,
 };
 use crate::parser::{
     compatible_clients, first_content_line, mcp_details, parse_frontmatter, parse_json_mcps,
-    parse_toml_mcps, sanitize_text, strip_jsonc,
+    parse_toml_mcps, sanitize_text, sanitize_url, strip_jsonc,
 };
 use crate::util::{
     absolutize, add_diag, emit, emit_cancelled, mark_source_status, now_rfc3339,
@@ -178,6 +179,7 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
     }
     let mut visited = HashSet::new();
     let mut files = Vec::new();
+    let lockfile_provenance = load_skill_lock_provenance(walk, spec);
     walk_files(
         &spec.path,
         0,
@@ -293,6 +295,8 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
                 compatible_clients: compatible.clone(),
                 runtime_availability: "unobserved".into(),
             }),
+            source_hint: spec.hint.clone(),
+            lockfile_provenance: lockfile_provenance.get(&name_value).cloned(),
         });
     }
 }
@@ -334,6 +338,133 @@ fn known_system_skill_roots(options: &ScanOptions) -> Vec<PathBuf> {
         }
     }
     roots
+}
+
+fn load_skill_lock_provenance(
+    walk: &mut WalkContext,
+    spec: &SourceSpec,
+) -> BTreeMap<String, SkillLockProvenanceRecord> {
+    let candidates = [
+        spec.path.join("skills-lock.json"),
+        spec.path
+            .parent()
+            .unwrap_or(&spec.path)
+            .join("skills-lock.json"),
+        spec.path
+            .parent()
+            .and_then(Path::parent)
+            .unwrap_or(&spec.path)
+            .join("skills-lock.json"),
+    ];
+    let mut entries = BTreeMap::new();
+    let mut seen = HashSet::new();
+    for lockfile in candidates {
+        if !seen.insert(lockfile.clone()) || !lockfile.is_file() {
+            continue;
+        }
+        if let Ok(metadata) = fs::metadata(&lockfile) {
+            if metadata.len() > walk.options.limits.max_file_bytes {
+                add_diag(
+                    walk,
+                    "warning",
+                    "file-too-large",
+                    &spec.client,
+                    &lockfile,
+                    "skills-lock.json exceeds the configured size limit".into(),
+                    Some("Increase --max-file-bytes only for trusted input"),
+                );
+                continue;
+            }
+        }
+        let text = match fs::read_to_string(&lockfile) {
+            Ok(text) => text,
+            Err(error) => {
+                add_diag(
+                    walk,
+                    "warning",
+                    "skills.lock.inaccessible",
+                    &spec.client,
+                    &lockfile,
+                    error.to_string(),
+                    Some("Check file permissions"),
+                );
+                continue;
+            }
+        };
+        let value: Value = match serde_json::from_str(&strip_jsonc(&text)) {
+            Ok(value) => value,
+            Err(error) => {
+                add_diag(
+                    walk,
+                    "error",
+                    "skills.lock.invalid",
+                    &spec.client,
+                    &lockfile,
+                    error.to_string(),
+                    Some("Fix skills-lock.json syntax"),
+                );
+                continue;
+            }
+        };
+        let Some(skills) = value.get("skills").and_then(Value::as_object) else {
+            add_diag(
+                walk,
+                "warning",
+                "skills.lock.no_entries",
+                &spec.client,
+                &lockfile,
+                "skills-lock.json does not contain a skills object".into(),
+                Some("Add lock entries under the skills object"),
+            );
+            continue;
+        };
+        for (name, raw_entry) in skills {
+            let Some(entry) = raw_entry.as_object() else {
+                add_diag(
+                    walk,
+                    "warning",
+                    "skills.lock.entry.invalid",
+                    &spec.client,
+                    &lockfile,
+                    "A skills-lock.json entry was not an object".into(),
+                    Some("Rewrite the entry as a JSON object"),
+                );
+                continue;
+            };
+            let source_url = entry
+                .get("sourceUrl")
+                .or_else(|| entry.get("sourceURL"))
+                .and_then(Value::as_str)
+                .map(|value| sanitize_url(value).0);
+            entries
+                .entry(name.clone())
+                .or_insert_with(|| SkillLockProvenanceRecord {
+                    source: lock_string(entry.get("source")),
+                    source_url,
+                    source_type: lock_string(entry.get("sourceType")),
+                    reference: lock_string(entry.get("ref").or_else(|| entry.get("reference"))),
+                    content_hash: lock_string(
+                        entry
+                            .get("computedHash")
+                            .or_else(|| entry.get("contentHash"))
+                            .or_else(|| entry.get("hash")),
+                    ),
+                    skill_path: lock_string(entry.get("skillPath")),
+                    plugin_name: lock_string(
+                        entry.get("plugin").or_else(|| entry.get("pluginName")),
+                    ),
+                    lockfile_path: lockfile.display().to_string(),
+                });
+        }
+    }
+    entries
+}
+
+fn lock_string(value: Option<&Value>) -> Option<String> {
+    value
+        .and_then(Value::as_str)
+        .map(sanitize_text)
+        .filter(|value| !value.is_empty())
 }
 
 fn scan_mcp_source(walk: &mut WalkContext, spec: &SourceSpec) {
@@ -461,7 +592,11 @@ fn scan_mcp_source(walk: &mut WalkContext, spec: &SourceSpec) {
 
 fn scan_plugin_source(walk: &mut WalkContext, spec: &SourceSpec) {
     if spec.path.is_file() {
-        parse_plugin_manifest(walk, spec, &spec.path);
+        if spec.path.file_name().and_then(|name| name.to_str()) == Some("settings.json") {
+            parse_plugin_settings(walk, spec, &spec.path);
+        } else {
+            parse_plugin_manifest(walk, spec, &spec.path);
+        }
         return;
     }
     if !spec.path.is_dir() {
@@ -528,6 +663,146 @@ fn scan_plugin_source(walk: &mut WalkContext, spec: &SourceSpec) {
     for path in manifests_by_root.into_values() {
         parse_plugin_manifest(walk, spec, &path);
     }
+}
+
+fn parse_plugin_settings(walk: &mut WalkContext, spec: &SourceSpec, path: &Path) {
+    let metadata = match fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) => {
+            add_diag(
+                walk,
+                "warning",
+                "plugin-settings.inaccessible",
+                &spec.client,
+                path,
+                error.to_string(),
+                Some("Check file permissions"),
+            );
+            return;
+        }
+    };
+    if metadata.len() > walk.options.limits.max_file_bytes {
+        add_diag(
+            walk,
+            "warning",
+            "file-too-large",
+            &spec.client,
+            path,
+            "plugin settings exceed the configured size limit".into(),
+            Some("Increase --max-file-bytes only for trusted input"),
+        );
+        return;
+    }
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) => {
+            add_diag(
+                walk,
+                "warning",
+                "plugin-settings.inaccessible",
+                &spec.client,
+                path,
+                error.to_string(),
+                Some("Check file encoding and permissions"),
+            );
+            return;
+        }
+    };
+    let value: Value = match serde_json::from_str(&strip_jsonc(&text)) {
+        Ok(value) => value,
+        Err(error) => {
+            add_diag(
+                walk,
+                "error",
+                "invalid-plugin-settings",
+                &spec.client,
+                path,
+                error.to_string(),
+                Some("Fix settings.json syntax"),
+            );
+            return;
+        }
+    };
+    for key in ["chat.plugins.marketplaces", "extraKnownMarketplaces"] {
+        let Some(raw) = value.get(key) else { continue };
+        match raw {
+            Value::Array(entries) => {
+                for entry in entries {
+                    let Some(reference) = entry.as_str() else {
+                        continue;
+                    };
+                    add_registered_marketplace(walk, spec, path, None, reference);
+                }
+            }
+            Value::Object(entries) => {
+                for (name, raw_entry) in entries {
+                    let reference = raw_entry
+                        .as_str()
+                        .or_else(|| raw_entry.get("source").and_then(Value::as_str));
+                    if let Some(reference) = reference {
+                        add_registered_marketplace(walk, spec, path, Some(name), reference);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn add_registered_marketplace(
+    walk: &mut WalkContext,
+    spec: &SourceSpec,
+    settings_path: &Path,
+    explicit_name: Option<&str>,
+    reference: &str,
+) {
+    let reference = sanitize_text(reference);
+    if reference.is_empty() {
+        return;
+    }
+    let name = explicit_name
+        .map(sanitize_text)
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| marketplace_name_from_reference(&reference));
+    let source = if reference.contains("://") {
+        Some(sanitize_url(&reference).0)
+    } else {
+        Some(reference.clone())
+    };
+    walk.marketplaces.push(MarketplaceRecord {
+        id: stable_id(
+            "marketplace-registration",
+            &format!("{}|{}|{}", spec.client, settings_path.display(), name),
+        ),
+        name,
+        client: spec.client.clone(),
+        scope: spec.scope.clone(),
+        status: "available".into(),
+        path: settings_path.display().to_string(),
+        origin: "plugin".into(),
+        source_precedence: spec.precedence,
+        fingerprint: stable_id(
+            "marketplace-registration-fingerprint",
+            &format!("{}|{}", settings_path.display(), reference),
+        ),
+        owner: None,
+        version: None,
+        source,
+        plugin_names: Vec::new(),
+        catalog_loaded: Some(false),
+        is_local: Some(false),
+        is_registered: Some(true),
+    });
+}
+
+fn marketplace_name_from_reference(reference: &str) -> String {
+    reference
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or("Registered marketplace")
+        .trim_end_matches(".git")
+        .to_owned()
 }
 
 fn scan_marketplace_source(walk: &mut WalkContext, spec: &SourceSpec) {
@@ -625,6 +900,11 @@ fn parse_plugin_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path)
     let canonical_root = fs::canonicalize(&plugin_root).unwrap_or_else(|_| plugin_root.clone());
     let origin = plugin_origin(spec, &canonical_root);
     let marketplace_name = inferred_marketplace_name(spec, &canonical_root);
+    let source = value
+        .get("source")
+        .and_then(Value::as_str)
+        .or_else(|| value.get("repository").and_then(Value::as_str))
+        .map(sanitize_text);
     walk.plugins.push(PluginRecord {
         id: stable_id(
             "plugin",
@@ -642,11 +922,18 @@ fn parse_plugin_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path)
         scope: spec.scope.clone(),
         status: "available".into(),
         path: canonical_root.display().to_string(),
-        is_installed: true,
-        marketplace_name,
         origin,
         source_precedence: spec.precedence,
         fingerprint: stable_id("plugin-fingerprint", &canonical_root.display().to_string()),
+        compatible_clients: compatible_clients(&spec.client),
+        manifest_path: Some(path.display().to_string()),
+        workspace_name: spec.workspace_name.clone(),
+        marketplace_name,
+        source_kind: source.as_deref().map(classify_plugin_source),
+        source,
+        capabilities: plugin_capabilities(&plugin_root),
+        enabled: Some(true),
+        is_installed: Some(true),
     });
     scan_plugin_children(walk, spec, path);
 }
@@ -810,6 +1097,37 @@ fn parse_marketplace_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &
                 .and_then(|x| x.to_str())
         })
         .unwrap_or("Unnamed marketplace");
+    let owner = value.get("owner").and_then(|owner| {
+        owner
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| owner.get("name").and_then(Value::as_str).map(str::to_owned))
+    });
+    let version = value
+        .get("version")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let source = value
+        .get("source")
+        .and_then(Value::as_str)
+        .or_else(|| value.get("repository").and_then(Value::as_str))
+        .map(sanitize_text);
+    let plugin_entries = value
+        .get("plugins")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let plugin_names: Vec<String> = plugin_entries
+        .iter()
+        .filter_map(|entry| {
+            entry
+                .as_str()
+                .map(str::to_owned)
+                .or_else(|| entry.get("name").and_then(Value::as_str).map(str::to_owned))
+                .or_else(|| entry.get("id").and_then(Value::as_str).map(str::to_owned))
+        })
+        .map(|name| sanitize_text(&name))
+        .collect();
     let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let fingerprint = stable_id("marketplace-fingerprint", &canonical.display().to_string());
     if walk.marketplaces.iter().any(|marketplace| {
@@ -832,7 +1150,132 @@ fn parse_marketplace_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &
         origin: spec.origin.clone(),
         source_precedence: spec.precedence,
         fingerprint,
+        owner,
+        version,
+        source,
+        plugin_names: plugin_names.clone(),
+        catalog_loaded: Some(true),
+        is_local: Some(true),
+        is_registered: Some(true),
     });
+    for entry in plugin_entries {
+        let Some(plugin_name) = entry
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| entry.get("name").and_then(Value::as_str).map(str::to_owned))
+            .or_else(|| entry.get("id").and_then(Value::as_str).map(str::to_owned))
+        else {
+            continue;
+        };
+        let plugin_source = entry
+            .get("source")
+            .and_then(Value::as_str)
+            .or_else(|| entry.get("repository").and_then(Value::as_str))
+            .or_else(|| entry.get("url").and_then(Value::as_str))
+            .map(sanitize_text);
+        let disabled = entry
+            .get("enabled")
+            .and_then(Value::as_bool)
+            .map(|enabled| !enabled)
+            .unwrap_or(false);
+        walk.plugins.push(PluginRecord {
+            id: stable_id(
+                "plugin-catalog",
+                &format!("{}|{}|{}", spec.client, path.display(), plugin_name),
+            ),
+            name: sanitize_text(&plugin_name),
+            summary: entry
+                .get("description")
+                .and_then(Value::as_str)
+                .map(sanitize_text),
+            version: entry
+                .get("version")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            client: spec.client.clone(),
+            scope: spec.scope.clone(),
+            status: if disabled {
+                "disabled".into()
+            } else {
+                "available".into()
+            },
+            path: path.display().to_string(),
+            origin: "marketplace".into(),
+            source_precedence: spec.precedence,
+            fingerprint: stable_id(
+                "plugin-catalog-fingerprint",
+                &format!("{}|{}", path.display(), plugin_name),
+            ),
+            compatible_clients: compatible_clients(&spec.client),
+            manifest_path: None,
+            workspace_name: spec.workspace_name.clone(),
+            marketplace_name: Some(sanitize_text(name)),
+            source_kind: plugin_source.as_deref().map(classify_plugin_source),
+            source: plugin_source,
+            capabilities: Vec::new(),
+            enabled: Some(!disabled),
+            is_installed: Some(false),
+        });
+    }
+}
+
+fn plugin_root_for_manifest(path: &Path) -> PathBuf {
+    let Some(parent) = path.parent() else {
+        return path.to_path_buf();
+    };
+    match parent.file_name().and_then(|name| name.to_str()) {
+        Some(".claude-plugin") | Some(".codex-plugin") | Some(".cursor-plugin") => {
+            parent.parent().unwrap_or(parent).to_path_buf()
+        }
+        _ => parent.to_path_buf(),
+    }
+}
+
+fn infer_marketplace_name(path: &Path) -> Option<String> {
+    let components: Vec<String> = path
+        .components()
+        .filter_map(|component| component.as_os_str().to_str().map(str::to_owned))
+        .collect();
+    components
+        .iter()
+        .position(|component| component == "marketplaces")
+        .and_then(|index| components.get(index + 1))
+        .cloned()
+}
+
+fn classify_plugin_source(source: &str) -> String {
+    let source = source.to_ascii_lowercase();
+    if source.starts_with("https://github.com/") || source.starts_with("github:") {
+        "github".into()
+    } else if source.starts_with("http://")
+        || source.starts_with("https://")
+        || source.starts_with("git@")
+    {
+        "git".into()
+    } else if source.starts_with("npm:")
+        || (!source.contains('/') && !source.contains(std::path::MAIN_SEPARATOR))
+    {
+        "npm".into()
+    } else {
+        "local".into()
+    }
+}
+
+fn plugin_capabilities(root: &Path) -> Vec<String> {
+    [
+        ("skills", "Skills"),
+        ("mcp", "MCP servers"),
+        ("mcp-servers", "MCP servers"),
+        ("agents", "Agents"),
+        ("commands", "Commands"),
+        ("hooks", "Hooks"),
+        ("apps", "Apps"),
+        ("app-templates", "App templates"),
+    ]
+    .iter()
+    .filter(|(directory, _)| root.join(directory).exists())
+    .map(|(_, capability)| (*capability).into())
+    .collect()
 }
 
 fn walk_files(

@@ -270,16 +270,20 @@ struct SanitizedMarketplaceExport: Codable, Sendable {
 }
 
 struct SanitizedDiagnosticExport: Codable, Sendable {
+    let code: String?
     let severity: String
     let client: String?
     let message: String
     let path: String
+    let recovery: String?
 
     init(diagnostic: InventoryDiagnostic) {
+        code = diagnostic.code
         severity = diagnostic.severity.rawValue
         client = diagnostic.client?.rawValue
         message = diagnostic.message
         path = diagnostic.path
+        recovery = diagnostic.recovery
     }
 }
 

@@ -10,8 +10,14 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.85.0
       - name: Build
-        run: swift build
+        run: |
+          cargo build --release -p skills-mcp-visualizer-cli
+          swift build
       - name: Test
         run: swift test
 

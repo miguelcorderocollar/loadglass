@@ -11,8 +11,11 @@ DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
 APP_CONTENTS="$APP_BUNDLE/Contents"
 APP_MACOS="$APP_CONTENTS/MacOS"
+APP_HELPERS="$APP_CONTENTS/Helpers"
 APP_RESOURCES="$APP_CONTENTS/Resources"
 APP_BINARY="$APP_MACOS/$APP_NAME"
+CLI_NAME="skills-mcp-visualizer"
+CLI_BINARY="$APP_HELPERS/$CLI_NAME"
 INFO_PLIST="$APP_CONTENTS/Info.plist"
 ICON_SOURCE="$ROOT_DIR/Sources/SkillsMCPVisualizer/Resources/AppIcon.icns"
 
@@ -22,11 +25,27 @@ cd "$ROOT_DIR"
 swift build
 BUILD_BINARY="$(swift build --show-bin-path)/$APP_NAME"
 BUILD_RESOURCE_BUNDLE="$(swift build --show-bin-path)/${APP_NAME}_${APP_NAME}.bundle"
+if [[ -n "${SKILLS_MCP_VISUALIZER_CLI_PATH:-}" ]]; then
+  CLI_BUILD_BINARY="$SKILLS_MCP_VISUALIZER_CLI_PATH"
+else
+  command -v cargo >/dev/null 2>&1 || {
+    echo "cargo is required to build the bundled $CLI_NAME binary" >&2
+    exit 1
+  }
+  cargo build --release -p skills-mcp-visualizer-cli
+  CLI_BUILD_BINARY="$ROOT_DIR/target/release/$CLI_NAME"
+fi
+[[ -x "$CLI_BUILD_BINARY" ]] || {
+  echo "CLI binary is missing or not executable: $CLI_BUILD_BINARY" >&2
+  exit 1
+}
 
 rm -rf "$APP_BUNDLE"
-mkdir -p "$APP_MACOS" "$APP_RESOURCES"
+mkdir -p "$APP_MACOS" "$APP_HELPERS" "$APP_RESOURCES"
 cp "$BUILD_BINARY" "$APP_BINARY"
 chmod +x "$APP_BINARY"
+cp "$CLI_BUILD_BINARY" "$CLI_BINARY"
+chmod +x "$CLI_BINARY"
 cp "$ICON_SOURCE" "$APP_RESOURCES/AppIcon.icns"
 cp -R "$BUILD_RESOURCE_BUNDLE" "$APP_RESOURCES/"
 

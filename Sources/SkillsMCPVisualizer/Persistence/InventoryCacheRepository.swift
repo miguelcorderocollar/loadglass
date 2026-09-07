@@ -348,8 +348,10 @@ private extension SanitizedInventoryExport {
             InventoryDiagnostic(
                 severity: DiagnosticSeverity(rawValue: diagnostic.severity) ?? .warning,
                 client: diagnostic.client.flatMap(AgentClient.fromSchemaValue),
+                code: diagnostic.code,
                 message: diagnostic.message,
-                path: diagnostic.path
+                path: diagnostic.path,
+                recovery: diagnostic.recovery
             )
         }
         return InventorySnapshot(scannedAt: scannedAt, skills: skills, mcps: mcps, plugins: plugins, marketplaces: marketplaces, diagnostics: diagnostics, scannedSources: scannedSources)

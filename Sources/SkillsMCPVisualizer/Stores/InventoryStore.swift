@@ -132,7 +132,6 @@ final class InventoryStore {
         let workspaceSnapshot = workspaces
         let coworkRootSnapshot = authorizedCoworkSkillRoots
         let developerRootSnapshot = developerFolderScanEnabled ? developerFolderURL : nil
-        let cacheSnapshot = cacheState
         let catalogEvidenceSnapshot = snapshot
         scanProgress = InventoryScanProgress(completedSources: 0, totalSources: 1, currentSource: "Preparing known sources…")
         let progressHandler: @Sendable (InventoryScanProgress) -> Void = { [weak self] progress in
@@ -158,11 +157,14 @@ final class InventoryStore {
             }
             do {
                 let worker = Task.detached(priority: .userInitiated) {
-                    try InventoryScanner().scan(
-                        workspaces: workspaceSnapshot,
-                        authorizedCoworkSkillRoots: coworkRootSnapshot,
-                        developerRoot: developerRootSnapshot,
-                        cache: cacheSnapshot,
+                    let scanWorkspaces = try InventoryScanner().discoveredWorkspaces(
+                        explicit: workspaceSnapshot,
+                        developerRoot: developerRootSnapshot
+                    )
+                    return try await CLIInventoryProvider().scan(
+                        workspaces: scanWorkspaces,
+                        authorizedSkillRoots: coworkRootSnapshot,
+                        includeSystemSources: true,
                         progress: progressHandler
                     )
                 }
@@ -172,16 +174,21 @@ final class InventoryStore {
                     worker.cancel()
                 }
                 try Task.checkCancellation()
-                let resultWithCatalogs = result.mergingCatalogEvidence(from: catalogEvidenceSnapshot)
+                let resultWithCatalogs = result.snapshot.mergingCatalogEvidence(from: catalogEvidenceSnapshot)
                 snapshot = resultWithCatalogs
                 prepareSkillBrowserIndex(for: resultWithCatalogs)
                 scanProgress = nil
                 let duration = Date().timeIntervalSince(startedAt)
                 lastScanDuration = duration
-                automaticRescanMessage = nil
-                await persist(snapshot: resultWithCatalogs, lastScanDuration: duration)
-                scheduleStaleCacheRefresh(after: InventoryRefreshPolicy.cacheMaxAge)
-                logger.info("Completed inventory scan with \(result.skills.count, privacy: .public) skills and \(result.mcps.count, privacy: .public) MCP occurrences")
+                if result.status == .partial {
+                    automaticRescanMessage = "Scan completed partially; review diagnostics and rescan after fixing the reported sources. The partial snapshot is not saved as cache."
+                    logger.warning("Completed partial inventory scan with \(result.snapshot.diagnostics.count, privacy: .public) diagnostics")
+                } else {
+                    automaticRescanMessage = nil
+                    await persist(snapshot: resultWithCatalogs, lastScanDuration: duration)
+                    scheduleStaleCacheRefresh(after: InventoryRefreshPolicy.cacheMaxAge)
+                    logger.info("Completed inventory scan with \(result.snapshot.skills.count, privacy: .public) skills and \(result.snapshot.mcps.count, privacy: .public) MCP occurrences")
+                }
             } catch is CancellationError {
                 logger.info("Cancelled inventory scan")
             } catch {

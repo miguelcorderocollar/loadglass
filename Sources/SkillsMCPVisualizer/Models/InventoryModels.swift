@@ -260,6 +260,7 @@ struct PluginItem: Identifiable, Hashable, Sendable {
     let fingerprint: String
 
     init(
+        id: UUID? = nil,
         name: String,
         summary: String = "No plugin description",
         version: String? = nil,
@@ -280,7 +281,7 @@ struct PluginItem: Identifiable, Hashable, Sendable {
         installations: [PluginInstallation]? = nil,
         fingerprint: String? = nil
     ) {
-        self.id = UUID()
+        self.id = id ?? UUID()
         self.name = name
         self.summary = summary
         self.version = version
@@ -366,6 +367,7 @@ struct PluginItem: Identifiable, Hashable, Sendable {
 
     func merged(with other: PluginItem) -> PluginItem {
         PluginItem(
+            id: id,
             name: name,
             summary: summary == "No plugin description" ? other.summary : summary,
             version: version ?? other.version,
@@ -412,6 +414,7 @@ struct MarketplaceItem: Identifiable, Hashable, Sendable {
     let fingerprint: String
 
     init(
+        id: UUID? = nil,
         name: String,
         owner: String? = nil,
         version: String? = nil,
@@ -427,7 +430,7 @@ struct MarketplaceItem: Identifiable, Hashable, Sendable {
         origin: InventoryOrigin = .plugin,
         fingerprint: String? = nil
     ) {
-        self.id = UUID()
+        self.id = id ?? UUID()
         self.name = name
         self.owner = owner
         self.version = version
@@ -458,6 +461,7 @@ struct MarketplaceItem: Identifiable, Hashable, Sendable {
     func merged(with other: MarketplaceItem) -> MarketplaceItem {
         let preferredCatalog = catalogLoaded || !other.catalogLoaded ? self : other
         return MarketplaceItem(
+            id: id,
             name: name,
             owner: owner ?? other.owner,
             version: version ?? other.version,
@@ -535,6 +539,7 @@ struct SkillItem: Identifiable, Hashable, Sendable {
     let lockfileProvenance: SkillLockProvenance?
 
     init(
+        id: UUID? = nil,
         name: String,
         summary: String,
         version: String? = nil,
@@ -551,7 +556,7 @@ struct SkillItem: Identifiable, Hashable, Sendable {
         lockfileProvenance: SkillLockProvenance? = nil,
         fingerprint: String? = nil
     ) {
-        self.id = UUID()
+        self.id = id ?? UUID()
         self.name = name
         self.summary = summary
         self.version = version
@@ -628,6 +633,7 @@ struct MCPItem: Identifiable, Hashable, Sendable {
     let fingerprint: String
 
     init(
+        id: UUID? = nil,
         name: String,
         client: AgentClient,
         scope: InventoryScope,
@@ -645,7 +651,7 @@ struct MCPItem: Identifiable, Hashable, Sendable {
         sourcePrecedence: Int = 0,
         fingerprint: String? = nil
     ) {
-        self.id = UUID()
+        self.id = id ?? UUID()
         self.name = name
         self.client = client
         self.scope = scope
@@ -707,15 +713,27 @@ struct InventoryDiagnostic: Identifiable, Hashable, Sendable {
     let id: UUID
     let severity: DiagnosticSeverity
     let client: AgentClient?
+    let code: String?
     let message: String
     let path: String
+    let recovery: String?
 
-    init(severity: DiagnosticSeverity, client: AgentClient? = nil, message: String, path: String) {
-        self.id = UUID()
+    init(
+        id: UUID? = nil,
+        severity: DiagnosticSeverity,
+        client: AgentClient? = nil,
+        code: String? = nil,
+        message: String,
+        path: String,
+        recovery: String? = nil
+    ) {
+        self.id = id ?? UUID()
         self.severity = severity
         self.client = client
+        self.code = code
         self.message = message
         self.path = path
+        self.recovery = recovery
     }
 }
 
@@ -826,19 +844,22 @@ struct InventoryScanProgress: Sendable, Equatable {
     let currentSource: String
     let completedItems: Int
     let totalItems: Int
+    let isIndeterminate: Bool
 
     init(
         completedSources: Int,
         totalSources: Int,
         currentSource: String,
         completedItems: Int = 0,
-        totalItems: Int = 0
+        totalItems: Int = 0,
+        isIndeterminate: Bool = false
     ) {
         self.completedSources = completedSources
         self.totalSources = totalSources
         self.currentSource = currentSource
         self.completedItems = completedItems
         self.totalItems = totalItems
+        self.isIndeterminate = isIndeterminate
     }
 
     var fractionComplete: Double {

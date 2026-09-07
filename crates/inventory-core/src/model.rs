@@ -13,10 +13,6 @@ pub const SCHEMA_VERSION: u8 = 3;
 // command and by every frontend adapter.
 pub const PRODUCER_NAME: &str = "skills-mcp";
 
-fn default_plugin_installed() -> bool {
-    true
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct InventorySnapshot {
     #[serde(rename = "schemaVersion")]
@@ -116,6 +112,10 @@ pub struct SkillRecord {
     pub content_fingerprint: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub identity: Option<IdentityRecord>,
+    #[serde(rename = "sourceHint", skip_serializing_if = "Option::is_none")]
+    pub source_hint: Option<String>,
+    #[serde(rename = "lockfileProvenance", skip_serializing_if = "Option::is_none")]
+    pub lockfile_provenance: Option<SkillLockProvenanceRecord>,
 }
 
 /// Identity evidence is separate from the path that happened to be scanned.
@@ -132,6 +132,24 @@ pub struct IdentityRecord {
     pub compatible_clients: Vec<String>,
     #[serde(rename = "runtimeAvailability")]
     pub runtime_availability: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SkillLockProvenanceRecord {
+    pub source: Option<String>,
+    #[serde(rename = "sourceURL")]
+    pub source_url: Option<String>,
+    #[serde(rename = "sourceType")]
+    pub source_type: Option<String>,
+    pub reference: Option<String>,
+    #[serde(rename = "contentHash")]
+    pub content_hash: Option<String>,
+    #[serde(rename = "skillPath")]
+    pub skill_path: Option<String>,
+    #[serde(rename = "pluginName")]
+    pub plugin_name: Option<String>,
+    #[serde(rename = "lockfilePath")]
+    pub lockfile_path: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -174,18 +192,32 @@ pub struct PluginRecord {
     pub scope: String,
     pub status: String,
     pub path: String,
-    /// A plugin manifest found in an installed/cache root is installed
-    /// evidence. Marketplace catalog entries are deliberately not emitted as
-    /// plugin records by the shared scanner; this remains explicit so future
-    /// catalog adapters can preserve that distinction safely.
-    #[serde(rename = "isInstalled", default = "default_plugin_installed")]
-    pub is_installed: bool,
-    #[serde(rename = "marketplaceName", skip_serializing_if = "Option::is_none")]
-    pub marketplace_name: Option<String>,
     pub origin: String,
     #[serde(rename = "sourcePrecedence")]
     pub source_precedence: i32,
     pub fingerprint: String,
+    #[serde(
+        rename = "compatibleClients",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub compatible_clients: Vec<String>,
+    #[serde(rename = "manifestPath", skip_serializing_if = "Option::is_none")]
+    pub manifest_path: Option<String>,
+    #[serde(rename = "workspaceName", skip_serializing_if = "Option::is_none")]
+    pub workspace_name: Option<String>,
+    #[serde(rename = "marketplaceName", skip_serializing_if = "Option::is_none")]
+    pub marketplace_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(rename = "sourceKind", skip_serializing_if = "Option::is_none")]
+    pub source_kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capabilities: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(rename = "isInstalled", skip_serializing_if = "Option::is_none")]
+    pub is_installed: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -200,6 +232,20 @@ pub struct MarketplaceRecord {
     #[serde(rename = "sourcePrecedence")]
     pub source_precedence: i32,
     pub fingerprint: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(rename = "pluginNames", default, skip_serializing_if = "Vec::is_empty")]
+    pub plugin_names: Vec<String>,
+    #[serde(rename = "catalogLoaded", skip_serializing_if = "Option::is_none")]
+    pub catalog_loaded: Option<bool>,
+    #[serde(rename = "isLocal", skip_serializing_if = "Option::is_none")]
+    pub is_local: Option<bool>,
+    #[serde(rename = "isRegistered", skip_serializing_if = "Option::is_none")]
+    pub is_registered: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -303,6 +349,8 @@ impl HostContext {
 pub struct ScanOptions {
     pub context: HostContext,
     pub workspaces: Vec<PathBuf>,
+    pub skill_roots: Vec<PathBuf>,
+    pub workspace_clients: BTreeMap<PathBuf, BTreeSet<String>>,
     pub include_global: bool,
     pub include_system: bool,
     pub clients: Option<BTreeSet<String>>,
@@ -315,6 +363,8 @@ impl ScanOptions {
     pub fn new(context: HostContext) -> Self {
         Self {
             workspaces: Vec::new(),
+            skill_roots: Vec::new(),
+            workspace_clients: BTreeMap::new(),
             context,
             include_global: true,
             include_system: false,
