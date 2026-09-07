@@ -325,6 +325,9 @@ mod tests {
             .workspace_clients
             .insert(workspace.clone(), BTreeSet::from(["cursor".into()]));
         options.skill_roots = vec![authorized.clone()];
+        create_dir_all(workspace.join(".cursor")).unwrap();
+        write(workspace.join(".cursor/mcp.json"), "{}").unwrap();
+        create_dir_all(authorized.join("skills")).unwrap();
 
         let sources = discover_sources(&options);
         assert!(sources.iter().any(|source| {

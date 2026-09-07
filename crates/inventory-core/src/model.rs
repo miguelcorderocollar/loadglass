@@ -13,6 +13,10 @@ pub const SCHEMA_VERSION: u8 = 3;
 // command and by every frontend adapter.
 pub const PRODUCER_NAME: &str = "skills-mcp";
 
+fn default_plugin_installed() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct InventorySnapshot {
     #[serde(rename = "schemaVersion")]
@@ -216,8 +220,9 @@ pub struct PluginRecord {
     pub capabilities: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
-    #[serde(rename = "isInstalled", skip_serializing_if = "Option::is_none")]
-    pub is_installed: Option<bool>,
+    /// Installed/cache evidence is true; marketplace catalog records are false.
+    #[serde(rename = "isInstalled", default = "default_plugin_installed")]
+    pub is_installed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

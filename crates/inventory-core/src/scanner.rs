@@ -332,7 +332,8 @@ fn known_system_skill_roots(options: &ScanOptions) -> Vec<PathBuf> {
         .filter(|value| !value.trim().is_empty())
     {
         let base = absolutize(Path::new(base), &options.context.cwd);
-        let root = base.join("default/agents/skills");
+        let root = fs::canonicalize(base.join("default/agents/skills"))
+            .unwrap_or_else(|_| base.join("default/agents/skills"));
         if !roots.contains(&root) {
             roots.push(root);
         }
@@ -933,7 +934,7 @@ fn parse_plugin_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path)
         source,
         capabilities: plugin_capabilities(&plugin_root),
         enabled: Some(true),
-        is_installed: Some(true),
+        is_installed: true,
     });
     scan_plugin_children(walk, spec, path);
 }
@@ -1158,89 +1159,6 @@ fn parse_marketplace_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &
         is_local: Some(true),
         is_registered: Some(true),
     });
-    for entry in plugin_entries {
-        let Some(plugin_name) = entry
-            .as_str()
-            .map(str::to_owned)
-            .or_else(|| entry.get("name").and_then(Value::as_str).map(str::to_owned))
-            .or_else(|| entry.get("id").and_then(Value::as_str).map(str::to_owned))
-        else {
-            continue;
-        };
-        let plugin_source = entry
-            .get("source")
-            .and_then(Value::as_str)
-            .or_else(|| entry.get("repository").and_then(Value::as_str))
-            .or_else(|| entry.get("url").and_then(Value::as_str))
-            .map(sanitize_text);
-        let disabled = entry
-            .get("enabled")
-            .and_then(Value::as_bool)
-            .map(|enabled| !enabled)
-            .unwrap_or(false);
-        walk.plugins.push(PluginRecord {
-            id: stable_id(
-                "plugin-catalog",
-                &format!("{}|{}|{}", spec.client, path.display(), plugin_name),
-            ),
-            name: sanitize_text(&plugin_name),
-            summary: entry
-                .get("description")
-                .and_then(Value::as_str)
-                .map(sanitize_text),
-            version: entry
-                .get("version")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-            client: spec.client.clone(),
-            scope: spec.scope.clone(),
-            status: if disabled {
-                "disabled".into()
-            } else {
-                "available".into()
-            },
-            path: path.display().to_string(),
-            origin: "marketplace".into(),
-            source_precedence: spec.precedence,
-            fingerprint: stable_id(
-                "plugin-catalog-fingerprint",
-                &format!("{}|{}", path.display(), plugin_name),
-            ),
-            compatible_clients: compatible_clients(&spec.client),
-            manifest_path: None,
-            workspace_name: spec.workspace_name.clone(),
-            marketplace_name: Some(sanitize_text(name)),
-            source_kind: plugin_source.as_deref().map(classify_plugin_source),
-            source: plugin_source,
-            capabilities: Vec::new(),
-            enabled: Some(!disabled),
-            is_installed: Some(false),
-        });
-    }
-}
-
-fn plugin_root_for_manifest(path: &Path) -> PathBuf {
-    let Some(parent) = path.parent() else {
-        return path.to_path_buf();
-    };
-    match parent.file_name().and_then(|name| name.to_str()) {
-        Some(".claude-plugin") | Some(".codex-plugin") | Some(".cursor-plugin") => {
-            parent.parent().unwrap_or(parent).to_path_buf()
-        }
-        _ => parent.to_path_buf(),
-    }
-}
-
-fn infer_marketplace_name(path: &Path) -> Option<String> {
-    let components: Vec<String> = path
-        .components()
-        .filter_map(|component| component.as_os_str().to_str().map(str::to_owned))
-        .collect();
-    components
-        .iter()
-        .position(|component| component == "marketplaces")
-        .and_then(|index| components.get(index + 1))
-        .cloned()
 }
 
 fn classify_plugin_source(source: &str) -> String {

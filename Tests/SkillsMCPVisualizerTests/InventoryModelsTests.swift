@@ -344,7 +344,7 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(mcpSources[.opencode]?.last?.path == "/fixture/custom-opencode.json")
 
     let projectSources = registry.projectSkillSources(roots: [URL(fileURLWithPath: "/fixture/repo", isDirectory: true)])
-    #expect(Set(projectSources.map(\.primaryClient)) == Set([AgentClient.codex, .claude, .cursor, .copilot, .opencode, .cowork]))
+    #expect(Set(projectSources.map(\.primaryClient)) == Set([AgentClient.shared, .codex, .claude, .cursor, .copilot, .opencode, .cowork]))
     #expect(registry.projectMCPConfigPaths(for: .copilot) == [".mcp.json", ".github/mcp.json"])
     #expect(registry.projectMCPConfigPaths(for: .cowork).isEmpty)
 
@@ -999,7 +999,7 @@ private final class ScanProgressGate: @unchecked Sendable {
     let plugin = try #require(restored.plugins.first)
     #expect(restored.plugins.count == 1)
     #expect(plugin.installedVersionLabels == ["v0.21.4", "v0.21.3"])
-    #expect(plugin.origin == .plugin)
+    #expect(plugin.origin == .managed)
 }
 
 @Test func fingerprintsAndExportsRemainSecretInsensitive() throws {

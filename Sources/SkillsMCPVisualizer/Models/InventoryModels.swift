@@ -58,7 +58,7 @@ enum AgentClient: String, CaseIterable, Codable, Identifiable, Hashable, Sendabl
 
     static func fromSchemaValue(_ value: String) -> AgentClient? {
         if let raw = AgentClient(rawValue: value) { return raw }
-        switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        return switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "shared": .shared
         case "copilot", "github copilot": .copilot
         case "vscode", "vs code", "visual studio code": .vscode
@@ -582,6 +582,44 @@ struct SkillItem: Identifiable, Hashable, Sendable {
             scope.rawValue,
             path
         ])
+    }
+
+    // Keep the pre-v2 call-site order source-compatible for integrations that
+    // construct shared skills directly.
+    init(
+        id: UUID? = nil,
+        name: String,
+        summary: String,
+        version: String? = nil,
+        primaryClient: AgentClient,
+        compatibleClients: [AgentClient] = [],
+        scope: InventoryScope,
+        origin: InventoryOrigin,
+        path: String,
+        workspaceName: String? = nil,
+        isSymlink: Bool = false,
+        canonicalPath: String? = nil,
+        sourceHint: String? = nil,
+        lockfileProvenance: SkillLockProvenance? = nil,
+        fingerprint: String? = nil
+    ) {
+        self.init(
+            id: id,
+            name: name,
+            summary: summary,
+            version: version,
+            primaryClient: primaryClient,
+            compatibleClients: compatibleClients,
+            scope: scope,
+            path: path,
+            workspaceName: workspaceName,
+            isSymlink: isSymlink,
+            canonicalPath: canonicalPath,
+            sourceHint: sourceHint,
+            origin: origin,
+            lockfileProvenance: lockfileProvenance,
+            fingerprint: fingerprint
+        )
     }
 
     var allClients: [AgentClient] {
