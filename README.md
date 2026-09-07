@@ -12,8 +12,8 @@ The app reads local configuration, plugin manifests/catalogs, and `SKILL.md` met
 ## Build and test
 
 ```sh
-swift build
-swift test
+swift build --package-path apps/macos
+swift test --package-path apps/macos
 ```
 
 The shared read-only inventory CLI is built independently of the macOS app:

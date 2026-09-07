@@ -7,6 +7,7 @@ BUNDLE_ID="com.skillsmcpvisualizer.app"
 MIN_SYSTEM_VERSION="14.0"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MACOS_PACKAGE_DIR="$ROOT_DIR/apps/macos"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
 APP_CONTENTS="$APP_BUNDLE/Contents"
@@ -17,14 +18,14 @@ APP_BINARY="$APP_MACOS/$APP_NAME"
 CLI_NAME="skills-mcp-visualizer"
 CLI_BINARY="$APP_HELPERS/$CLI_NAME"
 INFO_PLIST="$APP_CONTENTS/Info.plist"
-ICON_SOURCE="$ROOT_DIR/Sources/SkillsMCPVisualizer/Resources/AppIcon.icns"
+ICON_SOURCE="$MACOS_PACKAGE_DIR/Sources/SkillsMCPVisualizer/Resources/AppIcon.icns"
 
 pkill -x "$APP_NAME" >/dev/null 2>&1 || true
 
 cd "$ROOT_DIR"
-swift build
-BUILD_BINARY="$(swift build --show-bin-path)/$APP_NAME"
-BUILD_RESOURCE_BUNDLE="$(swift build --show-bin-path)/${APP_NAME}_${APP_NAME}.bundle"
+swift build --package-path "$MACOS_PACKAGE_DIR"
+BUILD_BINARY="$(swift build --package-path "$MACOS_PACKAGE_DIR" --show-bin-path)/$APP_NAME"
+BUILD_RESOURCE_BUNDLE="$(swift build --package-path "$MACOS_PACKAGE_DIR" --show-bin-path)/${APP_NAME}_${APP_NAME}.bundle"
 if [[ -n "${SKILLS_MCP_VISUALIZER_CLI_PATH:-}" ]]; then
   CLI_BUILD_BINARY="$SKILLS_MCP_VISUALIZER_CLI_PATH"
 else

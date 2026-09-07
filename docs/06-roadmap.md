@@ -7,49 +7,20 @@ The roadmap favors vertical slices that can be verified with fixtures and a runn
 ```text
 .
 ├── .codex/environments/environment.toml
-├── Package.swift or SkillsMCPVisualizer.xcodeproj
-├── App/
-│   └── SkillsMCPVisualizerApp.swift
-├── Sources/
-│   ├── Domain/
-│   ├── Discovery/
-│   │   ├── Adapters/
-│   │   ├── Sources/
-│   │   └── FileSystem/
-│   ├── Parsing/
-│   ├── Resolution/
-│   ├── Persistence/
-│   ├── Probing/                 # added only in the probe phase
-│   └── UI/
-│       ├── AppShell/
-│       ├── Overview/
-│       ├── Skills/
-│       ├── MCPServers/
-│       ├── Clients/
-│       ├── Workspaces/
-│       ├── Diagnostics/
-│       ├── Components/
-│       └── Settings/
-├── Tests/
-│   ├── DomainTests/
-│   ├── DiscoveryTests/
-│   ├── ParsingTests/
-│   ├── ResolutionTests/
-│   ├── PersistenceTests/
-│   ├── UITests/
-│   └── Fixtures/
-│       ├── skills/
-│       ├── codex/
-│       ├── claude/
-│       ├── cursor/
-│       ├── vscode/
-│       ├── copilot/
-│       └── opencode/
+├── apps/
+│   └── macos/
+│       ├── Package.swift
+│       ├── Sources/
+│       │   └── SkillsMCPVisualizer/
+│       └── Tests/
+│           └── SkillsMCPVisualizerTests/
+├── crates/
+├── fixtures/
 ├── docs/
 └── script/build_and_run.sh
 ```
 
-Adjust to Xcode/SwiftPM conventions during scaffolding, but preserve responsibility boundaries and test fixtures.
+Keep the macOS sources, tests, and app-only resources inside `apps/macos/`; preserve responsibility boundaries and shared test fixtures as the surface grows.
 
 ## Phase 0 — project bootstrap
 
