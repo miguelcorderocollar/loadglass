@@ -1,14 +1,12 @@
 # Multi-surface repository architecture
 
-This repository is a staged monorepo. The root Swift package remains the
-canonical macOS app entrypoint for the 0.x release line; moving it under
-`apps/macos/` is deferred until a coordinated major-version migration can keep
-the existing scripts and user workflows stable.
+This repository is a staged monorepo. Each product surface owns its entrypoint
+under `apps/` or `crates/`, while root scripts keep common workflows stable.
 
 ## Boundaries
 
 ```text
-apps/macos/       macOS-only notes/assets; root Package.swift remains stable
+apps/macos/       macOS Swift package, sources, tests, and app-only assets
 apps/omarchy/     Omarchy Quattro QML plugin boundary
 apps/raycast/     Raycast TypeScript/React extension boundary
 packages/         generated/shared contracts only; no UI dependencies
@@ -16,7 +14,6 @@ crates/           Rust inventory core, CLI, and TUI
 schemas/          versioned cross-surface JSON schemas
 fixtures/         synthetic homes/workspaces and golden snapshots
 tools/            build, verification, and release orchestration
-Sources/          existing SwiftUI application implementation
 ```
 
 The dependency direction is one-way:
@@ -90,7 +87,7 @@ PRs. Once the foundation is accepted, branch each real surface change from
 
 ## Release ownership
 
-- macOS app releases own the root SwiftPM package and `script/` entrypoints.
+- macOS app releases own `apps/macos/` and the root `script/` entrypoints.
 - CLI releases own `crates/` and publish platform archives/checksums.
 - Raycast releases stage `apps/raycast/` as a standalone extension artifact.
 - Omarchy releases stage `apps/omarchy/` into an archive with `manifest.json` at

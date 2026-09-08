@@ -188,6 +188,7 @@ struct ClientSourceRegistry: Sendable {
     func projectSkillSources(roots: [URL]) -> [ClientSkillSource] {
         roots.flatMap { ancestor in
             [
+                ClientSkillSource(url: ancestor.appendingPathComponent(".codex/skills", isDirectory: true), scope: .workspace, primaryClient: .codex, compatibleClients: [], hint: "Codex workspace skills"),
                 ClientSkillSource(url: ancestor.appendingPathComponent(".github/skills", isDirectory: true), scope: .workspace, primaryClient: .copilot, compatibleClients: [.vscode], hint: "GitHub workspace skills"),
                 ClientSkillSource(url: ancestor.appendingPathComponent(".claude/skills", isDirectory: true), scope: .workspace, primaryClient: .claude, compatibleClients: [.copilot, .vscode, .opencode], hint: "Claude workspace skills"),
                 ClientSkillSource(url: ancestor.appendingPathComponent(".agents/skills", isDirectory: true), scope: .workspace, primaryClient: .shared, compatibleClients: [.claude, .codex, .copilot, .cursor, .opencode, .vscode], hint: "Shared workspace Agent Skills", origin: .shared),

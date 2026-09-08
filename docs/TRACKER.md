@@ -115,7 +115,7 @@ This section records the usable app that exists today. It is intentionally separ
 - [x] Do not execute discovered MCP commands or contact MCP endpoints during scans.
 - [x] Apply baseline redaction to displayed MCP URLs, query strings, and recognizable secret-bearing arguments.
 - [x] Build the app, package and launch a `.app`, and verify the process with `./script/build_and_run.sh --verify`.
-- [x] Run the current Swift Testing domain test with `swift test`.
+- [x] Run the current Swift Testing domain test with `swift test --package-path apps/macos`.
 - [x] Initialize Git and commit the review slice as `19fa132`.
 
 ## Tracker rules

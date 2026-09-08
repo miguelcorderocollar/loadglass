@@ -133,6 +133,9 @@ and warn only when those locations resolve to different canonical targets.
 
 Useful flags include `--home` for fixture/sandbox testing, repeated
 `--workspace` for multi-root projects, `--client` to filter clients,
+repeated `--skill-root` for authorized Cowork skill folders,
+and repeated `--workspace-client PATH=client[,client]` to preserve per-workspace
+client enablement,
 `--include-system`, `--no-global`, `--timeout 30s`, and bounded traversal flags
 (`--max-file-bytes`, `--max-entries`, and `--max-depth`). `--progress jsonl`
 provides a small machine-readable event stream; `--progress off` is quiet.
@@ -180,6 +183,11 @@ both considered. Current scans omit source candidates whose paths are missing,
 retain permission-denied candidates as `inaccessible`, and attach diagnostics
 when a present source cannot be traversed or read.
 
+The CLI does not crawl `~/Documents/Cowork/skills` or cloud-storage folders by
+default. The macOS app passes Cowork folders only after the user authorizes the
+exact folder under Discovery, using `--skill-root` at the CLI boundary. This is
+an intentional privacy change from the legacy macOS scanner.
+
 The engine only reads metadata and bounded text. It never invokes discovered
 commands, starts a client, opens an MCP endpoint, or stores secret-bearing
 values. URLs lose credentials and query values, command arguments are
@@ -189,6 +197,12 @@ names are exported.
 The binary has no UI dependencies. The macOS app, Omarchy QML plugin, Raycast
 extension, and future TUI should depend on the snapshot and progress contracts,
 not on one another or on client parser code.
+
+The macOS app bundles this binary under `Contents/Helpers` and uses one live
+`scan --format json --progress jsonl` process for inventory. Swift remains
+responsible for cache persistence, local filtering and indexes, marketplace
+network refresh, previews, and file watching until those capabilities have
+shared CLI contracts.
 
 ## Building release artifacts
 

@@ -18,6 +18,7 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
     let mut out = Vec::new();
     let global = options.include_global;
     if global {
+        let codex_home = env_path(c, "CODEX_HOME").unwrap_or_else(|| c.home.join(".codex"));
         let mut add_skill =
             |client: &str, origin: &str, path: PathBuf, precedence: i32, hint: Option<&str>| {
                 out.push(SourceSpec {
@@ -34,7 +35,7 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
         add_skill(
             "codex",
             "installer",
-            c.home.join(".codex/skills"),
+            codex_home.join("skills"),
             100,
             Some("Codex user skills"),
         );
@@ -122,6 +123,24 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
         add_mcp_globals(c, &mut out, options.include_system);
         add_plugin_globals(c, &mut out);
     }
+    for root in &options.skill_roots {
+        let root = absolutize(root, &c.cwd);
+        let skills_root = if root.file_name().and_then(|name| name.to_str()) == Some("skills") {
+            root
+        } else {
+            root.join("skills")
+        };
+        out.push(SourceSpec {
+            client: "cowork".into(),
+            scope: "global".into(),
+            origin: "authorized".into(),
+            path: skills_root,
+            kind: SourceKind::Skill,
+            precedence: 300,
+            workspace_name: None,
+            hint: Some("Authorized Cowork folder".into()),
+        });
+    }
     let workspaces = workspace_roots(options);
     for workspace in workspaces {
         let workspace = absolutize(&workspace, &c.cwd);
@@ -144,6 +163,9 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
             ("shared", ".agents/skills", "shared"),
         ];
         for (client, rel, origin) in roots {
+            if !workspace_client_enabled(options, &workspace, client) {
+                continue;
+            }
             out.push(SourceSpec {
                 client: client.into(),
                 scope: "workspace".into(),
@@ -165,6 +187,9 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
             ("opencode", "opencode.json", "native", SourceKind::Mcp),
             ("opencode", "opencode.jsonc", "native", SourceKind::Mcp),
         ] {
+            if !workspace_client_enabled(options, &workspace, client) {
+                continue;
+            }
             out.push(SourceSpec {
                 client: client.into(),
                 scope: "workspace".into(),
@@ -182,6 +207,9 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
             ("copilot", ".github/plugin/plugin.json", "plugin"),
             ("opencode", ".opencode/plugin.json", "plugin"),
         ] {
+            if !workspace_client_enabled(options, &workspace, client) {
+                continue;
+            }
             out.push(SourceSpec {
                 client: client.into(),
                 scope: "workspace".into(),
@@ -199,6 +227,9 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
             ("copilot", ".github/plugin/marketplace.json"),
             ("vscode", ".github/plugins/marketplace.json"),
         ] {
+            if !workspace_client_enabled(options, &workspace, client) {
+                continue;
+            }
             out.push(SourceSpec {
                 client: client.into(),
                 scope: "workspace".into(),
@@ -227,6 +258,14 @@ fn source_is_observable(path: &Path) -> bool {
         Ok(_) => true,
         Err(error) => error.kind() == std::io::ErrorKind::PermissionDenied,
     }
+}
+
+fn workspace_client_enabled(options: &ScanOptions, workspace: &Path, client: &str) -> bool {
+    options
+        .workspace_clients
+        .get(&absolutize(workspace, &options.context.cwd))
+        .map(|clients| clients.contains(client))
+        .unwrap_or(true)
 }
 
 fn add_mcp_globals(c: &HostContext, out: &mut Vec<SourceSpec>, include_system: bool) {
@@ -363,9 +402,10 @@ fn add_vscode_mcp_sources(
 }
 
 fn add_plugin_globals(c: &HostContext, out: &mut Vec<SourceSpec>) {
+    let codex_home = env_path(c, "CODEX_HOME").unwrap_or_else(|| c.home.join(".codex"));
     let roots = [
         ("codex", c.home.join(".agents/plugins")),
-        ("codex", c.home.join(".codex/plugins")),
+        ("codex", codex_home.join("plugins")),
         ("claude", c.home.join(".claude/plugins")),
         ("copilot", c.home.join(".copilot/installed-plugins")),
         ("cursor", c.home.join(".cursor/plugins")),
@@ -387,7 +427,7 @@ fn add_plugin_globals(c: &HostContext, out: &mut Vec<SourceSpec>) {
         client: "codex".into(),
         scope: "global".into(),
         origin: "managed".into(),
-        path: c.home.join(".codex/plugins/cache"),
+        path: codex_home.join("plugins/cache"),
         kind: SourceKind::Plugin,
         precedence: 110,
         workspace_name: None,
@@ -403,6 +443,18 @@ fn add_plugin_globals(c: &HostContext, out: &mut Vec<SourceSpec>) {
         precedence: 100,
         workspace_name: None,
         hint: Some("Claude Code marketplaces".into()),
+    });
+    out.push(SourceSpec {
+        client: "vscode".into(),
+        scope: "global".into(),
+        origin: "native".into(),
+        path: c
+            .home
+            .join("Library/Application Support/Code/User/settings.json"),
+        kind: SourceKind::Plugin,
+        precedence: 100,
+        workspace_name: None,
+        hint: Some("VS Code plugin and marketplace settings".into()),
     });
 }
 

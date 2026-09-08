@@ -384,6 +384,11 @@ struct InventoryScanner {
         )
     }
 
+    func discoveredWorkspaces(explicit workspaces: [Workspace], developerRoot: URL?) throws -> [Workspace] {
+        var diagnostics: [InventoryDiagnostic] = []
+        return try workspaceTargets(explicit: workspaces, developerRoot: developerRoot, diagnostics: &diagnostics)
+    }
+
     private typealias SkillSource = ClientSkillSource
 
     private func globalSkillSources() -> [SkillSource] {

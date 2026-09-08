@@ -32,6 +32,12 @@ pub(crate) struct CommonArgs {
     /// Workspace root(s) to inspect. May be repeated.
     #[arg(long = "workspace", value_name = "PATH")]
     pub(crate) workspaces: Vec<PathBuf>,
+    /// Authorized Cowork skill root(s) to inspect. May be repeated.
+    #[arg(long = "skill-root", value_name = "PATH")]
+    pub(crate) skill_roots: Vec<PathBuf>,
+    /// Limit one workspace to a comma-separated client set: PATH=codex,cursor.
+    #[arg(long = "workspace-client", value_name = "PATH=CLIENTS")]
+    pub(crate) workspace_clients: Vec<String>,
     /// Restrict discovery to comma-separated clients (for example `codex,claude`).
     #[arg(long, value_name = "CLIENTS", value_delimiter = ',')]
     pub(crate) client: Vec<String>,

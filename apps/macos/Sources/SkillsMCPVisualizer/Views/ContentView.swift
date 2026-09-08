@@ -165,18 +165,26 @@ private struct ScanStatusView: View {
                         ProgressView("Saving cache…")
                             .controlSize(.small)
                     } else if let progress {
-                        ProgressView(value: progress.fractionComplete) {
-                            Text("Scanning sources…")
-                        } currentValueLabel: {
-                            if progress.totalItems > 0 {
-                                Text("\(progress.completedSources)/\(progress.totalSources) · \(progress.completedItems)/\(progress.totalItems)")
+                        Group {
+                            if progress.isIndeterminate {
+                                ProgressView("Scanning sources…")
                             } else {
-                                Text("\(progress.completedSources)/\(progress.totalSources)")
+                                ProgressView(value: progress.fractionComplete) {
+                                    Text("Scanning sources…")
+                                } currentValueLabel: {
+                                    if progress.totalItems > 0 {
+                                        Text("\(progress.completedSources)/\(progress.totalSources) · \(progress.completedItems)/\(progress.totalItems)")
+                                    } else {
+                                        Text("\(progress.completedSources)/\(progress.totalSources)")
+                                    }
+                                }
                             }
                         }
                         .controlSize(.small)
                         .accessibilityValue(
-                            progress.totalItems > 0
+                            progress.isIndeterminate
+                                ? "Current step: \(progress.currentSource)"
+                                : progress.totalItems > 0
                                 ? "\(progress.completedSources) of \(progress.totalSources) sources, \(progress.completedItems) of \(progress.totalItems) items in the current source"
                                 : "\(progress.completedSources) of \(progress.totalSources) sources"
                         )

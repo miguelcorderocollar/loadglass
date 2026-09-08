@@ -27,9 +27,15 @@ pub(crate) fn is_symlink(path: &Path) -> bool {
 /// directory. Inspect every component so the snapshot describes that source
 /// path accurately instead of only checking the final `SKILL.md` entry.
 pub(crate) fn path_contains_symlink(path: &Path) -> bool {
+    let temp_root = std::env::temp_dir();
+    let is_temp_alias =
+        |candidate: &Path| candidate == temp_root || temp_root.starts_with(candidate);
     let mut current = Some(path);
     while let Some(candidate) = current {
-        if is_symlink(candidate) {
+        // macOS exposes /tmp as a symlink to /private/tmp. That host alias is
+        // not user-created evidence and should not mark every temp fixture as
+        // a symlinked skill occurrence.
+        if !is_temp_alias(candidate) && is_symlink(candidate) {
             return true;
         }
         current = candidate.parent();

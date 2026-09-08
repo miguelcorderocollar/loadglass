@@ -9,7 +9,7 @@ use inventory_core::{
     HostContext, InventorySnapshot, PRODUCER_NAME, SCHEMA_VERSION, ScanLimits, ScanOptions,
     SourceRecord, discover_sources, scan,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Read};
 use std::path::Path;
@@ -51,6 +51,12 @@ pub(crate) fn build_options(
         .iter()
         .map(|p| absolutize(p, &options.context.cwd))
         .collect();
+    options.skill_roots = common
+        .skill_roots
+        .iter()
+        .map(|p| absolutize(p, &options.context.cwd))
+        .collect();
+    options.workspace_clients = parse_workspace_clients(common, &options.context.cwd)?;
     options.include_global = !common.no_global;
     options.include_system = common.include_system;
     options.limits = ScanLimits {
@@ -81,6 +87,13 @@ pub(crate) fn run_sources(args: SourcesArgs) -> Result<(), String> {
         .iter()
         .map(|p| absolutize(p, &options.context.cwd))
         .collect();
+    options.skill_roots = args
+        .common
+        .skill_roots
+        .iter()
+        .map(|p| absolutize(p, &options.context.cwd))
+        .collect();
+    options.workspace_clients = parse_workspace_clients(&args.common, &options.context.cwd)?;
     options.include_global = !args.common.no_global;
     options.include_system = args.common.include_system;
     if !args.common.client.is_empty() {
@@ -146,6 +159,35 @@ pub(crate) fn run_sources(args: SourcesArgs) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+fn parse_workspace_clients(
+    common: &CommonArgs,
+    cwd: &Path,
+) -> Result<BTreeMap<std::path::PathBuf, BTreeSet<String>>, String> {
+    let mut filters = BTreeMap::new();
+    for value in &common.workspace_clients {
+        let Some((path, clients)) = value.split_once('=') else {
+            return Err(format!(
+                "invalid --workspace-client {value:?}; expected PATH=CLIENT[,CLIENT]"
+            ));
+        };
+        let clients = clients
+            .split(',')
+            .map(|client| client.trim().to_ascii_lowercase())
+            .filter(|client| !client.is_empty())
+            .collect::<BTreeSet<_>>();
+        if clients.is_empty() {
+            return Err(format!(
+                "invalid --workspace-client {value:?}; provide at least one client"
+            ));
+        }
+        filters
+            .entry(absolutize(Path::new(path), cwd))
+            .or_insert_with(BTreeSet::new)
+            .extend(clients);
+    }
+    Ok(filters)
 }
 
 pub(crate) fn run_scan(args: ScanArgs) -> Result<(), String> {

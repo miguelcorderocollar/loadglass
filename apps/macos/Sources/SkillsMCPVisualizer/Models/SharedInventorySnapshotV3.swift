@@ -73,6 +73,8 @@ struct SharedSkillV3: Codable, Sendable {
     let fingerprint: String
     let contentFingerprint: String?
     let identity: SharedIdentityV3?
+    let sourceHint: String?
+    let lockfileProvenance: SharedSkillLockProvenanceV3?
 }
 
 struct SharedIdentityV3: Codable, Sendable {
@@ -111,11 +113,28 @@ struct SharedPluginV3: Codable, Sendable {
     let scope: String
     let status: String
     let path: String
-    let isInstalled: Bool?
-    let marketplaceName: String?
     let origin: String
     let sourcePrecedence: Int
     let fingerprint: String
+    let compatibleClients: [String]?
+    let manifestPath: String?
+    let workspaceName: String?
+    let marketplaceName: String?
+    let source: String?
+    let sourceKind: String?
+    let capabilities: [String]?
+    let enabled: Bool?
+    let isInstalled: Bool?
+    let installations: [SharedPluginInstallationV3]?
+}
+
+struct SharedPluginInstallationV3: Codable, Sendable {
+    let version: String?
+    let path: String
+    let manifestPath: String?
+    let status: String
+    let enabled: Bool?
+    let origin: String
 }
 
 struct SharedMarketplaceV3: Codable, Sendable {
@@ -128,6 +147,24 @@ struct SharedMarketplaceV3: Codable, Sendable {
     let origin: String
     let sourcePrecedence: Int
     let fingerprint: String
+    let owner: String?
+    let version: String?
+    let source: String?
+    let pluginNames: [String]?
+    let catalogLoaded: Bool?
+    let isLocal: Bool?
+    let isRegistered: Bool?
+}
+
+struct SharedSkillLockProvenanceV3: Codable, Sendable {
+    let source: String?
+    let sourceURL: String?
+    let sourceType: String?
+    let reference: String?
+    let contentHash: String?
+    let skillPath: String?
+    let pluginName: String?
+    let lockfilePath: String
 }
 
 struct SharedDiagnosticV3: Codable, Sendable {
