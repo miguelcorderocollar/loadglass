@@ -61,7 +61,9 @@ build_cli_for_arch() {
     return
   fi
   if ! command -v rustup >/dev/null 2>&1 || ! rustup target list --installed | grep -qx "$target"; then
-    echo "Rust target $target is required for the universal release. Install it with rustup or set SKILLS_MCP_VISUALIZER_CLI_${arch^^}_PATH." >&2
+    local arch_upper
+    arch_upper="$(printf '%s' "$arch" | tr '[:lower:]' '[:upper:]')"
+    echo "Rust target $target is required for the universal release. Install it with rustup or set SKILLS_MCP_VISUALIZER_CLI_${arch_upper}_PATH." >&2
     exit 1
   fi
   cargo build --release --target "$target" -p skills-mcp-visualizer-cli >/dev/null

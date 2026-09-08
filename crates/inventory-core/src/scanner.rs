@@ -9,10 +9,10 @@ use crate::model::{
 };
 use crate::parser::{
     compatible_clients, first_content_line, mcp_details, parse_frontmatter, parse_json_mcps,
-    parse_toml_mcps, sanitize_text, sanitize_url, strip_jsonc,
+    parse_toml_mcps, sanitize_source, sanitize_text, sanitize_url, strip_jsonc,
 };
 use crate::util::{
-    absolutize, add_diag, emit, emit_cancelled, mark_source_status, now_rfc3339,
+    absolutize, add_diag, emit, emit_cancelled, env_path, mark_source_status, now_rfc3339,
     path_contains_symlink, should_stop, sort_snapshot, source_status, stable_id, workspace_roots,
 };
 use serde_json::Value;
@@ -614,8 +614,11 @@ fn scan_plugin_source(walk: &mut WalkContext, spec: &SourceSpec) {
         &mut walk.diagnostics,
         None,
     );
-    let skip_managed_cache =
-        spec.client == "codex" && spec.origin == "plugin" && spec.path.ends_with(".codex/plugins");
+    let codex_home = env_path(&walk.options.context, "CODEX_HOME")
+        .unwrap_or_else(|| walk.options.context.home.join(".codex"));
+    let skip_managed_cache = spec.client == "codex"
+        && spec.origin == "plugin"
+        && spec.path == codex_home.join("plugins");
     let skip_codex_marketplace_root = spec.client == "codex"
         && spec.origin == "plugin"
         && spec.path.join("marketplace.json").is_file();
@@ -757,7 +760,7 @@ fn add_registered_marketplace(
     explicit_name: Option<&str>,
     reference: &str,
 ) {
-    let reference = sanitize_text(reference);
+    let reference = sanitize_source(reference);
     if reference.is_empty() {
         return;
     }
@@ -894,7 +897,7 @@ fn parse_plugin_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path)
     let version = value
         .get("version")
         .and_then(Value::as_str)
-        .map(str::to_owned);
+        .map(sanitize_text);
     let Some(plugin_root) = plugin_root_for_manifest(spec, path) else {
         return;
     };
@@ -905,7 +908,7 @@ fn parse_plugin_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path)
         .get("source")
         .and_then(Value::as_str)
         .or_else(|| value.get("repository").and_then(Value::as_str))
-        .map(sanitize_text);
+        .map(sanitize_source);
     walk.plugins.push(PluginRecord {
         id: stable_id(
             "plugin",
@@ -1101,18 +1104,18 @@ fn parse_marketplace_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &
     let owner = value.get("owner").and_then(|owner| {
         owner
             .as_str()
-            .map(str::to_owned)
-            .or_else(|| owner.get("name").and_then(Value::as_str).map(str::to_owned))
+            .map(sanitize_text)
+            .or_else(|| owner.get("name").and_then(Value::as_str).map(sanitize_text))
     });
     let version = value
         .get("version")
         .and_then(Value::as_str)
-        .map(str::to_owned);
+        .map(sanitize_text);
     let source = value
         .get("source")
         .and_then(Value::as_str)
         .or_else(|| value.get("repository").and_then(Value::as_str))
-        .map(sanitize_text);
+        .map(sanitize_source);
     let plugin_entries = value
         .get("plugins")
         .and_then(Value::as_array)

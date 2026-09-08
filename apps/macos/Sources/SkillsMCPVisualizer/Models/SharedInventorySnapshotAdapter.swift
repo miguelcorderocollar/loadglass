@@ -154,6 +154,7 @@ enum SharedInventorySnapshotAdapter {
 
     private static func inventoryOrigin(_ value: String) -> InventoryOrigin {
         switch value.lowercased() {
+        case "shared": return .shared
         case "native": return .native
         case "compatibility": return .compatibility
         case "installer": return .installer
@@ -203,6 +204,7 @@ enum SharedInventorySnapshotAdapter {
 private extension AgentClient {
     init?(schemaSlug: String) {
         switch schemaSlug.lowercased() {
+        case "shared": self = .shared
         case "copilot", "github copilot": self = .copilot
         case "vscode", "vs code": self = .vscode
         case "claude", "claude code": self = .claude

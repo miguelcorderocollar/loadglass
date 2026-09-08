@@ -482,6 +482,136 @@ mod tests {
     }
 
     #[test]
+    fn codex_home_override_covers_skills_and_plugin_cache() {
+        let root = std::env::temp_dir().join("skills-mcp-codex-home-override-test");
+        let _ = fs::remove_dir_all(&root);
+        let custom_codex_home = root.join("custom-codex");
+        let default_codex_home = root.join("home/.codex");
+        create_dir_all(custom_codex_home.join("skills/custom")).unwrap();
+        create_dir_all(
+            custom_codex_home
+                .join("plugins/cache/custom-marketplace/custom-plugin/1.0.0/.codex-plugin"),
+        )
+        .unwrap();
+        create_dir_all(default_codex_home.join("skills/ignored")).unwrap();
+        create_dir_all(
+            default_codex_home
+                .join("plugins/cache/ignored-marketplace/ignored-plugin/1.0.0/.codex-plugin"),
+        )
+        .unwrap();
+        write(
+            custom_codex_home.join("skills/custom/SKILL.md"),
+            "---\nname: Custom Codex Skill\n---\n",
+        )
+        .unwrap();
+        write(
+            custom_codex_home.join(
+                "plugins/cache/custom-marketplace/custom-plugin/1.0.0/.codex-plugin/plugin.json",
+            ),
+            r#"{"name":"custom-plugin","version":"1.0.0"}"#,
+        )
+        .unwrap();
+        write(
+            default_codex_home.join("skills/ignored/SKILL.md"),
+            "---\nname: Ignored Codex Skill\n---\n",
+        )
+        .unwrap();
+        write(
+            default_codex_home.join(
+                "plugins/cache/ignored-marketplace/ignored-plugin/1.0.0/.codex-plugin/plugin.json",
+            ),
+            r#"{"name":"ignored-plugin","version":"1.0.0"}"#,
+        )
+        .unwrap();
+
+        let mut context = context(&root);
+        context
+            .env
+            .insert("CODEX_HOME".into(), custom_codex_home.display().to_string());
+        let options = ScanOptions::new(context);
+        let sources = discover_sources(&options);
+        assert!(sources.iter().any(|source| {
+            source.client == "codex" && source.path == custom_codex_home.join("skills")
+        }));
+        assert!(!sources.iter().any(|source| {
+            source.client == "codex" && source.path == default_codex_home.join("skills")
+        }));
+
+        let snapshot = scan(options).unwrap();
+        assert!(
+            snapshot
+                .skills
+                .iter()
+                .any(|skill| skill.name == "Custom Codex Skill")
+        );
+        assert!(
+            !snapshot
+                .skills
+                .iter()
+                .any(|skill| skill.name == "Ignored Codex Skill")
+        );
+        assert_eq!(
+            snapshot
+                .plugins
+                .iter()
+                .filter(|plugin| plugin.name == "custom-plugin")
+                .count(),
+            1
+        );
+        assert!(
+            !snapshot
+                .plugins
+                .iter()
+                .any(|plugin| plugin.name == "ignored-plugin")
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn plugin_and_marketplace_sources_redact_url_credentials() {
+        let root = std::env::temp_dir().join("skills-mcp-source-redaction-test");
+        let _ = fs::remove_dir_all(&root);
+        let plugin_root = root.join("home/.codex/plugins/credential-plugin");
+        create_dir_all(plugin_root.join(".codex-plugin")).unwrap();
+        write(
+            plugin_root.join(".codex-plugin/plugin.json"),
+            r#"{"name":"credential-plugin","source":"https://user:password@example.test/plugin.git?token=secret"}"#,
+        )
+        .unwrap();
+        let marketplace_root = root.join("home/.agents/plugins");
+        create_dir_all(&marketplace_root).unwrap();
+        write(
+            marketplace_root.join("marketplace.json"),
+            r#"{"name":"credential-marketplace","source":"https://user:password@example.test/catalog.git?token=secret","plugins":[]}"#,
+        )
+        .unwrap();
+
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let plugin = snapshot
+            .plugins
+            .iter()
+            .find(|plugin| plugin.name == "credential-plugin")
+            .unwrap();
+        let marketplace = snapshot
+            .marketplaces
+            .iter()
+            .find(|marketplace| marketplace.name == "credential-marketplace")
+            .unwrap();
+        assert_eq!(
+            plugin.source.as_deref(),
+            Some("https://example.test/plugin.git?[redacted]")
+        );
+        assert_eq!(
+            marketplace.source.as_deref(),
+            Some("https://example.test/catalog.git?[redacted]")
+        );
+        let encoded = serde_json::to_string(&snapshot).unwrap();
+        assert!(!encoded.contains("password"));
+        assert!(!encoded.contains("secret"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn explicit_repository_keeps_workspace_name_for_shared_skills() {
         let root = std::env::temp_dir().join("skills-mcp-explicit-workspace-test");
         let _ = fs::remove_dir_all(&root);

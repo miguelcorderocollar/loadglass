@@ -18,6 +18,7 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
     let mut out = Vec::new();
     let global = options.include_global;
     if global {
+        let codex_home = env_path(c, "CODEX_HOME").unwrap_or_else(|| c.home.join(".codex"));
         let mut add_skill =
             |client: &str, origin: &str, path: PathBuf, precedence: i32, hint: Option<&str>| {
                 out.push(SourceSpec {
@@ -34,7 +35,7 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
         add_skill(
             "codex",
             "installer",
-            c.home.join(".codex/skills"),
+            codex_home.join("skills"),
             100,
             Some("Codex user skills"),
         );
@@ -401,9 +402,10 @@ fn add_vscode_mcp_sources(
 }
 
 fn add_plugin_globals(c: &HostContext, out: &mut Vec<SourceSpec>) {
+    let codex_home = env_path(c, "CODEX_HOME").unwrap_or_else(|| c.home.join(".codex"));
     let roots = [
         ("codex", c.home.join(".agents/plugins")),
-        ("codex", c.home.join(".codex/plugins")),
+        ("codex", codex_home.join("plugins")),
         ("claude", c.home.join(".claude/plugins")),
         ("copilot", c.home.join(".copilot/installed-plugins")),
         ("cursor", c.home.join(".cursor/plugins")),
@@ -425,7 +427,7 @@ fn add_plugin_globals(c: &HostContext, out: &mut Vec<SourceSpec>) {
         client: "codex".into(),
         scope: "global".into(),
         origin: "managed".into(),
-        path: c.home.join(".codex/plugins/cache"),
+        path: codex_home.join("plugins/cache"),
         kind: SourceKind::Plugin,
         precedence: 110,
         workspace_name: None,

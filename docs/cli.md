@@ -183,6 +183,11 @@ both considered. Current scans omit source candidates whose paths are missing,
 retain permission-denied candidates as `inaccessible`, and attach diagnostics
 when a present source cannot be traversed or read.
 
+The CLI does not crawl `~/Documents/Cowork/skills` or cloud-storage folders by
+default. The macOS app passes Cowork folders only after the user authorizes the
+exact folder under Discovery, using `--skill-root` at the CLI boundary. This is
+an intentional privacy change from the legacy macOS scanner.
+
 The engine only reads metadata and bounded text. It never invokes discovered
 commands, starts a client, opens an MCP endpoint, or stores secret-bearing
 values. URLs lose credentials and query values, command arguments are

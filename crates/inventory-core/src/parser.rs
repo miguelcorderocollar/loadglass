@@ -276,6 +276,15 @@ pub(crate) fn sanitize_url(value: &str) -> (String, Vec<String>) {
     (endpoint, keys)
 }
 
+pub(crate) fn sanitize_source(value: &str) -> String {
+    let value = sanitize_text(value);
+    if value.contains("://") {
+        sanitize_url(&value).0
+    } else {
+        value
+    }
+}
+
 pub(crate) fn key_names(value: Option<&Value>) -> Vec<String> {
     let mut keys = value
         .and_then(Value::as_object)

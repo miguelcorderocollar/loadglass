@@ -15,3 +15,8 @@ capabilities are not part of the current v3 CLI contract.
 This keeps the migration boundary explicit: Rust owns discovery, bounded
 parsing, redaction, diagnostics, and snapshot production; Swift owns app
 orchestration and presentation.
+
+The CLI path intentionally does not crawl `Documents/Cowork/skills` or cloud
+storage. The app adds those folders with `--skill-root` only after the user
+authorizes the exact location under Discovery. This differs from the legacy
+scanner, which discovered those folders automatically.

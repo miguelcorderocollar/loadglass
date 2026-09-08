@@ -95,3 +95,74 @@ import Testing
     #expect(marketplace.pluginNames == ["fixture"])
     #expect(marketplace.isLocal == false)
 }
+
+@Test func macOSAppAdapterPreservesSharedSkillEvidence() {
+    let shared = SharedInventorySnapshotV3(
+        schemaVersion: 3,
+        producer: SharedProducerV3(name: "skills-mcp", version: "0.1.0", os: "linux", arch: "x86_64"),
+        scan: SharedScanV3(
+            status: "complete",
+            startedAt: "2026-01-01T00:00:00Z",
+            completedAt: "2026-01-01T00:00:01Z",
+            cwd: "/tmp",
+            workspaces: [],
+            limits: SharedLimitsV3(maxFileBytes: 2_000_000, maxEntriesPerSource: 20_000, maxDepth: 16, timeoutMs: 30_000),
+            scannedSources: 2
+        ),
+        sources: [],
+        skills: [
+            SharedSkillV3(
+                id: "shared-agents",
+                name: "Shared Agent Skill",
+                summary: "Shared skill",
+                version: nil,
+                primaryClient: "shared",
+                compatibleClients: ["claude", "codex", "copilot", "cursor", "opencode", "vscode"],
+                scope: "global",
+                status: "available",
+                path: "/tmp/.agents/skills/shared/SKILL.md",
+                canonicalPath: "/tmp/.agents/skills/shared/SKILL.md",
+                workspaceName: nil,
+                isSymlink: false,
+                origin: "shared",
+                sourcePrecedence: 100,
+                fingerprint: "shared-agents-fingerprint",
+                contentFingerprint: nil,
+                identity: nil,
+                sourceHint: nil,
+                lockfileProvenance: nil
+            ),
+            SharedSkillV3(
+                id: "shared-cloud",
+                name: "Shared Cloud Skill",
+                summary: "Shared cloud skill",
+                version: nil,
+                primaryClient: "shared",
+                compatibleClients: ["claude", "codex", "copilot", "cursor", "opencode", "vscode"],
+                scope: "global",
+                status: "available",
+                path: "/tmp/.cloud/skills/cloud/SKILL.md",
+                canonicalPath: "/tmp/.cloud/skills/cloud/SKILL.md",
+                workspaceName: nil,
+                isSymlink: false,
+                origin: "shared",
+                sourcePrecedence: 100,
+                fingerprint: "shared-cloud-fingerprint",
+                contentFingerprint: nil,
+                identity: nil,
+                sourceHint: nil,
+                lockfileProvenance: nil
+            )
+        ],
+        mcps: [],
+        plugins: [],
+        marketplaces: [],
+        diagnostics: []
+    )
+
+    let snapshot = SharedInventorySnapshotAdapter.inventorySnapshot(from: shared)
+
+    #expect(snapshot.skills.map(\.name).sorted() == ["Shared Agent Skill", "Shared Cloud Skill"])
+    #expect(snapshot.skills.allSatisfy { $0.primaryClient == .shared })
+    #expect(snapshot.skills.allSatisfy { $0.origin == .shared })
+}
