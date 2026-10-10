@@ -227,8 +227,12 @@ Panel {
     var anchorWindow = anchor ? anchor.QsWindow : null
     return anchorWindow && anchorWindow.screen ? anchorWindow.screen : null
   }
-  readonly property color contentForeground: root.bar ? root.bar.foreground : Color.foreground
-  readonly property color contentBackground: root.bar ? root.bar.background : Color.background
+  readonly property color contentForeground: root.presentation === "window"
+    ? Color.menu.text
+    : (root.bar ? root.bar.foreground : Color.popups.text)
+  readonly property color contentBackground: root.presentation === "window"
+    ? Color.menu.background
+    : (root.bar ? root.bar.background : Color.popups.background)
   readonly property string contentFontFamily: root.bar ? root.bar.fontFamily : Style.font.family
 
   onSettingsChanged: {
@@ -438,7 +442,12 @@ Panel {
   FloatingWindow {
     id: windowSurface
     title: "Skills & MCP Visualizer"
-    color: root.contentBackground
+    // Match the themed floating-window pattern used by OmaPaper. Supplying an
+    // opaque menu surface also prevents the native window buffer from showing
+    // through with the compositor's default black background.
+    color: Qt.rgba(Color.menu.background.r, Color.menu.background.g,
+      Color.menu.background.b, 1)
+    surfaceFormat.opaque: true
     implicitWidth: root.windowWidth
     implicitHeight: root.windowHeight
     minimumSize: Qt.size(720, 560)
