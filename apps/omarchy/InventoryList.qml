@@ -19,7 +19,8 @@ Item {
     switch (normalizedClient(client)) {
     case "copilot": return Qt.resolvedUrl("assets/clients/copilot.svg")
     case "cowork": return Qt.resolvedUrl("assets/clients/microsoft-copilot.svg")
-    case "claude": return Qt.resolvedUrl("assets/clients/claude.svg")
+    case "claude":
+    case "claude-desktop": return Qt.resolvedUrl("assets/clients/claude.svg")
     case "codex": return Qt.resolvedUrl("assets/clients/codex.svg")
     case "cursor": return Qt.resolvedUrl("assets/clients/cursor.svg")
     case "opencode": return Qt.resolvedUrl("assets/clients/opencode.svg")
@@ -30,13 +31,17 @@ Item {
 
   function normalizedClient(client) {
     var value = String(client || "").toLowerCase().trim()
+    // Exact ids first, so `claude-desktop` stays apart from Claude Code.
+    if (/^[a-z0-9-]{1,40}$/.test(value) && value !== "shared" && value !== "omarchy"
+        && inventoryList.modelRoot.clientLabel(value) !== value) return value
     if (value.indexOf("cowork") !== -1) return "cowork"
     if (value.indexOf("copilot") !== -1) return "copilot"
     if (value.indexOf("claude") !== -1) return "claude"
     if (value.indexOf("codex") !== -1) return "codex"
     if (value.indexOf("cursor") !== -1) return "cursor"
-    if (value.indexOf("opencode") !== -1) return "opencode"
-    if (value.indexOf("vscode") !== -1) return "vscode"
+    if (value.indexOf("opencode") !== -1 || value === "open code") return "opencode"
+    if (value.indexOf("vscode") !== -1
+        || value.indexOf("visual studio code") !== -1) return "vscode"
     return ""
   }
 
@@ -46,7 +51,10 @@ Item {
     var values = []
     var seen = {}
     var available = inventoryList.modelRoot.availableClientIds || {}
-    var candidates = record && Array.isArray(record.clients) ? record.clients.slice(0) : []
+    // Model data arrives as a QML sequence, not a JS Array, so copy by index.
+    var candidates = []
+    var listed = record && record.clients ? record.clients : []
+    for (var l = 0; l < (listed.length || 0); l++) candidates.push(String(listed[l]))
     if (candidates.length === 0 && record && record.client) candidates.push(record.client)
     var shared = false
     for (var c = 0; c < candidates.length; c++) {

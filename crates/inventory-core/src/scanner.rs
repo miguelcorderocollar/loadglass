@@ -8,8 +8,9 @@ use crate::model::{
     WalkContext, source_kind_name,
 };
 use crate::parser::{
-    McpDetails, McpIssue, compatible_clients, first_content_line, mcp_details, parse_frontmatter,
-    parse_mcp_config, sanitize_source, sanitize_text, sanitize_url, strip_jsonc,
+    McpDetails, McpIssue, compatible_clients, compatible_clients_for, first_content_line,
+    mcp_details, parse_frontmatter, parse_mcp_config, sanitize_source, sanitize_text, sanitize_url,
+    strip_jsonc,
 };
 use crate::util::{
     absolutize, add_diag, emit, emit_cancelled, env_path, mark_source_status, now_rfc3339,
@@ -264,7 +265,7 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
         let version = parsed.get("version").cloned();
         // Estimated from the text already read; no extra file access.
         let context_cost = ContextCostRecord::estimate(&name_value, &summary, &text);
-        let compatible = compatible_clients(&spec.client);
+        let compatible = compatible_clients_for(&spec.client, &spec.scope, is_plugin_path(&path));
         let fingerprint = stable_id(
             "skill-fingerprint",
             &format!("{}|{}|{}", canonical.display(), name_value, summary),
@@ -1100,7 +1101,7 @@ fn parse_plugin_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path)
         origin,
         source_precedence: spec.precedence,
         fingerprint: stable_id("plugin-fingerprint", &canonical_root.display().to_string()),
-        compatible_clients: compatible_clients(&spec.client),
+        compatible_clients: compatible_clients_for(&spec.client, &spec.scope, true),
         manifest_path: Some(path.display().to_string()),
         workspace_name: spec.workspace_name.clone(),
         marketplace_name,
@@ -1494,4 +1495,52 @@ fn walk_files(
     // same skill occurrence through multiple source paths; those occurrences
     // must remain visible while true cycles are still stopped.
     visited.remove(&canonical);
+}
+
+/// A skill shipped inside a plugin (`…/plugins/…`), not a user skill folder.
+fn is_plugin_path(path: &Path) -> bool {
+    path.components()
+        .any(|part| part.as_os_str() == "plugins" || part.as_os_str() == "installed-plugins")
+}
+
+#[cfg(test)]
+mod compat_tests {
+    use super::*;
+
+    #[test]
+    fn cross_client_reads_respect_scope_and_plugin_cache() {
+        let has = |v: Vec<String>, c: &str| v.iter().any(|x| x == c);
+        assert!(has(
+            compatible_clients_for("cursor", "workspace", false),
+            "crush"
+        ));
+        assert!(!has(
+            compatible_clients_for("cursor", "global", false),
+            "crush"
+        ));
+        assert!(!has(
+            compatible_clients_for("cursor", "global", true),
+            "crush"
+        ));
+        assert!(has(
+            compatible_clients_for("claude", "global", false),
+            "amp"
+        ));
+        assert!(!has(
+            compatible_clients_for("claude", "global", true),
+            "amp"
+        ));
+        assert!(!has(
+            compatible_clients_for("claude", "global", false),
+            "cline-cli"
+        ));
+        assert!(has(
+            compatible_clients_for("claude", "workspace", false),
+            "cline-cli"
+        ));
+        assert!(is_plugin_path(Path::new(
+            "/h/.claude/plugins/cache/m/p/1/skills/x/SKILL.md"
+        )));
+        assert!(!is_plugin_path(Path::new("/h/.claude/skills/x/SKILL.md")));
+    }
 }

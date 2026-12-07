@@ -940,6 +940,23 @@ pub(crate) fn sanitize_key(key: &str) -> String {
         .collect()
 }
 
+/// Clients that read a record found under `primary`'s folders, narrowed by
+/// where it was found: some cross-client reads are documented only for
+/// workspace folders, and none of them reach into another client's plugin
+/// cache.
+pub(crate) fn compatible_clients_for(primary: &str, scope: &str, from_plugin: bool) -> Vec<String> {
+    let mut clients = compatible_clients(primary);
+    clients.retain(|client| match (primary, client.as_str()) {
+        // Crush reads `.cursor/skills` and Cline `.claude/skills` in a
+        // workspace only.
+        ("cursor", "crush") | ("claude", "cline-cli") => scope == "workspace" && !from_plugin,
+        // Amp and Crush read Claude's skill folders, not its plugin cache.
+        ("claude", "amp") | ("claude", "crush") => !from_plugin,
+        _ => true,
+    });
+    clients
+}
+
 pub(crate) fn compatible_clients(primary: &str) -> Vec<String> {
     // A shared Agent Skills directory does not establish a native owner. It
     // is intentionally compatible with every client supported by the

@@ -448,6 +448,9 @@ QtObject {
 
   function normalizedClient(client) {
     var value = String(client || "").toLowerCase().trim()
+    // Exact ids first, so `claude-desktop` stays apart from Claude Code.
+    if (/^[a-z0-9-]{1,40}$/.test(value) && value !== "shared" && value !== "omarchy"
+        && clientLabel(value) !== value) return value
     if (value.indexOf("cowork") !== -1) return "cowork"
     if (value.indexOf("copilot") !== -1) return "copilot"
     if (value.indexOf("claude") !== -1) return "claude"
