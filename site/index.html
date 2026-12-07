@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skills &amp; MCP Visualizer</title>
+  <meta name="description" content="See every AI-agent skill, MCP server, and plugin on your machine: who installed it, whether it is on, what it costs in context, and how to turn it off. An Omarchy plugin, CLI, TUI, and desktop app. Read-only and local.">
+  <meta property="og:title" content="Skills & MCP Visualizer">
+  <meta property="og:description" content="See what your AI agents actually load. Every skill, MCP server, and plugin across Claude Code, Codex, Cursor, OpenCode and more.">
+  <meta property="og:image" content="assets/shots/omarchy-skills.png">
+  <meta name="theme-color" content="#060b1e">
+  <link rel="icon" href="assets/skills-mcp-visualizer.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#top" aria-label="Skills & MCP Visualizer, home">
+        <span class="spark" aria-hidden="true">✦</span> Skills &amp; MCP
+      </a>
+      <nav aria-label="Sections">
+        <ul class="nav-links">
+          <li><a href="#why">Why</a></li>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#safety">Safety</a></li>
+          <li><a href="#install">Install</a></li>
+          <li><a href="#faq">FAQ</a></li>
+        </ul>
+      </nav>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/miguelcorderocollar/skills-mcp-visualizer">GitHub</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ───────────── Hero ───────────── -->
+    <section class="hero" id="top">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="dot" aria-hidden="true"></span> An Omarchy plugin · CLI · TUI · desktop app</p>
+          <h1>See what your AI agents <em>actually</em> load.</h1>
+          <p class="lede">
+            Every skill, MCP server, and plugin across Claude Code, Codex, Cursor,
+            OpenCode and more, in one panel. Who installed it, whether it is on,
+            what it costs in context, and exactly where to turn it off.
+          </p>
+          <div class="cta">
+            <a class="btn btn-primary" href="#install">Install on Omarchy</a>
+            <a class="btn btn-ghost" href="#surfaces">Other platforms</a>
+          </div>
+          <!-- PLACEHOLDER: replace with the marketplace link once the plugin is listed. -->
+          <p class="marketplace" data-placeholder="omarchy-marketplace">
+            <span class="badge badge-soon">Soon</span>
+            In the Omarchy plugin marketplace
+          </p>
+          <p class="promise">Read-only by default · runs locally · never executes MCP or plugin code</p>
+        </div>
+
+        <!-- A live HTML rendition of the plugin panel, with the demo machine's data. -->
+        <div class="panel" role="img" aria-label="The Skills & MCP panel: skills grouped into installed by you, from plugins, and built into clients, with an inspector showing ownership and context cost.">
+          <div class="panel-head">
+            <span class="panel-title"><span class="spark">✦</span> Skills &amp; MCP</span>
+            <span class="panel-search">⌕ Search names, descriptions, paths… <kbd>/</kbd></span>
+            <span class="panel-btn">Rescan</span>
+          </div>
+          <div class="panel-tabs">
+            <span class="tab is-on">Skills <i>20</i></span>
+            <span class="tab">MCP <i>10</i></span>
+            <span class="tab">Plugins <i>2</i></span>
+            <span class="tab">Catalogs <i>1</i></span>
+            <span class="tab-spacer"></span>
+            <span class="tab is-on hide-sm">Yours <i>9</i></span>
+            <span class="tab hide-sm">Plugins <i>3</i></span>
+            <span class="tab hide-sm">Built-in <i>1</i></span>
+          </div>
+          <div class="panel-body">
+            <ul class="rows">
+              <li class="group">Installed by you</li>
+              <li class="row is-sel">
+                <span class="st on"></span>
+                <span class="nm">api-conventions<small>This project's REST naming, pagination, and error shapes.</small></span>
+                <span class="lg"><img src="assets/clients/claude.svg" alt=""><img src="assets/clients/codex.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><b>+3</b></span>
+              </li>
+              <li class="row">
+                <span class="st off"></span>
+                <span class="nm">old-helper<small>Legacy helper kept around but denied in settings.</small></span>
+                <span class="lg"><em>disabled</em><img src="assets/clients/claude.svg" alt=""></span>
+              </li>
+              <li class="row">
+                <span class="st on"></span>
+                <span class="nm">pdf-tools<small>~/.agents/skills — Read, merge, split, and fill PDFs.</small></span>
+                <span class="lg"><em class="warn">2 copies ≠</em><img src="assets/clients/claude.svg" alt=""></span>
+              </li>
+              <li class="group">From plugins</li>
+              <li class="row">
+                <span class="st on"></span>
+                <span class="nm">brand-voice<small>Rewrite copy in the product's brand voice.</small></span>
+                <span class="lg"><img src="assets/clients/claude.svg" alt=""></span>
+              </li>
+              <li class="group">Built into clients</li>
+              <li class="row">
+                <span class="st on"></span>
+                <span class="nm">skill-creator<small>Guide for creating effective skills.</small></span>
+                <span class="lg"><img src="assets/clients/codex.svg" alt=""></span>
+              </li>
+            </ul>
+            <div class="inspector">
+              <p class="in-title">api-conventions</p>
+              <p><span class="pill">Active</span> <span class="mut">Skill · workspace acme-web</span></p>
+              <p class="in-h">Ownership</p>
+              <dl>
+                <dt>Installed by</dt><dd>You</dd>
+                <dt>Can disable</dt><dd>Per client</dd>
+                <dt>Can remove</dt><dd>Yes</dd>
+              </dl>
+              <p class="in-h">Clients</p>
+              <dl>
+                <dt>Context</dt><dd>~21 tokens always · ~46 when used</dd>
+              </dl>
+            </div>
+          </div>
+          <div class="panel-foot">
+            <span>Scanned 10:56 · 20 shown · ~1.3k tokens always loaded</span>
+            <span class="keys hide-sm"><kbd>↑↓</kbd> move <kbd>o</kbd> owner <kbd>/</kbd> search</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── Clients ───────────── -->
+    <section class="clients" aria-labelledby="clients-h">
+      <div class="wrap">
+        <h2 id="clients-h" class="kicker">Reads the folders and configs of</h2>
+        <ul class="logo-row">
+          <li><img src="assets/clients/claude.svg" alt="">Claude Code</li>
+          <li><img src="assets/clients/codex.svg" alt="">Codex</li>
+          <li><img src="assets/clients/cursor.svg" alt="">Cursor</li>
+          <li><img src="assets/clients/opencode.svg" alt="">OpenCode</li>
+          <li><img src="assets/clients/copilot.svg" alt="">GitHub Copilot</li>
+          <li><img src="assets/clients/vscode.svg" alt="">VS Code</li>
+          <li><img src="assets/clients/gemini.svg" alt="">Gemini CLI</li>
+          <li><img src="assets/clients/windsurf.svg" alt="">Windsurf</li>
+          <li><img src="assets/clients/zed.svg" alt="">Zed</li>
+          <li><img src="assets/clients/antigravity.svg" alt="">Antigravity</li>
+          <li><img src="assets/clients/cline.svg" alt="">Cline</li>
+          <li><img src="assets/clients/kiro.svg" alt="">Kiro</li>
+          <li><img src="assets/clients/grok.svg" alt="">Grok</li>
+          <li><img src="assets/clients/qwen.svg" alt="">Qwen Code</li>
+          <li class="more">and more</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ───────────── Story ───────────── -->
+    <section class="story" id="why" aria-labelledby="why-h">
+      <div class="wrap">
+        <p class="kicker">Why</p>
+        <h2 id="why-h">Your agents' context grew in six places at once.</h2>
+        <p class="section-lede">
+          You install a skill for Claude Code, a plugin brings five more, Codex ships
+          its own, a distro adds a few, and an MCP server you tried last month is
+          still wired into three clients. Nothing tells you what is loaded, by whom,
+          or what it costs.
+        </p>
+        <div class="cards">
+          <article class="card">
+            <span class="card-ico" aria-hidden="true">⌂</span>
+            <h3>Scattered</h3>
+            <p><code>~/.claude/skills</code>, <code>~/.agents/skills</code>, <code>.cursor/mcp.json</code>, plugin caches, workspace folders. Every client keeps its own.</p>
+          </article>
+          <article class="card">
+            <span class="card-ico" aria-hidden="true">?</span>
+            <h3>Unowned</h3>
+            <p>Did <em>you</em> install it, or did it come with a plugin, a client, or your distro? Removing the wrong one breaks something.</p>
+          </article>
+          <article class="card">
+            <span class="card-ico" aria-hidden="true">≠</span>
+            <h3>Drifting</h3>
+            <p>The same skill copied into three clients, each slightly different. Which one wins depends on the client.</p>
+          </article>
+          <article class="card">
+            <span class="card-ico" aria-hidden="true">∑</span>
+            <h3>Silently expensive</h3>
+            <p>Every always-loaded skill description costs tokens in every session. Nobody adds that up for you.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── Questions → answers ───────────── -->
+    <section class="answers" aria-labelledby="answers-h">
+      <div class="wrap">
+        <p class="kicker">What it answers</p>
+        <h2 id="answers-h">Four questions, one glance.</h2>
+        <ol class="qa">
+          <li>
+            <h3>Which skills did <em>I</em> install?</h3>
+            <p>Everything is grouped by owner: yours, from plugins, built into clients, from your distro, and inactive leftovers.</p>
+          </li>
+          <li>
+            <h3>What is actually on?</h3>
+            <p>Active, disabled, shadowed by another copy, or stale cache nothing reads. Per client, per workspace.</p>
+          </li>
+          <li>
+            <h3>Can I turn this off, and where?</h3>
+            <p>The exact file and setting, per client. Copy it, open it, or let the app do it after showing you the command.</p>
+          </li>
+          <li>
+            <h3>Is it copied or drifted?</h3>
+            <p>Copies across clients are linked together, and differences are flagged before they surprise you.</p>
+          </li>
+        </ol>
+
+        <figure class="term" aria-label="Example terminal output">
+          <div class="term-bar"><span></span><span></span><span></span><b>skills-mcp-visualizer ls skills --for claude</b></div>
+<pre><code><span class="mut">What claude loads in workspace acme-web</span>
+
+<span class="h">Loaded (7)</span>
+  <span class="ok">●</span> api-conventions <span class="mut">from the shared ~/.agents root</span>
+  <span class="ok">●</span> brand-voice     <span class="mut">via plugin design-kit</span>
+  <span class="ok">●</span> release-notes   <span class="mut">workspace overrides global</span>
+
+<span class="h">Disabled (2)</span>
+  <span class="mut">○</span> lint-rules      <span class="mut">disabled: plugin legacy-lint is turned off</span>
+  <span class="mut">○</span> old-helper      <span class="mut">disabled in ~/.claude/settings.json</span>
+
+<span class="h">Shadowed by another copy (2)</span>
+  <span class="warn">◌</span> pdf-tools       <span class="mut">shadowed by the global copy</span>
+
+<span class="acc">Always-on context for claude: ~139 tokens across 7 skills</span></code></pre>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ───────────── Features ───────────── -->
+    <section class="features" id="features" aria-labelledby="features-h">
+      <div class="wrap">
+        <p class="kicker">Features</p>
+        <h2 id="features-h">Built like a native part of your desktop.</h2>
+        <div class="feature-grid">
+          <article><h3>Ownership first</h3><p>Yours, plugins, built-in, distro, inactive. Know what is safe to touch.</p></article>
+          <article><h3>Per-client view</h3><p>What one client really loads in one workspace, with overrides and shadows explained.</p></article>
+          <article><h3>Context cost</h3><p>Estimated tokens always loaded, and when used, per skill and per client.</p></article>
+          <article><h3>Copies and drift</h3><p>The same skill in several clients, linked, with differences flagged.</p></article>
+          <article><h3>Doctor</h3><p>Secrets in configs, drifted copies, stale caches, leftover staging folders.</p></article>
+          <article><h3>Opt-in management</h3><p>Install, add MCP, link, update, remove. Every action shows the exact command first.</p></article>
+          <article><h3>Keyboard-first</h3><p>Every action has a key, with mouse support and focus rings throughout.</p></article>
+          <article><h3>Your theme, your language</h3><p>Follows the Omarchy theme live, in 9 languages.</p></article>
+        </div>
+
+        <div class="shots">
+          <figure>
+            <img src="assets/shots/omarchy-skills.png" alt="The Omarchy panel listing skills grouped by who installed them, with an inspector." loading="lazy" width="1400" height="897">
+            <figcaption>The Omarchy panel, grouped by who installed what.</figcaption>
+          </figure>
+          <figure>
+            <img src="assets/shots/omarchy-manage.png" alt="The manage sheet showing the exact command before installing a skill." loading="lazy" width="1400" height="897">
+            <figcaption>Management shows the exact command before it runs.</figcaption>
+          </figure>
+          <figure>
+            <img src="assets/shots/tui-plugins.png" alt="The terminal UI listing plugins with their contents." loading="lazy" width="1400" height="893">
+            <figcaption>The same inventory in the terminal.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── Safety ───────────── -->
+    <section class="safety" id="safety" aria-labelledby="safety-h">
+      <div class="wrap safety-grid">
+        <div>
+          <p class="kicker">Safety</p>
+          <h2 id="safety-h">It looks. It doesn't touch.</h2>
+          <p class="section-lede">
+            A tool that reads your agent configs should be the most boring program
+            on your machine. One Rust scanner does the reading; every surface just
+            draws its snapshot.
+          </p>
+        </div>
+        <ul class="checks">
+          <li><b>Read-only by default.</b> Configuration, manifests, lockfiles, and <code>SKILL.md</code> metadata. Nothing else.</li>
+          <li><b>Never runs your tools.</b> No plugin or MCP code is executed, and no MCP endpoint is contacted.</li>
+          <li><b>Offline.</b> Scanning never uses the network. Only management actions you confirm do.</li>
+          <li><b>Secrets redacted.</b> Tokens and keys in configs are masked before anything is shown or exported.</li>
+          <li><b>Management is opt-in.</b> It delegates to <code>skills</code> and <code>add-mcp</code>, and refuses to touch what you didn't install.</li>
+        </ul>
+      </div>
+      <div class="wrap">
+        <div class="flow" aria-label="How it works: the scanner reads client folders into one snapshot, which every surface displays.">
+          <div class="flow-step"><span>01</span><b>Scan</b><small>Client folders, configs, plugin manifests</small></div>
+          <div class="flow-arrow" aria-hidden="true">→</div>
+          <div class="flow-step"><span>02</span><b>Snapshot</b><small>One versioned, redacted JSON contract</small></div>
+          <div class="flow-arrow" aria-hidden="true">→</div>
+          <div class="flow-step"><span>03</span><b>Surfaces</b><small>Omarchy panel, TUI, CLI, desktop</small></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── Install ───────────── -->
+    <section class="install" id="install" aria-labelledby="install-h">
+      <div class="wrap">
+        <p class="kicker">Install</p>
+        <h2 id="install-h">On Omarchy, in one command.</h2>
+        <p class="section-lede">Installs the CLI to <code>~/.local/bin</code> and the plugin, checks every download against its checksum, and enables it. No <code>sudo</code>, no shell rc edits. Read the script first:</p>
+
+        <div class="code-block">
+          <button class="copy" type="button" data-copy="install-cmd" aria-label="Copy install commands">Copy</button>
+<pre id="install-cmd"><code>curl -fsSL https://raw.githubusercontent.com/miguelcorderocollar/skills-mcp-visualizer/main/install.sh -o install.sh
+less install.sh
+sh install.sh</code></pre>
+        </div>
+
+        <!-- PLACEHOLDER: swap in the real marketplace entry and `omarchy plugin add` URL when they exist. -->
+        <div class="soon-row">
+          <div class="soon" data-placeholder="omarchy-marketplace">
+            <span class="badge badge-soon">Soon</span>
+            <div><b>Omarchy plugin marketplace</b><small>One click from the Omarchy settings.</small></div>
+          </div>
+          <div class="soon" data-placeholder="omarchy-plugin-add">
+            <span class="badge badge-soon">Soon</span>
+            <div><b><code>omarchy plugin add</code></b><small>Install and update through Omarchy's plugin manager.</small></div>
+          </div>
+        </div>
+        <p class="after">Then open it from the app launcher, the bar, or <code>omarchy-shell shell summon miguelcorderocollar.skills-mcp-visualizer</code>.</p>
+      </div>
+    </section>
+
+    <!-- ───────────── Surfaces ───────────── -->
+    <section class="surfaces" id="surfaces" aria-labelledby="surfaces-h">
+      <div class="wrap">
+        <p class="kicker">Everywhere else</p>
+        <h2 id="surfaces-h">One scanner, every surface.</h2>
+        <div class="surface-grid">
+          <article class="surface">
+            <header><h3>Omarchy plugin</h3><span class="badge badge-ok">Available</span></header>
+            <p>Bar widget and panel that opens like an app. Settings, translations, IPC for keybindings.</p>
+            <p class="plat">Omarchy (Arch Linux)</p>
+          </article>
+          <article class="surface">
+            <header><h3>CLI</h3><span class="badge badge-ok">Available</span></header>
+            <p><code>ls</code>, <code>show</code>, <code>doctor</code>, <code>diff</code>, <code>manage</code>, and JSON output for scripts.</p>
+            <p class="plat">Linux x86_64 · aarch64 <span class="mut">· macOS, Windows planned</span></p>
+          </article>
+          <article class="surface">
+            <header><h3>TUI</h3><span class="badge badge-ok">Available</span></header>
+            <p>The full panel in your terminal, with logos, mouse support, and the same keys.</p>
+            <p class="plat">Ships with the CLI</p>
+          </article>
+          <article class="surface">
+            <header><h3>Desktop app</h3><span class="badge badge-beta">Preview</span></header>
+            <p>Native GPU-rendered window for any desktop, built on GPUI.</p>
+            <p class="plat">Linux preview <span class="mut">· macOS, Windows planned</span></p>
+          </article>
+          <article class="surface is-muted">
+            <header><h3>macOS app</h3><span class="badge">Parked</span></header>
+            <p>The original SwiftUI app. Folded into the cross-platform desktop app.</p>
+            <p class="plat">macOS</p>
+          </article>
+          <article class="surface is-muted">
+            <header><h3>Raycast</h3><span class="badge">Parked</span></header>
+            <p>Search your skills and MCP servers from Raycast.</p>
+            <p class="plat">macOS</p>
+          </article>
+        </div>
+        <p class="after">Package managers (AUR, Homebrew, winget, cargo) are planned. Follow <a href="https://github.com/miguelcorderocollar/skills-mcp-visualizer/issues/70">the distribution plan</a>.</p>
+
+        <div class="code-block">
+          <button class="copy" type="button" data-copy="demo-cmd" aria-label="Copy demo commands">Copy</button>
+<pre id="demo-cmd"><code><span class="mut"># Try it without touching your setup: a synthetic demo machine</span>
+git clone https://github.com/miguelcorderocollar/skills-mcp-visualizer
+cd skills-mcp-visualizer &amp;&amp; cargo build --release
+PATH="$PWD/target/release:$PATH" sh tools/demo.sh tui</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── FAQ ───────────── -->
+    <section class="faq" id="faq" aria-labelledby="faq-h">
+      <div class="wrap narrow">
+        <p class="kicker">FAQ</p>
+        <h2 id="faq-h">Questions</h2>
+        <details>
+          <summary>Is it safe to run on my real machine?</summary>
+          <p>Yes. The scanner only reads files, never runs plugin or MCP code, never contacts MCP endpoints, and redacts secrets. Management actions are opt-in and show the exact command before anything changes.</p>
+        </details>
+        <details>
+          <summary>Do I need Omarchy?</summary>
+          <p>No. The CLI and TUI run on any Linux, and the desktop app is coming to macOS and Windows. The Omarchy plugin is the most polished way to use it.</p>
+        </details>
+        <details>
+          <summary>Does it send anything anywhere?</summary>
+          <p>No. There is no telemetry, and scanning never uses the network.</p>
+        </details>
+        <details>
+          <summary>How are the token counts estimated?</summary>
+          <p>From the length of each skill's always-loaded name and description, and of its full body when used. They are estimates, labelled as such.</p>
+        </details>
+        <details>
+          <summary>My client is missing.</summary>
+          <p>Clients are defined in one registry file. <a href="https://github.com/miguelcorderocollar/skills-mcp-visualizer/blob/main/CONTRIBUTING.md">Open an issue or a pull request</a> with where it keeps its skills and MCP config.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-inner">
+      <span><span class="spark">✦</span> Skills &amp; MCP Visualizer · Apache-2.0</span>
+      <span class="mut">An independent project, not affiliated with Omarchy or any AI client.</span>
+      <a href="https://github.com/miguelcorderocollar/skills-mcp-visualizer">Source on GitHub</a>
+    </div>
+  </footer>
+
+  <script src="main.js" defer></script>
+</body>
+</html>
