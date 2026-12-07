@@ -467,7 +467,8 @@ Item {
         }
         Field {
           id: clientsValue
-          label: detail.record && detail.record.client === "shared" ? "Read by" : "Client"
+          label: detail.record && (detail.record.client === "shared"
+            || (detail.record.clients || []).length > 1) ? "Read by" : "Client"
           value: detail.record
             ? (detail.record.client === "shared"
               ? "Every client that reads the shared ~/.agents folder"

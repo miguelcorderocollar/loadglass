@@ -566,7 +566,9 @@ QtObject {
     for (var p = 0; p < (value.plugins || []).length; p++) {
       var plugin = value.plugins[p]
       addRecord(result, "plugin", plugin, plugin.name, plugin.client, plugin.scope,
-        plugin.status, plugin.origin, "", "", plugin.path, plugin.summary)
+        plugin.status, plugin.origin, "", "", plugin.path, plugin.summary,
+        Array.isArray(plugin.compatibleClients) && plugin.compatibleClients.length > 0
+          ? plugin.compatibleClients : null)
       pluginIndex[String(plugin.id || "")] = result[result.length - 1]
     }
     for (var r = 0; r < result.length; r++) {
