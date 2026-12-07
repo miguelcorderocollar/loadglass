@@ -192,7 +192,17 @@ fn parse_workspace_clients(
 
 pub(crate) fn run_scan(args: ScanArgs) -> Result<(), String> {
     let snapshot = scan_for_cli(&args.common, &args.controls, args.progress)?;
-    if args.format == OutputFormat::Summary {
+    if let Some(target) = &args.save_baseline {
+        crate::diff::save_baseline(&snapshot, target.as_deref())?;
+        // `--output` still receives its own copy in the requested format.
+        if let Some(output) = args.output.as_deref() {
+            if args.format == OutputFormat::Summary {
+                write_summary(&snapshot, Some(output))?;
+            } else {
+                write_json(&snapshot, Some(output))?;
+            }
+        }
+    } else if args.format == OutputFormat::Summary {
         write_summary(&snapshot, args.output.as_deref())?;
     } else {
         write_json(&snapshot, args.output.as_deref())?;

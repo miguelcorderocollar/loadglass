@@ -26,6 +26,7 @@ macro_rules! out {
         }
     }};
 }
+pub(crate) use out;
 
 /// Owner groups in display order. Shared by `ls`, `show`, and `--json`.
 pub(crate) const GROUPS: [(&str, &str); 6] = [
@@ -53,40 +54,40 @@ pub(crate) fn group_of(control: Option<&ControlRecord>) -> &'static str {
     }
 }
 
-struct Style {
-    color: bool,
+pub(crate) struct Style {
+    pub(crate) color: bool,
 }
 
 impl Style {
-    fn detect() -> Self {
+    pub(crate) fn detect() -> Self {
         let color = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
         Self { color }
     }
-    fn paint(&self, code: &str, text: &str) -> String {
+    pub(crate) fn paint(&self, code: &str, text: &str) -> String {
         if self.color {
             format!("\x1b[{code}m{text}\x1b[0m")
         } else {
             text.to_owned()
         }
     }
-    fn bold(&self, text: &str) -> String {
+    pub(crate) fn bold(&self, text: &str) -> String {
         self.paint("1", text)
     }
-    fn dim(&self, text: &str) -> String {
+    pub(crate) fn dim(&self, text: &str) -> String {
         self.paint("2", text)
     }
-    fn accent(&self, text: &str) -> String {
+    pub(crate) fn accent(&self, text: &str) -> String {
         self.paint("36", text)
     }
-    fn warn(&self, text: &str) -> String {
+    pub(crate) fn warn(&self, text: &str) -> String {
         self.paint("33", text)
     }
-    fn error(&self, text: &str) -> String {
+    pub(crate) fn error(&self, text: &str) -> String {
         self.paint("31", text)
     }
 }
 
-fn width() -> usize {
+pub(crate) fn width() -> usize {
     std::env::var("COLUMNS")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -94,7 +95,7 @@ fn width() -> usize {
         .unwrap_or(100)
 }
 
-fn truncate(text: &str, max: usize) -> String {
+pub(crate) fn truncate(text: &str, max: usize) -> String {
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.chars().count() <= max {
         return text;
@@ -103,7 +104,7 @@ fn truncate(text: &str, max: usize) -> String {
     format!("{}…", cut.trim_end())
 }
 
-fn pad(text: &str, width: usize) -> String {
+pub(crate) fn pad(text: &str, width: usize) -> String {
     let len = text.chars().count();
     if len >= width {
         text.to_owned()
@@ -601,7 +602,7 @@ fn plugin_child_counts(snapshot: &InventorySnapshot) -> BTreeMap<&str, (usize, u
     counts
 }
 
-fn plural(count: usize, noun: &str) -> String {
+pub(crate) fn plural(count: usize, noun: &str) -> String {
     if count == 1 {
         format!("1 {noun}")
     } else {
