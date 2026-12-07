@@ -1,10 +1,10 @@
   ✦ Skills & MCP                                   Scanned 00:00 UTC · 0 shown
-  Skills 1    MCP 0    Plugins 0    Catalogs 0    Issues 0     Yours 0   All 0
+  Skills 1/2    MCP 0/1    Plugins 0/1    Catalogs 0    Issues 0/1
+  Yours 0   From plugins 0/1   All 0/1
   ⌕ deploy   Esc clears
 ────────────────────────────────────────────────────────────────────────────────
 
-  EVERYTHING   0 shown
-
+  EVERYTHING
 
 
 

@@ -91,9 +91,14 @@ fn list_and_detail_at_both_sizes() {
     assert!(text.contains("Skills 2"), "kind tab counts");
     assert!(text.contains("Yours 1"), "owner tab counts");
     assert!(
-        text.contains("2 active"),
-        "the counter counts active records"
+        !text.contains("2 active"),
+        "the active count is left out when everything shown is active"
     );
+    assert!(
+        !text.contains("EVERYTHING"),
+        "group headers already name the owner groups"
+    );
+    assert!(text.contains("INSTALLED BY YOU"));
     assert!(text.contains("OWNERSHIP"));
 
     let narrow = render(&app, NARROW);
@@ -117,7 +122,7 @@ fn one_line_per_record_with_badges_and_marks() {
         .lines()
         .find(|line| line.contains("● imagegen"))
         .expect("imagegen row");
-    assert!(imagegen.contains("2 copies ≠"), "{imagegen}");
+    assert!(imagegen.contains("×2 ≠"), "{imagegen}");
     assert!(
         imagegen.contains("imagegen  ~/.codex/skills"),
         "drifted copies lead with their folder: {imagegen}"
@@ -239,6 +244,12 @@ fn skills_cli_installs_show_manage_keys() {
         after.contains(&field_text("Manage", "u update  ·  D remove")),
         "{after}"
     );
+    let ordered = manage_keys(&row, &[("U", "unlink"), ("L", "link to client")])
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect::<Vec<_>>();
+    assert_eq!(ordered, ["L", "u", "U", "D"], "safe to destructive");
+    assert!(after.contains("Manage"), "{after}");
     assert_eq!(
         crate::manage::request(&row, crate::manage::ManageAction::Update).map(|r| r.args),
         Some(vec![
@@ -252,7 +263,7 @@ fn skills_cli_installs_show_manage_keys() {
     let help = HELP
         .iter()
         .flat_map(|(_, keys)| keys.iter())
-        .any(|(key, _)| *key == "u  D");
+        .any(|(key, _)| *key == "L  u  U  D");
     assert!(help, "help lists the manage keys");
 }
 
@@ -308,18 +319,35 @@ fn empty_search_says_where_matches_are() {
 fn scanning_state_shows_motion_and_the_step() {
     let mut app = App::new("definitely-not-installed-skills-cli".into(), None);
     app.home = fixture::HOME.into();
-    app.progress = "Step: skills · running — ~/.claude/skills".into();
+    app.progress = crate::app::progress_text(
+        &inventory_core::ProgressEvent {
+            phase: "scan".into(),
+            status: "present".into(),
+            path: Some(format!("{}/.claude/skills", fixture::HOME)),
+            message: Some("3/40".into()),
+            completed: Some(3),
+        },
+        &PathContext::new(fixture::HOME, &[]),
+    );
+    assert_eq!(app.progress, "Step 3 of 40 · ~/.claude/skills");
     let wide = render(&app, WIDE);
     assert_snapshot("scanning_160x45", &wide);
     let narrow = render(&app, NARROW);
     assert_snapshot("scanning_80x24", &narrow);
-    let text = screen(&narrow);
-    assert!(text.contains("⠋ Step: skills · running"), "{text}");
-    assert!(text.contains("Scanning your skills, MCP servers, and plugins…"));
-    assert!(text.contains("Esc cancel scan"));
+    for text in [screen(&wide), screen(&narrow)] {
+        assert_eq!(
+            text.matches("Step 3 of 40").count(),
+            1,
+            "the step is shown once: {text}"
+        );
+        assert!(text.contains("⠋ Scanning…"), "spinner in the title line");
+        assert!(text.contains("Scanning your skills, MCP servers, and plugins…"));
+        assert!(text.contains("Esc cancel scan"));
+        assert!(!text.contains("/home/tester"), "paths use ~");
+    }
     app.tick = 1;
     assert!(
-        screen(&render(&app, NARROW)).contains("⠙ Step"),
+        screen(&render(&app, NARROW)).contains("⠙ Scanning…"),
         "spinner advances"
     );
 }
@@ -356,7 +384,11 @@ fn footer_keeps_a_few_contextual_hints() {
     let hints = wide.trim().split("   ").count();
     assert!((6..=9).contains(&hints), "{hints} hints: {wide}");
     assert!(wide.contains("? help"));
-    assert!(wide.contains("a manage"), "{wide}");
+    assert!(wide.contains("a add skill"), "{wide}");
+    assert!(
+        !wide.contains("a manage"),
+        "a adds a skill, it does not manage"
+    );
     let narrow = plain(&footer_line(&app, Palette::ansi(), 80));
     assert!(narrow.chars().count() <= 80, "{narrow}");
     assert!(
@@ -420,7 +452,8 @@ fn mcp_detail_uses_plugin_wording_and_hides_secret_values() {
         field_text("Transport", "http"),
         field_text("Env keys", "GITHUB_TOKEN"),
         "A literal secret is written in this config".to_owned(),
-        field_text("Client", "Claude Code"),
+        "⚠ Secret".to_owned(),
+        field_text("Read by", "Claude Code"),
         "~/.claude/plugins/github/.mcp.json".to_owned(),
     ] {
         assert!(text.contains(&expected), "missing `{expected}` in:\n{text}");
@@ -451,7 +484,8 @@ fn skill_detail_shows_control_context_copies_and_provenance() {
     assert!(text.contains(&field_text("Installed by", "You")), "{text}");
     assert!(text.contains("LOCATIONS  ·  2 LINKS TO ONE FILE"));
     assert!(text.contains("~/.claude/skills/deploy/SKILL.md  link"));
-    assert!(text.contains(&field_text("Client", "Claude Code, Codex")));
+    assert!(text.contains(&field_text("Read by", "Claude Code, Codex")));
+    assert!(!text.contains("Client  "), "one label for readers");
     assert!(text.contains(&field_text(
         "Context",
         "~42 tokens always loaded · ~910 when used"
@@ -737,4 +771,116 @@ fn manage_keys_explain_when_the_row_offers_nothing() {
         app.pending_manage.take().map(|request| request.args),
         Some(["skills", "check"].map(String::from).to_vec())
     );
+}
+
+fn app_from(value: serde_json::Value, launch: Launch) -> App {
+    let mut app = App::with_launch("definitely-not-installed-skills-cli".into(), None, launch);
+    app.home = fixture::HOME.into();
+    app.apply_test_result(ScanResult {
+        snapshot: Some(serde_json::from_value(value).expect("snapshot decodes")),
+        warning: None,
+        error: None,
+    });
+    app
+}
+
+#[test]
+fn empty_states_name_the_filter_and_celebrate_no_issues() {
+    let mut app = app_with(Launch {
+        owner: Owner::All,
+        search: "imagegen".into(),
+        ..Launch::default()
+    });
+    app.filters.client = Some("claude".into());
+    app.rebuild_rows();
+    let text = screen(&render(&app, WIDE));
+    assert!(
+        text.contains("Nothing matches “imagegen” for Claude Code."),
+        "{text}"
+    );
+    assert!(text.contains("x clears filters"), "{text}");
+    assert!(
+        text.contains("Skills 0/2"),
+        "tabs count matches out of the total: {text}"
+    );
+
+    app.search.clear();
+    app.filters.client = Some("cursor".into());
+    app.rebuild_rows();
+    let text = screen(&render(&app, NARROW));
+    let expected = format!("Nothing here for {}.", client_label("cursor"));
+    assert!(text.contains(&expected), "{text}");
+
+    let mut value = fixture::snapshot_json("complete");
+    value["diagnostics"] = serde_json::json!([]);
+    let app = app_from(
+        value,
+        Launch {
+            page: Page::Diagnostics,
+            ..Launch::default()
+        },
+    );
+    let text = screen(&render(&app, WIDE));
+    assert!(text.contains("No issues"), "{text}");
+    assert!(
+        text.contains("The last scan parsed every config."),
+        "{text}"
+    );
+}
+
+#[test]
+fn rows_keep_state_warning_and_copies_apart() {
+    let app = app_with(Launch {
+        page: Page::Mcps,
+        owner: Owner::All,
+        ..Launch::default()
+    });
+    let text = screen(&render(&app, WIDE));
+    let github = text
+        .lines()
+        .find(|line| line.contains("○ github"))
+        .expect("github row");
+    assert!(
+        github.contains("disabled  ⚠ secret"),
+        "state and warning are separate columns: {github}"
+    );
+
+    let app = app_with(Launch {
+        owner: Owner::Inactive,
+        ..Launch::default()
+    });
+    let text = screen(&render(&app, WIDE));
+    let stale = text
+        .lines()
+        .find(|line| line.contains("◌ stale"))
+        .expect("stale row");
+    let row_part = stale.split('│').next().unwrap_or_default();
+    assert!(
+        !row_part.contains("inactive"),
+        "the Inactive tab already says it: {stale}"
+    );
+}
+
+#[test]
+fn mcp_commands_show_the_home_as_tilde() {
+    let mut value = fixture::snapshot_json("complete");
+    value["mcps"][0]["transport"] = serde_json::json!("stdio");
+    value["mcps"][0]["endpoint"] = serde_json::json!(format!(
+        "{0}/bin/gh-mcp --config {0}/.config/gh.json",
+        fixture::HOME
+    ));
+    let app = app_from(
+        value,
+        Launch {
+            page: Page::Mcps,
+            owner: Owner::All,
+            ..Launch::default()
+        },
+    );
+    let text = screen(&render(&app, WIDE));
+    assert!(
+        text.contains("~/bin/gh-mcp --config ~/.config/gh.json"),
+        "{text}"
+    );
+    assert!(!text.contains(fixture::HOME), "{text}");
 }

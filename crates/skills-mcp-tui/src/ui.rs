@@ -34,6 +34,7 @@ const PAD: u16 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tone {
+    Text,
     Warn,
     Error,
     Muted,
@@ -41,6 +42,7 @@ enum Tone {
 
 fn tone(p: Palette, tone: Tone) -> Style {
     match tone {
+        Tone::Text => p.text(),
         Tone::Warn => p.warn(),
         Tone::Error => p.error(),
         Tone::Muted => p.muted(),
@@ -305,7 +307,11 @@ fn header_lines(app: &App, p: Palette, width: usize) -> Vec<Line<'static>> {
             p.muted(),
         ));
     }
-    let mut lines = vec![spread(title, status_spans(app, p), width)];
+    let mut status = status_spans(app, p, false);
+    if width_of(&title) + width_of(&status) + 2 > width {
+        status = status_spans(app, p, true);
+    }
+    let mut lines = vec![spread(title, status, width)];
 
     let kinds = kind_tabs(app, p);
     let owners = owner_tabs(app, p);
@@ -321,12 +327,27 @@ fn header_lines(app: &App, p: Palette, width: usize) -> Vec<Line<'static>> {
     lines
 }
 
-fn status_spans(app: &App, p: Palette) -> Vec<Span<'static>> {
+/// Whether the scan step is shown in the middle of the screen (first scan,
+/// nothing to list yet); the header and inspector then show only a spinner.
+fn scan_in_centre(app: &App) -> bool {
+    app.status == AppStatus::Scanning && app.records.is_empty()
+}
+
+/// Right side of the title line: scan status, then what the list shows.
+/// `compact` leaves out the context estimate on narrow terminals.
+fn status_spans(app: &App, p: Palette, compact: bool) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
     match app.status {
         AppStatus::Scanning => {
             spans.push(Span::styled(format!("{} ", app.spinner()), p.accent()));
-            spans.push(Span::styled(app.progress.clone(), p.text()));
+            if scan_in_centre(app) {
+                spans.push(Span::styled("Scanning…", p.text()));
+            } else {
+                spans.push(Span::styled(
+                    format!("Rescanning · {}", app.progress),
+                    p.text(),
+                ));
+            }
             return spans;
         }
         AppStatus::Empty => {
@@ -345,19 +366,28 @@ fn status_spans(app: &App, p: Palette) -> Vec<Span<'static>> {
             spans.push(Span::styled(" · showing previous · ", p.muted()));
         }
         let time = scan_time(&snapshot.scan.completed_at, app.utc_offset);
-        spans.push(Span::styled(
-            format!(
-                "{} · {} shown{}",
-                if time.is_empty() {
-                    "Scanned".to_owned()
-                } else {
-                    format!("Scanned {time}")
-                },
-                app.visible_rows.len(),
-                app.context_summary()
-            ),
-            p.muted(),
-        ));
+        let shown = app.visible_rows.len();
+        let mut text = if time.is_empty() {
+            "Scanned".to_owned()
+        } else {
+            format!("Scanned {time}")
+        };
+        text.push_str(&format!(" · {shown} shown"));
+        // What is actually in effect, when that is not simply everything.
+        if app.page.has_owners() && shown > 0 {
+            let active = app.active_count();
+            match app.filters.client.as_deref() {
+                Some(client) => {
+                    text.push_str(&format!(" · {active} loaded by {}", client_label(client)));
+                }
+                None if active != shown => text.push_str(&format!(" · {active} active")),
+                None => {}
+            }
+        }
+        if !compact {
+            text.push_str(&app.context_summary());
+        }
+        spans.push(Span::styled(text, p.muted()));
         if snapshot.scan.status == "partial" {
             spans.push(Span::styled(" · some sources had issues", p.warn()));
         }
@@ -368,9 +398,19 @@ fn status_spans(app: &App, p: Palette) -> Vec<Span<'static>> {
     spans
 }
 
+/// Tab count: matches, or `matches/total` while a search or facet hides
+/// some records.
+fn tab_count(count: usize, total: usize, filtering: bool) -> String {
+    if filtering && count != total {
+        format!("{count}/{total}")
+    } else {
+        count.to_string()
+    }
+}
+
 /// A text tab like the plugin's: bold with an accent underline when active,
 /// the count dimmed.
-fn tab(label: &str, count: usize, selected: bool, dim: bool, p: Palette) -> Vec<Span<'static>> {
+fn tab(label: &str, count: String, selected: bool, dim: bool, p: Palette) -> Vec<Span<'static>> {
     let style = if selected {
         let style = p.text().add_modifier(Modifier::BOLD | Modifier::UNDERLINED);
         match p.accent().fg {
@@ -392,25 +432,38 @@ fn tab(label: &str, count: usize, selected: bool, dim: bool, p: Palette) -> Vec<
 }
 
 fn kind_tabs(app: &App, p: Palette) -> Vec<Span<'static>> {
+    let filtering = app.is_filtering();
+    let totals = app.kind_totals();
     let mut spans = Vec::new();
     for (index, (page, count)) in app.kind_counts().into_iter().enumerate() {
         if index > 0 {
             spans.push(Span::raw("    "));
         }
-        spans.extend(tab(page.label(), count, page == app.page, count == 0, p));
+        let total = totals.get(index).map_or(count, |(_, total)| *total);
+        spans.extend(tab(
+            page.label(),
+            tab_count(count, total, filtering),
+            page == app.page,
+            count == 0,
+            p,
+        ));
     }
     spans
 }
 
 /// Owner tabs: empty groups are hidden except Yours, All and the current one,
-/// like the plugin.
+/// like the plugin. A group stays visible while a search hides its records,
+/// so the tabs do not jump while typing.
 fn owner_tabs(app: &App, p: Palette) -> Vec<Span<'static>> {
     if !app.page.has_owners() {
         return Vec::new();
     }
+    let filtering = app.is_filtering();
+    let totals = app.owner_totals();
     let mut spans = Vec::new();
-    for (owner, count) in app.owner_counts() {
-        let shown = count > 0 || matches!(owner, Owner::Mine | Owner::All) || owner == app.owner;
+    for (index, (owner, count)) in app.owner_counts().into_iter().enumerate() {
+        let total = totals.get(index).map_or(count, |(_, total)| *total);
+        let shown = total > 0 || matches!(owner, Owner::Mine | Owner::All) || owner == app.owner;
         if !shown {
             continue;
         }
@@ -419,9 +472,9 @@ fn owner_tabs(app: &App, p: Palette) -> Vec<Span<'static>> {
         }
         spans.extend(tab(
             owner.label(),
-            count,
+            tab_count(count, total, filtering),
             owner == app.owner,
-            owner == Owner::Inactive,
+            owner == Owner::Inactive || count == 0,
             p,
         ));
     }
@@ -459,7 +512,7 @@ fn notice_spans(app: &App, p: Palette) -> Vec<Span<'static>> {
         } else {
             p.warn()
         };
-        spans.push(Span::styled(message.clone(), style));
+        spans.push(Span::styled(app.paths.text(message), style));
         spans.push(Span::raw("   "));
     }
     let filters = &app.filters;
@@ -504,30 +557,23 @@ fn draw_inventory(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
     }
 }
 
-fn list_title(app: &App, p: Palette) -> Line<'static> {
+/// Heading above the list, or `None` when the section headers already name
+/// the owner groups (the All tab). Counts live in the title line.
+fn list_title(app: &App, p: Palette) -> Option<Line<'static>> {
+    let sectioned =
+        app.owner == Owner::All && app.visible_rows.iter().any(|row| !row.section.is_empty());
+    if sectioned {
+        return None;
+    }
     let heading = if app.page.is_kind() && app.page.has_owners() {
         app.owner.title()
     } else {
         app.page.label()
     };
-    let mut spans = vec![
-        Span::styled(
-            heading.to_uppercase(),
-            p.muted().add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(format!("   {} shown", app.visible_rows.len()), p.muted()),
-    ];
-    if app.page.has_owners() && !app.visible_rows.is_empty() {
-        let active = app.active_count();
-        spans.push(Span::styled(
-            match app.filters.client.as_deref() {
-                Some(client) => format!(" · {active} loaded by {}", client_label(client)),
-                None => format!(" · {active} active"),
-            },
-            p.muted(),
-        ));
-    }
-    Line::from(spans)
+    Some(Line::from(Span::styled(
+        heading.to_uppercase(),
+        p.muted().add_modifier(Modifier::BOLD),
+    )))
 }
 
 /// One rendered list line; `row` is the index of the record it belongs to.
@@ -547,17 +593,22 @@ fn draw_list(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
     if content.height < 3 || content.width < 10 {
         return;
     }
-    frame.render_widget(
-        Paragraph::new(list_title(app, p)),
-        Rect {
-            height: 1,
-            ..content
-        },
-    );
-    let body = Rect {
-        y: content.y + 2,
-        height: content.height.saturating_sub(2),
-        ..content
+    let body = match list_title(app, p) {
+        Some(title) => {
+            frame.render_widget(
+                Paragraph::new(title),
+                Rect {
+                    height: 1,
+                    ..content
+                },
+            );
+            Rect {
+                y: content.y + 2,
+                height: content.height.saturating_sub(2),
+                ..content
+            }
+        }
+        None => content,
     };
     if app.visible_rows.is_empty() {
         draw_empty_state(frame, body, app, p);
@@ -618,19 +669,26 @@ fn list_lines(app: &App, p: Palette, width: usize) -> Vec<ListLine> {
     let badges = app
         .visible_rows
         .iter()
-        .map(|row| badge(row, app.effective_of(row)))
+        .map(|row| badges(row, app.effective_of(row), app.owner))
         .collect::<Vec<_>>();
     let marks = app
         .visible_rows
         .iter()
         .map(client_marks)
         .collect::<Vec<_>>();
-    let badge_width = badges
-        .iter()
-        .flatten()
-        .map(|(text, _)| text.chars().count())
-        .max()
-        .unwrap_or(0);
+    let column = |pick: fn(&Badges) -> &Option<(String, Tone)>| {
+        badges
+            .iter()
+            .filter_map(|badges| pick(badges).as_ref())
+            .map(|(text, _)| text.chars().count())
+            .max()
+            .unwrap_or(0)
+    };
+    let badge_widths = [
+        column(|b| &b.state),
+        column(|b| &b.warning),
+        column(|b| &b.copies),
+    ];
     let marks_width = marks.iter().map(|m| chips_width(m)).max().unwrap_or(0);
     let show_summary = width >= 60;
     let mut lines = Vec::new();
@@ -656,12 +714,12 @@ fn list_lines(app: &App, p: Palette, width: usize) -> Vec<ListLine> {
             line: row_line(
                 row,
                 app.effective_of(row),
-                badges[index].as_ref(),
+                &badges[index],
                 &marks[index],
                 &RowLayout {
                     width,
                     copy_root: drifted(row).then(|| app.paths.copy_root(&row.path)),
-                    badge_width,
+                    badge_widths,
                     marks_width,
                 },
                 selected,
@@ -689,7 +747,8 @@ struct RowLayout {
     width: usize,
     /// Folder of a copy whose content differs from same-named copies.
     copy_root: Option<String>,
-    badge_width: usize,
+    /// Widths of the state, warning, and copies columns (0 = no column).
+    badge_widths: [usize; 3],
     marks_width: usize,
 }
 
@@ -698,7 +757,7 @@ struct RowLayout {
 fn row_line(
     row: &Row,
     effective: Option<&Effective>,
-    badge: Option<&(String, Tone)>,
+    badges: &Badges,
     marks: &[(String, String)],
     layout: &RowLayout,
     selected: bool,
@@ -717,12 +776,19 @@ fn row_line(
         &row.name
     };
     let mut right = Vec::new();
-    if layout.badge_width > 0 {
-        let (text, badge_tone) = badge.cloned().unwrap_or((String::new(), Tone::Muted));
-        right.push(Span::styled(
-            format!("{text:>width$}", width = layout.badge_width),
-            tone(p, badge_tone),
-        ));
+    for (column, badge) in [&badges.state, &badges.warning, &badges.copies]
+        .into_iter()
+        .enumerate()
+    {
+        let width = layout.badge_widths[column];
+        if width == 0 {
+            continue;
+        }
+        if !right.is_empty() {
+            right.push(Span::raw("  "));
+        }
+        let (text, badge_tone) = badge.clone().unwrap_or((String::new(), Tone::Muted));
+        right.push(Span::styled(format!("{text:>width$}"), tone(p, badge_tone)));
     }
     if layout.marks_width > 0 {
         right.push(Span::raw("  "));
@@ -767,19 +833,31 @@ fn state_mark(row: &Row, effective: Option<&Effective>, p: Palette) -> (&'static
     }
     match effective.map(|e| e.status) {
         Some("shadowed") | Some("inactive") => return ("◌", p.muted()),
-        Some("disabled") => return ("○", p.warn()),
+        Some("disabled") => return ("○", p.text()),
         _ => {}
     }
     match row.state.as_str() {
-        "disabled" => ("○", p.warn()),
+        "disabled" => ("○", p.text()),
         "inactive" => ("◌", p.muted()),
         _ => ("●", p.accent()),
     }
 }
 
-/// Short trailing badge, as in the plugin list: the state only when it is
-/// not the normal active state, then drift, mounts, and copies.
-fn badge(row: &Row, effective: Option<&Effective>) -> Option<(String, Tone)> {
+/// Trailing columns of a row, as in the plugin list (shared glossary):
+/// the state word when it is not the normal loaded state, a warning glyph
+/// and word, and the copies notation.
+#[derive(Debug, Default)]
+struct Badges {
+    state: Option<(String, Tone)>,
+    warning: Option<(String, Tone)>,
+    copies: Option<(String, Tone)>,
+}
+
+/// State word (`disabled`, `inactive`, `not loaded`, `shadowed`; nothing
+/// when loaded or when the owner tab already says it), `⚠ secret`, and
+/// `×N` / `×N ≠`.
+fn badges(row: &Row, effective: Option<&Effective>, owner: Owner) -> Badges {
+    let mut badges = Badges::default();
     match row.kind.as_str() {
         "diagnostic" => {
             let tone = if row.status == "error" {
@@ -787,43 +865,46 @@ fn badge(row: &Row, effective: Option<&Effective>) -> Option<(String, Tone)> {
             } else {
                 Tone::Warn
             };
-            return Some((row.status.clone(), tone));
+            badges.state = Some((row.status.clone(), tone));
+            return badges;
         }
-        "client" | "workspace" => return Some((row.status.clone(), Tone::Muted)),
+        "client" | "workspace" => {
+            badges.state = Some((row.status.clone(), Tone::Muted));
+            return badges;
+        }
         "source" | "marketplace" => {
             let quiet = matches!(
                 row.status.as_str(),
                 "" | "available" | "configured" | "present" | "found" | "complete"
             );
-            return (!quiet).then(|| (row.status.clone(), Tone::Muted));
+            badges.state = (!quiet).then(|| (row.status.clone(), Tone::Muted));
+            return badges;
         }
         _ => {}
     }
-    match effective.map(|e| e.status) {
-        Some("shadowed") => return Some(("shadowed".into(), Tone::Muted)),
-        Some("inactive") => return Some(("not loaded".into(), Tone::Muted)),
-        Some("disabled") => return Some(("disabled".into(), Tone::Warn)),
-        _ => {}
-    }
-    if row.state == "disabled" {
-        return Some(("disabled".into(), Tone::Warn));
-    }
-    if row.state == "inactive" {
-        return Some(("inactive".into(), Tone::Muted));
-    }
+    badges.state = match effective.map(|e| e.status) {
+        Some("shadowed") => Some(("shadowed".into(), Tone::Muted)),
+        Some("inactive") => Some(("not loaded".into(), Tone::Muted)),
+        Some("disabled") => Some(("disabled".into(), Tone::Text)),
+        _ if row.state == "disabled" => Some(("disabled".into(), Tone::Text)),
+        _ if row.state == "inactive" && owner != Owner::Inactive => {
+            Some(("inactive".into(), Tone::Muted))
+        }
+        _ => None,
+    };
     if row.has_secret_risk {
-        return Some(("secret".into(), Tone::Warn));
+        badges.warning = Some(("⚠ secret".into(), Tone::Warn));
     }
-    if drifted(row) {
-        return Some((format!("{} copies ≠", row.copy_count), Tone::Warn));
-    }
-    if row.locations.len() > 1 {
-        return Some((format!("×{}", row.locations.len()), Tone::Muted));
-    }
-    if row.copy_count > 1 {
-        return Some((format!("{} copies", row.copy_count), Tone::Muted));
-    }
-    None
+    badges.copies = if drifted(row) {
+        Some((format!("×{} ≠", row.copy_count), Tone::Warn))
+    } else if row.locations.len() > 1 {
+        Some((format!("×{}", row.locations.len()), Tone::Muted))
+    } else if row.copy_count > 1 {
+        Some((format!("×{}", row.copy_count), Tone::Muted))
+    } else {
+        None
+    };
+    badges
 }
 
 /// Client monograms with the client id they stand for, deduplicated; at
@@ -892,8 +973,9 @@ fn drifted(row: &Row) -> bool {
 
 /// Dim second line of the selected row, like the plugin's subtitle.
 fn subtitle(row: &Row, paths: &PathContext) -> String {
+    let endpoint = paths.text(&row.endpoint);
     let text = match row.kind.as_str() {
-        "mcp" => [row.transport.as_str(), row.endpoint.as_str()]
+        "mcp" => [row.transport.as_str(), endpoint.as_str()]
             .into_iter()
             .filter(|v| !v.is_empty())
             .collect::<Vec<_>>()
@@ -911,6 +993,7 @@ fn subtitle(row: &Row, paths: &PathContext) -> String {
         }
         _ => row.summary.clone(),
     };
+    let text = paths.text(&text);
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.is_empty() && !row.path.is_empty() {
         paths.display(&row.path)
@@ -942,19 +1025,36 @@ fn draw_empty_state(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
                 app.message.as_deref().unwrap_or("")
             ),
         )
-    } else if !query.is_empty() {
+    } else if !query.is_empty() || app.filters.active_count() > 0 {
+        // Name what narrows the list so an empty result is never a mystery.
+        let facets = app.filter_phrase();
+        let headline = match (query.is_empty(), facets.is_empty()) {
+            (false, true) => format!("Nothing matches “{query}”."),
+            (false, false) => format!("Nothing matches “{query}” {facets}."),
+            (true, _) => format!("Nothing here {facets}."),
+        };
         let elsewhere = app.search_elsewhere();
+        let mut hint = String::new();
+        if !elsewhere.is_empty() {
+            hint.push_str(&format!(
+                "Found elsewhere: {elsewhere}.\nPress ←→ to switch kind or o to switch owner group.\n"
+            ));
+        }
+        hint.push_str(match (query.is_empty(), facets.is_empty()) {
+            (false, true) if elsewhere.is_empty() => {
+                "Press Esc to clear the search, or o to look in other owner groups."
+            }
+            (false, true) => "",
+            (false, false) => "x clears filters · Esc clears the search",
+            (true, _) => "x clears filters",
+        });
+        ("∅".to_owned(), p.accent(), headline, hint)
+    } else if app.page == Page::Diagnostics && has_records {
         (
-            "∅".to_owned(),
+            "✓".to_owned(),
             p.accent(),
-            format!("Nothing matches “{query}”."),
-            if elsewhere.is_empty() {
-                "Press Esc to clear the search, or o to look in other owner groups.".to_owned()
-            } else {
-                format!(
-                    "Found elsewhere: {elsewhere}.\nPress ←→ to switch kind or o to switch owner group."
-                )
-            },
+            "No issues".to_owned(),
+            "The last scan parsed every config.".to_owned(),
         )
     } else {
         (
@@ -1018,13 +1118,11 @@ fn draw_detail(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette, full: b
         };
         detail_lines(row, &app.paths, effective, &related, p, width)
     } else if app.status == AppStatus::Scanning {
-        vec![
-            Line::from(vec![
-                Span::styled(format!("{} ", app.spinner()), p.accent()),
-                Span::styled("Scanning inventory", p.text()),
-            ]),
-            Line::from(Span::styled(app.progress.clone(), p.muted())),
-        ]
+        // The step is shown once, in the list or the title line.
+        vec![Line::from(vec![
+            Span::styled(format!("{} ", app.spinner()), p.accent()),
+            Span::styled("Scanning…", p.muted()),
+        ])]
     } else {
         wrap(
             "Select a record to see who installed it and how to turn it off.",
@@ -1157,7 +1255,7 @@ pub(crate) fn detail_lines(
     ];
     if !row.summary.is_empty() {
         lines.push(Line::from(""));
-        push_wrapped(&mut lines, &row.summary, p.text(), width);
+        push_wrapped(&mut lines, &paths.text(&row.summary), p.text(), width);
     }
     if row.kind == "diagnostic" {
         lines.extend(section("Issue", p));
@@ -1168,7 +1266,13 @@ pub(crate) fn detail_lines(
         };
         lines.extend(field_lines("Severity", &row.status, style, p, width));
         if !row.recovery.is_empty() {
-            lines.extend(field_lines("Fix", &row.recovery, p.text(), p, width));
+            lines.extend(field_lines(
+                "Fix",
+                &paths.text(&row.recovery),
+                p.text(),
+                p,
+                width,
+            ));
         }
     }
     lines.extend(section("Details", p));
@@ -1210,7 +1314,7 @@ fn owned_detail_lines(
 ) -> Vec<Line<'static>> {
     let state = state_label(&row.state);
     let state_style = match row.state.as_str() {
-        "disabled" => p.warn(),
+        "disabled" => p.text(),
         "inactive" => p.muted(),
         _ => p.accent(),
     };
@@ -1236,7 +1340,7 @@ fn owned_detail_lines(
     ];
     if row.kind != "mcp" && !row.summary.is_empty() {
         lines.push(Line::from(""));
-        push_wrapped(&mut lines, &row.summary, p.text(), width);
+        push_wrapped(&mut lines, &paths.text(&row.summary), p.text(), width);
     }
 
     lines.extend(section("Ownership", p));
@@ -1281,10 +1385,7 @@ fn owned_detail_lines(
                 Span::styled(" jumps there", p.muted()),
             ]));
         }
-        let keys = manage::row_keys(row)
-            .into_iter()
-            .chain(related.keys.iter().copied())
-            .collect::<Vec<_>>();
+        let keys = manage_keys(row, &related.keys);
         if !keys.is_empty() {
             let mut spans = vec![Span::styled(
                 format!("{:<LABEL_WIDTH$}", "Manage"),
@@ -1301,7 +1402,7 @@ fn owned_detail_lines(
         }
         if let Some(how) = control.how.as_deref() {
             lines.push(Line::from(""));
-            lines.extend(card_lines(how, p, width));
+            lines.extend(card_lines(&paths.text(how), p, width));
         }
     } else {
         lines.extend(field_lines("State", state, state_style, p, width));
@@ -1316,9 +1417,10 @@ fn owned_detail_lines(
 
     if row.kind == "mcp" {
         lines.extend(section("Connection", p));
+        let endpoint = paths.text(&row.endpoint);
         for (label, value) in [
             ("Transport", row.transport.as_str()),
-            ("Endpoint", row.endpoint.as_str()),
+            ("Endpoint", endpoint.as_str()),
         ] {
             if !value.is_empty() {
                 lines.extend(field_lines(label, value, p.text(), p, width));
@@ -1334,7 +1436,7 @@ fn owned_detail_lines(
             ));
         }
         if row.has_secret_risk {
-            lines.extend(field_lines("Warning", SECRET_WARNING, p.warn(), p, width));
+            lines.extend(field_lines("⚠ Secret", SECRET_WARNING, p.warn(), p, width));
         }
     }
 
@@ -1342,10 +1444,10 @@ fn owned_detail_lines(
     if let Some((client, outcome)) = effective {
         let (text, style) = match outcome {
             Some(outcome) => (
-                outcome.sentence(),
+                paths.text(&outcome.sentence()),
                 match outcome.status {
                     "effective" => p.accent(),
-                    "disabled" => p.warn(),
+                    "disabled" => p.text(),
                     _ => p.muted(),
                 },
             ),
@@ -1359,16 +1461,31 @@ fn owned_detail_lines(
             width,
         ));
     }
-    let clients = row
+    // Installed readers, always labelled "Read by" (shared glossary), then
+    // the clients it was placed for that are not installed.
+    let readers = row
         .clients
         .iter()
         .chain(&row.compatible)
-        .filter(|client| !client.is_empty() && *client != "shared" && *client != "omarchy")
+        .filter(|client| {
+            !client.is_empty()
+                && *client != "shared"
+                && *client != "omarchy"
+                && !row.absent.contains(client)
+        })
         .map(|client| client_label(client))
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>()
         .join(", ");
+    let readers = if !readers.is_empty() {
+        readers
+    } else if !row.absent.is_empty() {
+        "No installed client".to_owned()
+    } else {
+        "Every client that reads the shared ~/.agents folder".to_owned()
+    };
+    lines.extend(field_lines("Read by", &readers, p.text(), p, width));
     if !row.absent.is_empty() {
         let absent = row
             .absent
@@ -1380,31 +1497,6 @@ fn owned_detail_lines(
             "Placed for",
             &format!("{absent} (not installed)"),
             p.muted(),
-            p,
-            width,
-        ));
-    }
-    if row.client == "shared" {
-        lines.extend(field_lines(
-            "Read by",
-            if clients.is_empty() {
-                "Every client that reads the shared ~/.agents folder"
-            } else {
-                &clients
-            },
-            p.text(),
-            p,
-            width,
-        ));
-    } else {
-        lines.extend(field_lines(
-            "Client",
-            if clients.is_empty() {
-                "Shared"
-            } else {
-                &clients
-            },
-            p.text(),
             p,
             width,
         ));
@@ -1556,6 +1648,27 @@ fn owned_detail_lines(
     lines
 }
 
+/// Manage keys for a record, safe to destructive: link, update, unlink,
+/// remove.
+fn manage_keys(
+    row: &Row,
+    snapshot_keys: &[(&'static str, &'static str)],
+) -> Vec<(&'static str, &'static str)> {
+    let mut keys = manage::row_keys(row)
+        .into_iter()
+        .chain(snapshot_keys.iter().copied())
+        .collect::<Vec<_>>();
+    let rank = |key: &str| match key {
+        "L" => 0,
+        "u" => 1,
+        "U" => 2,
+        "D" => 3,
+        _ => 4,
+    };
+    keys.sort_by_key(|(key, _)| rank(key));
+    keys
+}
+
 pub(crate) const SECRET_WARNING: &str = "A literal secret is written in this config (value hidden). Move it to an environment variable.";
 
 // ------------------------------------------------------------------ overview
@@ -1693,7 +1806,6 @@ fn draw_overview(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
 
 fn footer_line(app: &App, p: Palette, width: usize) -> Line<'static> {
     let narrow = width + (PAD as usize * 2) < SPLIT_WIDTH as usize;
-    let mut manage_keys: Vec<&str>;
     let manage_hint: String;
     let mut hints: Vec<(&str, &str)> = Vec::new();
     if app.form.is_some() {
@@ -1743,21 +1855,25 @@ fn footer_line(app: &App, p: Palette, width: usize) -> Line<'static> {
                 hints.push(("p", "plugin"));
             }
             hints.push(("g", "views"));
-            // One hint for every manage key the selection offers, plus `a`
-            // install; `?` lists the rest (M, K, A).
-            manage_keys = app
+            // The selection's manage keys in one hint (safe to destructive),
+            // then the add key for this kind; `?` lists the rest (K, A).
+            let keys = app
                 .selected_row()
-                .map(|row| {
-                    manage::row_keys(row)
-                        .into_iter()
-                        .chain(app.snapshot_keys(row))
-                        .map(|(key, _)| key)
-                        .collect::<Vec<_>>()
-                })
+                .map(|row| manage_keys(row, &app.snapshot_keys(row)))
                 .unwrap_or_default();
-            manage_keys.push("a");
-            manage_hint = manage_keys.join(" ");
-            hints.push((manage_hint.as_str(), "manage"));
+            if !keys.is_empty() {
+                manage_hint = keys
+                    .iter()
+                    .map(|(key, _)| *key)
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                hints.push((manage_hint.as_str(), "manage"));
+            }
+            if app.page == Page::Mcps {
+                hints.push(("M", "add MCP"));
+            } else {
+                hints.push(("a", "add skill"));
+            }
         }
         hints.push(("?", "help"));
         hints.push(("q", "quit"));
@@ -1796,7 +1912,7 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
             ("1 – 5", "Jump to a kind"),
             (
                 "o  I",
-                "Next / previous owner group (Yours, Plugins, Built-in…)",
+                "Next / previous owner group (Yours, From plugins, Built-in…)",
             ),
             ("Enter", "Open the inspector (narrow terminals)"),
             ("p", "Jump from a skill or MCP server to its plugin"),
@@ -1820,13 +1936,10 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
     (
         "Act",
         &[
+            ("a  M", "Add skill; add MCP"),
             (
-                "u  D",
-                "Update / remove a skills-CLI skill; D removes an MCP you added",
-            ),
-            (
-                "L U a M",
-                "Link / unlink a skill; install a skill; add an MCP server",
+                "L  u  U  D",
+                "Link, update, unlink, remove; D also removes an MCP you added",
             ),
             (
                 "K  A",

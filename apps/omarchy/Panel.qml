@@ -25,7 +25,8 @@ Panel {
   property alias selectedIndex: browseState.selectedIndex
   property bool windowRuleReady: false
   property bool pendingOpen: false
-  property string pendingSearch: ""
+  // null keeps the current value; a string (even "") replaces it.
+  property var pendingSearch: null
   property alias evidenceModeOverride: browseState.evidenceMode
   readonly property string actionStatus: pathActions.status
   readonly property bool actionStatusError: pathActions.statusError
@@ -172,6 +173,7 @@ Panel {
   readonly property var kindCounts: inventoryModel.kindCounts
   readonly property var ownerCounts: inventoryModel.ownerCounts
   readonly property string searchElsewhere: inventoryModel.searchElsewhere
+  readonly property int hiddenByFilters: inventoryModel.hiddenByFilters
   readonly property int mineCount: inventoryModel.mineCount
   function ownerSentence(record) { return inventoryModel.ownerSentence(record) }
   function stateLabel(state) { return inventoryModel.stateLabel(state) }
@@ -376,13 +378,15 @@ Panel {
   // "owner": "mine|plugin|harness|distro|unknown|inactive|all"}. Unknown values are ignored.
   property string pendingKind: ""
   property string pendingOwner: ""
-  property string pendingClient: ""
+  property var pendingClient: null
 
   function open(payloadJson) {
-    var requestedSearch = ""
+    // A key left out of the payload keeps what the user had; an explicit
+    // empty string clears it, so `{"search": ""}` resets the search.
+    var requestedSearch = null
     root.pendingKind = ""
     root.pendingOwner = ""
-    root.pendingClient = ""
+    root.pendingClient = null
     if (payloadJson) {
       try {
         var payload = JSON.parse(String(payloadJson))
@@ -393,7 +397,7 @@ Panel {
         if (payload && typeof payload.owner === "string"
             && root.ownerTabs.some(function(tab) { return tab.id === payload.owner }))
           root.pendingOwner = payload.owner
-        if (payload && typeof payload.client === "string" && /^[a-z0-9-]{1,40}$/.test(payload.client))
+        if (payload && typeof payload.client === "string" && /^[a-z0-9-]{0,40}$/.test(payload.client))
           root.pendingClient = payload.client
       } catch (error) { /* Ignore malformed summon payloads. */ }
     }
@@ -410,13 +414,14 @@ Panel {
     root.restoreBrowseStateIfNeeded()
     if (root.pendingKind !== "") root.setKind(root.pendingKind)
     if (root.pendingOwner !== "") root.setOwner(root.pendingOwner)
-    if (root.pendingClient !== "") {
+    if (root.pendingClient !== null) {
       root.clientFilter = root.pendingClient
       inventoryModel.rebuildVisibleRecords()
     }
+    root.pendingClient = null
     root.pendingKind = ""
     root.pendingOwner = ""
-    if (requestedSearch !== "") {
+    if (requestedSearch !== null && requestedSearch !== undefined) {
       root.searchText = requestedSearch
       root.touchBrowseState()
     }
@@ -461,6 +466,7 @@ Panel {
   property string addSheetMode: "skill"
 
   function linkTargets(record) { return inventoryModel.linkTargets(record) }
+  function readersOf(record) { return inventoryModel.readersOf(record) }
 
   function displayPath(path) {
     var value = String(path || "")
@@ -619,9 +625,12 @@ Panel {
     repeat: false
     onTriggered: {
       if (root.opened && root.presentation === "window" && root.hyprlandAvailable)
-        // Hyprland 0.55+ uses the Lua dispatcher form. The call is scoped to
-        // the newly focused FloatingWindow and keeps the user-reserved area.
-        Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.window.center()"])
+        // Hyprland 0.55+ uses the Lua dispatcher form. Target the window by
+        // title rather than focus: when another window still holds focus as
+        // the timer fires, a bare center() would move that window instead and
+        // leave this one partly off-screen.
+        Quickshell.execDetached(["hyprctl", "dispatch",
+          "hl.dsp.window.center({ window = hl.get_window('title:^Skills & MCP Visualizer$') })"])
     }
   }
 

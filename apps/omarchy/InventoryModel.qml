@@ -34,7 +34,7 @@ QtObject {
   ]
   readonly property var ownerTabs: [
     { id: "mine", label: "Yours", title: "Installed by you" },
-    { id: "plugin", label: "Plugins", title: "From plugins" },
+    { id: "plugin", label: "From plugins", title: "From plugins" },
     { id: "harness", label: "Built-in", title: "Built into clients" },
     { id: "distro", label: "Distro", title: "From your distro" },
     { id: "unknown", label: "Other", title: "Unknown origin" },
@@ -63,6 +63,8 @@ QtObject {
   // When a search finds nothing under the current kind and owner, where it
   // does match ("2 skills · 1 in other owner groups"); empty otherwise.
   property string searchElsewhere: ""
+  // With an empty list: records the client/scope filters hide here.
+  property int hiddenByFilters: 0
   property int secondaryRecordCount: 0
   property int mineCount: 0
   property int recordsRevision: 0
@@ -145,8 +147,11 @@ QtObject {
     var owners = {}
     var kind = root.currentKindFilter()
     var owner = root.currentEvidenceMode()
+    // Tab counts answer "how many would I see there", so they honour the
+    // client, scope, and search filters, not just kind and owner.
     for (var i = 0; i < root.records.length; i++) {
       var record = root.records[i]
+      if (!root.passesFilters(record)) continue
       if (root.ownerMatches(record, owner)) kinds[record.kind] = (kinds[record.kind] || 0) + 1
       if (record.kind === kind) {
         owners[record.owner] = (owners[record.owner] || 0) + 1
@@ -159,6 +164,7 @@ QtObject {
     root.clientChoices = facetValues("client")
     root.scopeChoices = facetValues("scope")
     root.searchElsewhere = root.visibleRecords.length === 0 ? searchElsewhereText(kind, owner) : ""
+    root.hiddenByFilters = root.visibleRecords.length === 0 ? hiddenByFiltersCount(kind, owner) : 0
     root.recordsRevision++
   }
 
@@ -216,7 +222,7 @@ QtObject {
     var otherOwners = 0
     for (var i = 0; i < root.records.length; i++) {
       var record = root.records[i]
-      if (!recordMatchesQuery(record, query)) continue
+      if (!root.passesFilters(record)) continue
       if (record.kind !== kind) {
         if (root.ownerMatches(record, owner)) byKind[record.kind] = (byKind[record.kind] || 0) + 1
       } else if (!root.ownerMatches(record, owner)) otherOwners++
@@ -343,7 +349,7 @@ QtObject {
     case "via-plugin": return "Only by disabling its plugin"
     case "per-client": return "Per client"
     case "no": return "No"
-    default: return "Not known for this client"
+    default: return "Unknown: this client does not record an on/off switch"
     }
   }
 
@@ -568,6 +574,21 @@ QtObject {
     return result
   }
 
+  // Who reads a record, for the inspector: installed readers, and clients
+  // it was placed for that are not installed here.
+  function readersOf(record) {
+    if (!record) return { installed: [], absent: [] }
+    var installed = (record.readers || []).length > 0 ? record.readers.slice() : root.installedClients(record)
+    var absent = []
+    var listed = record.clients || []
+    for (var i = 0; i < listed.length; i++) {
+      var normalized = normalizedClient(listed[i])
+      if (normalized !== "" && !root.availableClientIds[normalized] && absent.indexOf(normalized) < 0)
+        absent.push(normalized)
+    }
+    return { installed: installed, absent: absent }
+  }
+
   // A record's clients that are installed here, in record order.
   function installedClients(record) {
     var result = []
@@ -581,13 +602,15 @@ QtObject {
   }
 
   function clientMatches(record, client) {
-    if (root.effectiveRows && (record.kind === "skill" || record.kind === "mcp")) {
+    if (root.effectiveRows && record.kind === root.currentKindFilter()
+        && (record.kind === "skill" || record.kind === "mcp")) {
       var ids = record.occurrenceIds && record.occurrenceIds.length > 0 ? record.occurrenceIds : [record.id]
       for (var i = 0; i < ids.length; i++)
         if (root.effectiveRows[String(ids[i])]) return true
       return false
     }
-    return (record.clients || [record.client]).some(function(entry) {
+    var listed = (record.readers || []).length > 0 ? record.readers : (record.clients || [record.client])
+    return listed.some(function(entry) {
       return String(entry || "").toLowerCase() === client
     })
   }
@@ -686,7 +709,81 @@ QtObject {
         diagnostic.client, "", diagnostic.severity, "", "", "",
         diagnostic.path, diagnostic.message)
     }
+    root.annotateDuplicates(result)
     return result
+  }
+
+  // Records of one kind that share a name (two `vercel` MCP servers from
+  // different plugins, `openai-bundled` catalogs in three Codex folders)
+  // get a short `origin` label that tells them apart: the plugin, else the
+  // client, else the folder.
+  function annotateDuplicates(records) {
+    var groups = {}
+    for (var i = 0; i < records.length; i++) {
+      var record = records[i]
+      record.disambiguator = ""
+      if (record.kind === "skill" || record.kind === "diagnostic") continue
+      var key = record.kind + "|" + record.name.toLowerCase().replace(/_/g, "-")
+      if (!groups[key]) groups[key] = []
+      groups[key].push(record)
+    }
+    for (var name in groups) {
+      var group = groups[name]
+      if (group.length < 2) continue
+      var clients = {}
+      for (var g = 0; g < group.length; g++) clients[group[g].client] = true
+      var byClient = Object.keys(clients).length === group.length
+      var differing = root.differingSegments(group.map(function(entry) { return String(entry.path) }))
+      for (var r = 0; r < group.length; r++) {
+        var item = group[r]
+        if (item.pluginId !== "" && item.installer !== "") item.disambiguator = item.installer + " plugin"
+        else if (byClient) item.disambiguator = root.clientLabel(item.client)
+        else item.disambiguator = root.folderLabel(differing[r], item.name)
+      }
+    }
+  }
+
+  // For paths that name the same thing, the first folder where they differ.
+  function differingSegments(paths) {
+    var split = paths.map(function(path) { return path.split("/") })
+    var depth = 0
+    var shortest = Math.min.apply(null, split.map(function(parts) { return parts.length }))
+    while (depth < shortest && split.every(function(parts) { return parts[depth] === split[0][depth] }))
+      depth++
+    return split.map(function(parts) { return depth < parts.length ? parts[depth] : "" })
+  }
+
+  // A short, human label for a differing folder. Tools that install
+  // atomically leave `<name>.staging-<uuid>` folders behind; call those what
+  // they are and keep the uuid to eight characters. The folder that carries
+  // the record's own name is the canonical copy and needs no label.
+  function folderLabel(segment, name) {
+    var staging = /^(.*)[.-](staging|tmp|bak|old)[-.]?([0-9a-f]{8})[0-9a-f-]*$/i.exec(segment)
+    if (staging) return "leftover " + staging[2].toLowerCase() + " copy · " + staging[3]
+    if (segment === name) return ""
+    return segment.replace(/([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/ig, "$1")
+  }
+
+  // Client, scope, and search: the filters that cut across tabs.
+  function passesFilters(record) {
+    var client = root.clientFilter.toLowerCase()
+    var scope = root.scopeFilter.toLowerCase()
+    var query = root.searchText.trim().toLowerCase()
+    if (client !== "" && !root.clientMatches(record, client)) return false
+    if (scope !== "" && String(record.scope).toLowerCase() !== scope) return false
+    return query === "" || root.recordMatchesQuery(record, query)
+  }
+
+  function hiddenByFiltersCount(kind, owner) {
+    if (root.clientFilter === "" && root.scopeFilter === "") return 0
+    var query = root.searchText.trim().toLowerCase()
+    var count = 0
+    for (var i = 0; i < root.records.length; i++) {
+      var record = root.records[i]
+      if (record.kind === kind && root.ownerMatches(record, owner)
+          && (query === "" || root.recordMatchesQuery(record, query))) count++
+    }
+    return count
   }
 
   function filterRecords(value) {
@@ -717,6 +814,9 @@ QtObject {
       }
       else record.section = ""
     }
+    // A lone header ("Everything" over every catalog) only repeats the tab.
+    var single = visible.length > 0 && visible.every(function(entry) { return entry.section === visible[0].section })
+    if (single) visible.forEach(function(entry) { entry.section = "" })
     visible.sort(function(left, right) {
       if (left.ownerRank !== right.ownerRank) return left.ownerRank - right.ownerRank
       if (left.section !== right.section) return left.section.localeCompare(right.section)

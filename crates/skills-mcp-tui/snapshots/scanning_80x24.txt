@@ -1,9 +1,9 @@
-  ✦ Skills & MCP                   ⠋ Step: skills · running — ~/.claude/skills
+  ✦ Skills & MCP                                                   ⠋ Scanning…
   Skills 0    MCP 0    Plugins 0    Catalogs 0    Issues 0     Yours 0   All 0
   ⌕ Search names, descriptions, paths…   /
 ────────────────────────────────────────────────────────────────────────────────
 
-  INSTALLED BY YOU   0 shown
+  INSTALLED BY YOU
 
 
 
@@ -13,7 +13,7 @@
                                         ⠋
 
                  Scanning your skills, MCP servers, and plugins…
-                    Step: skills · running — ~/.claude/skills
+                         Step 3 of 40 · ~/.claude/skills
 
 
 

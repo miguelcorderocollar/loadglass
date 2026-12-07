@@ -4,14 +4,14 @@
   ⌕ Search names, descriptions, paths…   /
 ────────╭──────────────────────────────────────────────────────────────╮────────
         │ Install skill                                                │
-  EVERYT│ Runs `manage skills add … --global` for the clients below;   │
-        │ you see the plan first.                                      │
-  INSTAL│                                                              │
-▌ ● depl│ Source                                                       │   CX
-▌   depl│  acme/skills█                                                │
-        │                                                              │
-  BUILT │ Clients  ·  Space toggles, a all                             │
-  ● imag│   [x] Claude Code                                            │
+  INSTAL│ Runs `manage skills add … --global` for the clients below;   │
+▌ ● depl│ you see the plan first.                                      │   CX
+▌   depl│                                                              │
+        │ Source                                                       │
+  BUILT │  acme/skills█                                                │
+  ● imag│                                                              │
+        │ Clients  ·  Space toggles, a all                             │
+        │   [x] Claude Code                                            │
         │   [x] Codex                                                  │
         │   [x] Cursor / Grok Build                                    │
         │                                                              │

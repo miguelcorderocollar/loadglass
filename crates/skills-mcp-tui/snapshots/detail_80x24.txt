@@ -18,7 +18,7 @@
    Can remove      Yes
 
    CLIENTS
-   Client          Claude Code, Codex
+   Read by         Claude Code, Codex
    Context         ~42 tokens always loaded · ~910 when used
 
   ↑↓ scroll   Enter back to list   y copy path   ? help   q quit

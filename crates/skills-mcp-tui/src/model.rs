@@ -230,7 +230,7 @@ impl Owner {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Mine => "Yours",
-            Self::Plugin => "Plugins",
+            Self::Plugin => "From plugins",
             Self::Harness => "Built-in",
             Self::Distro => "Distro",
             Self::Unknown => "Other",
@@ -260,7 +260,7 @@ impl Owner {
             "system" | "built-in" | "builtin" => return Some(Self::Harness),
             "catalog" => return Some(Self::Inactive),
             "other" => return Some(Self::Unknown),
-            "plugins" => return Some(Self::Plugin),
+            "plugins" | "from plugins" | "from-plugins" => return Some(Self::Plugin),
             _ => {}
         }
         Self::ALL.into_iter().find(|owner| owner.id() == value)
@@ -1309,6 +1309,35 @@ impl PathContext {
             .join("/")
     }
 
+    /// Free text (an MCP command line, a message, a fix hint) with every
+    /// path under the home written as `~/…`. Only whole components match,
+    /// so `/home/tester2` is left alone when the home is `/home/tester`.
+    pub fn text(&self, text: &str) -> String {
+        let home = self.home.trim_end_matches('/');
+        if home.is_empty() || !text.contains(home) {
+            return text.to_owned();
+        }
+        let ends_path = |c: Option<char>| {
+            c.is_none_or(|c| c == '/' || !(c.is_alphanumeric() || matches!(c, '.' | '_' | '-')))
+        };
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text;
+        while let Some(at) = rest.find(home) {
+            let before = rest[..at].chars().last().or_else(|| out.chars().last());
+            let after = rest[at + home.len()..].chars().next();
+            let starts = before.is_none_or(|c| !(c.is_alphanumeric() || c == '/' || c == '.'));
+            out.push_str(&rest[..at]);
+            if starts && ends_path(after) {
+                out.push('~');
+            } else {
+                out.push_str(home);
+            }
+            rest = &rest[at + home.len()..];
+        }
+        out.push_str(rest);
+        out
+    }
+
     /// The folder a skill copy lives in (`~/.claude/skills`), to tell copies
     /// with different content apart.
     pub fn copy_root(&self, path: &str) -> String {
@@ -1589,7 +1618,13 @@ mod tests {
         assert_eq!(
             labels,
             [
-                "Yours", "Plugins", "Built-in", "Distro", "Other", "Inactive", "All"
+                "Yours",
+                "From plugins",
+                "Built-in",
+                "Distro",
+                "Other",
+                "Inactive",
+                "All"
             ]
         );
     }
@@ -1631,7 +1666,7 @@ mod tests {
             counts,
             [
                 ("Yours", 1),
-                ("Plugins", 0),
+                ("From plugins", 0),
                 ("Built-in", 1),
                 ("Distro", 0),
                 ("Other", 0),
@@ -1782,5 +1817,20 @@ mod tests {
             paths.copy_root("/home/tester/.claude/skills/deploy/SKILL.md"),
             "~/.claude/skills"
         );
+    }
+
+    #[test]
+    fn free_text_shortens_the_home_in_commands_and_messages() {
+        let paths = PathContext::new("/home/tester/", &[]);
+        assert_eq!(
+            paths.text("/home/tester/bin/server --root=/home/tester/data \"/home/tester\""),
+            "~/bin/server --root=~/data \"~\""
+        );
+        assert_eq!(
+            paths.text("node /home/tester2/x /opt/home/tester/y"),
+            "node /home/tester2/x /opt/home/tester/y",
+            "only whole components at a path start"
+        );
+        assert_eq!(PathContext::default().text("/home/a"), "/home/a");
     }
 }

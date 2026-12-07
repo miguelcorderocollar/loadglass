@@ -3,12 +3,13 @@ use crate::effective::{self, Effective};
 use crate::forms::{Form, FormKind, Picker, PickerAction};
 use crate::manage::{self, ManageAction, ManageRequest};
 use crate::model::{
-    Facet, Filters, KindFilter, Owner, Page, PathContext, Row, active_count, context_summary,
-    cycle_facet, filter_rows, kind_counts, owner_counts, rows_for, rows_for_page, search_elsewhere,
+    Facet, Filters, KindFilter, Owner, Page, PathContext, Row, active_count, client_label,
+    context_summary, cycle_facet, filter_rows, kind_counts, owner_counts, rows_for, rows_for_page,
+    search_elsewhere,
 };
 use crate::runner::{ScanEvent, ScanHandle, ScanResult, spawn_scan};
 use crate::theme::Palette;
-use inventory_core::InventorySnapshot;
+use inventory_core::{InventorySnapshot, ProgressEvent};
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -167,18 +168,12 @@ impl App {
         while let Ok(event) = self.receiver.try_recv() {
             match event {
                 ScanEvent::Progress(progress) => {
-                    let phase = progress.phase;
-                    let status = progress.status;
-                    let path = progress.path.unwrap_or_default();
-                    let detail = progress.message.unwrap_or_default();
-                    let mut parts = vec![format!("Step: {phase} · {status}")];
-                    if !path.is_empty() {
-                        parts.push(path);
-                    }
-                    if !detail.is_empty() {
-                        parts.push(format!("({detail})"));
-                    }
-                    self.progress = parts.join(" — ");
+                    let paths = if self.paths.home.is_empty() {
+                        PathContext::new(&self.home, &[])
+                    } else {
+                        self.paths.clone()
+                    };
+                    self.progress = progress_text(&progress, &paths);
                 }
                 ScanEvent::Finished(result) => self.apply_result(*result),
             }
@@ -382,6 +377,43 @@ impl App {
 
     pub fn kind_counts(&self) -> Vec<(Page, usize)> {
         kind_counts(&self.records, self.owner, &self.search, &self.filters)
+    }
+
+    /// Whether a search or facet narrows the list, so tabs show
+    /// `matches/total`.
+    pub fn is_filtering(&self) -> bool {
+        !self.search.trim().is_empty() || self.filters.active_count() > 0
+    }
+
+    /// Owner tab counts without search or facets.
+    pub fn owner_totals(&self) -> Vec<(Owner, usize)> {
+        owner_counts(&self.all_rows, "", &Filters::default())
+    }
+
+    /// Kind tab counts without search or facets.
+    pub fn kind_totals(&self) -> Vec<(Page, usize)> {
+        kind_counts(&self.records, self.owner, "", &Filters::default())
+    }
+
+    /// The active facets in words, for empty states: "for Claude Code ·
+    /// scope global". Empty without facets.
+    pub fn filter_phrase(&self) -> String {
+        let filters = &self.filters;
+        let mut parts = Vec::new();
+        if let Some(client) = filters.client.as_deref() {
+            parts.push(format!("for {}", client_label(client)));
+        }
+        for (label, value) in [
+            ("scope", &filters.scope),
+            ("origin", &filters.origin),
+            ("status", &filters.status),
+            ("transport", &filters.transport),
+        ] {
+            if let Some(value) = value {
+                parts.push(format!("{label} {value}"));
+            }
+        }
+        parts.join(" · ")
     }
 
     /// Records in effect among the visible rows (the list counter).
@@ -864,6 +896,44 @@ impl App {
             handle.cancel();
         }
         self.should_quit = true;
+    }
+}
+
+/// One line for a CLI progress event: "Step 3 of 40 · ~/.claude/skills"
+/// while sources are read, "Finding sources · 40 candidates" before, and
+/// "Building the inventory" after. Paths use `~`.
+pub(crate) fn progress_text(event: &ProgressEvent, paths: &PathContext) -> String {
+    let message = event.message.as_deref().unwrap_or_default();
+    let path = event
+        .path
+        .as_deref()
+        .filter(|path| !path.is_empty())
+        .map(|path| paths.display(path));
+    let step = message.split_once('/').and_then(|(index, total)| {
+        Some((index.parse::<usize>().ok()?, total.parse::<usize>().ok()?))
+    });
+    let head = match (event.phase.as_str(), step) {
+        ("scan", Some((index, total))) => format!("Step {index} of {total}"),
+        ("discover", _) if message.is_empty() => "Finding sources".to_owned(),
+        ("discover", _) => format!("Finding sources · {message}"),
+        ("scan", None) if matches!(event.status.as_str(), "complete" | "partial") => {
+            "Building the inventory".to_owned()
+        }
+        (phase, _) => {
+            let mut text = [phase, event.status.as_str(), paths.text(message).as_str()]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+            if let Some(first) = text.get(..1) {
+                text = first.to_uppercase() + &text[1..];
+            }
+            text
+        }
+    };
+    match path {
+        Some(path) => format!("{head} · {path}"),
+        None => head,
     }
 }
 

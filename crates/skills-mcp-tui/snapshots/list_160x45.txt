@@ -3,19 +3,19 @@
   ⌕ Search names, descriptions, paths…   /
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
                                                                                           │
-  EVERYTHING   2 shown · 2 active                                                         │  deploy  Active
-                                                                                          │  Skill  ·  Installed by you
-  INSTALLED BY YOU                                                                        │
-▌ ● deploy                                                                 ×2   CL   CX   │  deploy summary
+  INSTALLED BY YOU                                                                        │  deploy  Active
+▌ ● deploy                                                                 ×2   CL   CX   │  Skill  ·  Installed by you
 ▌   deploy summary                                                                        │
-                                                                                          │  OWNERSHIP
-  BUILT INTO CLIENTS                                                                      │  Installed by    You
-  ● imagegen  ~/.codex/skills                                      2 copies ≠   CX        │  State           Active
+                                                                                          │  deploy summary
+  BUILT INTO CLIENTS                                                                      │
+  ● imagegen  ~/.codex/skills                                            ×2 ≠   CX        │  OWNERSHIP
+                                                                                          │  Installed by    You
+                                                                                          │  State           Active
                                                                                           │  Can disable     Yes
                                                                                           │  Can remove      Yes
                                                                                           │
                                                                                           │  CLIENTS
-                                                                                          │  Client          Claude Code, Codex
+                                                                                          │  Read by         Claude Code, Codex
                                                                                           │  Context         ~42 tokens always loaded · ~910 when used
                                                                                           │  Source          https://github.com/acme/skills
                                                                                           │  Lockfile        ~/.agents/.skill-lock.json · matches the lock
@@ -42,4 +42,4 @@
                                                                                           │
                                                                                           │
                                                                                           │
-  ↑↓ move   ←→ kind   o owner   / search   c client   g views   a manage   ? help   q quit
+  ↑↓ move   ←→ kind   o owner   / search   c client   g views   a add skill   ? help   q quit

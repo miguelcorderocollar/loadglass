@@ -229,7 +229,7 @@ Column {
       anchors.verticalCenter: parent.verticalCenter
       text: "+ Add"
       bordered: true
-      foreground: Color.accent
+      foreground: header.foreground
       fontFamily: header.fontFamily
       fontSize: Style.font.caption
       tooltipText: "Install a skill or add an MCP server (a)"
@@ -265,11 +265,12 @@ Column {
         delegate: TabChip {
           required property var modelData
           readonly property int kindCount: header.modelRoot.kindCounts[modelData.id] || 0
-          visible: kindCount > 0 || modelData.id === "skill" || modelData.id === header.modelRoot.effectiveKindFilter
+          // Every kind stays in place so clicks and ←→ never land on a
+          // moved tab; empty ones are dimmed instead of hidden.
           label: modelData.label
           count: kindCount
           selected: header.modelRoot.effectiveKindFilter === modelData.id
-          dim: modelData.id === "diagnostic" && kindCount === 0
+          dim: kindCount === 0
           onActivated: header.modelRoot.setKind(modelData.id)
         }
       }
@@ -279,19 +280,22 @@ Column {
       id: ownerRow
       anchors.right: parent.right
       spacing: Style.space(2)
-      visible: ["skill", "mcp", "plugin"].indexOf(header.modelRoot.effectiveKindFilter) >= 0
+      // Catalogs and issues have no owner; the row stays, inert.
+      readonly property bool applies: ["skill", "mcp", "plugin"].indexOf(header.modelRoot.effectiveKindFilter) >= 0
+      opacity: applies ? 1 : 0.3
+      enabled: applies
 
       Repeater {
         model: header.modelRoot.ownerTabs
         delegate: TabChip {
           required property var modelData
           readonly property int ownerCount: header.modelRoot.ownerCounts[modelData.id] || 0
-          visible: ownerCount > 0 || modelData.id === "mine" || modelData.id === "all"
-            || modelData.id === header.modelRoot.effectiveEvidenceMode
+          // "Other" only exists when something has an unknown owner.
+          visible: modelData.id !== "unknown" || ownerCount > 0
           label: modelData.label
           count: ownerCount
           selected: header.modelRoot.effectiveEvidenceMode === modelData.id
-          dim: modelData.id === "inactive"
+          dim: ownerCount === 0
           onActivated: header.modelRoot.setOwner(modelData.id)
         }
       }
@@ -307,6 +311,8 @@ Column {
     height: Math.max(clientRow.implicitHeight, scopeRow.implicitHeight)
 
     readonly property var clients: header.modelRoot.clientChoices || []
+    // Labelled chips need roughly 120px each.
+    readonly property bool labelled: clientRow.width >= clients.length * Style.space(132) + Style.space(120)
     readonly property var scopes: header.modelRoot.scopeChoices || []
 
     function setFacet(facet, value) {
@@ -371,15 +377,18 @@ Column {
               opacity: clientChip.selected || clientMouse.containsMouse || header.modelRoot.clientFilter === "" ? 1 : 0.55
             }
 
+            // Names next to logos when the row has room (two Claude
+            // clients share a logo); only the selected one otherwise.
             Text {
-              visible: clientChip.selected
+              visible: clientChip.selected || filterBar.labelled
               anchors.verticalCenter: parent.verticalCenter
               textFormat: Text.PlainText
-              text: clientChip.label + "  ✕"
+              text: clientChip.label + (clientChip.selected ? "  ✕" : "")
               color: header.foreground
+              opacity: clientChip.selected ? 1 : 0.7
               font.family: header.fontFamily
               font.pixelSize: Style.font.caption
-              font.bold: true
+              font.bold: clientChip.selected
             }
           }
 
@@ -440,8 +449,8 @@ Column {
       ? header.modelRoot.effectiveSpinner + "  Resolving what " + header.modelRoot.facetLabel("client") + " loads…"
       : header.modelRoot.effectiveError !== ""
         ? "! " + header.modelRoot.effectiveError
-        : "What " + header.modelRoot.facetLabel("client") + " reads: "
-          + header.modelRoot.effectiveLoadedCount + " loaded · disabled and shadowed copies are dimmed"
+        : header.modelRoot.facetLabel("client") + " loads " + header.modelRoot.effectiveLoadedCount
+          + " of these; dimmed rows are disabled, shadowed, or not loaded by it"
     color: header.modelRoot.effectiveError !== "" ? Color.urgent
       : header.modelRoot.effectiveRunning ? Color.accent : header.foreground
     opacity: header.modelRoot.effectiveError !== "" || header.modelRoot.effectiveRunning ? 1 : 0.6

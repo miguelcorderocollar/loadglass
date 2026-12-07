@@ -4,7 +4,7 @@
 │ ↑ ↓  j k    Move; PgUp PgDn by ten, Home End to the ends                     │
 │ ← →  Tab    Switch kind: Skills, MCP, Plugins, Catalogs, Issues              │
 │ 1 – 5       Jump to a kind                                                   │
-│ o  I        Next / previous owner group (Yours, Plugins, Built-in…)          │
+│ o  I        Next / previous owner group (Yours, From plugins, Built-in…)     │
 │ Enter       Open the inspector (narrow terminals)                            │
 │ p           Jump from a skill or MCP server to its plugin                    │
 │ g           Other views: Overview, All, Sources, Clients, Workspaces         │
@@ -13,8 +13,8 @@
 │ c           Client facet: shows what that client actually loads              │
 │ s  O  v  t  Scope, origin, status, transport facets; x clears                │
 │ ACT                                                                          │
-│ u  D        Update / remove a skills-CLI skill; D removes an MCP you added   │
-│ L U a M     Link / unlink a skill; install a skill; add an MCP server        │
+│ a  M        Add skill; add MCP                                               │
+│ L  u  U  D  Link, update, unlink, remove; D also removes an MCP you added    │
 │ K  A        Check skills for updates / update all global skills              │
 │ y  e        Copy / open the selected source path                             │
 │ r           Rescan; Esc cancels a running scan                               │

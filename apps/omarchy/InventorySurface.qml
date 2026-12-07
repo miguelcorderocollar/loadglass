@@ -18,6 +18,8 @@ Item {
   readonly property int pad: expanded ? Style.space(22) : Style.space(4)
   // Side-by-side list and inspector when there is room; stacked otherwise.
   readonly property bool split: width >= Style.space(700)
+  // With nothing to inspect, the empty state gets the whole width.
+  readonly property bool inspecting: modelRoot.visibleRecords.length > 0
 
   function setSearch(value) {
     header.setSearch(value)
@@ -99,8 +101,8 @@ Item {
           id: list
           x: 0
           y: 0
-          width: surface.split ? Math.round(body.width * 0.48) : body.width
-          height: surface.split ? body.height : Math.round(body.height * 0.5)
+          width: surface.split && surface.inspecting ? Math.round(body.width * 0.48) : body.width
+          height: surface.split || !surface.inspecting ? body.height : Math.round(body.height * 0.5)
           modelRoot: surface.modelRoot
           foreground: surface.foreground
           fontFamily: surface.fontFamily
@@ -109,7 +111,7 @@ Item {
 
         Rectangle {
           id: divider
-          visible: surface.split
+          visible: surface.split && surface.inspecting
           x: list.width + Style.space(10)
           width: 1
           height: body.height
@@ -119,6 +121,7 @@ Item {
 
         InventoryDetail {
           id: detail
+          visible: surface.inspecting
           x: surface.split ? divider.x + Style.space(14) : 0
           y: surface.split ? 0 : list.height + Style.space(10)
           width: surface.split ? body.width - x : body.width
@@ -178,8 +181,6 @@ Item {
             + (surface.modelRoot.selectedRecord && surface.modelRoot.selectedRecord.path !== ""
               ? "y copy   e open   t terminal   " : "")
             + (surface.modelRoot.pluginOf(surface.modelRoot.selectedRecord) ? "p plugin   " : "")
-            + (surface.modelRoot.manageActions(surface.modelRoot.selectedRecord).length > 0
-              || surface.modelRoot.linkTargets(surface.modelRoot.selectedRecord).length > 0 ? "manage in inspector   " : "")
             + "a add   r rescan   esc close"
           color: surface.foreground
           opacity: 0.45

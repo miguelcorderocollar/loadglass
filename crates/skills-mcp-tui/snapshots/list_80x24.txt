@@ -4,14 +4,14 @@
   ⌕ Search names, descriptions, paths…   /
 ────────────────────────────────────────────────────────────────────────────────
 
-  EVERYTHING   2 shown · 2 active
-
   INSTALLED BY YOU
 ▌ ● deploy                                                       ×2   CL   CX
 ▌   deploy summary
 
   BUILT INTO CLIENTS
-  ● imagegen  ~/.codex/skills                            2 copies ≠   CX
+  ● imagegen  ~/.codex/skills                                  ×2 ≠   CX
+
+
 
 
 

@@ -8,12 +8,12 @@ change presentation. When a term changes, update every surface and this table.
 | Area | Term (id) | Label (TUI / plugin tab) | Title / sentence | Meaning |
 | --- | --- | --- | --- | --- |
 | Owner group | `mine` | Yours | Installed by you | `installedBy` is `user`, `skills-cli`, or `sync` |
-| Owner group | `plugin` | Plugins | From plugins | Comes with a plugin (`installedBy: plugin`) |
+| Owner group | `plugin` | From plugins | From plugins | Comes with a plugin (`installedBy: plugin`) |
 | Owner group | `harness` | Built-in | Built into clients | Ships with a client, such as Codex `.system` skills |
 | Owner group | `distro` | Distro | From your distro | Installed by the OS distribution, such as Omarchy |
 | Owner group | `unknown` | Other | Unknown origin | Any other or missing `installedBy` |
 | Owner group | `inactive` | Inactive | Inactive: not loaded by any client | `state: inactive`, whatever the installer |
-| Owner group | `all` | All | Everything | Every owner except Inactive |
+| Owner group | `all` | All | (owner titles as section headers) | Every owner except Inactive |
 | State | `active` | Active (`●`) | — | Loaded by its client |
 | State | `disabled` | Disabled (`○`) | — | A client config turns it off |
 | State | `inactive` | Inactive (`◌`) | — | On disk, not registered or enabled |
@@ -26,11 +26,21 @@ change presentation. When a term changes, update every surface and this table.
 | Inspector | locations | LOCATION / LOCATIONS · N LINKS TO ONE FILE / COPIES | Symlinks marked `link`; "Points to" the shared target | |
 | Inspector | MCP | CONNECTION: Transport, Endpoint, Env keys, Warning | "A literal secret is written in this config (value hidden). Move it to an environment variable." | Values are never shown |
 | Kinds | `skill` / `mcp` / `plugin` / `marketplace` / `diagnostic` | Skills / MCP / Plugins / Catalogs / Issues | Skill / MCP server / Plugin / Catalog / Issue | |
+| List row | state word | (none) · disabled · inactive · not loaded · shadowed | — | No word when the record is loaded. "not loaded" and "shadowed" appear only with a client filter, for what that client skips |
+| List row | warning | ⚠ secret | — | Shown apart from the state word, in the warning colour |
+| List row | copies | ×N · ×N ≠ | — | N locations; `≠` when the copies' contents differ |
+| List row | disambiguator | *installer* plugin · client name · leftover staging copy · *8 hex* | — | Leads the subtitle only when several records share a name |
+| Inspector | readers | Read by | Client logo chips; placed-for clients that are not installed are dimmed with "· not installed" | |
+| Inspector | manage | Manage | Add to *client* · Update · Remove… · Unlink from *client*… | Every action opens a dry run first (`manage`, then `--yes` after you confirm) |
+| Empty list | issues | ✓ No issues | Every config the last scan read parsed cleanly | |
+| Empty list | filtered | Nothing matches … | "N more here without the *client* filter · x clears filters" | |
 | Scan | partial | PARTIAL | Newer partial snapshot shown with its diagnostics | Exit code 3 |
 
 The CLI `ls` uses the titles as group headings; the TUI and plugin use the
-labels as tabs and the titles as section headers on the All tab. On the
-Plugins, Built-in, and Inactive tabs, sections are "*plugin* plugin · *client*"
+labels as tabs and the titles as section headers on the All tab. A single
+section gets no header. Tab counts follow the client, scope, and search
+filters, and tabs with nothing in them stay in place, dimmed. On the
+From plugins, Built-in, and Inactive tabs, sections are "*plugin* plugin · *client*"
 or the client name.
 
 ## Key bindings
@@ -38,6 +48,9 @@ or the client name.
 | Action | TUI | Plugin |
 | --- | --- | --- |
 | Cycle owner tab | `o` / `i` (back: `I`) | `o` / `i` |
+| Add skill / MCP server | `a` / `M` | `a` (sheet with both) |
+| Link / unlink, update / remove | `L` / `U`, `u` / `D` | Inspector Manage row |
+| Check / update all skills | `K` / `A` | Add sheet buttons |
 | Cycle kind | `f` (also `1`–`0` pages, `Tab`) | `f` / `Tab` |
 | Search | `/` | `/` |
 | Client / scope facet | `c` / `s` | `c` / `s` |

@@ -105,14 +105,44 @@ Item {
 
           Repeater {
             model: [{ id: "skill", label: "Install skill" }, { id: "mcp", label: "Add MCP server" }]
-            delegate: Button {
+            // Tabs, styled like the kind tabs: text with an accent underline.
+            delegate: Item {
+              id: modeTab
               required property var modelData
-              text: modelData.label
-              bordered: sheet.mode === modelData.id
-              foreground: sheet.mode === modelData.id ? Color.accent : sheet.foreground
-              fontFamily: sheet.fontFamily
-              fontSize: Style.font.bodySmall
-              onClicked: sheet.modelRoot.addSheetMode = modelData.id
+              readonly property bool selected: sheet.mode === modelData.id
+              implicitWidth: modeLabel.implicitWidth + Style.space(16)
+              implicitHeight: modeLabel.implicitHeight + Style.space(12)
+
+              Text {
+                id: modeLabel
+                anchors.centerIn: parent
+                textFormat: Text.PlainText
+                text: modeTab.modelData.label
+                color: sheet.foreground
+                opacity: modeTab.selected ? 1 : 0.6
+                font.family: sheet.fontFamily
+                font.pixelSize: Style.font.bodySmall
+                font.bold: modeTab.selected
+              }
+              Rectangle {
+                visible: modeTab.selected
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: Style.space(6)
+                anchors.rightMargin: Style.space(6)
+                height: Math.max(2, Style.space(2))
+                radius: height / 2
+                color: Color.accent
+              }
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: sheet.modelRoot.addSheetMode = modeTab.modelData.id
+              }
+              Accessible.role: Accessible.PageTab
+              Accessible.name: modeTab.modelData.label
+              Accessible.selected: modeTab.selected
             }
           }
         }
@@ -171,7 +201,7 @@ Item {
 
       Text {
         textFormat: Text.PlainText
-        text: "For"
+        text: sheet.mode === "mcp" ? "Add to" : "Install for"
         color: sheet.foreground
         opacity: 0.6
         font.family: sheet.fontFamily

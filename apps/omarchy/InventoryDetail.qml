@@ -21,7 +21,9 @@ Item {
 
   function stateColor(state) {
     switch (String(state || "")) {
-    case "disabled": return detail.warnColor
+    // Off is grey whether you turned it off or nothing loads it; amber is
+    // kept for warnings.
+    case "disabled": return Qt.rgba(foreground.r, foreground.g, foreground.b, 0.7)
     case "inactive": return Qt.rgba(foreground.r, foreground.g, foreground.b, 0.5)
     default: return Color.accent
     }
@@ -269,9 +271,8 @@ Item {
         opacity: 0.85
         font.family: detail.fontFamily
         font.pixelSize: Style.font.bodySmall
+        // The inspector scrolls; never cut the description mid-word.
         wrapMode: Text.WordWrap
-        maximumLineCount: 8
-        elide: Text.ElideRight
         lineHeight: 1.15
       }
 
@@ -300,16 +301,32 @@ Item {
         Rectangle {
           width: parent.width
           visible: detail.record && detail.record.how !== ""
-          height: visible ? howText.implicitHeight + Style.space(16) : 0
+          height: visible ? howLabel.implicitHeight + howText.implicitHeight + Style.space(20) : 0
           radius: Style.cornerRadius
           color: Qt.rgba(detail.foreground.r, detail.foreground.g, detail.foreground.b, 0.05)
           border.color: Qt.rgba(detail.foreground.r, detail.foreground.g, detail.foreground.b, 0.10)
           border.width: 1
 
           Text {
-            id: howText
+            id: howLabel
             x: Style.space(10)
             y: Style.space(8)
+            width: howText.width
+            textFormat: Text.PlainText
+            text: "TO DISABLE" + (detail.record && detail.record.configPath !== ""
+              ? "  ·  " + detail.modelRoot.shortPath(detail.record.configPath) : "")
+            color: detail.foreground
+            opacity: 0.5
+            font.family: detail.fontFamily
+            font.pixelSize: Style.font.caption
+            font.letterSpacing: 0.4
+            elide: Text.ElideMiddle
+          }
+
+          Text {
+            id: howText
+            x: Style.space(10)
+            y: howLabel.y + howLabel.implicitHeight + Style.space(4)
             width: parent.width - x - copyHow.width - Style.space(16)
             textFormat: Text.PlainText
             text: detail.record ? detail.record.how : ""
@@ -336,9 +353,10 @@ Item {
           }
         }
 
+        // The disable card already names the file when it shows.
         Field {
           label: "Controlled in"
-          value: detail.record ? detail.modelRoot.shortPath(detail.record.configPath) : ""
+          value: detail.record && detail.record.how === "" ? detail.modelRoot.shortPath(detail.record.configPath) : ""
           wrap: false
         }
 
@@ -410,39 +428,6 @@ Item {
             y: Style.space(2)
             width: parent.width - x
             spacing: Style.space(6)
-
-            Flow {
-              width: parent.width
-              spacing: Style.space(8)
-              visible: manageBlock.actions.length > 0 || detail.modelRoot.manageRunning
-
-              Text {
-                visible: detail.modelRoot.manageRunning
-                height: Style.space(28)
-                verticalAlignment: Text.AlignVCenter
-                textFormat: Text.PlainText
-                text: detail.modelRoot.actionSpinner + "  Waiting for the terminal…"
-                color: Color.accent
-                font.family: detail.fontFamily
-                font.pixelSize: Style.font.caption
-              }
-
-              Repeater {
-                model: detail.modelRoot.manageRunning ? [] : manageBlock.actions
-                delegate: Button {
-                  required property var modelData
-                  text: modelData.label
-                  tooltipText: modelData.tooltip + " · shows the command and asks first"
-                  bordered: true
-                  foreground: modelData.danger ? Color.urgent : detail.foreground
-                  fontFamily: detail.fontFamily
-                  fontSize: Style.font.caption
-                  Accessible.name: modelData.label
-                  onClicked: detail.modelRoot.runManage(modelData.args, modelData.label.replace(/…$/, "")
-                    + " " + detail.record.name)
-                }
-              }
-            }
 
             // Link the skill folder into clients that do not read it yet.
             Flow {
@@ -530,6 +515,40 @@ Item {
                 }
               }
             }
+
+            Flow {
+              width: parent.width
+              spacing: Style.space(8)
+              visible: manageBlock.actions.length > 0 || detail.modelRoot.manageRunning
+
+              Text {
+                visible: detail.modelRoot.manageRunning
+                height: Style.space(28)
+                verticalAlignment: Text.AlignVCenter
+                textFormat: Text.PlainText
+                text: detail.modelRoot.actionSpinner + "  Waiting for the terminal…"
+                color: Color.accent
+                font.family: detail.fontFamily
+                font.pixelSize: Style.font.caption
+              }
+
+              Repeater {
+                model: detail.modelRoot.manageRunning ? [] : manageBlock.actions
+                delegate: Button {
+                  required property var modelData
+                  text: modelData.label
+                  tooltipText: modelData.tooltip + " · shows the command and asks first"
+                  bordered: true
+                  // Neutral until the terminal asks; destructive ones come last.
+                  foreground: detail.foreground
+                  fontFamily: detail.fontFamily
+                  fontSize: Style.font.caption
+                  Accessible.name: modelData.label
+                  onClicked: detail.modelRoot.runManage(modelData.args, modelData.label.replace(/…$/, "")
+                    + " " + detail.record.name)
+                }
+              }
+            }
           }
         }
       }
@@ -542,7 +561,7 @@ Item {
 
         SectionLabel { text: "CONNECTION" }
         Field { label: "Transport"; value: detail.record ? detail.record.transport : "" }
-        Field { label: "Endpoint"; value: detail.record ? detail.record.endpoint : "" }
+        Field { label: "Endpoint"; value: detail.record ? detail.modelRoot.shortPath(String(detail.record.endpoint || "")) : "" }
         Field {
           label: "Env keys"
           value: detail.record && detail.record.environmentKeys ? detail.record.environmentKeys.join(", ") : ""
@@ -570,7 +589,7 @@ Item {
       Column {
         width: parent.width
         spacing: Style.space(6)
-        visible: clientsValue.value !== ""
+        visible: detail.record && detail.record.kind !== "diagnostic"
 
         SectionLabel { text: "CLIENTS" }
         Field {
@@ -581,18 +600,68 @@ Item {
           valueColor: detail.record && detail.modelRoot.effectiveOf(detail.record).status === "effective"
             ? Color.accent : detail.foreground
         }
+        // One answer everywhere: the same readers the list row shows, as
+        // logo chips; clients it was placed for but you do not have, dimmed.
+        Item {
+          id: readersRow
+          readonly property var readers: {
+            detail.modelRoot.recordsRevision
+            return detail.modelRoot.readersOf(detail.record)
+          }
+          width: parent.width
+          visible: readers.installed.length + readers.absent.length > 0
+          height: visible ? readersFlow.implicitHeight : 0
+
+          Text {
+            width: Style.space(96)
+            y: Style.space(4)
+            textFormat: Text.PlainText
+            text: "Read by"
+            color: detail.foreground
+            opacity: 0.5
+            font.family: detail.fontFamily
+            font.pixelSize: Style.font.caption
+          }
+
+          Flow {
+            id: readersFlow
+            x: Style.space(106)
+            width: parent.width - x
+            spacing: Style.space(6)
+
+            Repeater {
+              model: readersRow.readers.installed.concat(readersRow.readers.absent)
+              delegate: Row {
+                required property var modelData
+                required property int index
+                readonly property bool absent: index >= readersRow.readers.installed.length
+                spacing: Style.space(5)
+                height: Style.space(22)
+                opacity: absent ? 0.45 : 1
+
+                ClientLogoStack {
+                  anchors.verticalCenter: parent.verticalCenter
+                  identities: [String(modelData)]
+                  iconForClient: detail.iconForClient
+                  foreground: detail.foreground
+                  fontFamily: detail.fontFamily
+                  markSize: Style.space(15)
+                }
+                Text {
+                  anchors.verticalCenter: parent.verticalCenter
+                  textFormat: Text.PlainText
+                  text: detail.modelRoot.clientLabel(modelData) + (parent.absent ? " · not installed" : "")
+                  color: detail.foreground
+                  font.family: detail.fontFamily
+                  font.pixelSize: Style.font.caption
+                }
+              }
+            }
+          }
+        }
         Field {
-          id: clientsValue
-          label: detail.record && (detail.record.client === "shared"
-            || (detail.record.clients || []).length > 1) ? "Read by" : "Client"
-          value: detail.record
-            ? (detail.record.client === "shared"
-              ? ((detail.record.readers || []).length > 0
-                ? detail.record.readers.map(function(client) { return detail.modelRoot.clientLabel(client) }).join(", ")
-                  + " (from the shared ~/.agents folder)"
-                : "Every client that reads the shared ~/.agents folder")
-              : detail.modelRoot.supportedClients(detail.record))
-            : ""
+          label: "Via"
+          value: detail.record && detail.record.client === "shared" ? "the shared ~/.agents folder" : ""
         }
         Field {
           // Estimate: name + description stay in context; the body loads on use.
@@ -666,17 +735,29 @@ Item {
         spacing: Style.space(6)
         visible: detail.record && detail.record.path !== ""
 
+        // Links to one file read as: the source, then every link to it.
+        readonly property bool linked: !!detail.record && detail.record.locations.length > 1
+          && detail.record.duplicateKind !== "copy"
+        readonly property var ordered: {
+          if (!detail.record) return []
+          var list = detail.record.locations.length > 0 ? detail.record.locations.slice()
+            : [{ path: detail.record.path, isSymlink: detail.record.isSymlink }]
+          list.sort(function(left, right) { return (left.isSymlink ? 1 : 0) - (right.isSymlink ? 1 : 0) })
+          return list
+        }
+
         SectionLabel {
           text: detail.record && detail.record.locations.length > 1
-            ? "LOCATIONS  ·  " + detail.record.locations.length
-              + (detail.record.duplicateKind === "copy" ? " COPIES" : " LINKS TO ONE FILE")
+            ? (detail.record.duplicateKind === "copy"
+              ? "LOCATIONS  ·  " + detail.record.locations.length + " SEPARATE COPIES"
+              : "LOCATION  ·  1 FILE, " + (detail.record.locations.length - 1) + " LINKED")
             : "LOCATION"
         }
 
         Repeater {
-          model: detail.record
-            ? (detail.record.locations.length > 0 ? detail.record.locations : [{ path: detail.record.path, isSymlink: detail.record.isSymlink }])
-            : []
+          id: locationRepeater
+          readonly property bool linked: parent.linked
+          model: parent.ordered
           delegate: Item {
             required property var modelData
             width: parent.width
@@ -684,9 +765,11 @@ Item {
 
             Text {
               id: pathText
-              width: parent.width - linkTag.width - Style.space(6)
+              x: modelData.isSymlink === true && locationRepeater.linked ? Style.space(14) : 0
+              width: parent.width - x - linkTag.width - Style.space(6)
               textFormat: Text.PlainText
-              text: detail.modelRoot.shortPath(modelData.path)
+              text: (modelData.isSymlink === true && locationRepeater.linked ? "↳ " : "")
+                + detail.modelRoot.shortPath(modelData.path)
               color: detail.foreground
               opacity: 0.8
               font.family: detail.fontFamily
@@ -696,7 +779,8 @@ Item {
 
             Text {
               id: linkTag
-              anchors.right: parent.right
+              // Next to its path, not across the panel.
+              x: Math.min(parent.width - implicitWidth, pathText.x + pathText.contentWidth + Style.space(8))
               visible: modelData.isSymlink === true
               textFormat: Text.PlainText
               text: visible ? "link" : ""
@@ -713,7 +797,7 @@ Item {
           visible: value !== ""
           value: detail.record && detail.record.canonicalPath !== ""
             && detail.record.canonicalPath !== detail.record.path
-            && detail.record.duplicateKind !== "copy"
+            && detail.record.locations.length <= 1
             ? detail.modelRoot.shortPath(detail.record.canonicalPath) : ""
         }
       }

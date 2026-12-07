@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import qs.Commons
+import qs.Ui
 
 // Compact, keyboard/mouse-selectable rows. Each row answers three questions
 // at a glance: what it is (name + one-line summary), whether it is active
@@ -103,7 +104,7 @@ Item {
     if (record.kind === "diagnostic")
       return record.status === "error" ? Color.urgent : Color.flatColor("yellow", "#d6b25e")
     switch (record.state) {
-    case "disabled": return Color.flatColor("yellow", "#d6b25e")
+    case "disabled":
     case "inactive": return inventoryList.mutedColor
     default: return Color.accent
     }
@@ -111,6 +112,11 @@ Item {
 
   function subtitle(record) {
     if (!record) return ""
+    var lead = record.disambiguator ? record.disambiguator + " · " : ""
+    return lead + baseSubtitle(record)
+  }
+
+  function baseSubtitle(record) {
     if (record.kind === "plugin") {
       var parts = inventoryList.modelRoot.pluginParts(record).slice()
       if (record.marketplaceName !== "") parts.push(record.marketplaceName)
@@ -118,7 +124,8 @@ Item {
       return head !== "" ? head + (record.summary !== "" ? " — " + record.summary : "") : record.summary
     }
     if (record.kind === "mcp")
-      return record.transport + " · " + (record.endpoint !== "" ? record.endpoint : record.summary)
+      return record.transport + " · " + (record.endpoint !== ""
+        ? inventoryList.modelRoot.shortPath(record.endpoint) : record.summary)
     var text = String(record.summary || "").replace(/\s+/g, " ").trim()
     // Copies with different content share a name; lead with where each lives.
     if (record.kind === "skill" && record.drift !== "none" && record.copyCount > 1)
@@ -126,7 +133,8 @@ Item {
     return text !== "" ? text : inventoryList.modelRoot.shortPath(record.path)
   }
 
-  // Short trailing badge: state when it is not the normal active state.
+  // State word, only when it says something the tab does not: loaded rows
+  // carry no word, and the Inactive tab does not repeat "inactive".
   function badge(record) {
     if (!record) return ""
     if (record.kind === "diagnostic") return record.status
@@ -134,12 +142,21 @@ Item {
     if (effective.status === "shadowed") return "shadowed"
     if (effective.status === "inactive") return "not loaded"
     if (record.state === "disabled") return "disabled"
-    if (record.state === "inactive") return "inactive"
-    if (record.hasSecretRisk) return "secret"
-    if (record.copyCount > 1 && record.drift !== "none") return record.copyCount + " copies ≠"
-    if (record.duplicateLocationCount > 1) return "×" + record.duplicateLocationCount
-    if (record.copyCount > 1) return record.copyCount + " copies"
+    if (record.state === "inactive" && inventoryList.modelRoot.effectiveEvidenceMode !== "inactive") return "inactive"
     return ""
+  }
+
+  // Warnings sit apart from state, with a glyph, in the warning colour.
+  function warning(record) {
+    return record && record.hasSecretRisk ? "⚠ secret" : ""
+  }
+
+  // One notation for copies: ×N locations, ≠ when their content differs.
+  function copies(record) {
+    if (!record) return ""
+    var count = Math.max(record.copyCount || 1, record.duplicateLocationCount || 1)
+    if (count < 2) return ""
+    return "×" + count + (record.copyCount > 1 && record.drift !== "none" ? " ≠" : "")
   }
 
   ListView {
@@ -198,6 +215,8 @@ Item {
       readonly property bool selected: index === inventoryList.modelRoot.selectedIndex
       readonly property var identities: inventoryList.clientIdentities(modelData)
       readonly property string badgeText: inventoryList.badge(modelData)
+      readonly property string warningText: inventoryList.warning(modelData)
+      readonly property string copiesText: inventoryList.copies(modelData)
       readonly property bool faded: modelData.state === "inactive"
         || ["shadowed", "inactive"].indexOf(inventoryList.modelRoot.effectiveOf(modelData).status) >= 0
 
@@ -279,16 +298,35 @@ Item {
         opacity: row.faded ? 0.55 : 1
 
         Text {
+          visible: row.warningText !== ""
+          anchors.verticalCenter: parent.verticalCenter
+          textFormat: Text.PlainText
+          text: row.warningText
+          color: Color.flatColor("yellow", "#d6b25e")
+          font.family: inventoryList.fontFamily
+          font.pixelSize: Style.font.caption
+        }
+
+        Text {
           visible: row.badgeText !== ""
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: row.badgeText
-          color: row.badgeText === "disabled" || row.badgeText === "secret" || row.badgeText === "warning"
-            || row.badgeText.indexOf("≠") !== -1
-            ? Color.flatColor("yellow", "#d6b25e")
-            : row.badgeText === "error" ? Color.urgent : inventoryList.foreground
-          opacity: row.badgeText.charAt(0) === "×" || row.badgeText === "inactive"
-            || row.badgeText === "shadowed" || row.badgeText === "not loaded" ? 0.55 : 1
+          color: row.badgeText === "error" ? Color.urgent
+            : row.badgeText === "warning" ? Color.flatColor("yellow", "#d6b25e")
+            : inventoryList.foreground
+          opacity: row.badgeText === "error" || row.badgeText === "warning" ? 1 : 0.6
+          font.family: inventoryList.fontFamily
+          font.pixelSize: Style.font.caption
+        }
+
+        Text {
+          visible: row.copiesText !== ""
+          anchors.verticalCenter: parent.verticalCenter
+          textFormat: Text.PlainText
+          text: row.copiesText
+          color: row.copiesText.indexOf("≠") !== -1 ? Color.flatColor("yellow", "#d6b25e") : inventoryList.foreground
+          opacity: row.copiesText.indexOf("≠") !== -1 ? 1 : 0.5
           font.family: inventoryList.fontFamily
           font.pixelSize: Style.font.caption
         }
@@ -301,8 +339,17 @@ Item {
           foreground: inventoryList.foreground
           fontFamily: inventoryList.fontFamily
           markSize: Style.space(15)
-          overlap: Style.space(12)
-          maxVisible: 3
+          // Side by side, not stacked: each logo must stay recognisable.
+          overlap: Style.space(18)
+          maxVisible: 4
+
+          HoverHandler { id: logoHover }
+          PanelToolTip {
+            visible: logoHover.hovered
+            text: "Read by " + row.identities.map(function(client) {
+              return inventoryList.modelRoot.clientLabel(client)
+            }).join(", ")
+          }
         }
       }
 
@@ -326,19 +373,50 @@ Item {
     }
   }
 
-  // Empty, loading, and error states explain what happened and what to do.
+  // Empty, loading, and error states explain what happened and what to do,
+  // naming the filter that hides things when one does.
+  function emptyState() {
+    var m = inventoryList.modelRoot
+    var query = m.searchText.trim()
+    var kind = m.effectiveKindFilter
+    var filters = []
+    if (m.clientFilter !== "") filters.push(m.clientLabel(m.clientFilter))
+    if (m.scopeFilter !== "") filters.push(m.scopeFilter + " scope")
+    var filterText = filters.join(" · ")
+    if (m.scanning && m.records.length === 0)
+      return { glyph: m.spinner, tone: "accent", title: "Scanning your skills, MCP servers, and plugins…", hint: m.progressMessage }
+    if (m.lastError !== "" && m.records.length === 0)
+      return { glyph: "!", tone: "urgent", title: "The scan failed.",
+        hint: m.lastError + "\nCheck that skills-mcp-visualizer is installed, then press r." }
+    if (kind === "diagnostic" && query === "" && filterText === "")
+      return { glyph: "✓", tone: "ok", title: "No issues.",
+        hint: "Every config the last scan read parsed cleanly." }
+    var lines = []
+    if (m.hiddenByFilters > 0)
+      lines.push(m.hiddenByFilters + " more here without the " + filterText + " filter · x clears filters")
+    if (query !== "" && m.searchElsewhere !== "")
+      lines.push("Matches elsewhere: " + m.searchElsewhere + " · ←→ switches kind, o owner group")
+    if (query !== "" && lines.length === 0) lines.push("Esc clears the search.")
+    if (lines.length === 0) lines.push(kind === "marketplace" || kind === "diagnostic"
+      ? "←→ switches kind." : "o switches owner group, ←→ switches kind, a adds one.")
+    var subject = query !== "" ? "Nothing matches “" + query + "”" : "Nothing here"
+    return { glyph: "∅", tone: "accent", title: subject + (filterText !== "" ? " for " + filterText : "") + ".",
+      hint: lines.join("\n") }
+  }
+
   Column {
+    readonly property var state: inventoryList.emptyState()
     anchors.centerIn: parent
-    width: Math.min(parent.width - Style.space(40), Style.space(320))
+    width: Math.min(parent.width - Style.space(40), Style.space(420))
     spacing: Style.space(8)
     visible: recordList.count === 0
 
     Text {
       anchors.horizontalCenter: parent.horizontalCenter
       textFormat: Text.PlainText
-      text: inventoryList.modelRoot.scanning ? inventoryList.modelRoot.spinner
-        : inventoryList.modelRoot.lastError !== "" ? "!" : "∅"
-      color: inventoryList.modelRoot.lastError !== "" ? Color.urgent : Color.accent
+      text: parent.state.glyph
+      color: parent.state.tone === "urgent" ? Color.urgent
+        : parent.state.tone === "ok" ? Color.flatColor("green", "#6fba7a") : Color.accent
       font.family: inventoryList.fontFamily
       font.pixelSize: Style.font.display
     }
@@ -348,13 +426,7 @@ Item {
       horizontalAlignment: Text.AlignHCenter
       wrapMode: Text.WordWrap
       textFormat: Text.PlainText
-      text: inventoryList.modelRoot.scanning && inventoryList.modelRoot.records.length === 0
-        ? "Scanning your skills, MCP servers, and plugins…"
-        : inventoryList.modelRoot.lastError !== "" && inventoryList.modelRoot.records.length === 0
-          ? "The scan failed."
-          : inventoryList.modelRoot.searchText.trim() !== ""
-            ? "Nothing matches “" + inventoryList.modelRoot.searchText.trim() + "”."
-            : "Nothing here."
+      text: parent.state.title
       color: inventoryList.foreground
       font.family: inventoryList.fontFamily
       font.pixelSize: Style.font.body
@@ -365,20 +437,12 @@ Item {
       horizontalAlignment: Text.AlignHCenter
       wrapMode: Text.WordWrap
       textFormat: Text.PlainText
-      text: inventoryList.modelRoot.scanning
-        ? inventoryList.modelRoot.progressMessage
-        : inventoryList.modelRoot.lastError !== "" && inventoryList.modelRoot.records.length === 0
-          ? inventoryList.modelRoot.lastError + "\nCheck that skills-mcp-visualizer is installed, then press r."
-          : inventoryList.modelRoot.searchText.trim() !== ""
-            ? (inventoryList.modelRoot.searchElsewhere !== ""
-              ? "Found elsewhere: " + inventoryList.modelRoot.searchElsewhere
-                + ". Press ←→ to switch kind or o to switch owner group."
-              : "Press Esc to clear the search, or o to look in other owner groups.")
-            : "Press o to switch owner group, or ←→ to switch kind."
+      text: parent.state.hint
       color: inventoryList.foreground
       opacity: 0.55
       font.family: inventoryList.fontFamily
       font.pixelSize: Style.font.caption
+      lineHeight: 1.3
     }
   }
 }

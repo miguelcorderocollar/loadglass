@@ -3,18 +3,18 @@
   ⌕ Search names, descriptions, paths…   /
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
                                                                                           │
-  EVERYTHING   2 shown · 2 active                                                         │  deploy  Active
-                                                                                          │  Skill  ·  Installed by you
-  INSTALLED BY YOU                                                                        │
-▌ ● deploy                                                                 ×2   CL   CX   │  deploy summary
-▌   deploy summary                      ╭──────────────────────────────────────────────────────────────────────────────╮
-                                        │ Keys · any key closes                                                        │
-  BUILT INTO CLIENTS                    │                                                                              │
-  ● imagegen  ~/.codex/skills           │ BROWSE                                                                       │
+  INSTALLED BY YOU                                                                        │  deploy  Active
+▌ ● deploy                                                                 ×2   CL   CX   │  Skill  ·  Installed by you
+▌   deploy summary                                                                        │
+                                                                                          │  deploy summary
+  BUILT INTO CLIENTS                    ╭──────────────────────────────────────────────────────────────────────────────╮
+  ● imagegen  ~/.codex/skills           │ Keys · any key closes                                                        │
+                                        │                                                                              │
+                                        │ BROWSE                                                                       │
                                         │ ↑ ↓  j k    Move; PgUp PgDn by ten, Home End to the ends                     │
                                         │ ← →  Tab    Switch kind: Skills, MCP, Plugins, Catalogs, Issues              │
                                         │ 1 – 5       Jump to a kind                                                   │
-                                        │ o  I        Next / previous owner group (Yours, Plugins, Built-in…)          │
+                                        │ o  I        Next / previous owner group (Yours, From plugins, Built-in…)     │
                                         │ Enter       Open the inspector (narrow terminals)                            │, Codex
                                         │ p           Jump from a skill or MCP server to its plugin                    │always loaded · ~910 when used
                                         │ g           Other views: Overview, All, Sources, Clients, Workspaces         │hub.com/acme/skills
@@ -25,8 +25,8 @@
                                         │ s  O  v  t  Scope, origin, status, transport facets; x clears                │LL.md
                                         │                                                                              │LL.md  link
                                         │ ACT                                                                          │kills/deploy/SKILL.md
-                                        │ u  D        Update / remove a skills-CLI skill; D removes an MCP you added   │
-                                        │ L U a M     Link / unlink a skill; install a skill; add an MCP server        │ redacted
+                                        │ a  M        Add skill; add MCP                                               │
+                                        │ L  u  U  D  Link, update, unlink, remove; D also removes an MCP you added    │ redacted
                                         │ K  A        Check skills for updates / update all global skills              │
                                         │ y  e        Copy / open the selected source path                             │
                                         │ r           Rescan; Esc cancels a running scan                               │
