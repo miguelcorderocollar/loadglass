@@ -1,0 +1,469 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.Commons
+import qs.Ui
+
+// Thin coordinator for scanner state, settings, actions, and popup/window
+// presentation. InventoryModel, BrowseState, and PathActions own their domains.
+Panel {
+  id: root
+  moduleName: "miguelcorderocollar.skills-mcp-visualizer"
+  ipcTarget: "miguelcorderocollar.skills-mcp-visualizer"
+  manageIpc: false
+
+  property var anchorItem: null
+  property var hostWidget: null
+  property var shell: null
+  property var service: null
+  property string omarchyPath: Quickshell.env("OMARCHY_PATH") || ""
+  property alias searchText: browseState.searchText
+  property alias kindFilter: browseState.kindFilter
+  property alias clientFilter: browseState.clientFilter
+  property alias scopeFilter: browseState.scopeFilter
+  property alias originFilter: browseState.originFilter
+  property alias selectedIndex: browseState.selectedIndex
+  property bool windowRuleReady: false
+  property bool pendingOpen: false
+  property string pendingSearch: ""
+  property alias evidenceModeOverride: browseState.evidenceMode
+  readonly property string actionStatus: pathActions.status
+  readonly property bool actionStatusError: pathActions.statusError
+  readonly property bool pathActionRunning: pathActions.running
+  readonly property string actionSpinner: pathActions.spinner
+
+  readonly property string presentation: {
+    var configured = String(configuredSetting("presentation", "popup") || "popup").toLowerCase()
+    return configured === "popup" ? "popup" : "window"
+  }
+  readonly property int windowWidth: Math.max(720, Math.min(1600,
+    Number(configuredSetting("windowWidth", 1100)) || 1100))
+  readonly property int windowHeight: Math.max(560, Math.min(1200,
+    Number(configuredSetting("windowHeight", 900)) || 900))
+  readonly property int popupWidth: Math.max(560, Math.min(960,
+    Number(configuredSetting("popupWidth", 820)) || 820))
+  readonly property int popupHeight: Math.max(440, Math.min(900,
+    Number(configuredSetting("popupHeight", 700)) || 700))
+  readonly property string browseStateRetention: {
+    var configured = String(configuredSetting("browseStateRetention", "1 minute") || "")
+      .toLowerCase().trim()
+    if (configured === "never") return "never"
+    if (configured === "always") return "always"
+    if (configured === "5 minutes") return "5 minutes"
+    if (configured === "15 minutes") return "15 minutes"
+    return "1 minute"
+  }
+  readonly property string browseStateDebugText: browseState.debugText
+  // Keep the defaults as ordinary properties and resolve them explicitly.
+  // Some Quickshell loader paths populate settings after declarative bindings
+  // have already evaluated, which otherwise leaves the initial browse state
+  // stuck at the property's QML default.
+  property string defaultKindFilter: "skill"
+  readonly property var supportedKindFilters: inventoryModel.supportedKindFilters
+  readonly property string effectiveKindFilter: inventoryModel.effectiveKindFilter
+  property string defaultEvidenceMode: "important"
+  readonly property var supportedEvidenceModes: inventoryModel.supportedEvidenceModes
+  readonly property string effectiveEvidenceMode: inventoryModel.effectiveEvidenceMode
+  readonly property bool hyprlandAvailable:
+    String(Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "") !== ""
+  readonly property var externalService: service
+    || (root.shell && typeof root.shell.serviceFor === "function"
+      ? root.shell.serviceFor(root.moduleName) : null)
+    || (root.bar && root.bar.shell && typeof root.bar.shell.serviceFor === "function"
+      ? root.bar.shell.serviceFor(root.moduleName) : null)
+
+  BrowseState {
+    id: browseState
+    defaultKindFilter: root.defaultKindFilter
+    retention: root.browseStateRetention
+  }
+
+  // A standalone panel still works when loaded outside the normal shell host
+  // (for example during plugin development). In the real shell this fallback
+  // is inactive because the keep-loaded service is injected/shared instead.
+  Service {
+    id: localScanner
+    active: !root.externalService
+    settings: root.settings
+    omarchyPath: root.omarchyPath
+  }
+
+  readonly property var scanner: root.externalService || localScanner
+  readonly property var snapshot: scanner.snapshot
+  readonly property var lastCompleteSnapshot: scanner.lastCompleteSnapshot
+  readonly property bool scanning: scanner.scanning
+  readonly property bool queuedRefresh: scanner.queuedRefresh
+  readonly property string lastError: scanner.lastError
+  readonly property string progressPhase: scanner.progressPhase
+  readonly property string progressMessage: scanner.progressMessage
+  readonly property string spinner: scanner.spinner
+  readonly property string statusText: scanning
+    ? (progressMessage !== "" ? progressMessage : "Scanning inventory…")
+    : lastError !== ""
+      ? lastError
+      : snapshot
+        ? (snapshot.scan && snapshot.scan.status === "partial"
+          ? "Last scan completed with diagnostics"
+          : "Last scan completed")
+        : "No scan completed yet"
+  InventoryModel {
+    id: inventoryModel
+    snapshot: root.snapshot
+    omarchyPath: root.omarchyPath
+    searchText: root.searchText
+    kindFilter: root.kindFilter
+    clientFilter: root.clientFilter
+    scopeFilter: root.scopeFilter
+    originFilter: root.originFilter
+    defaultKindFilter: root.defaultKindFilter
+    defaultEvidenceMode: root.defaultEvidenceMode
+    evidenceModeOverride: root.evidenceModeOverride
+    selectedIndex: root.selectedIndex
+  }
+
+  PathActions {
+    id: pathActions
+    selectedRecord: root.selectedRecord
+  }
+
+  readonly property int recordsRevision: inventoryModel.recordsRevision
+  readonly property var records: inventoryModel.records
+  readonly property var availableClientIds: inventoryModel.availableClientIds
+  readonly property var visibleRecords: inventoryModel.visibleRecords
+  readonly property int secondaryRecordCount: inventoryModel.secondaryRecordCount
+  readonly property var selectedRecord: inventoryModel.selectedRecord
+  readonly property int activeFilterCount: inventoryModel.activeFilterCount
+  readonly property string label: scanning
+    ? spinner + " Scan"
+    : "AI"
+  readonly property string tooltip: scanning
+    ? "Scanning Skills & MCP inventory"
+    : lastError !== ""
+      ? "Skills & MCP: " + lastError
+      : "Skills & MCP Visualizer"
+
+  function clientLabel(value) { return inventoryModel.clientLabel(value) }
+  function identityLabel(record) { return inventoryModel.identityLabel(record) }
+  function duplicateWarning(record) { return inventoryModel.duplicateWarning(record) }
+  function supportedClients(record) { return inventoryModel.supportedClients(record) }
+  function isUserInstalledRecord(record) {
+    return inventoryModel.isUserInstalledRecord(record)
+  }
+  function evidenceModeDescription() {
+    return inventoryModel.evidenceModeDescription()
+  }
+
+  function evidenceModeLabel() {
+    return inventoryModel.evidenceModeLabel()
+  }
+
+  function cycleEvidenceMode() {
+    var modes = root.supportedEvidenceModes
+    var current = inventoryModel.currentEvidenceMode()
+    var index = modes.indexOf(current)
+    root.evidenceModeOverride = modes[(index + 1) % modes.length]
+    // Keep the list synchronized with the button label immediately after the
+    // persisted alias changes, just like the kind filter path above.
+    inventoryModel.rebuildVisibleRecords()
+    root.selectedIndex = 0
+    root.touchBrowseState()
+  }
+
+  // The shell injects settings into bar widgets, but its generic panel loader
+  // intentionally injects only the manifest/service. Resolve the same inline
+  // bar entry here so on-demand summons honor presentation and dimension
+  // settings even when the bar widget is hidden or not the active owner.
+  function configuredSetting(name, fallback) {
+    var direct = root.settings ? root.settings[name] : undefined
+    if (direct !== undefined && direct !== null) return direct
+    var config = root.shell ? root.shell.shellConfig : null
+    if (!config || !config.bar || !config.bar.layout) return fallback
+    var sections = ["left", "center", "right"]
+    for (var s = 0; s < sections.length; s++) {
+      var entries = config.bar.layout[sections[s]] || []
+      for (var i = 0; i < entries.length; i++) {
+        var entry = entries[i]
+        if (entry && String(entry.id || "") === root.moduleName
+            && entry[name] !== undefined && entry[name] !== null)
+          return entry[name]
+      }
+    }
+    var plugins = config.plugins || []
+    for (var p = 0; p < plugins.length; p++) {
+      var plugin = plugins[p]
+      if (plugin && String(plugin.id || "") === root.moduleName
+          && plugin[name] !== undefined && plugin[name] !== null)
+        return plugin[name]
+    }
+    return fallback
+  }
+
+  function resolveDefaultKindFilter() {
+    var configured = String(configuredSetting("defaultKind", "skill") || "skill")
+      .toLowerCase().trim()
+    var allowed = ["skill", "mcp", "plugin", "marketplace", "diagnostic"]
+    return allowed.indexOf(configured) >= 0 ? configured : "skill"
+  }
+
+  function resolveDefaultEvidenceMode() {
+    var configured = String(configuredSetting("defaultEvidence", "important") || "important")
+      .toLowerCase().trim()
+    if (configured === "user") configured = "important"
+    var allowed = ["important", "system", "catalog", "all"]
+    return allowed.indexOf(configured) >= 0 ? configured : "important"
+  }
+
+  function applyConfiguredDefaults() {
+    root.defaultKindFilter = root.resolveDefaultKindFilter()
+    root.defaultEvidenceMode = root.resolveDefaultEvidenceMode()
+  }
+
+  function resetBrowseState() { browseState.reset() }
+  function touchBrowseState() { browseState.touch() }
+  function restoreBrowseStateIfNeeded() { browseState.restore() }
+
+  function anchorScreen() {
+    var anchor = root.anchorItem
+    var anchorWindow = anchor ? anchor.QsWindow : null
+    return anchorWindow && anchorWindow.screen ? anchorWindow.screen : null
+  }
+  readonly property color contentForeground: root.presentation === "window"
+    ? Color.menu.text
+    : (root.bar ? root.bar.foreground : Color.popups.text)
+  readonly property color contentBackground: root.presentation === "window"
+    ? Color.menu.background
+    : (root.bar ? root.bar.background : Color.popups.background)
+  readonly property string contentFontFamily: root.bar ? root.bar.fontFamily : Style.font.family
+
+  onSettingsChanged: {
+    root.applyConfiguredDefaults()
+    if (root.externalService) root.externalService.settings = root.settings
+  }
+
+  onShellChanged: root.applyConfiguredDefaults()
+  onBarChanged: root.applyConfiguredDefaults()
+  Component.onCompleted: root.applyConfiguredDefaults()
+
+  // FloatingWindow is a normal desktop toplevel. On Hyprland it would
+  // otherwise enter the current layout as a tiled org.quickshell window. Add
+  // the rule before mapping it so the compositor can apply float + center from
+  // the initial title, without touching the user's persistent config.
+  Process {
+    id: windowRuleProcess
+    command: ["hyprctl", "eval",
+      "hl.window_rule({ name = 'miguelcorderocollar-skills-mcp-visualizer-window', "
+      + "match = { initial_title = '^Skills & MCP Visualizer$' }, float = true, center = true })"]
+    running: false
+
+    onExited: {
+      root.windowRuleReady = true
+      if (root.pendingOpen) {
+        root.pendingOpen = false
+        root.showPanel(root.pendingSearch)
+      }
+    }
+  }
+
+  function open(payloadJson) {
+    var requestedSearch = ""
+    if (payloadJson) {
+      try {
+        var payload = JSON.parse(String(payloadJson))
+        if (payload && typeof payload.search === "string") requestedSearch = payload.search
+      } catch (error) { /* Ignore malformed summon payloads. */ }
+    }
+    if (root.presentation === "window" && root.hyprlandAvailable && !root.windowRuleReady) {
+      root.pendingSearch = requestedSearch
+      root.pendingOpen = true
+      if (!windowRuleProcess.running) windowRuleProcess.running = true
+      return
+    }
+    root.showPanel(requestedSearch)
+  }
+
+  function showPanel(requestedSearch) {
+    root.restoreBrowseStateIfNeeded()
+    if (requestedSearch !== "") {
+      root.searchText = requestedSearch
+      root.touchBrowseState()
+    }
+    root.controller.show()
+    root.refresh()
+    Qt.callLater(function() {
+      compactSurface.setSearch(root.searchText)
+      windowContent.setSearch(root.searchText)
+      if (compactSurface.visible) compactSurface.keyCatcher.forceActiveFocus()
+      if (windowSurface.visible) windowContent.keyCatcher.forceActiveFocus()
+    })
+  }
+
+  function openFromHotkey() { open("") }
+  function close() { root.controller.hide() }
+  function closeForPopoutSwitch() { root.close() }
+  function toggle() { root.opened ? root.close() : root.open("") }
+  function refresh() { root.scanner.refresh() }
+  function cancelScan() { root.scanner.cancel() }
+
+  function copySelectedPath() { pathActions.copySelectedPath() }
+  function openSelectedPath() { pathActions.openSelectedPath() }
+
+  function switchPanel(direction) {
+    if (root.bar && typeof root.bar.switchPanelFrom === "function")
+      return root.bar.switchPanelFrom(root.hostWidget || root, direction)
+    return false
+  }
+
+  // Generic panel summons do not have the bar button that normally anchors a
+  // KeyboardPanel. Keep a tiny logical anchor so the popup can still use the
+  // shell's screen-aware positioning instead of falling back to (0, 0).
+  Item {
+    id: popupAnchor
+    width: 1
+    height: 1
+    visible: false
+  }
+
+  Timer {
+    id: centerWindowTimer
+    interval: 100
+    repeat: false
+    onTriggered: {
+      if (root.opened && root.presentation === "window" && root.hyprlandAvailable)
+        // Hyprland 0.55+ uses the Lua dispatcher form. The call is scoped to
+        // the newly focused FloatingWindow and keeps the user-reserved area.
+        Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.window.center()"])
+    }
+  }
+
+  function facetValues(facet) { return inventoryModel.facetValues(facet) }
+  function facetLabel(facet) { return inventoryModel.facetLabel(facet) }
+  function facetHelp(facet) { return inventoryModel.facetHelp(facet) }
+
+  function cycleFacet(facet) {
+    var values = facetValues(facet)
+    var property = facet + "Filter"
+    if (values.length === 0) {
+      root[property] = ""
+      root.touchBrowseState()
+      return
+    }
+    var current = String(root[property] || "").toLowerCase()
+    var index = -1
+    for (var i = 0; i < values.length; i++) {
+      if (values[i].toLowerCase() === current) { index = i; break }
+    }
+    root[property] = index >= 0 && index + 1 < values.length ? values[index + 1] : index < 0 ? values[0] : ""
+    selectedIndex = 0
+    root.touchBrowseState()
+  }
+
+  function cycleKind() {
+    var kinds = root.supportedKindFilters
+    var configured = String(root.kindFilter || "").toLowerCase().trim()
+    var index = kinds.indexOf(configured)
+    if (index < 0) index = kinds.indexOf(root.defaultKindFilter)
+    root.kindFilter = kinds[(index + 1) % kinds.length]
+    // The persisted property is an alias owned by BrowseState. Rebuild once
+    // after the assignment so the list and the label observe the same kind
+    // during the same click, even while QML bindings are settling.
+    inventoryModel.rebuildVisibleRecords()
+    selectedIndex = 0
+    root.touchBrowseState()
+  }
+
+  function moveSelection(delta) {
+    if (visibleRecords.length === 0) {
+      selectedIndex = 0
+      return
+    }
+    selectedIndex = Math.max(0, Math.min(visibleRecords.length - 1,
+      selectedIndex + Number(delta || 0)))
+    root.touchBrowseState()
+  }
+
+  function clearSearch() {
+    searchText = ""
+    compactSurface.setSearch("")
+    windowContent.setSearch("")
+    selectedIndex = 0
+    root.touchBrowseState()
+  }
+
+  function clearFilters() {
+    kindFilter = root.defaultKindFilter
+    clientFilter = ""
+    scopeFilter = ""
+    originFilter = ""
+    evidenceModeOverride = ""
+    clearSearch()
+  }
+
+  onVisibleRecordsChanged: {
+    if (selectedIndex >= visibleRecords.length) selectedIndex = Math.max(0, visibleRecords.length - 1)
+  }
+
+  KeyboardPanel {
+    id: compactPanel
+    anchorItem: root.anchorItem || popupAnchor
+    owner: root.hostWidget || root
+    bar: root.bar || (root.shell ? root.shell.bar : null)
+    screen: null
+    open: root.opened && root.presentation === "popup"
+    centerOnBar: root.anchorItem === null
+    focusTarget: compactSurface.keyCatcher
+    contentWidth: compactPanel.fittedContentWidth(root.popupWidth)
+    contentHeight: compactPanel.fittedContentHeight(root.popupHeight, root.popupHeight)
+
+    InventorySurface {
+      id: compactSurface
+      anchors.fill: parent
+      modelRoot: root
+      expanded: false
+    }
+  }
+
+  // Generic summons use a logical anchor with no QsWindow. Defer the screen
+  // fallback until the model has an actual entry so startup does not assign
+  // `undefined` to KeyboardPanel's typed screen property.
+  Binding {
+    target: compactPanel
+    property: "screen"
+    when: root.anchorScreen() !== null
+    value: root.anchorScreen()
+  }
+
+  Binding {
+    target: compactPanel
+    property: "screen"
+    when: root.anchorScreen() === null && Quickshell.screens.length > 0
+    value: Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
+  }
+
+  FloatingWindow {
+    id: windowSurface
+    title: "Skills & MCP Visualizer"
+    // Match the themed floating-window pattern used by OmaPaper. Supplying an
+    // opaque menu surface also prevents the native window buffer from showing
+    // through with the compositor's default black background.
+    color: Qt.rgba(Color.menu.background.r, Color.menu.background.g,
+      Color.menu.background.b, 1)
+    surfaceFormat.opaque: true
+    implicitWidth: root.windowWidth
+    implicitHeight: root.windowHeight
+    minimumSize: Qt.size(720, 560)
+    visible: root.opened && root.presentation === "window"
+
+    onVisibleChanged: {
+      if (visible) centerWindowTimer.restart()
+      if (!visible && root.opened)
+        root.controller.hide()
+    }
+
+    InventorySurface {
+      id: windowContent
+      anchors.fill: parent
+      modelRoot: root
+      expanded: true
+    }
+  }
+}

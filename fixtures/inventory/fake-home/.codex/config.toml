@@ -1,0 +1,5 @@
+[mcp_servers.fixture]
+command = ["node", "server.js"]
+
+[mcp_servers.fixture.env]
+FIXTURE_TOKEN = "not-a-secret"

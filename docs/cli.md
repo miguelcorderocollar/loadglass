@@ -1,0 +1,228 @@
+# Shared inventory CLI
+
+The `skills-mcp-visualizer` binary is the read-only integration boundary for every
+surface in this repository. It is implemented in Rust so the same parser and
+security rules can run on Linux (including Omarchy) and macOS without a
+client-specific runtime, Node package manager, or shell command.
+
+The v3 snapshot intentionally keeps `producer.name` as `skills-mcp` for
+compatibility with snapshots created before the executable was renamed.
+
+## Commands
+
+```sh
+cargo run -p skills-mcp-visualizer-cli -- scan --format json --output snapshot.json
+cargo run -p skills-mcp-visualizer-cli -- scan --workspace ~/src/project --progress jsonl
+skills-mcp-visualizer sources --client codex,claude
+skills-mcp-visualizer sources --format table
+skills-mcp-visualizer schema > inventory-snapshot-v3.schema.json
+```
+
+`scan` writes the v3 `InventorySnapshot` contract. JSON goes to stdout unless
+`--output` is supplied; file output is written to a sibling temporary file and
+renamed atomically. `--format summary` is intended for a human-facing shell or
+TUI status line. Progress and diagnostics are always on stderr, so stdout is
+safe to pipe to another surface.
+
+`sources` defaults to JSON and accepts `--format table` for quick path/status
+diagnostics in a terminal.
+
+`query` filters a saved snapshot without rescanning, or runs a scan when
+`--input` is omitted. JSON output is still the complete v3 snapshot shape with
+non-selected records removed, so every surface can keep one decoder. Use
+`--input -` to read a snapshot from stdin:
+
+```sh
+skills-mcp-visualizer scan --progress off \
+  | skills-mcp-visualizer query --input - --kind mcps --transport http --format table
+skills-mcp-visualizer query --input snapshot.json --kind skills \
+  --search deploy --client codex --scope workspace
+```
+
+The query filters are `--kind` (`sources`, `skills`, `mcps`, `plugins`,
+`marketplaces`, or `diagnostics`), `--search`, repeated `--id`, and the exact
+`--client`, `--scope`, `--status`, `--origin`, `--workspace-name`, and
+`--transport` filters. The command is intended as a shell/Raycast convenience;
+the macOS app, Omarchy panel, and TUI should normally scan once and filter the
+in-memory snapshot locally.
+
+Query defaults to `--evidence important`, which keeps user and workspace
+artifacts plus actionable diagnostics. Use `--evidence system` for bundled,
+managed, and system records, `--evidence catalog` for marketplace/catalog
+records, or `--evidence all` for the complete snapshot. `user` remains an alias
+for `important`. A `scan` always writes the complete snapshot; evidence
+filtering is a view operation applied by `query`.
+
+## Evidence and status
+
+The snapshot keeps source coverage separate from parsed artifact state. Use
+`sources[]` to see which expected locations were inspected, the artifact arrays
+to see what the scanner parsed, and `diagnostics[]` to explain access or parse
+failures. A status in one array must not be copied into another array.
+
+### Source records
+
+`SourceRecord.status` is a coarse source-level result. Current scans handle the
+values as follows:
+
+| Status | Current meaning |
+| --- | --- |
+| `present` | The candidate path exists as a regular file or directory. |
+| `inaccessible` | Filesystem metadata reported a permission error. The source row remains so the denied location is visible. Traversal or file-read failures also produce a diagnostic. |
+| `unsupported` | The path exists, but it is not a file or directory that this source adapter can inspect. |
+| `invalid` | A readable source was found, but its document could not be parsed. The source row and parse diagnostic remain. |
+| `missing` | The expected candidate path was not found. Current scans omit this row rather than presenting an empty or missing artifact. |
+
+The v3 schema retains `missing` so older snapshots can still be decoded.
+`query` removes legacy synthetic `missing` rows before filtering or printing a
+saved snapshot. Absence from `sources[]` is therefore not evidence that a
+client has no configuration. It means this scan did not retain a source
+candidate for that path. Permission-denied failures remain visible through
+source rows, while traversal and file-read failures remain visible through
+diagnostics.
+
+### Artifact records
+
+`skills[]`, `mcps[]`, `plugins[]`, and `marketplaces[]` describe records that
+the scanner retained from a source. Their `status` describes parsing or
+artifact state, not whether the source path exists. A successfully parsed
+record is normally `available`. The schema also permits `invalid`,
+`inaccessible`, and `unknown` where an adapter has that evidence. When a
+source or individual file cannot be read, the current scanner may have no
+artifact row to show. Use the retained source row and linked diagnostic as the
+evidence for that failure.
+
+The current CLI does not claim effective resolution or runtime connectivity.
+`query` is occurrence-oriented, so a record being present or available does
+not mean it wins a client precedence rule, is enabled, or is connected to an
+MCP server.
+
+Skill and MCP records may also carry an additive `identity` object. Its
+`nativeClient` is optional because a shared path may not establish ownership;
+`discoveredBy` records the adapter/source evidence, `compatibleClients` records
+format or location compatibility, and `runtimeAvailability` remains
+`unobserved` in a static scan. Consumers should keep this object separate from
+the physical path, origin, resolution state, and installation state.
+
+For Codex, marketplace discovery follows local `[marketplaces.*]` entries in
+`$CODEX_HOME/config.toml` and the CLI-managed marketplace roots below
+`$CODEX_HOME/.tmp/`. The scanner reads those local manifests without fetching
+or upgrading a marketplace. Installed plugin manifests are scanned together
+with plugin-root `SKILL.md` files and `.mcp.json` declarations, so bundled
+child artifacts remain visible as static evidence while commands and MCP
+endpoints are never executed.
+
+Plugin records are occurrence records for installed/cache roots only. Each one
+sets `isInstalled: true`, and `marketplaceName` identifies a local cache or
+marketplace namespace when the path establishes one. A marketplace checkout is
+catalog evidence: its `marketplace.json` is retained, but plugin entries from
+that catalog are not promoted to installed plugins. If one physical plugin
+ships several client-specific manifest variants, the scanner emits one record
+and scans its bundled skills and MCP configuration once. Child records use the
+`plugin` origin for user/plugin bundles and `managed` for client-managed
+bundles, so consumers can explain both ownership and installation state
+without treating a catalog entry as installed.
+
+Skill records also carry an optional `contentFingerprint`. It is salted for the
+current scan and is intended only for grouping byte-identical `SKILL.md`
+occurrences in a frontend; it is not stable across scans and must not be used
+as a persisted identity. `isSymlink` is true when the file itself or any
+parent path component is a symlink. A frontend can therefore collapse records
+with the same content fingerprint, retain every `path` as location evidence,
+and warn only when those locations resolve to different canonical targets.
+
+Useful flags include `--home` for fixture/sandbox testing, repeated
+`--workspace` for multi-root projects, `--client` to filter clients,
+repeated `--skill-root` for authorized Cowork skill folders,
+and repeated `--workspace-client PATH=client[,client]` to preserve per-workspace
+client enablement,
+`--include-system`, `--no-global`, `--timeout 30s`, and bounded traversal flags
+(`--max-file-bytes`, `--max-entries`, and `--max-depth`). `--progress jsonl`
+provides a small machine-readable event stream; `--progress off` is quiet.
+
+The process exits 0 for a complete snapshot, 3 when recoverable diagnostics
+make the snapshot partial, and 4 when cancelled or timed out. A cancelled scan
+never replaces an existing output file.
+
+## Surface call contract
+
+The first call for every frontend should be a single `scan --format json`
+invocation. Keep that sanitized snapshot in memory and implement search,
+filtering, counts, list/detail views, and redacted copy/open actions locally.
+The snapshot contains occurrence IDs, source paths, client/scope/origin,
+workspace names, source precedence, redacted MCP fields, fingerprints,
+per-scan skill content identities, and diagnostics, so these views do not need
+client-specific parsers.
+
+| Surface | Primary call | Optional convenience call |
+| --- | --- | --- |
+| macOS app | `scan --format json --progress jsonl` | `query` for shell/debug export |
+| Omarchy bar | `scan --include-system --format summary --progress jsonl` | `scan --include-system --format json` for the panel |
+| TUI | `scan --format json --progress jsonl` | `query` for saved-snapshot workflows; see `crates/skills-mcp-tui/README.md` |
+| Raycast | `scan --format json --progress off` | `query --input` for quick filtered commands |
+
+`sources` is the coverage/permission view, and `schema` lets an adapter check
+the contract before decoding. `query` is deliberately occurrence-oriented;
+it does not claim that a definition is runtime-connected or effective.
+
+The next shared capability is a resolution/explanation contract that can be
+implemented once in the core and consumed by all surfaces. It should expose
+effective, shadowed, disabled, invalid, and unknown states for a selected
+`client + workspace + profile` context, plus field-level precedence evidence.
+Until that resolver is extracted from the macOS implementation, frontends must
+not invent their own precedence rules. Runtime probing, mutation/install, and a
+long-running `watch` command are also intentionally deferred; frontends can
+repeat scans and use the progress/cancellation contract in the meantime.
+
+## Portability and trust
+
+Home/config resolution uses `HOME`, `XDG_CONFIG_HOME`, and client-specific
+overrides (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `COPILOT_HOME`, `OPENCODE_CONFIG`,
+and `COPILOT_SKILLS_DIRS`). macOS VS Code locations and Linux XDG locations are
+both considered. Current scans omit source candidates whose paths are missing,
+retain permission-denied candidates as `inaccessible`, and attach diagnostics
+when a present source cannot be traversed or read.
+
+The CLI does not crawl `~/Documents/Cowork/skills` or cloud-storage folders by
+default. The macOS app passes Cowork folders only after the user authorizes the
+exact folder under Discovery, using `--skill-root` at the CLI boundary. This is
+an intentional privacy change from the legacy macOS scanner.
+
+The engine only reads metadata and bounded text. It never invokes discovered
+commands, starts a client, opens an MCP endpoint, or stores secret-bearing
+values. URLs lose credentials and query values, command arguments are
+redacted when they look secret-bearing, and only environment/header/query key
+names are exported.
+
+The binary has no UI dependencies. The macOS app, Omarchy QML plugin, Raycast
+extension, and future TUI should depend on the snapshot and progress contracts,
+not on one another or on client parser code.
+
+The macOS app bundles this binary under `Contents/Helpers` and uses one live
+`scan --format json --progress jsonl` process for inventory. Swift remains
+responsible for cache persistence, local filtering and indexes, marketplace
+network refresh, previews, and file watching until those capabilities have
+shared CLI contracts.
+
+## Building release artifacts
+
+`cargo build --release -p skills-mcp-visualizer-cli` produces the host binary.
+The installed command is `skills-mcp-visualizer`. Release
+automation should cross-compile the supported triples, archive each binary,
+publish SHA-256 checksums, and sign/notarize only in the platform-specific
+release job. Rust's target support list is the source of truth for the matrix;
+the CLI itself does not require elevated privileges or install files outside
+the user's chosen destination.
+
+For a local archive, `tools/package_cli_release.sh 0.1.0 <target-triple>`
+creates a tarball and checksum under `dist/`. Developer ID signing and
+notarization are intentionally not attempted by this helper; unsigned
+artifacts must be labeled and verified in the platform release job.
+
+The Omarchy adapter is packaged independently with
+`tools/package_omarchy_plugin.sh 0.1.0`; it produces a root-manifest archive
+and checksum without requiring Omarchy on the packaging host. The TUI is a
+normal Rust binary and can be distributed with `cargo install --path
+crates/skills-mcp-tui --locked` or the same target-matrix process as the CLI.
+The workspace lockfile pins Ratatui's transitive dependencies to releases that
+also build with the repository's Rust 1.85 minimum.

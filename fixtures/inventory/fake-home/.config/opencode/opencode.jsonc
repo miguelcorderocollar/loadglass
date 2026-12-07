@@ -1,0 +1,10 @@
+{
+  // JSONC is supported by OpenCode and VS Code-style configs.
+  "mcp": {
+    "servers": {
+      "fixture-http": {
+        "url": "https://example.test/mcp?fixture=1"
+      }
+    }
+  }
+}

@@ -129,3 +129,82 @@ Status: accepted.
 Each discovered `SKILL.md` path is represented once, even when several clients recognize it. Its native directory determines a primary client, while clients that also recognize that directory are attached as compatible clients. The UI emphasizes the primary client and presents compatible clients secondarily.
 
 Scope remains independent and answers only where the skill lives: global or workspace. Client filters include both primary and compatible availability.
+
+## ADR-017: Default views prioritize user-controlled evidence
+
+Status: accepted for the Omarchy plugin and CLI query output.
+
+The scanner retains the complete sanitized snapshot. Human-facing default views
+show evidence that a user can act on, while secondary evidence remains
+available through an explicit control.
+
+| Evidence | Default view | Reason |
+| --- | --- | --- |
+| Native, compatibility, installer-specific, authorized, shared, and unknown artifacts | Show | These records may represent user or workspace-controlled files and can need review. |
+| Workspace artifacts | Show | A selected or repository-backed workspace is explicit user context. |
+| Managed, system, built-in, runtime-only, remote, catalog, and marketplace evidence | Hide | These records are useful context but do not imply that the user installed them. |
+| Diagnostics | Show | A warning or error is actionable even when its source is secondary. |
+
+`query` applies this policy with `--evidence important` by default. `--evidence
+system` and `--evidence catalog` isolate the secondary classes, while
+`--evidence all` restores every retained occurrence and source record. `scan`
+never applies the presentation filter, so filtering cannot delete provenance,
+diagnostics, or bundled relationships from the stored snapshot. The Omarchy
+panel follows the same policy with a cycling evidence control; its default
+evidence setting is configurable and browse-state retention expires stale
+filters.
+
+Catalog availability, installation state, enabled state, origin, and scope
+remain separate fields. A marketplace or catalog record is not an installed
+plugin. An ambiguous origin stays visible in the all-evidence view and is not
+promoted to user-controlled evidence from its path alone.
+
+## ADR-016: Keep identity, source evidence, resolution, and runtime state separate
+
+Status: accepted for the current v3 documentation and follow-up design.
+
+An inventory record can answer several different questions, but no single
+field answers all of them. The model keeps these facts separate:
+
+- A physical occurrence identifies the file, directory, or provider evidence
+  that was observed. Copies are separate occurrences. Symlinks retain their
+  source path and may also point to a shared canonical target.
+- Source provenance explains how the scanner found the occurrence: source
+  path, requesting adapter/client, scope, workspace or profile, origin, and
+  precedence evidence. A path scanned for a client is not proof that the
+  artifact belongs to that client.
+- Native ownership is a client identity only when the source or manifest
+  supports it. Otherwise a skill may use `primaryClient: shared`. `shared`
+  means that no single client owner was established. It is not a client, logo,
+  installation state, or runtime claim.
+- Compatibility lists clients that recognize or can load the occurrence's
+  location or format. Compatibility does not prove that a client is installed,
+  selected, enabled, or connected.
+- Effective and shadowed state require a complete client, workspace, and
+  profile resolution context. They are derived relationships between
+  occurrences, not properties of a source path.
+- Runtime connection state requires a timestamped observation from a supported
+  runtime interface. Static configuration remains unverified when no such
+  observation exists.
+
+The CLI remains read-only and keeps the existing redaction boundary. It does
+not execute discovered commands, connect to MCP endpoints, or infer ownership
+from a logo or a path. The v3 skill and MCP records expose an additive,
+optional `identity` object alongside their existing fields. Its native owner
+is optional, shared discovery remains neutral, and runtime availability is
+`unobserved` for static scans. Other artifact records retain their existing
+fields until a consumer need justifies an additive, versioned extension.
+
+Omarchy and other surfaces should expose source accessibility as source
+coverage, not as an artifact status filter. The default inventory view can
+filter by kind, client relationship, scope, and parsed artifact status.
+Effective/shadowed and runtime views stay advanced and only appear when the
+required evidence exists. Missing source candidates are omitted from current
+scans, while permission-denied sources and actionable diagnostics remain
+visible.
+
+For variable-length metadata, detail views use a measured label column and a
+wrapping or eliding value column. Paths remain copyable and redacted in the
+snapshot. Keyboard focus and accessible labels must expose the artifact,
+client relationship, scope, and status without relying on color. Theme-aware
+semantic colors may reinforce these states, but must not be their only cue.

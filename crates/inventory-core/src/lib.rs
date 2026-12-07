@@ -1,0 +1,1040 @@
+//! Shared, read-only Skills and MCP inventory engine.
+//!
+//! The core deliberately has no process execution, networking, or UI
+//! dependencies. Frontends provide a `ScanOptions` value and consume the
+//! versioned `InventorySnapshot` contract.
+
+mod discovery;
+mod model;
+mod parser;
+mod scanner;
+mod util;
+
+pub use discovery::discover_sources;
+pub use model::{
+    Diagnostic, HostContext, IdentityRecord, InventorySnapshot, MarketplaceRecord, McpRecord,
+    PRODUCER_NAME, PluginRecord, Producer, ProgressEvent, SCHEMA_VERSION, ScanError, ScanLimits,
+    ScanMetadata, ScanOptions, SkillLockProvenanceRecord, SkillRecord, SourceKind, SourceRecord,
+    SourceSpec,
+};
+pub use scanner::scan;
+
+#[cfg(test)]
+pub(crate) use parser::{mcp_details, parse_toml_mcps};
+#[cfg(test)]
+pub(crate) use util::{now_rfc3339, stable_id};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::fs::{self, create_dir_all, write};
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::Ordering;
+
+    fn context(root: &Path) -> HostContext {
+        HostContext {
+            home: root.join("home"),
+            cwd: root.join("workspace"),
+            env: BTreeMap::from([(
+                "XDG_CONFIG_HOME".into(),
+                root.join("home/.config").display().to_string(),
+            )]),
+            os: "linux".into(),
+            arch: "x86_64".into(),
+        }
+    }
+
+    #[test]
+    fn scans_skill_and_jsonc_mcp_without_exposing_secret_values() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-test-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home/.codex/skills/demo")).unwrap();
+        create_dir_all(root.join("home/.config/opencode")).unwrap();
+        create_dir_all(root.join("workspace")).unwrap();
+        write(
+            root.join("home/.codex/skills/demo/SKILL.md"),
+            "---\nname: Demo\ndescription: A useful demo\n---\n# Details\n",
+        )
+        .unwrap();
+        write(root.join("home/.config/opencode/opencode.jsonc"), "{ // comment\n  \"mcp\": {\"servers\": {\"demo\": {\"url\": \"https://user:secret@example.test/mcp?token=abc\", \"headers\": {\"Authorization\": \"secret\"}}}}\n}").unwrap();
+        let mut options = ScanOptions::new(context(&root));
+        options.workspaces = vec![root.join("workspace")];
+        let snapshot = scan(options).unwrap();
+        assert_eq!(snapshot.schema_version, 3);
+        assert_eq!(snapshot.skills.len(), 1);
+        assert_eq!(snapshot.mcps.len(), 1);
+        let encoded = serde_json::to_string(&snapshot).unwrap();
+        assert!(!encoded.contains("secret"));
+        assert!(snapshot.mcps[0].endpoint.contains("[redacted]"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn checked_in_fixture_matches_portable_golden_expectations() {
+        let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let fixture_home = repository.join("../../fixtures/inventory/fake-home");
+        let fixture_workspace = repository.join("../../fixtures/inventory/fake-workspace");
+        let context = HostContext {
+            home: fixture_home.clone(),
+            cwd: fixture_workspace.clone(),
+            env: BTreeMap::from([(
+                "XDG_CONFIG_HOME".into(),
+                fixture_home.join(".config").display().to_string(),
+            )]),
+            os: "linux".into(),
+            arch: "test".into(),
+        };
+        let mut options = ScanOptions::new(context);
+        options.workspaces = vec![fixture_workspace];
+        let snapshot = scan(options).unwrap();
+        assert_eq!(snapshot.schema_version, 3);
+        assert!(
+            snapshot
+                .skills
+                .iter()
+                .any(|skill| skill.name == "Fixture Demo")
+        );
+        assert!(
+            snapshot
+                .skills
+                .iter()
+                .any(|skill| skill.name == "Workspace Demo")
+        );
+        assert!(
+            snapshot
+                .mcps
+                .iter()
+                .any(|mcp| mcp.name == "fixture" && mcp.transport == "stdio")
+        );
+        assert!(
+            snapshot
+                .mcps
+                .iter()
+                .any(|mcp| mcp.name == "fixture-http" && mcp.endpoint.contains("[redacted]"))
+        );
+        assert!(
+            snapshot
+                .plugins
+                .iter()
+                .any(|plugin| plugin.name == "fixture-plugin")
+        );
+        assert!(
+            snapshot
+                .marketplaces
+                .iter()
+                .any(|marketplace| marketplace.name == "fixture-marketplace")
+        );
+        let encoded = serde_json::to_string(&snapshot).unwrap();
+        assert!(!encoded.contains("not-a-secret"));
+    }
+
+    #[test]
+    fn file_limits_produce_partial_snapshot_and_actionable_diagnostic() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-limit-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("workspace/.agents/skills/large")).unwrap();
+        write(
+            root.join("workspace/.agents/skills/large/SKILL.md"),
+            "---\nname: Large\n---\nThis is larger than one byte.\n",
+        )
+        .unwrap();
+        let mut options = ScanOptions::new(context(&root));
+        options.include_global = false;
+        options.workspaces = vec![root.join("workspace")];
+        options.limits.max_file_bytes = 1;
+        let snapshot = scan(options).unwrap();
+        assert_eq!(snapshot.scan.status, "partial");
+        assert!(
+            snapshot
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "file-too-large")
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn skills_lock_provenance_is_sanitized_and_joined_to_skills() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-lock-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home/.agents/skills/locked")).unwrap();
+        create_dir_all(root.join("workspace")).unwrap();
+        write(
+            root.join("home/.agents/skills/locked/SKILL.md"),
+            "---\nname: Locked\ndescription: A locked skill\n---\n",
+        )
+        .unwrap();
+        write(
+            root.join("home/.agents/skills/skills-lock.json"),
+            r#"{"skills":{"Locked":{"source":"npm-token=secret","sourceUrl":"https://example.test/skill?token=secret","sourceType":"npm","ref":"v1","computedHash":"sha256:abc","skillPath":"locked/SKILL.md","plugin":"fixture"}}}"#,
+        )
+        .unwrap();
+
+        let mut options = ScanOptions::new(context(&root));
+        options.workspaces = vec![root.join("workspace")];
+        let snapshot = scan(options).unwrap();
+        let skill = snapshot
+            .skills
+            .iter()
+            .find(|skill| skill.name == "Locked")
+            .unwrap();
+        let lock = skill.lockfile_provenance.as_ref().unwrap();
+        assert_eq!(lock.source_type.as_deref(), Some("npm"));
+        assert!(lock.source_url.as_deref().unwrap().contains("[redacted]"));
+        let encoded = serde_json::to_string(&snapshot).unwrap();
+        assert!(!encoded.contains("token=secret"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn vscode_marketplace_registrations_are_read_only_and_redacted() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-marketplace-settings-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let settings = root.join("home/Library/Application Support/Code/User");
+        create_dir_all(&settings).unwrap();
+        create_dir_all(root.join("workspace")).unwrap();
+        write(
+            settings.join("settings.json"),
+            r#"{"chat.plugins.marketplaces":["https://user:secret@example.test/catalog?token=secret"],"extraKnownMarketplaces":{"fixture":{"source":"github:example/fixture"}}}"#,
+        )
+        .unwrap();
+
+        let mut context = context(&root);
+        context.os = "macos".into();
+        let mut options = ScanOptions::new(context);
+        options.workspaces = vec![root.join("workspace")];
+        let snapshot = scan(options).unwrap();
+        assert!(snapshot.marketplaces.iter().any(|marketplace| {
+            marketplace.name == "fixture"
+                && marketplace.is_registered == Some(true)
+                && marketplace.is_local == Some(false)
+        }));
+        assert!(snapshot.marketplaces.iter().any(|marketplace| {
+            marketplace
+                .source
+                .as_deref()
+                .is_some_and(|source| source.contains("[redacted]"))
+        }));
+        let encoded = serde_json::to_string(&snapshot).unwrap();
+        assert!(!encoded.contains("token=secret"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn pre_cancelled_scan_does_not_read_sources() {
+        let root = std::env::temp_dir().join("skills-mcp-cancel-test");
+        let options = ScanOptions::new(context(&root));
+        options.cancellation.store(true, Ordering::Relaxed);
+        assert!(matches!(scan(options), Err(ScanError::Cancelled)));
+    }
+
+    #[test]
+    fn parses_toml_nested_servers_as_single_entries() {
+        let entries = parse_toml_mcps("[mcp_servers.demo]\ncommand = [\"node\", \"server.js\"]\n[mcp_servers.demo.env]\nTOKEN = \"secret\"\n").unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].0, "demo");
+        assert_eq!(mcp_details(&entries[0].1).0, "stdio");
+    }
+
+    #[test]
+    fn source_resolution_honors_xdg_and_copilot_lists() {
+        let root = std::env::temp_dir().join("skills-mcp-resolution-test");
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home/.config/opencode/skills")).unwrap();
+        create_dir_all(root.join("one")).unwrap();
+        create_dir_all(root.join("two")).unwrap();
+        let mut c = context(&root);
+        c.env.insert(
+            "COPILOT_SKILLS_DIRS".into(),
+            format!(
+                "{},{}",
+                root.join("one").display(),
+                root.join("two").display()
+            ),
+        );
+        let options = ScanOptions::new(c);
+        let sources = discover_sources(&options);
+        assert!(sources.iter().any(|s| s.path == root.join("one")));
+        assert!(
+            sources
+                .iter()
+                .any(|s| s.path.ends_with(".config/opencode/skills"))
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn classifies_codex_system_skills_without_hiding_installer_skills() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-codex-system-skills-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home/.codex/skills/.system/openai-docs")).unwrap();
+        create_dir_all(root.join("home/.codex/skills/user-skill")).unwrap();
+        write(
+            root.join("home/.codex/skills/.system/openai-docs/SKILL.md"),
+            "---\nname: openai-docs\ndescription: Built-in documentation\n---\n",
+        )
+        .unwrap();
+        write(
+            root.join("home/.codex/skills/user-skill/SKILL.md"),
+            "---\nname: User skill\ndescription: User-installed skill\n---\n",
+        )
+        .unwrap();
+
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let system = snapshot
+            .skills
+            .iter()
+            .find(|skill| skill.name == "openai-docs")
+            .unwrap();
+        let user = snapshot
+            .skills
+            .iter()
+            .find(|skill| skill.name == "User skill")
+            .unwrap();
+        assert_eq!(system.origin, "system");
+        assert_eq!(user.origin, "installer");
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn source_resolution_honors_workspace_client_filters_and_authorized_skill_roots() {
+        let root = std::env::temp_dir().join("skills-mcp-workspace-client-filter-test");
+        let workspace = root.join("workspace");
+        let authorized = root.join("authorized-cowork");
+        let mut options = ScanOptions::new(context(&root));
+        options.include_global = false;
+        options.workspaces = vec![workspace.clone()];
+        options
+            .workspace_clients
+            .insert(workspace.clone(), BTreeSet::from(["cursor".into()]));
+        options.skill_roots = vec![authorized.clone()];
+        create_dir_all(workspace.join(".cursor")).unwrap();
+        write(workspace.join(".cursor/mcp.json"), "{}").unwrap();
+        create_dir_all(authorized.join("skills")).unwrap();
+
+        let sources = discover_sources(&options);
+        assert!(sources.iter().any(|source| {
+            source.client == "cursor" && source.path == workspace.join(".cursor/mcp.json")
+        }));
+        assert!(
+            !sources
+                .iter()
+                .any(|source| { source.client == "codex" && source.scope == "workspace" })
+        );
+        assert!(sources.iter().any(|source| {
+            source.client == "cowork"
+                && source.origin == "authorized"
+                && source.path == authorized.join("skills")
+        }));
+    }
+
+    #[test]
+    fn source_resolution_includes_macos_vscode_location() {
+        let root = std::env::temp_dir().join("skills-mcp-macos-resolution-test");
+        let _ = fs::remove_dir_all(&root);
+        let mcp_path = root.join("home/Library/Application Support/Code/User/mcp.json");
+        create_dir_all(mcp_path.parent().unwrap()).unwrap();
+        write(&mcp_path, "{}").unwrap();
+        let mut c = context(&root);
+        c.os = "macos".into();
+        let sources = discover_sources(&ScanOptions::new(c));
+        assert!(sources.iter().any(|source| {
+            source
+                .path
+                .ends_with("Library/Application Support/Code/User/mcp.json")
+        }));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn vscode_profile_mcp_sources_are_discovered_without_opening_configs() {
+        let root = std::env::temp_dir().join("skills-mcp-profile-resolution-test");
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home/.config/Code/User/profiles/Profile One")).unwrap();
+        write(
+            root.join("home/.config/Code/User/profiles/Profile One/mcp.json"),
+            "{}",
+        )
+        .unwrap();
+        let context = context(&root);
+        let sources = discover_sources(&ScanOptions::new(context));
+        assert!(
+            sources
+                .iter()
+                .any(|source| source.path.ends_with("profiles/Profile One/mcp.json"))
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn default_workspace_discovery_walks_to_git_root() {
+        let root = std::env::temp_dir().join("skills-mcp-ancestor-resolution-test");
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("workspace/project/deep")).unwrap();
+        create_dir_all(root.join("workspace/project/.git")).unwrap();
+        create_dir_all(root.join("workspace/project/.codex/skills")).unwrap();
+        create_dir_all(root.join("workspace/project/deep/.codex/skills")).unwrap();
+        let mut c = context(&root);
+        c.cwd = root.join("workspace/project/deep");
+        let sources = discover_sources(&ScanOptions::new(c));
+        assert!(
+            sources
+                .iter()
+                .any(|source| source.path == root.join("workspace/project/.codex/skills"))
+        );
+        assert!(
+            sources
+                .iter()
+                .any(|source| source.path == root.join("workspace/project/deep/.codex/skills"))
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn missing_source_candidates_are_not_returned() {
+        let root = std::env::temp_dir().join("skills-mcp-missing-source-test");
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home")).unwrap();
+        create_dir_all(root.join("workspace")).unwrap();
+        let mut options = ScanOptions::new(context(&root));
+        options.workspaces = vec![root.join("workspace")];
+
+        let sources = discover_sources(&options);
+        assert!(sources.iter().all(|source| source.path.exists()));
+        assert!(!sources.iter().any(|source| source.client == "cowork"));
+        assert!(!sources.iter().any(|source| source.client == "omarchy"));
+
+        let snapshot = scan(options).unwrap();
+        assert!(
+            snapshot
+                .sources
+                .iter()
+                .all(|source| source.status != "missing")
+        );
+        assert!(
+            !snapshot
+                .sources
+                .iter()
+                .any(|source| source.client == "cowork")
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn shared_skill_roots_are_neutral_and_show_all_supported_clients() {
+        let root = std::env::temp_dir().join("skills-mcp-shared-skill-test");
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home/.agents/skills/unslop")).unwrap();
+        create_dir_all(root.join("home/.cloud/skills/cloud")).unwrap();
+        write(
+            root.join("home/.agents/skills/unslop/SKILL.md"),
+            "---\nname: unSlop\ndescription: Shared writing guidance\n---\n",
+        )
+        .unwrap();
+        write(
+            root.join("home/.cloud/skills/cloud/SKILL.md"),
+            "---\nname: Cloud\ndescription: Shared cloud guidance\n---\n",
+        )
+        .unwrap();
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let unslop = snapshot
+            .skills
+            .iter()
+            .find(|skill| skill.name == "unSlop")
+            .unwrap();
+        assert_eq!(unslop.primary_client, "shared");
+        assert_eq!(unslop.origin, "shared");
+        assert_eq!(unslop.scope, "global");
+        assert_eq!(unslop.workspace_name, None);
+        assert!(snapshot.scan.workspaces.is_empty());
+        assert_eq!(
+            unslop.compatible_clients,
+            vec!["claude", "codex", "copilot", "cursor", "opencode", "vscode"]
+        );
+        let identity = unslop.identity.as_ref().unwrap();
+        assert_eq!(identity.native_client, None);
+        assert_eq!(identity.discovered_by, vec!["shared"]);
+        assert_eq!(identity.runtime_availability, "unobserved");
+        assert!(
+            snapshot
+                .skills
+                .iter()
+                .all(|skill| skill.workspace_name.is_none())
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn codex_home_override_covers_skills_and_plugin_cache() {
+        let root = std::env::temp_dir().join("skills-mcp-codex-home-override-test");
+        let _ = fs::remove_dir_all(&root);
+        let custom_codex_home = root.join("custom-codex");
+        let default_codex_home = root.join("home/.codex");
+        create_dir_all(custom_codex_home.join("skills/custom")).unwrap();
+        create_dir_all(
+            custom_codex_home
+                .join("plugins/cache/custom-marketplace/custom-plugin/1.0.0/.codex-plugin"),
+        )
+        .unwrap();
+        create_dir_all(default_codex_home.join("skills/ignored")).unwrap();
+        create_dir_all(
+            default_codex_home
+                .join("plugins/cache/ignored-marketplace/ignored-plugin/1.0.0/.codex-plugin"),
+        )
+        .unwrap();
+        write(
+            custom_codex_home.join("skills/custom/SKILL.md"),
+            "---\nname: Custom Codex Skill\n---\n",
+        )
+        .unwrap();
+        write(
+            custom_codex_home.join(
+                "plugins/cache/custom-marketplace/custom-plugin/1.0.0/.codex-plugin/plugin.json",
+            ),
+            r#"{"name":"custom-plugin","version":"1.0.0"}"#,
+        )
+        .unwrap();
+        write(
+            default_codex_home.join("skills/ignored/SKILL.md"),
+            "---\nname: Ignored Codex Skill\n---\n",
+        )
+        .unwrap();
+        write(
+            default_codex_home.join(
+                "plugins/cache/ignored-marketplace/ignored-plugin/1.0.0/.codex-plugin/plugin.json",
+            ),
+            r#"{"name":"ignored-plugin","version":"1.0.0"}"#,
+        )
+        .unwrap();
+
+        let mut context = context(&root);
+        context
+            .env
+            .insert("CODEX_HOME".into(), custom_codex_home.display().to_string());
+        let options = ScanOptions::new(context);
+        let sources = discover_sources(&options);
+        assert!(sources.iter().any(|source| {
+            source.client == "codex" && source.path == custom_codex_home.join("skills")
+        }));
+        assert!(!sources.iter().any(|source| {
+            source.client == "codex" && source.path == default_codex_home.join("skills")
+        }));
+
+        let snapshot = scan(options).unwrap();
+        assert!(
+            snapshot
+                .skills
+                .iter()
+                .any(|skill| skill.name == "Custom Codex Skill")
+        );
+        assert!(
+            !snapshot
+                .skills
+                .iter()
+                .any(|skill| skill.name == "Ignored Codex Skill")
+        );
+        assert_eq!(
+            snapshot
+                .plugins
+                .iter()
+                .filter(|plugin| plugin.name == "custom-plugin")
+                .count(),
+            1
+        );
+        assert!(
+            !snapshot
+                .plugins
+                .iter()
+                .any(|plugin| plugin.name == "ignored-plugin")
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn plugin_and_marketplace_sources_redact_url_credentials() {
+        let root = std::env::temp_dir().join("skills-mcp-source-redaction-test");
+        let _ = fs::remove_dir_all(&root);
+        let plugin_root = root.join("home/.codex/plugins/credential-plugin");
+        create_dir_all(plugin_root.join(".codex-plugin")).unwrap();
+        write(
+            plugin_root.join(".codex-plugin/plugin.json"),
+            r#"{"name":"credential-plugin","source":"https://user:password@example.test/plugin.git?token=secret"}"#,
+        )
+        .unwrap();
+        let marketplace_root = root.join("home/.agents/plugins");
+        create_dir_all(&marketplace_root).unwrap();
+        write(
+            marketplace_root.join("marketplace.json"),
+            r#"{"name":"credential-marketplace","source":"https://user:password@example.test/catalog.git?token=secret","plugins":[]}"#,
+        )
+        .unwrap();
+
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let plugin = snapshot
+            .plugins
+            .iter()
+            .find(|plugin| plugin.name == "credential-plugin")
+            .unwrap();
+        let marketplace = snapshot
+            .marketplaces
+            .iter()
+            .find(|marketplace| marketplace.name == "credential-marketplace")
+            .unwrap();
+        assert_eq!(
+            plugin.source.as_deref(),
+            Some("https://example.test/plugin.git?[redacted]")
+        );
+        assert_eq!(
+            marketplace.source.as_deref(),
+            Some("https://example.test/catalog.git?[redacted]")
+        );
+        let encoded = serde_json::to_string(&snapshot).unwrap();
+        assert!(!encoded.contains("password"));
+        assert!(!encoded.contains("secret"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn explicit_repository_keeps_workspace_name_for_shared_skills() {
+        let root = std::env::temp_dir().join("skills-mcp-explicit-workspace-test");
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home")).unwrap();
+        create_dir_all(root.join("workspace/.git")).unwrap();
+        create_dir_all(root.join("workspace/.agents/skills/shared")).unwrap();
+        write(
+            root.join("workspace/.agents/skills/shared/SKILL.md"),
+            "---\nname: Shared Workspace\n---\n",
+        )
+        .unwrap();
+        let mut options = ScanOptions::new(context(&root));
+        options.include_global = false;
+        options.workspaces = vec![root.join("workspace")];
+        let snapshot = scan(options).unwrap();
+        let skill = snapshot
+            .skills
+            .iter()
+            .find(|skill| skill.name == "Shared Workspace")
+            .unwrap();
+        assert_eq!(skill.primary_client, "shared");
+        assert_eq!(skill.scope, "workspace");
+        assert_eq!(skill.workspace_name.as_deref(), Some("workspace"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn implicit_repository_chain_names_only_real_repository_roots() {
+        let root = std::env::temp_dir().join("skills-mcp-implicit-repository-test");
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home")).unwrap();
+        create_dir_all(root.join("workspace/project/.git")).unwrap();
+        create_dir_all(root.join("workspace/project/.agents/skills/repo-skill")).unwrap();
+        write(
+            root.join("workspace/project/.agents/skills/repo-skill/SKILL.md"),
+            "---\nname: Repository Skill\n---\n",
+        )
+        .unwrap();
+        let mut context = context(&root);
+        context.cwd = root.join("workspace/project/nested");
+        create_dir_all(&context.cwd).unwrap();
+        let mut options = ScanOptions::new(context);
+        options.include_global = false;
+        let snapshot = scan(options).unwrap();
+        let skill = snapshot
+            .skills
+            .iter()
+            .find(|skill| skill.name == "Repository Skill")
+            .unwrap();
+        assert_eq!(skill.scope, "workspace");
+        assert_eq!(skill.workspace_name.as_deref(), Some("project"));
+        assert!(
+            snapshot
+                .scan
+                .workspaces
+                .iter()
+                .any(|path| path.ends_with("/project"))
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn workspace_skill_symlink_cannot_escape_selected_root() {
+        use std::os::unix::fs::symlink;
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-symlink-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home")).unwrap();
+        create_dir_all(root.join("workspace/.agents")).unwrap();
+        create_dir_all(root.join("outside/escape")).unwrap();
+        write(
+            root.join("outside/escape/SKILL.md"),
+            "---\nname: Escape\n---\n",
+        )
+        .unwrap();
+        symlink(root.join("outside"), root.join("workspace/.agents/skills")).unwrap();
+        let context = context(&root);
+        let mut options = ScanOptions::new(context);
+        options.include_global = false;
+        options.workspaces = vec![root.join("workspace")];
+        let snapshot = scan(options).unwrap();
+        assert!(snapshot.skills.is_empty());
+        assert!(
+            snapshot
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "workspace-symlink-escape")
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn global_symlink_aliases_preserve_distinct_skill_occurrences() {
+        use std::os::unix::fs::symlink;
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-alias-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home/.agents/skills/primary")).unwrap();
+        create_dir_all(root.join("workspace")).unwrap();
+        write(
+            root.join("home/.agents/skills/primary/SKILL.md"),
+            "---\nname: Shared\n---\n",
+        )
+        .unwrap();
+        symlink(
+            root.join("home/.agents/skills/primary"),
+            root.join("home/.agents/skills/alias"),
+        )
+        .unwrap();
+        let mut options = ScanOptions::new(context(&root));
+        options.workspaces = vec![root.join("workspace")];
+        let snapshot = scan(options).unwrap();
+        let occurrences: Vec<_> = snapshot
+            .skills
+            .iter()
+            .filter(|skill| skill.name == "Shared")
+            .collect();
+        assert_eq!(occurrences.len(), 2);
+        assert_ne!(occurrences[0].id, occurrences[1].id);
+        assert!(occurrences.iter().any(|skill| skill.is_symlink));
+        assert_eq!(occurrences[0].canonical_path, occurrences[1].canonical_path);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn exact_skill_copies_share_a_per_scan_content_identity() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-copy-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        for directory in [".claude/skills/copy", ".codex/skills/copy"] {
+            create_dir_all(root.join("home").join(directory)).unwrap();
+            write(
+                root.join("home").join(directory).join("SKILL.md"),
+                "---\nname: Exact Copy\ndescription: Same bytes\n---\n# Guidance\n",
+            )
+            .unwrap();
+        }
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let copies: Vec<_> = snapshot
+            .skills
+            .iter()
+            .filter(|skill| skill.name == "Exact Copy")
+            .collect();
+        assert_eq!(copies.len(), 2);
+        assert_eq!(copies[0].content_fingerprint, copies[1].content_fingerprint);
+        assert!(copies[0].content_fingerprint.is_some());
+        assert!(copies.iter().all(|skill| !skill.is_symlink));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn discovers_codex_configured_and_runtime_marketplaces() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-codex-marketplaces-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let configured = root.join("marketplaces/team-tools");
+        create_dir_all(configured.join(".agents/plugins")).unwrap();
+        write(
+            configured.join(".agents/plugins/marketplace.json"),
+            r#"{"name":"team-tools","plugins":[]}"#,
+        )
+        .unwrap();
+        create_dir_all(root.join("home/.codex/.tmp/plugins/.agents/plugins")).unwrap();
+        write(
+            root.join("home/.codex/.tmp/plugins/.agents/plugins/marketplace.json"),
+            r#"{"name":"openai-curated","plugins":[]}"#,
+        )
+        .unwrap();
+        create_dir_all(
+            root.join("home/.codex/.tmp/bundled-marketplaces/openai-bundled/.agents/plugins"),
+        )
+        .unwrap();
+        write(
+            root.join(
+                "home/.codex/.tmp/bundled-marketplaces/openai-bundled/.agents/plugins/marketplace.json",
+            ),
+            r#"{"name":"openai-bundled","plugins":[]}"#,
+        )
+        .unwrap();
+        create_dir_all(root.join("home/.codex/.tmp/marketplaces/codex-plugins/.agents/plugins"))
+            .unwrap();
+        write(
+            root.join(
+                "home/.codex/.tmp/marketplaces/codex-plugins/.agents/plugins/marketplace.json",
+            ),
+            r#"{"name":"codex-plugins","plugins":[]}"#,
+        )
+        .unwrap();
+        create_dir_all(
+            root.join("home/.codex/plugins/cache/test-marketplace/test-plugin/1.0.0/.codex-plugin"),
+        )
+        .unwrap();
+        write(
+            root.join(
+                "home/.codex/plugins/cache/test-marketplace/test-plugin/1.0.0/.codex-plugin/plugin.json",
+            ),
+            r#"{"name":"test-plugin","version":"1.0.0"}"#,
+        )
+        .unwrap();
+        create_dir_all(root.join(
+            "home/.codex/plugins/cache/test-marketplace/test-plugin/1.0.0/skills/test-skill",
+        ))
+        .unwrap();
+        write(
+            root.join(
+                "home/.codex/plugins/cache/test-marketplace/test-plugin/1.0.0/skills/test-skill/SKILL.md",
+            ),
+            "---\nname: Test plugin skill\ndescription: Skill bundled by the test plugin\n---\n",
+        )
+        .unwrap();
+        write(
+            root.join(
+                "home/.codex/plugins/cache/test-marketplace/test-plugin/1.0.0/.mcp.json",
+            ),
+            r#"{"mcpServers":{"test-plugin-server":{"command":["node","server.js"],"env":{"TOKEN":"secret"}}}}"#,
+        )
+        .unwrap();
+        create_dir_all(root.join("home/.codex")).unwrap();
+        write(
+            root.join("home/.codex/config.toml"),
+            format!(
+                "[marketplaces.team-tools]\nsource_type = \"local\"\nsource = \"{}\"\n\n[marketplaces.openai-bundled]\nsource_type = \"local\"\nsource = \"{}\"\n",
+                configured.display(),
+                root.join("home/.codex/.tmp/bundled-marketplaces/openai-bundled")
+                    .display()
+            ),
+        )
+        .unwrap();
+
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let names: Vec<_> = snapshot
+            .marketplaces
+            .iter()
+            .map(|marketplace| marketplace.name.as_str())
+            .collect();
+        assert!(names.contains(&"team-tools"));
+        assert!(names.contains(&"openai-curated"));
+        assert!(names.contains(&"codex-plugins"));
+        assert_eq!(
+            names
+                .iter()
+                .filter(|name| **name == "openai-bundled")
+                .count(),
+            1
+        );
+        let test_plugins: Vec<_> = snapshot
+            .plugins
+            .iter()
+            .filter(|plugin| plugin.name == "test-plugin")
+            .collect();
+        assert_eq!(test_plugins.len(), 1);
+        assert_eq!(test_plugins[0].origin, "plugin");
+        assert!(
+            snapshot
+                .skills
+                .iter()
+                .any(|skill| skill.name == "Test plugin skill" && skill.origin == "plugin")
+        );
+        assert!(snapshot.mcps.iter().any(|mcp| {
+            mcp.name == "test-plugin-server"
+                && mcp.origin == "plugin"
+                && mcp.endpoint == "node server.js"
+        }));
+        assert!(
+            snapshot
+                .marketplaces
+                .iter()
+                .all(|marketplace| marketplace.client == "codex")
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn deduplicates_plugin_manifest_variants_and_excludes_marketplace_catalog_plugins() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-plugin-provenance-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+
+        let installed =
+            root.join("home/.claude/plugins/cache/example-marketplace/example-plugin/1.0.0");
+        for manifest_dir in [".claude-plugin", ".cursor-plugin", ".plugin"] {
+            create_dir_all(installed.join(manifest_dir)).unwrap();
+            write(
+                installed.join(manifest_dir).join("plugin.json"),
+                r#"{"name":"example-plugin","version":"1.0.0"}"#,
+            )
+            .unwrap();
+        }
+        create_dir_all(installed.join("skills/example")).unwrap();
+        write(
+            installed.join("skills/example/SKILL.md"),
+            "---\nname: Bundled example\ndescription: Installed plugin skill\n---\n",
+        )
+        .unwrap();
+        write(
+            installed.join(".mcp.json"),
+            r#"{"mcpServers":{"example":{"command":["node","server.js"]}}}"#,
+        )
+        .unwrap();
+
+        let marketplace_root = root.join("home/.claude/plugins/marketplaces/catalog");
+        create_dir_all(marketplace_root.join(".claude-plugin")).unwrap();
+        write(
+            marketplace_root.join(".claude-plugin/marketplace.json"),
+            r#"{"name":"catalog","plugins":[{"name":"catalog-plugin","source":"./plugins/catalog-plugin"}]}"#,
+        )
+        .unwrap();
+        create_dir_all(marketplace_root.join("plugins/catalog-plugin/.claude-plugin")).unwrap();
+        write(
+            marketplace_root.join("plugins/catalog-plugin/.claude-plugin/plugin.json"),
+            r#"{"name":"catalog-plugin","version":"1.0.0"}"#,
+        )
+        .unwrap();
+
+        let codex_marketplace_root = root.join("home/.agents/plugins");
+        create_dir_all(codex_marketplace_root.join("plugins/codex-catalog-plugin/.codex-plugin"))
+            .unwrap();
+        write(
+            codex_marketplace_root.join("marketplace.json"),
+            r#"{"name":"personal-catalog","plugins":[{"name":"codex-catalog-plugin","source":"./plugins/codex-catalog-plugin"}]}"#,
+        )
+        .unwrap();
+        write(
+            codex_marketplace_root.join("plugins/codex-catalog-plugin/.codex-plugin/plugin.json"),
+            r#"{"name":"codex-catalog-plugin","version":"1.0.0"}"#,
+        )
+        .unwrap();
+
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let installed_plugins: Vec<_> = snapshot
+            .plugins
+            .iter()
+            .filter(|plugin| plugin.name == "example-plugin")
+            .collect();
+        assert_eq!(installed_plugins.len(), 1);
+        assert!(installed_plugins[0].is_installed);
+        assert_eq!(
+            installed_plugins[0].marketplace_name.as_deref(),
+            Some("example-marketplace")
+        );
+        assert!(!snapshot.plugins.iter().any(|plugin| {
+            plugin.name == "catalog-plugin" || plugin.name == "codex-catalog-plugin"
+        }));
+        assert_eq!(
+            snapshot
+                .skills
+                .iter()
+                .filter(|skill| skill.name == "Bundled example")
+                .count(),
+            1
+        );
+        assert_eq!(
+            snapshot
+                .mcps
+                .iter()
+                .filter(|mcp| mcp.name == "example")
+                .count(),
+            1
+        );
+        assert!(
+            snapshot
+                .marketplaces
+                .iter()
+                .any(|marketplace| marketplace.name == "catalog")
+        );
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn classifies_symlinked_omarchy_skills_as_system_across_clients() {
+        use std::os::unix::fs::symlink;
+
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-omarchy-skill-aliases-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let omarchy_skill = root.join("omarchy/default/agents/skills/omarchy");
+        create_dir_all(&omarchy_skill).unwrap();
+        write(
+            omarchy_skill.join("SKILL.md"),
+            "---\nname: Omarchy\ndescription: System skill\n---\n",
+        )
+        .unwrap();
+        for source in [
+            "home/.agents/skills",
+            "home/.codex/skills",
+            "home/.claude/skills",
+        ] {
+            create_dir_all(root.join(source)).unwrap();
+        }
+        symlink(&omarchy_skill, root.join("home/.agents/skills/omarchy")).unwrap();
+        symlink(&omarchy_skill, root.join("home/.codex/skills/omarchy")).unwrap();
+        symlink(&omarchy_skill, root.join("home/.claude/skills/omarchy")).unwrap();
+
+        let mut context = context(&root);
+        context.env.insert(
+            "OMARCHY_PATH".into(),
+            root.join("omarchy").display().to_string(),
+        );
+        let snapshot = scan(ScanOptions::new(context)).unwrap();
+        let aliases: Vec<_> = snapshot
+            .skills
+            .iter()
+            .filter(|skill| skill.name == "Omarchy")
+            .collect();
+        assert_eq!(aliases.len(), 3);
+        assert!(aliases.iter().all(|skill| skill.origin == "system"));
+        assert!(aliases.iter().all(|skill| skill.is_symlink));
+
+        let _ = fs::remove_dir_all(root);
+    }
+}
