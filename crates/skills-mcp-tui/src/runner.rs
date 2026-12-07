@@ -175,8 +175,7 @@ fn run_scan(
 
     let _ = sender.send(ScanEvent::Finished(Box::new(ScanResult {
         snapshot,
-        warning: (exit_code == 3)
-            .then(|| "partial scan; showing the last complete inventory".into()),
+        warning: (exit_code == 3).then(|| "partial scan: some sources could not be read".into()),
         error: None,
     })));
 }

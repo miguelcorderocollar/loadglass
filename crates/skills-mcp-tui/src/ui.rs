@@ -1,10 +1,14 @@
 use crate::app::{App, AppStatus};
-use crate::model::{Facet, Page, Row};
+use crate::model::{
+    Facet, Owner, Page, Row, client_label, disable_sentence, has_owner, kind_label, owner_sentence,
+    remove_sentence, short_path, state_label,
+};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap};
+use std::collections::BTreeSet;
 
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let width = frame.area().width.saturating_sub(2);
@@ -65,9 +69,24 @@ fn draw_header(frame: &mut Frame<'_>, area: Rect, app: &App) {
     };
     frame.render_widget(Paragraph::new(tabs), tabs_area);
 
+    let mut used = status_height + tabs_height;
+    if let Some(owners) = owner_line(app) {
+        let owner_height =
+            wrapped_line_count(&owners, inner.width).min(inner.height.saturating_sub(used + 1));
+        frame.render_widget(
+            Paragraph::new(owners).wrap(Wrap { trim: false }),
+            Rect {
+                y: inner.y + used,
+                height: owner_height,
+                ..inner
+            },
+        );
+        used += owner_height;
+    }
+
     let filters_area = Rect {
-        y: inner.y + status_height + tabs_height,
-        height: inner.height.saturating_sub(status_height + tabs_height),
+        y: inner.y + used,
+        height: inner.height.saturating_sub(used),
         ..inner
     };
     let filters = filter_line(app);
@@ -82,7 +101,9 @@ fn header_height(app: &App, width: u16) -> u16 {
     let status_rows = wrapped_line_count(&status_line(app), width);
     let tab_rows = tab_lines(app, width).len() as u16;
     let filter_rows = wrapped_line_count(&filter_line(app), width);
+    let owner_rows = owner_line(app).map_or(0, |line| wrapped_line_count(&line, width));
     2u16.saturating_add(status_rows)
+        .saturating_add(owner_rows)
         .saturating_add(tab_rows)
         .saturating_add(filter_rows)
 }
@@ -103,22 +124,16 @@ fn status_line(app: &App) -> Line<'static> {
         AppStatus::Empty => ("ready to scan".to_owned(), Color::DarkGray),
         AppStatus::Scanning => (format!("{} {}", app.spinner(), app.progress), Color::Yellow),
         AppStatus::Ready => ("complete".to_owned(), Color::Green),
-        AppStatus::Partial => (
-            "partial · last complete snapshot retained".to_owned(),
-            Color::Yellow,
-        ),
+        AppStatus::Partial => ("⚠ PARTIAL snapshot".to_owned(), Color::Yellow),
         AppStatus::Cancelled => (
-            "cancelled · last complete snapshot retained".to_owned(),
+            "cancelled · previous snapshot retained".to_owned(),
             Color::Yellow,
         ),
         AppStatus::Timeout => (
-            "timed out · last complete snapshot retained".to_owned(),
+            "timed out · previous snapshot retained".to_owned(),
             Color::Yellow,
         ),
-        AppStatus::Error => (
-            "error · last complete snapshot retained".to_owned(),
-            Color::Red,
-        ),
+        AppStatus::Error => ("error · previous snapshot retained".to_owned(), Color::Red),
     };
     let mut spans = vec![Span::styled(label, Style::default().fg(color))];
     if app.queued_refresh {
@@ -169,6 +184,31 @@ fn tab_lines(app: &App, width: u16) -> Vec<Line<'static>> {
         lines.push(Line::from(spans));
     }
     lines
+}
+
+/// Owner tabs with counts, shown on pages that list owned records.
+fn owner_line(app: &App) -> Option<Line<'static>> {
+    if !app.page.has_owners() {
+        return None;
+    }
+    let mut spans = vec![Span::styled(
+        "Owner (o): ",
+        Style::default().fg(Color::DarkGray),
+    )];
+    for (index, (owner, count)) in app.owner_counts().into_iter().enumerate() {
+        if index > 0 {
+            spans.push(Span::raw("  "));
+        }
+        let style = if owner == app.owner {
+            Style::default()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD | Modifier::REVERSED)
+        } else {
+            Style::default().fg(Color::Gray)
+        };
+        spans.push(Span::styled(format!("{} {count}", owner.label()), style));
+    }
+    Some(Line::from(spans))
 }
 
 fn compact_page_label(page: Page) -> &'static str {
@@ -242,9 +282,27 @@ fn draw_inventory(frame: &mut Frame<'_>, area: Rect, app: &App) {
 }
 
 fn draw_list(frame: &mut Frame<'_>, area: Rect, app: &App) {
-    let items = app.visible_rows.iter().map(list_item).collect::<Vec<_>>();
+    let items = app
+        .visible_rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let previous = index
+                .checked_sub(1)
+                .and_then(|previous| app.visible_rows.get(previous));
+            let header = (!row.section.is_empty()
+                && previous.is_none_or(|previous| previous.section != row.section))
+            .then_some(row.section.as_str());
+            list_item(row, header)
+        })
+        .collect::<Vec<_>>();
+    let owner = if app.page.has_owners() {
+        format!(" · {}", app.owner.label())
+    } else {
+        String::new()
+    };
     let title = format!(
-        " {} · {} of {} ",
+        " {}{owner} · {} of {} ",
         app.page.label(),
         app.visible_rows.len(),
         app.all_rows.len()
@@ -260,7 +318,7 @@ fn draw_list(frame: &mut Frame<'_>, area: Rect, app: &App) {
     frame.render_stateful_widget(list, area, &mut state);
 }
 
-fn list_item(row: &Row) -> ListItem<'static> {
+fn list_item(row: &Row, section: Option<&str>) -> ListItem<'static> {
     let glyph = kind_glyph(&row.kind);
     let kind_style = Style::default().fg(kind_color(&row.kind));
     let name = if row.name.is_empty() {
@@ -279,7 +337,23 @@ fn list_item(row: &Row) -> ListItem<'static> {
             Style::default().fg(Color::DarkGray),
         ));
     }
-    if !row.status.is_empty() {
+    if has_owner(&row.kind) {
+        let state = if row.state.is_empty() {
+            "active"
+        } else {
+            row.state.as_str()
+        };
+        first.push(Span::styled(
+            format!("  {} {state}", state_mark(state)),
+            Style::default().fg(state_color(state)),
+        ));
+        if let Some(owner) = Owner::from_id(&row.owner) {
+            first.push(Span::styled(
+                format!("  · {}", owner.label()),
+                Style::default().fg(Color::DarkGray),
+            ));
+        }
+    } else if !row.status.is_empty() {
         first.push(Span::styled(
             format!("  [{}]", row.status),
             Style::default().fg(status_color(&row.status)),
@@ -318,12 +392,23 @@ fn list_item(row: &Row) -> ListItem<'static> {
             Style::default().fg(Color::Green),
         ));
     }
-    ListItem::new(Text::from(vec![Line::from(first), Line::from(second)]))
+    let mut lines = Vec::with_capacity(3);
+    if let Some(section) = section {
+        lines.push(Line::from(Span::styled(
+            format!("── {section} ──"),
+            Style::default()
+                .fg(Color::LightCyan)
+                .add_modifier(Modifier::BOLD),
+        )));
+    }
+    lines.push(Line::from(first));
+    lines.push(Line::from(second));
+    ListItem::new(Text::from(lines))
 }
 
 fn draw_detail(frame: &mut Frame<'_>, area: Rect, app: &App) {
     let lines = if let Some(row) = app.selected_row() {
-        detail_lines(row)
+        detail_lines(row, &app.home)
     } else if app.status == AppStatus::Scanning {
         vec![
             Line::from(Span::styled(
@@ -346,7 +431,10 @@ fn draw_detail(frame: &mut Frame<'_>, area: Rect, app: &App) {
     );
 }
 
-fn detail_lines(row: &Row) -> Vec<Line<'static>> {
+pub(crate) fn detail_lines(row: &Row, home: &str) -> Vec<Line<'static>> {
+    if has_owner(&row.kind) {
+        return owned_detail_lines(row, home);
+    }
     let mut lines = vec![Line::from(vec![
         Span::styled(
             format!("{} ", kind_glyph(&row.kind)),
@@ -359,7 +447,7 @@ fn detail_lines(row: &Row) -> Vec<Line<'static>> {
     ])];
     lines.push(Line::from(format!(
         "{}  ·  {}  ·  {}",
-        row.kind.to_uppercase(),
+        kind_label(&row.kind).to_uppercase(),
         if row.status.is_empty() {
             "unknown"
         } else {
@@ -376,23 +464,25 @@ fn detail_lines(row: &Row) -> Vec<Line<'static>> {
         "Read-only evidence · values redacted",
         Style::default().fg(Color::LightGreen),
     )));
+    let path = short_path(&row.path, home);
     for (label, value) in [
         ("ID", row.id.as_str()),
         ("Client", row.client.as_str()),
         ("Scope", row.scope.as_str()),
         ("Origin", row.origin.as_str()),
-        (
-            "Installed",
-            row.installed
-                .map_or("", |value| if value { "yes" } else { "no" }),
-        ),
-        ("Marketplace", row.marketplace.as_str()),
         ("Workspace", row.workspace.as_str()),
-        ("Transport", row.transport.as_str()),
-        ("Path", row.path.as_str()),
+        ("Path", path.as_str()),
     ] {
         if !value.is_empty() {
             lines.push(detail_line(label, value));
+        }
+    }
+    if row.kind == "diagnostic" {
+        lines.push(Line::from(""));
+        lines.push(section_label("ISSUE"));
+        lines.push(detail_line("Severity", &row.status));
+        if !row.recovery.is_empty() {
+            lines.push(detail_line("Fix", &row.recovery));
         }
     }
     if !row.summary.is_empty() {
@@ -403,6 +493,196 @@ fn detail_lines(row: &Row) -> Vec<Line<'static>> {
         )));
     }
     lines
+}
+
+/// Inspector for skills, MCP servers and plugins. Sections and labels match
+/// the plugin inspector (InventoryDetail.qml): what it is, who put it here,
+/// is it on, how to turn it off, and where it lives.
+fn owned_detail_lines(row: &Row, home: &str) -> Vec<Line<'static>> {
+    let state = state_label(&row.state);
+    let mut lines = vec![Line::from(vec![
+        Span::styled(
+            format!("{} ", kind_glyph(&row.kind)),
+            Style::default().fg(kind_color(&row.kind)),
+        ),
+        Span::styled(
+            row.name.clone(),
+            Style::default().add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(
+            format!("  {state}"),
+            Style::default().fg(state_color(&row.state)),
+        ),
+    ])];
+    let owner = Owner::from_id(&row.owner).map_or("", Owner::title);
+    lines.push(Line::from(Span::styled(
+        format!("{}  ·  {owner}", kind_label(&row.kind)),
+        Style::default().fg(Color::DarkGray),
+    )));
+    if row.kind != "mcp" && !row.summary.is_empty() {
+        lines.push(Line::from(""));
+        lines.push(Line::from(row.summary.clone()));
+    }
+
+    lines.push(Line::from(""));
+    lines.push(section_label("OWNERSHIP"));
+    if row.control.is_some() {
+        lines.push(detail_line("Installed by", &owner_sentence(row)));
+        lines.push(detail_line("State", state));
+        lines.push(detail_line("Can disable", disable_sentence(row)));
+        lines.push(detail_line("Can remove", &remove_sentence(row)));
+        if let Some(how) = row.control.as_ref().and_then(|c| c.how.as_deref()) {
+            lines.push(Line::from(vec![
+                Span::styled("How: ", Style::default().fg(Color::DarkGray)),
+                Span::styled(how.to_owned(), Style::default().fg(Color::LightYellow)),
+            ]));
+        }
+        if let Some(path) = row
+            .control
+            .as_ref()
+            .and_then(|c| c.config_path.as_deref())
+            .filter(|path| !path.is_empty())
+        {
+            lines.push(detail_line("Controlled in", &short_path(path, home)));
+        }
+    } else {
+        lines.push(detail_line("State", state));
+        lines.push(detail_line(
+            "Installed by",
+            "No control evidence in this snapshot (older CLI)",
+        ));
+    }
+
+    if row.kind == "mcp" {
+        lines.push(Line::from(""));
+        lines.push(section_label("CONNECTION"));
+        for (label, value) in [
+            ("Transport", row.transport.as_str()),
+            ("Endpoint", row.endpoint.as_str()),
+        ] {
+            if !value.is_empty() {
+                lines.push(detail_line(label, value));
+            }
+        }
+        if !row.environment_keys.is_empty() {
+            lines.push(detail_line("Env keys", &row.environment_keys.join(", ")));
+        }
+        if row.has_secret_risk {
+            lines.push(Line::from(vec![
+                Span::styled("Warning: ", Style::default().fg(Color::DarkGray)),
+                Span::styled(
+                    SECRET_WARNING.to_owned(),
+                    Style::default().fg(Color::Yellow),
+                ),
+            ]));
+        }
+    }
+
+    lines.push(Line::from(""));
+    lines.push(section_label("CLIENTS"));
+    let clients = row
+        .clients
+        .iter()
+        .filter(|client| !client.is_empty() && *client != "shared" && *client != "omarchy")
+        .map(|client| client_label(client))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>()
+        .join(", ");
+    let client_field = if row.client == "shared" {
+        "Read by"
+    } else {
+        "Client"
+    };
+    lines.push(detail_line(
+        client_field,
+        if clients.is_empty() {
+            "Shared"
+        } else {
+            &clients
+        },
+    ));
+    if !row.marketplace.is_empty() {
+        lines.push(detail_line("Marketplace", &row.marketplace));
+    }
+    if !row.workspace.is_empty() {
+        lines.push(detail_line("Workspace", &row.workspace));
+    }
+
+    if !row.locations.is_empty() {
+        lines.push(Line::from(""));
+        let targets = row
+            .locations
+            .iter()
+            .map(|l| {
+                if l.canonical_path.is_empty() {
+                    l.path.as_str()
+                } else {
+                    l.canonical_path.as_str()
+                }
+            })
+            .collect::<BTreeSet<_>>();
+        lines.push(section_label(&if row.locations.len() > 1 {
+            format!(
+                "LOCATIONS  ·  {}{}",
+                row.locations.len(),
+                if targets.len() == 1 {
+                    " LINKS TO ONE FILE"
+                } else {
+                    " COPIES"
+                }
+            )
+        } else {
+            "LOCATION".to_owned()
+        }));
+        for location in &row.locations {
+            let mut spans = vec![Span::raw(short_path(&location.path, home))];
+            if location.is_symlink {
+                spans.push(Span::styled("  link", Style::default().fg(Color::DarkGray)));
+            }
+            lines.push(Line::from(spans));
+        }
+        if targets.len() == 1 {
+            if let Some(target) = targets.into_iter().next() {
+                if row.locations.iter().any(|l| l.path != target) {
+                    lines.push(detail_line("Points to", &short_path(target, home)));
+                }
+            }
+        }
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled(
+        "Read-only evidence · values redacted",
+        Style::default().fg(Color::LightGreen),
+    )));
+    lines
+}
+
+pub(crate) const SECRET_WARNING: &str = "A literal secret is written in this config (value hidden). Move it to an environment variable.";
+
+fn section_label(text: &str) -> Line<'static> {
+    Line::from(Span::styled(
+        text.to_owned(),
+        Style::default()
+            .fg(Color::Gray)
+            .add_modifier(Modifier::BOLD),
+    ))
+}
+
+fn state_mark(state: &str) -> &'static str {
+    match state {
+        "disabled" => "○",
+        "inactive" => "◌",
+        _ => "●",
+    }
+}
+
+fn state_color(state: &str) -> Color {
+    match state {
+        "disabled" => Color::Yellow,
+        "inactive" => Color::DarkGray,
+        _ => Color::Green,
+    }
 }
 
 fn detail_line(label: &str, value: &str) -> Line<'static> {
@@ -521,7 +801,11 @@ fn draw_scan_summary(frame: &mut Frame<'_>, area: Rect, app: &App) {
     let lines = if let Some(snapshot) = &app.snapshot {
         vec![
             Line::from(Span::styled(
-                "Last complete snapshot",
+                if snapshot.scan.status == "partial" {
+                    "⚠ Partial snapshot: some sources could not be read"
+                } else {
+                    "Latest snapshot"
+                },
                 Style::default().add_modifier(Modifier::BOLD),
             )),
             detail_line("Status", &snapshot.scan.status),
@@ -535,7 +819,10 @@ fn draw_scan_summary(frame: &mut Frame<'_>, area: Rect, app: &App) {
             ),
             detail_line("Sources", &snapshot.scan.scanned_sources.to_string()),
             detail_line("Workspaces", &snapshot.scan.workspaces.len().to_string()),
-            detail_line("Diagnostics", &snapshot.diagnostics.len().to_string()),
+            detail_line(
+                "Diagnostics",
+                &format!("{} (press 0 to review)", snapshot.diagnostics.len()),
+            ),
             Line::from(""),
             Line::from(Span::styled(
                 "Read-only · secrets redacted · static evidence",
@@ -543,9 +830,13 @@ fn draw_scan_summary(frame: &mut Frame<'_>, area: Rect, app: &App) {
             )),
         ]
     } else {
-        vec![Line::from(
-            "No snapshot yet — the first scan is in progress",
-        )]
+        vec![
+            Line::from(Span::styled(
+                format!("{} No snapshot yet — scanning", app.spinner()),
+                Style::default().fg(Color::Yellow),
+            )),
+            Line::from(app.progress.clone()),
+        ]
     };
     frame.render_widget(
         Paragraph::new(lines)
@@ -582,7 +873,7 @@ fn footer_text(app: &App) -> String {
             .filter(|row| !row.path.is_empty())
             .map_or("", |_| " · y copy path · e open path");
         format!(
-            "1-0 sections · Tab/Shift-Tab pages · ↑↓/j/k move · / search · c client · s scope · o origin · v status · t transport · C clear search · x clear facets · r refresh · Esc cancel · q quit{actions}"
+            "1-0 sections · Tab/Shift-Tab pages · f kind · o/I owner · ↑↓/j/k move · / search · c client · s scope · O origin · v status · t transport · C clear search · x clear facets · r refresh · Esc cancel · q quit{actions}"
         )
     }
 }
@@ -735,5 +1026,65 @@ mod tests {
         assert_eq!(client_mark("OpenCode"), "OC");
         assert_eq!(client_mark("shared"), "SH");
         assert_eq!(client_mark("unknown-client"), "??");
+    }
+
+    fn detail_text(name: &str, page: Page) -> String {
+        let snapshot = crate::fixture::snapshot("complete");
+        let rows = crate::model::rows_for_page(&snapshot, page);
+        let row = rows.iter().find(|row| row.name == name).expect("record");
+        detail_lines(row, crate::fixture::HOME)
+            .iter()
+            .map(|line| {
+                line.spans
+                    .iter()
+                    .map(|span| span.content.as_ref())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn mcp_detail_uses_plugin_wording_and_hides_secret_values() {
+        let text = detail_text("github", Page::Mcps);
+        for expected in [
+            "Disabled",
+            "OWNERSHIP",
+            "Installed by: The github plugin",
+            "Can disable: Only by disabling its plugin",
+            "Can remove: Only by uninstalling its plugin",
+            "CONNECTION",
+            "Transport: http",
+            "Env keys: GITHUB_TOKEN",
+            SECRET_WARNING,
+            "Client: Claude Code",
+            "~/.claude/plugins/github/.mcp.json",
+        ] {
+            assert!(text.contains(expected), "missing `{expected}` in:\n{text}");
+        }
+        assert!(!text.contains("/home/tester"), "home must be shortened");
+    }
+
+    #[test]
+    fn skill_detail_shows_control_how_and_every_location() {
+        let text = detail_text("imagegen", Page::Skills);
+        assert!(text.contains("Installed by: Codex, built in"), "{text}");
+        assert!(text.contains("Can disable: Per client"));
+        assert!(text.contains("Can remove: No"));
+        assert!(text.contains("How: Set enabled = false under [[skills.config]] in config.toml"));
+        assert!(text.contains("Controlled in: ~/.codex/config.toml"));
+
+        let text = detail_text("deploy", Page::Skills);
+        assert!(text.contains("Installed by: You"), "{text}");
+        assert!(text.contains("LOCATIONS  ·  2 LINKS TO ONE FILE"));
+        assert!(text.contains("~/.claude/skills/deploy/SKILL.md  link"));
+        assert!(text.contains("Client: Claude Code, Codex"));
+    }
+
+    #[test]
+    fn diagnostic_detail_shows_fix() {
+        let text = detail_text("unreadable-source", Page::Diagnostics);
+        assert!(text.contains("Severity: warning"));
+        assert!(text.contains("Fix: Check file permissions"));
     }
 }
