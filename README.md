@@ -58,6 +58,11 @@ Shadowed by another copy (2)
 Always-on context for claude: ~139 tokens across 7 skills (estimate)
 ```
 
+![The terminal UI showing a plugin and the skills it contains](docs/images/tui-plugins.png)
+
+*The terminal UI (`sh tools/demo.sh tui`) in the Omarchy theme: a plugin, the
+skills it contains, and the one setting that turns them all off.*
+
 ## Surfaces
 
 | Surface | Where | Status |
