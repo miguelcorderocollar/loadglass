@@ -94,6 +94,21 @@ fn setup_logos(
     Ok(())
 }
 
+/// `loadglass` when it is on `PATH`, else the pre-rename
+/// `skills-mcp-visualizer` when only that is installed (ADR-020 keeps the old
+/// name for one release), else `loadglass`.
+fn default_cli() -> String {
+    const NAMES: [&str; 2] = ["loadglass", "skills-mcp-visualizer"];
+    let dirs: Vec<std::path::PathBuf> = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default();
+    NAMES
+        .into_iter()
+        .find(|name| dirs.iter().any(|dir| dir.join(name).is_file()))
+        .unwrap_or(NAMES[0])
+        .to_owned()
+}
+
 fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, args: Args) -> io::Result<()> {
     let launch = args.launch();
     let theme = args.theme.unwrap_or_else(|| {
@@ -103,7 +118,7 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, args: Args) ->
             .unwrap_or_default()
     });
     let no_color = std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty());
-    let mut app = App::with_launch(args.cli, args.input, launch);
+    let mut app = App::with_launch(args.cli.unwrap_or_else(default_cli), args.input, launch);
     let rounded = logos::candidate_terminal();
     app.palette = theme::Palette::detect(no_color, theme).with_rounded(rounded);
     app.utc_offset = local_utc_offset();

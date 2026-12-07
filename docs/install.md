@@ -2,20 +2,41 @@
 
 `install.sh` installs two things:
 
-- the `skills-mcp-visualizer` CLI to `~/.local/bin` (or `<prefix>/bin`)
-- the Omarchy plugin to `~/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/`
+- the `loadglass` CLI and `loadglass-tui` to `~/.local/bin` (or `<prefix>/bin`)
+- the Omarchy plugin to `~/.config/omarchy/plugins/miguelcorderocollar.loadglass/`
 
 If `omarchy` is installed, it then runs `omarchy plugin validate`,
 `omarchy-shell shell rescanPlugins`, and `omarchy plugin enable`. Otherwise
 it skips those steps and says so. The script never uses `sudo`, never edits
 shell rc files, and never touches other plugins.
 
+## Upgrading from skills-mcp-visualizer
+
+The product was renamed to Loadglass (ADR-020). For one release the installer
+keeps the old names working and moves an existing install over:
+
+- `skills-mcp-visualizer` and `skills-mcp-visualizer-tui` become symlinks to
+  `loadglass` and `loadglass-tui` (the release tarball ships the same links).
+  The plugin, the TUI, and the desktop app look for `loadglass` first and fall
+  back to `skills-mcp-visualizer`; `LOADGLASS_CLI` replaces
+  `SKILLS_MCP_VISUALIZER_CLI` / `SKILLS_MCP_CLI`, which still work.
+- On Omarchy, after the new plugin validates, the installer copies
+  `~/.config/omarchy/shell.json` to `shell.json.pre-loadglass-<timestamp>`,
+  re-keys the bar entry and settings of `miguelcorderocollar.skills-mcp-visualizer`
+  to `miguelcorderocollar.loadglass` (with `jq`), reloads the shell config,
+  removes the old plugin folder, and enables the new plugin. Running it again
+  changes nothing. The plugin's launcher entry becomes `loadglass.desktop`; the
+  old `skills-mcp-visualizer.desktop` is removed only if the plugin made it.
+- `loadglass diff --baseline` reads `~/.local/state/skills-mcp-visualizer/baseline.json`
+  until a new baseline is saved, and the desktop app reads
+  `~/.config/skills-mcp-visualizer/desktop.toml` until it first saves settings.
+
 ## From a release (default)
 
 Read the script before you run it:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/miguelcorderocollar/skills-mcp-visualizer/main/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/miguelcorderocollar/loadglass/main/install.sh -o install.sh
 less install.sh
 sh install.sh                    # latest release
 sh install.sh --version 0.1.0    # a specific release
@@ -31,8 +52,8 @@ starship installers: curl over HTTPS only (wget as fallback), and
 ## From source
 
 ```sh
-git clone https://github.com/miguelcorderocollar/skills-mcp-visualizer
-cd skills-mcp-visualizer
+git clone https://github.com/miguelcorderocollar/loadglass
+cd loadglass
 sh install.sh --from-source
 ```
 
@@ -48,12 +69,12 @@ This runs `cargo build --release --locked` and packages `apps/omarchy` with
 | `--from-source` | Build from the checkout instead of downloading |
 | `--no-activate` | Skip the `omarchy` validate, rescan, and enable steps |
 | `--dry-run` | Print every step and command without changing anything |
-| `--uninstall` | Disable and remove this plugin and the CLI binary only |
+| `--uninstall` | Disable and remove this plugin and the CLI binaries only, including the `skills-mcp-visualizer` links and an old plugin folder |
 
 Each step prints a numbered line, such as `[3/6] Verifying checksums`. If a
 step fails, the script prints an `error:` line and a `fix:` hint, then exits
 with a non-zero status. After installing, it compares
-`skills-mcp-visualizer --version` with the plugin's `manifest.json` version
+`loadglass --version` with the plugin's `manifest.json` version
 and warns if they differ.
 
 ## Uninstall
@@ -79,8 +100,8 @@ sh install.sh --uninstall
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`. The workflow builds:
 
-- `skills-mcp-visualizer-<v>-x86_64-unknown-linux-gnu.tar.gz` and its `.sha256`
-- `skills-mcp-visualizer-<v>-aarch64-unknown-linux-gnu.tar.gz` and its `.sha256`
-- `skills-mcp-visualizer-omarchy-<v>.tar.gz` and its `.sha256`
+- `loadglass-<v>-x86_64-unknown-linux-gnu.tar.gz` and its `.sha256`
+- `loadglass-<v>-aarch64-unknown-linux-gnu.tar.gz` and its `.sha256`
+- `loadglass-omarchy-<v>.tar.gz` and its `.sha256`
 
 The tag must match the version in `apps/omarchy/manifest.json`.

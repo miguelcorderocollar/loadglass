@@ -10,20 +10,27 @@ if [ -z "$target" ]; then
     target=$(rustc -vV | awk '/^host: / {print $2}')
 fi
 dist_dir="$repo_root/dist"
-staging="$dist_dir/skills-mcp-visualizer-$version-$target"
-archive="$dist_dir/skills-mcp-visualizer-$version-$target.tar.gz"
+staging="$dist_dir/loadglass-$version-$target"
+archive="$dist_dir/loadglass-$version-$target.tar.gz"
 
 cd "$repo_root"
 mkdir -p "$dist_dir"
 rm -rf "$staging" "$archive" "$archive.sha256"
-cargo build --release -p skills-mcp-visualizer-cli -p skills-mcp-visualizer-tui --target "$target"
+cargo build --release -p loadglass-cli -p loadglass-tui --target "$target"
 mkdir -p "$staging"
-for bin in skills-mcp-visualizer skills-mcp-visualizer-tui; do
+for bin in loadglass loadglass-tui; do
     cp "target/$target/release/$bin" "$staging/$bin"
     chmod +x "$staging/$bin"
 done
+# Pre-rename command names, kept for one release (ADR-020).
+ln -s loadglass "$staging/skills-mcp-visualizer"
+ln -s loadglass-tui "$staging/skills-mcp-visualizer-tui"
 cat > "$staging/README.txt" <<README
-skills-mcp-visualizer $version ($target)
+loadglass $version ($target)
+
+Loadglass: see what your agents actually load. skills-mcp-visualizer and
+skills-mcp-visualizer-tui are links to the same binaries under their names
+from before the rename; they will be dropped in a later release.
 
 These binaries (CLI and terminal UI) perform a local, read-only inventory. They do not execute MCP
 commands or contact MCP endpoints. Verify the published checksum before use.

@@ -67,5 +67,5 @@ or the client name.
 ## Handoff
 
 The plugin can open the TUI on one record with
-`skills-mcp-visualizer-tui --kind <skill|mcp|plugin> --owner <group> --search <text> --select <id or name>`.
+`loadglass-tui --kind <skill|mcp|plugin> --owner <group> --search <text> --select <id or name>`.
 See the [TUI README](../crates/skills-mcp-tui/README.md#launch-focused-on-a-record).

@@ -1,4 +1,4 @@
-//! Effective per-client view, mirroring `skills-mcp-visualizer ls --for`
+//! Effective per-client view, mirroring `loadglass ls --for`
 //! (`crates/skills-mcp-cli/src/human/effective.rs`). The CLI keeps its
 //! resolver private to the binary; this is the TUI's copy
 //! (`crates/skills-mcp-tui/src/effective.rs`) with the path shortener passed

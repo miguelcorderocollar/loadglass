@@ -7,7 +7,7 @@ set -eu
 repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 version=${1:-0.1.0}
 dist_dir="$repo_root/dist"
-archive="$dist_dir/skills-mcp-visualizer-omarchy-$version.tar.gz"
+archive="$dist_dir/loadglass-omarchy-$version.tar.gz"
 
 cd "$repo_root"
 mkdir -p "$dist_dir"
@@ -18,7 +18,7 @@ rm -f "$archive" "$archive.sha256"
     # Every QML view, the shared JS, the launcher-entry helper, and every
     # translation catalog: globs, so a new file cannot be left out.
     tar -czf "$archive" manifest.json ./*.qml ./*.js ./*.sh i18n/*.json \
-        README.md LICENSE assets/skills-mcp-visualizer.svg assets/omarchy.png \
+        README.md LICENSE assets/loadglass.svg assets/omarchy.png \
         assets/clients/*.svg \
         assets/clients/README.md
 )

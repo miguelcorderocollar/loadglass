@@ -242,7 +242,7 @@ pub(crate) fn scan_for_cli(
     let snapshot = match scan(options) {
         Ok(snapshot) => snapshot,
         Err(_error) if cancellation.load(Ordering::Relaxed) => {
-            eprintln!("skills-mcp-visualizer: scan cancelled or timed out; no output was written");
+            eprintln!("loadglass: scan cancelled or timed out; no output was written");
             std::process::exit(EXIT_CANCELLED);
         }
         Err(error) => return Err(error.to_string()),

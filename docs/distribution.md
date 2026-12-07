@@ -7,7 +7,7 @@ is planned. Status as of 2026-12-07. Tracking issue: #70.
 
 - **One version number.** The CLI, TUI, Omarchy plugin, and desktop app ship
   together from one `v*` tag. Every surface refuses or warns on a CLI whose
-  snapshot contract does not match (`skills-mcp-visualizer --version` vs the
+  snapshot contract does not match (`loadglass --version` vs the
   plugin's `manifest.json`).
 - **The CLI ships with every surface.** Every UI is a consumer of the CLI
   snapshot, so every package either bundles the CLI or depends on it.
@@ -26,8 +26,8 @@ is planned. Status as of 2026-12-07. Tracking issue: #70.
 
 | Surface | Linux (Omarchy / Arch) | Linux (other) | macOS | Windows |
 | --- | --- | --- | --- | --- |
-| CLI `skills-mcp-visualizer` | ✅ Release tarball + `install.sh`; ⏳ AUR `-bin` | ✅ Release tarball + `install.sh`; ⏳ `cargo install` / `cargo binstall` | ⏳ Homebrew tap; `--from-source` today | ⏳ winget / Scoop zip |
-| TUI `skills-mcp-visualizer-tui` | ✅ Same tarball as the CLI | ✅ Same tarball | ⏳ Same Homebrew formula | ⏳ Same zip |
+| CLI `loadglass` | ✅ Release tarball + `install.sh`; ⏳ AUR `-bin` | ✅ Release tarball + `install.sh`; ⏳ `cargo install` / `cargo binstall` | ⏳ Homebrew tap; `--from-source` today | ⏳ winget / Scoop zip |
+| TUI `loadglass-tui` | ✅ Same tarball as the CLI | ✅ Same tarball | ⏳ Same Homebrew formula | ⏳ Same zip |
 | Omarchy plugin | ✅ Release tarball + `install.sh`; ⏳ `omarchy plugin add <mirror-repo>`; 🔜 Omarchy plugin marketplace | n/a | n/a | n/a |
 | Desktop app (GPUI, M5) | ⏳ AUR + AppImage/tarball with `.desktop` file | ⏳ AppImage / Flatpak | ⏳ Signed, notarized `.dmg` via Homebrew cask | ⏳ Signed `.msi` via winget |
 | macOS SwiftUI app | n/a | n/a | Parked (M4); `script/package_release.sh` builds a local bundle | n/a |
@@ -48,14 +48,14 @@ Planned, in order:
 
 1. **Publish the first tagged release** (blocked on CI billing; see M2).
 2. **Build-provenance attestations** for every artifact.
-3. **AUR `skills-mcp-visualizer-bin`**, generated from the release by a CI job
+3. **AUR `loadglass-bin`**, generated from the release by a CI job
    that updates the PKGBUILD version and checksums (Omarchy is Arch-based, so
    this is the most natural Linux channel).
 4. **crates.io + `cargo binstall` metadata**, so `cargo binstall
-   skills-mcp-visualizer-cli` fetches the release tarball instead of building.
+   loadglass-cli` fetches the release tarball instead of building.
 5. **macOS**: add `x86_64-apple-darwin` / `aarch64-apple-darwin` to the
    release matrix and a Homebrew tap formula (`brew install
-   miguelcorderocollar/tap/skills-mcp-visualizer`).
+   miguelcorderocollar/tap/loadglass`).
 6. **Windows**: add `x86_64-pc-windows-msvc` zip and a winget manifest
    (Scoop bucket optional). Needs the registry's Windows client paths first.
 
@@ -69,7 +69,7 @@ Planned:
 1. **`omarchy plugin add <git-url>`**. Omarchy's plugin manager clones a git
    repository and expects `manifest.json` at its root, so the plugin needs a
    dedicated mirror repository (for example
-   `miguelcorderocollar/omarchy-skills-mcp-visualizer`). A release job pushes
+   `miguelcorderocollar/omarchy-loadglass`). A release job pushes
    `apps/omarchy/` to that repository and tags it with the same version;
    `omarchy plugin update` then follows releases. The monorepo stays the
    source of truth; the mirror is never edited by hand.

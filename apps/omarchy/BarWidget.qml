@@ -4,7 +4,7 @@ import qs.Ui
 
 BarWidget {
   id: root
-  moduleName: "miguelcorderocollar.skills-mcp-visualizer"
+  moduleName: "miguelcorderocollar.loadglass"
 
   readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
   readonly property bool popoutSwitchClosing: panelLoader.item
@@ -74,7 +74,7 @@ BarWidget {
     // built-in widgets, so they follow the bar font, color, and optical sizing.
     // While a scan runs the glyph becomes a braille spinner.
     text: panelLoader.item && panelLoader.item.scanning ? panelLoader.item.spinner : "\u{F05DA}"
-    tooltipText: panelLoader.item ? panelLoader.item.tooltip : "Skills & MCP Visualizer"
+    tooltipText: panelLoader.item ? panelLoader.item.tooltip : "Loadglass"
 
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.LeftButton) root.toggle()

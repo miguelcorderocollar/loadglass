@@ -125,7 +125,7 @@ Column {
 
       Text {
         textFormat: Text.PlainText
-        text: "Skills & MCP"
+        text: "Loadglass"
         color: header.foreground
         font.family: header.fontFamily
         font.pixelSize: Style.font.subtitle

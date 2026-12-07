@@ -126,7 +126,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func scannerHonorsWorkspaceClientEnablement() throws {
     let fileManager = FileManager.default
-    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-workspace-filter-\(UUID().uuidString)", isDirectory: true)
+    let root = fileManager.temporaryDirectory.appendingPathComponent("loadglass-workspace-filter-\(UUID().uuidString)", isDirectory: true)
     defer { try? fileManager.removeItem(at: root) }
     let home = root.appendingPathComponent("home", isDirectory: true)
     let workspaceRoot = root.appendingPathComponent("workspace", isDirectory: true)
@@ -145,7 +145,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func scannerCollapsesDuplicateWorkspaceTargetsAndMCPOccurrences() throws {
     let fileManager = FileManager.default
-    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-duplicate-workspace-\(UUID().uuidString)", isDirectory: true)
+    let root = fileManager.temporaryDirectory.appendingPathComponent("loadglass-duplicate-workspace-\(UUID().uuidString)", isDirectory: true)
     defer { try? fileManager.removeItem(at: root) }
     let workspace = root.appendingPathComponent("workspace", isDirectory: true)
     let cursorDirectory = workspace.appendingPathComponent(".cursor", isDirectory: true)
@@ -162,7 +162,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func scannerDiscoversWorkspaceSkillsFromDeveloperRoot() throws {
     let fileManager = FileManager.default
-    let developerRoot = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-developer-\(UUID().uuidString)", isDirectory: true)
+    let developerRoot = fileManager.temporaryDirectory.appendingPathComponent("loadglass-developer-\(UUID().uuidString)", isDirectory: true)
     let repository = developerRoot.appendingPathComponent("personal/scorm-testing", isDirectory: true)
     let skillsDirectory = repository.appendingPathComponent(".agents/skills/scorm-development", isDirectory: true)
     defer { try? fileManager.removeItem(at: developerRoot) }
@@ -348,7 +348,7 @@ private final class ScanProgressGate: @unchecked Sendable {
     #expect(registry.projectMCPConfigPaths(for: .copilot) == [".mcp.json", ".github/mcp.json"])
     #expect(registry.projectMCPConfigPaths(for: .cowork).isEmpty)
 
-    let profileHome = FileManager.default.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-vscode-profile-\(UUID().uuidString)", isDirectory: true)
+    let profileHome = FileManager.default.temporaryDirectory.appendingPathComponent("loadglass-vscode-profile-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: profileHome) }
     let profileDirectory = profileHome.appendingPathComponent("Library/Application Support/Code/User/profiles/profile-one", isDirectory: true)
     try FileManager.default.createDirectory(at: profileDirectory, withIntermediateDirectories: true)
@@ -358,7 +358,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func scannerPreservesOpenCodeLayerOrderForResolution() throws {
     let fileManager = FileManager.default
-    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-opencode-(UUID().uuidString)", isDirectory: true)
+    let root = fileManager.temporaryDirectory.appendingPathComponent("loadglass-opencode-(UUID().uuidString)", isDirectory: true)
     defer { try? fileManager.removeItem(at: root) }
     let globalDirectory = root.appendingPathComponent(".config/opencode", isDirectory: true)
     try fileManager.createDirectory(at: globalDirectory, withIntermediateDirectories: true)
@@ -383,7 +383,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func scannerReportsBoundedSourceProgress() throws {
     let fileManager = FileManager.default
-    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-progress-\(UUID().uuidString)", isDirectory: true)
+    let root = fileManager.temporaryDirectory.appendingPathComponent("loadglass-progress-\(UUID().uuidString)", isDirectory: true)
     defer { try? fileManager.removeItem(at: root) }
     let cursorDirectory = root.appendingPathComponent(".cursor", isDirectory: true)
     try fileManager.createDirectory(at: cursorDirectory, withIntermediateDirectories: true)
@@ -402,7 +402,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func scannerReportsProgressWithinLargeSkillSource() throws {
     let fileManager = FileManager.default
-    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-detail-progress-\(UUID().uuidString)", isDirectory: true)
+    let root = fileManager.temporaryDirectory.appendingPathComponent("loadglass-detail-progress-\(UUID().uuidString)", isDirectory: true)
     defer { try? fileManager.removeItem(at: root) }
     let skillsRoot = root.appendingPathComponent(".config/opencode/skills", isDirectory: true)
     try fileManager.createDirectory(at: skillsRoot, withIntermediateDirectories: true)
@@ -424,7 +424,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func scannerHonorsCancellationDuringSourceRead() async throws {
     let fileManager = FileManager.default
-    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-cancellation-\(UUID().uuidString)", isDirectory: true)
+    let root = fileManager.temporaryDirectory.appendingPathComponent("loadglass-cancellation-\(UUID().uuidString)", isDirectory: true)
     defer { try? fileManager.removeItem(at: root) }
     let skillsRoot = root.appendingPathComponent(".agents/skills", isDirectory: true)
     try fileManager.createDirectory(at: skillsRoot, withIntermediateDirectories: true)
@@ -482,7 +482,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func scannerJoinsSkillsLockProvenanceWithoutMakingItAuthoritative() throws {
     let fileManager = FileManager.default
-    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-lock-\(UUID().uuidString)", isDirectory: true)
+    let root = fileManager.temporaryDirectory.appendingPathComponent("loadglass-lock-\(UUID().uuidString)", isDirectory: true)
     defer { try? fileManager.removeItem(at: root) }
     let skillDirectory = root.appendingPathComponent(".agents/skills/release-notes", isDirectory: true)
     try fileManager.createDirectory(at: skillDirectory, withIntermediateDirectories: true)
@@ -504,7 +504,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func scannerReparsesSourcesWhenCachedContentChanges() throws {
     let fileManager = FileManager.default
-    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-reuse-\(UUID().uuidString)", isDirectory: true)
+    let root = fileManager.temporaryDirectory.appendingPathComponent("loadglass-reuse-\(UUID().uuidString)", isDirectory: true)
     defer { try? fileManager.removeItem(at: root) }
     let cursorDirectory = root.appendingPathComponent(".cursor", isDirectory: true)
     try fileManager.createDirectory(at: cursorDirectory, withIntermediateDirectories: true)
@@ -565,7 +565,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func scannerUsesIsolatedHomeAndEnvironmentOverrides() throws {
     let fileManager = FileManager.default
-    let fixtureRoot = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-fixture-\(UUID().uuidString)", isDirectory: true)
+    let fixtureRoot = fileManager.temporaryDirectory.appendingPathComponent("loadglass-fixture-\(UUID().uuidString)", isDirectory: true)
     defer { try? fileManager.removeItem(at: fixtureRoot) }
 
     let copilotHome = fixtureRoot.appendingPathComponent("custom-copilot", isDirectory: true)
@@ -745,7 +745,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func scannerIndexesLocalPluginManifestsMarketplaceCatalogsAndRemoteRefs() throws {
     let fileManager = FileManager.default
-    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-plugins-\(UUID().uuidString)", isDirectory: true)
+    let root = fileManager.temporaryDirectory.appendingPathComponent("loadglass-plugins-\(UUID().uuidString)", isDirectory: true)
     defer { try? fileManager.removeItem(at: root) }
 
     let marketplaceDirectory = root.appendingPathComponent(".agents/plugins", isDirectory: true)
@@ -817,7 +817,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func scannerClassifiesCodexManagedPluginCacheAndBindsBundledChildren() throws {
     let fileManager = FileManager.default
-    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-managed-cache-\(UUID().uuidString)", isDirectory: true)
+    let root = fileManager.temporaryDirectory.appendingPathComponent("loadglass-managed-cache-\(UUID().uuidString)", isDirectory: true)
     defer { try? fileManager.removeItem(at: root) }
 
     let pluginRoot = root.appendingPathComponent(".codex/plugins/cache/openai-bundled/computer-use/0.1.0", isDirectory: true)
@@ -897,10 +897,10 @@ private final class ScanProgressGate: @unchecked Sendable {
 }
 
 @Test func skillBrowserIndexPrecomputesActivePluginMembership() throws {
-    let pluginRoot = "/tmp/skills-mcp-visualizer-index/plugin"
+    let pluginRoot = "/tmp/loadglass-index/plugin"
     let plugin = PluginItem(name: "fixture-plugin", primaryClient: .codex, scope: .global, path: pluginRoot)
     let bundled = SkillItem(name: "bundled", summary: "Bundled skill", primaryClient: .codex, scope: .global, path: pluginRoot + "/skills/bundled/SKILL.md", origin: .plugin)
-    let standalone = SkillItem(name: "standalone", summary: "Standalone skill", primaryClient: .codex, scope: .global, path: "/tmp/skills-mcp-visualizer-index/standalone/SKILL.md")
+    let standalone = SkillItem(name: "standalone", summary: "Standalone skill", primaryClient: .codex, scope: .global, path: "/tmp/loadglass-index/standalone/SKILL.md")
     let snapshot = InventorySnapshot(scannedAt: .now, skills: [bundled, standalone], mcps: [], plugins: [plugin], diagnostics: [], scannedSources: 1)
 
     let index = SkillBrowserIndex(snapshot: snapshot)
@@ -913,7 +913,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func scannerCollapsesInstalledPluginVersionsAndRetainsVersionEvidence() throws {
     let fileManager = FileManager.default
-    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-plugin-versions-\(UUID().uuidString)", isDirectory: true)
+    let root = fileManager.temporaryDirectory.appendingPathComponent("loadglass-plugin-versions-\(UUID().uuidString)", isDirectory: true)
     defer { try? fileManager.removeItem(at: root) }
 
     let firstRoot = root.appendingPathComponent(".codex/plugins/vercel-v1", isDirectory: true)
@@ -948,7 +948,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func cacheRestoreCollapsesLegacyDuplicatePluginRows() throws {
     let fileManager = FileManager.default
-    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-legacy-plugin-cache-\(UUID().uuidString)", isDirectory: true)
+    let root = fileManager.temporaryDirectory.appendingPathComponent("loadglass-legacy-plugin-cache-\(UUID().uuidString)", isDirectory: true)
     defer { try? fileManager.removeItem(at: root) }
 
     let first = PluginItem(
@@ -1033,7 +1033,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func sanitizedCacheRoundTripsAndTracksContentFingerprints() throws {
     let fileManager = FileManager.default
-    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-cache-\(UUID().uuidString)", isDirectory: true)
+    let root = fileManager.temporaryDirectory.appendingPathComponent("loadglass-cache-\(UUID().uuidString)", isDirectory: true)
     try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? fileManager.removeItem(at: root) }
 
@@ -1080,7 +1080,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func cacheReuseIndexesEachEvidenceKindBySourcePath() throws {
     let fileManager = FileManager.default
-    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-cache-index-\(UUID().uuidString)", isDirectory: true)
+    let root = fileManager.temporaryDirectory.appendingPathComponent("loadglass-cache-index-\(UUID().uuidString)", isDirectory: true)
     try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? fileManager.removeItem(at: root) }
 
@@ -1119,7 +1119,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test @MainActor func watcherObservesAndStopsKnownRootChanges() async throws {
     let fileManager = FileManager.default
-    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-watch-\(UUID().uuidString)", isDirectory: true)
+    let root = fileManager.temporaryDirectory.appendingPathComponent("loadglass-watch-\(UUID().uuidString)", isDirectory: true)
     try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? fileManager.removeItem(at: root) }
 
@@ -1135,7 +1135,7 @@ private final class ScanProgressGate: @unchecked Sendable {
 
 @Test func scannerIgnoresCodexPluginCacheVersionAliases() throws {
     let fileManager = FileManager.default
-    let root = fileManager.temporaryDirectory.appendingPathComponent("skills-mcp-visualizer-cache-alias-\(UUID().uuidString)", isDirectory: true)
+    let root = fileManager.temporaryDirectory.appendingPathComponent("loadglass-cache-alias-\(UUID().uuidString)", isDirectory: true)
     defer { try? fileManager.removeItem(at: root) }
 
     let skillDirectory = root.appendingPathComponent(".agents/skills/unslop", isDirectory: true)

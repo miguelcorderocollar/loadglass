@@ -34,7 +34,7 @@ struct SanitizedInventoryExport: Codable, Sendable {
 
     func markdown() -> String {
         var lines = [
-            "# Skills MCP Visualizer snapshot",
+            "# Loadglass snapshot",
             "",
             "- Schema: \(schemaVersion)",
             "- Scanned: \(scannedAt.formatted(date: .abbreviated, time: .shortened))",

@@ -9,7 +9,7 @@
 //! Regenerate the golden files after an intended behavior change with:
 //!
 //! ```sh
-//! UPDATE_GOLDEN=1 cargo test -p skills-mcp-visualizer-cli --test golden
+//! UPDATE_GOLDEN=1 cargo test -p loadglass-cli --test golden
 //! ```
 //!
 //! The child process never sees the real home: its environment is cleared and
@@ -69,7 +69,7 @@ struct Run {
 fn run(client_dir: &Path, args: &[&str]) -> Run {
     let home = client_dir.join("home");
     let workspace = client_dir.join("workspace");
-    let output = Command::new(env!("CARGO_BIN_EXE_skills-mcp-visualizer"))
+    let output = Command::new(env!("CARGO_BIN_EXE_loadglass"))
         .args(args)
         .arg("--home")
         .arg(&home)
@@ -84,7 +84,7 @@ fn run(client_dir: &Path, args: &[&str]) -> Run {
         .env("PATH", "/usr/bin:/bin")
         .env("NO_COLOR", "1")
         .output()
-        .expect("run skills-mcp-visualizer");
+        .expect("run loadglass");
     let stdout = String::from_utf8(output.stdout).expect("utf-8 stdout");
     let stderr = String::from_utf8_lossy(&output.stderr);
     for canary in CANARIES {
@@ -365,7 +365,7 @@ fn golden_snapshots_match_per_client() {
     }
     assert!(
         failures.is_empty(),
-        "{}\n\nIf the change is intended, regenerate with:\n  UPDATE_GOLDEN=1 cargo test -p skills-mcp-visualizer-cli --test golden",
+        "{}\n\nIf the change is intended, regenerate with:\n  UPDATE_GOLDEN=1 cargo test -p loadglass-cli --test golden",
         failures.join("\n\n")
     );
 }

@@ -15,7 +15,7 @@ APP_MACOS="$APP_CONTENTS/MacOS"
 APP_HELPERS="$APP_CONTENTS/Helpers"
 APP_RESOURCES="$APP_CONTENTS/Resources"
 APP_BINARY="$APP_MACOS/$APP_NAME"
-CLI_NAME="skills-mcp-visualizer"
+CLI_NAME="loadglass"
 CLI_BINARY="$APP_HELPERS/$CLI_NAME"
 INFO_PLIST="$APP_CONTENTS/Info.plist"
 ICON_SOURCE="$MACOS_PACKAGE_DIR/Sources/SkillsMCPVisualizer/Resources/AppIcon.icns"
@@ -26,14 +26,14 @@ cd "$ROOT_DIR"
 swift build --package-path "$MACOS_PACKAGE_DIR"
 BUILD_BINARY="$(swift build --package-path "$MACOS_PACKAGE_DIR" --show-bin-path)/$APP_NAME"
 BUILD_RESOURCE_BUNDLE="$(swift build --package-path "$MACOS_PACKAGE_DIR" --show-bin-path)/${APP_NAME}_${APP_NAME}.bundle"
-if [[ -n "${SKILLS_MCP_VISUALIZER_CLI_PATH:-}" ]]; then
-  CLI_BUILD_BINARY="$SKILLS_MCP_VISUALIZER_CLI_PATH"
+if [[ -n "${LOADGLASS_CLI_PATH:-${SKILLS_MCP_VISUALIZER_CLI_PATH:-}}" ]]; then
+  CLI_BUILD_BINARY="${LOADGLASS_CLI_PATH:-$SKILLS_MCP_VISUALIZER_CLI_PATH}"
 else
   command -v cargo >/dev/null 2>&1 || {
     echo "cargo is required to build the bundled $CLI_NAME binary" >&2
     exit 1
   }
-  cargo build --release -p skills-mcp-visualizer-cli
+  cargo build --release -p loadglass-cli
   CLI_BUILD_BINARY="$ROOT_DIR/target/release/$CLI_NAME"
 fi
 [[ -x "$CLI_BUILD_BINARY" ]] || {
@@ -60,7 +60,9 @@ cat >"$INFO_PLIST" <<PLIST
   <key>CFBundleIdentifier</key>
   <string>$BUNDLE_ID</string>
   <key>CFBundleName</key>
-  <string>$APP_NAME</string>
+  <string>Loadglass</string>
+  <key>CFBundleDisplayName</key>
+  <string>Loadglass</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundlePackageType</key>

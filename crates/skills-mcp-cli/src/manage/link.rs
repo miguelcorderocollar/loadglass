@@ -44,7 +44,7 @@ pub(super) fn plan(
     let source = match folders.len() {
         0 => {
             return Err(format!(
-                "no active skill named `{skill}` in the current scan; check `skills-mcp-visualizer ls`"
+                "no active skill named `{skill}` in the current scan; check `loadglass ls`"
             ));
         }
         1 => folders.into_iter().next().expect("one folder"),

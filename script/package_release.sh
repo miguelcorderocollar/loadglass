@@ -18,7 +18,7 @@ APP_MACOS="$APP_CONTENTS/MacOS"
 APP_HELPERS="$APP_CONTENTS/Helpers"
 APP_RESOURCES="$APP_CONTENTS/Resources"
 APP_BINARY="$APP_MACOS/$APP_NAME"
-CLI_NAME="skills-mcp-visualizer"
+CLI_NAME="loadglass"
 INFO_PLIST="$APP_CONTENTS/Info.plist"
 ICON_SOURCE="$MACOS_PACKAGE_DIR/Sources/SkillsMCPVisualizer/Resources/AppIcon.icns"
 ZIP_NAME="$APP_NAME-macOS-universal-$VERSION.zip"
@@ -37,10 +37,10 @@ build_cli_for_arch() {
   local override=""
   if [[ "$arch" == "arm64" ]]; then
     target="aarch64-apple-darwin"
-    override="${SKILLS_MCP_VISUALIZER_CLI_ARM64_PATH:-}"
+    override="${LOADGLASS_CLI_ARM64_PATH:-${SKILLS_MCP_VISUALIZER_CLI_ARM64_PATH:-}}"
   else
     target="x86_64-apple-darwin"
-    override="${SKILLS_MCP_VISUALIZER_CLI_X86_64_PATH:-}"
+    override="${LOADGLASS_CLI_X86_64_PATH:-${SKILLS_MCP_VISUALIZER_CLI_X86_64_PATH:-}}"
   fi
 
   if [[ -n "$override" ]]; then
@@ -56,17 +56,17 @@ build_cli_for_arch() {
   local host_target
   host_target="$(rustc -vV | awk '/^host:/ {print $2}')"
   if [[ "$host_target" == "$target" ]]; then
-    cargo build --release -p skills-mcp-visualizer-cli >/dev/null
+    cargo build --release -p loadglass-cli >/dev/null
     printf '%s/target/release/%s' "$ROOT_DIR" "$CLI_NAME"
     return
   fi
   if ! command -v rustup >/dev/null 2>&1 || ! rustup target list --installed | grep -qx "$target"; then
     local arch_upper
     arch_upper="$(printf '%s' "$arch" | tr '[:lower:]' '[:upper:]')"
-    echo "Rust target $target is required for the universal release. Install it with rustup or set SKILLS_MCP_VISUALIZER_CLI_${arch_upper}_PATH." >&2
+    echo "Rust target $target is required for the universal release. Install it with rustup or set LOADGLASS_CLI_${arch_upper}_PATH." >&2
     exit 1
   fi
-  cargo build --release --target "$target" -p skills-mcp-visualizer-cli >/dev/null
+  cargo build --release --target "$target" -p loadglass-cli >/dev/null
   printf '%s/target/%s/release/%s' "$ROOT_DIR" "$target" "$CLI_NAME"
 }
 
@@ -108,7 +108,9 @@ cat > "$INFO_PLIST" <<PLIST
   <key>CFBundleIdentifier</key>
   <string>$BUNDLE_ID</string>
   <key>CFBundleName</key>
-  <string>$APP_NAME</string>
+  <string>Loadglass</string>
+  <key>CFBundleDisplayName</key>
+  <string>Loadglass</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundlePackageType</key>
@@ -129,12 +131,12 @@ codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null
 codesign --verify --deep --strict "$APP_BUNDLE"
 
 cat > "$STAGING_DIR/README.txt" <<'README'
-Skills MCP Visualizer — beta
+Loadglass — beta
 
 Requirements: macOS 14 or later.
 
 Install:
-1. Drag SkillsMCPVisualizer.app to your Applications folder.
+1. Drag SkillsMCPVisualizer.app (shown as Loadglass) to your Applications folder.
 2. Open it from Applications.
 
 This beta is not signed or notarized with an Apple Developer ID. If macOS
@@ -143,7 +145,7 @@ The app reads local AI-client configuration and skill metadata. It does not
 execute plugin or MCP code. Marketplace refresh is optional and read-only.
 
 Please report beta feedback at:
-https://github.com/miguelcorderocollar/skills-mcp-visualizer/issues
+https://github.com/miguelcorderocollar/loadglass/issues
 README
 
 mkdir -p "$PAYLOAD_DIR"

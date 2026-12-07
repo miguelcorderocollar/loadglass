@@ -27,7 +27,7 @@ fn main() {
         Command::Manage(args) => manage::run_manage(*args),
     };
     if let Err(error) = result {
-        eprintln!("skills-mcp-visualizer: {error}");
+        eprintln!("loadglass: {error}");
         std::process::exit(EXIT_FATAL);
     }
 }
@@ -45,7 +45,7 @@ mod tests {
     #[test]
     fn query_filters_a_snapshot_without_changing_the_contract_shape() {
         let cli = Cli::try_parse_from([
-            "skills-mcp-visualizer",
+            "loadglass",
             "query",
             "--kind",
             "mcps",
@@ -86,7 +86,7 @@ mod tests {
     #[test]
     fn query_client_filter_matches_compatible_skill_clients() {
         let cli = Cli::try_parse_from([
-            "skills-mcp-visualizer",
+            "loadglass",
             "query",
             "--kind",
             "skills",
@@ -115,14 +115,14 @@ mod tests {
 
     #[test]
     fn query_defaults_to_important_evidence_but_all_keeps_the_snapshot() {
-        let important = Cli::try_parse_from(["skills-mcp-visualizer", "query"])
-            .expect("query arguments should parse");
+        let important =
+            Cli::try_parse_from(["loadglass", "query"]).expect("query arguments should parse");
         let Command::Query(important_args) = important.command else {
             panic!("expected query command");
         };
         assert_eq!(important_args.evidence, EvidenceMode::Important);
 
-        let all = Cli::try_parse_from(["skills-mcp-visualizer", "query", "--evidence", "all"])
+        let all = Cli::try_parse_from(["loadglass", "query", "--evidence", "all"])
             .expect("all-evidence query should parse");
         let Command::Query(all_args) = all.command else {
             panic!("expected query command");
@@ -134,7 +134,7 @@ mod tests {
             ("system", EvidenceMode::System),
             ("catalog", EvidenceMode::Catalog),
         ] {
-            let cli = Cli::try_parse_from(["skills-mcp-visualizer", "query", "--evidence", value])
+            let cli = Cli::try_parse_from(["loadglass", "query", "--evidence", value])
                 .expect("evidence mode should parse");
             let Command::Query(args) = cli.command else {
                 panic!("expected query command");
@@ -145,8 +145,8 @@ mod tests {
 
     #[test]
     fn important_evidence_hides_secondary_records_but_keeps_diagnostics() {
-        let cli = Cli::try_parse_from(["skills-mcp-visualizer", "query"])
-            .expect("query arguments should parse");
+        let cli =
+            Cli::try_parse_from(["loadglass", "query"]).expect("query arguments should parse");
         let Command::Query(args) = cli.command else {
             panic!("expected query command");
         };
@@ -215,7 +215,7 @@ mod tests {
 
     #[test]
     fn query_drops_missing_sources_from_legacy_snapshots() {
-        let cli = Cli::try_parse_from(["skills-mcp-visualizer", "query", "--kind", "sources"])
+        let cli = Cli::try_parse_from(["loadglass", "query", "--kind", "sources"])
             .expect("query arguments should parse");
         let Command::Query(args) = cli.command else {
             panic!("expected query command");
@@ -251,7 +251,7 @@ mod tests {
     #[test]
     fn query_client_filter_matches_each_compatible_client_from_snapshot() {
         let cli = Cli::try_parse_from([
-            "skills-mcp-visualizer",
+            "loadglass",
             "query",
             "--kind",
             "skills",

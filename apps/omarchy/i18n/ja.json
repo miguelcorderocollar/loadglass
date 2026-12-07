@@ -18,7 +18,7 @@
   "action.openedFolder": "ソースフォルダーを開きました",
   "action.openedTerminal": "ターミナルで開きました",
   "action.pathMissing": "ソースパスが見つかりませんでした。再スキャンしてもう一度お試しください。",
-  "action.tuiMissing": "ターミナル UI が見つかりません。install.sh でインストールするか、skills-mcp-visualizer-tui を PATH に追加してください。",
+  "action.tuiMissing": "ターミナル UI が見つかりません。install.sh でインストールするか、loadglass-tui を PATH に追加してください。",
   "action.unsafeArgs": "このコマンドには manage コマンドが安全に受け取れない引数が含まれています",
 
   "add.checkUpdates": "更新を確認",
@@ -52,8 +52,8 @@
   "badge.shadowed": "隠れています",
   "badge.warning": "警告",
 
-  "bar.tooltip": "Skills & MCP",
-  "bar.tooltipError": "Skills & MCP：%1",
+  "bar.tooltip": "Loadglass",
+  "bar.tooltipError": "Loadglass：%1",
   "bar.tooltipScanning": "スキル、MCP サーバー、プラグインをスキャン中…",
 
   "client.notInstalled": "%1（未インストール）",
@@ -125,12 +125,12 @@
   "detail.workspace": "ワークスペース %1",
 
   "effective.errorExit": "このクライアントが読み込む内容を特定できませんでした（CLI の終了コード %1）",
-  "effective.errorParse": "CLI の応答を読み取れませんでした。skills-mcp-visualizer を更新してください",
+  "effective.errorParse": "CLI の応答を読み取れませんでした。loadglass を更新してください",
 
   "empty.clearFilters": "フィルターをクリア",
   "empty.clearSearch": "検索をクリア",
   "empty.failed": "スキャンに失敗しました。",
-  "empty.failedHint": "skills-mcp-visualizer がインストールされているか確認してから、再スキャンしてください。",
+  "empty.failedHint": "loadglass がインストールされているか確認してから、再スキャンしてください。",
   "empty.hiddenByFilters": { "other": "%2 フィルターを外すと、ここにさらに %1 件あります。" },
   "empty.matchesElsewhere": "ほかの場所に一致：%1 · ←→ で種類、o で提供元グループを切り替え",
   "empty.noIssues": "問題はありません。",
@@ -220,7 +220,7 @@
   "notify.namesAndMore": "%1 ほか",
   "notify.newIssues": { "other": "新しい問題 %1 件" },
   "notify.newItems": { "other": "新しいスキル・MCP サーバー %1 件" },
-  "notify.title": "Skills & MCP の新着",
+  "notify.title": "Loadglass の新着",
 
   "number.thousands": "%1k",
 
@@ -275,7 +275,7 @@
   "settings.footer": "変更はすぐに反映され、%1 に保存されます。",
   "settings.hourly": "1 時間ごと",
   "settings.launcher": "アプリランチャー",
-  "settings.launcherHint": "アプリランチャーに「Skills & MCP」を追加します（このプラグインが管理する ~/.local/share/applications 内の .desktop ファイルで、オフにすると削除されます）。",
+  "settings.launcherHint": "アプリランチャーに「Loadglass」を追加します（このプラグインが管理する ~/.local/share/applications 内の .desktop ファイルで、オフにすると削除されます）。",
   "settings.launcherShow": "アプリランチャーに表示",
   "settings.minutes1": "1 分",
   "settings.minutes15": "15 分",

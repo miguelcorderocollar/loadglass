@@ -394,7 +394,7 @@ Item {
         }
 
         // What can be done to it. Every button opens a terminal running
-        // `skills-mcp-visualizer manage …`, which prints the exact plan and
+        // `loadglass manage …`, which prints the exact plan and
         // asks before running; the panel rescans when it closes.
         Item {
           id: manageBlock

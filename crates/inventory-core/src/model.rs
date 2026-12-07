@@ -9,7 +9,7 @@ use thiserror::Error;
 
 pub const SCHEMA_VERSION: u8 = 3;
 // Keep the v3 producer identity stable across the executable rename. This
-// lets existing snapshots remain consumable by the new `skills-mcp-visualizer`
+// lets existing snapshots remain consumable by the new `loadglass`
 // command and by every frontend adapter.
 pub const PRODUCER_NAME: &str = "skills-mcp";
 

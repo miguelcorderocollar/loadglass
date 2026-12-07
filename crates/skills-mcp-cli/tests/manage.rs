@@ -52,7 +52,7 @@ impl Sandbox {
 
     fn run(&self, mode: &str, args: &[&str]) -> Output {
         let home = self.root.join("home");
-        Command::new(env!("CARGO_BIN_EXE_skills-mcp-visualizer"))
+        Command::new(env!("CARGO_BIN_EXE_loadglass"))
             .arg("manage")
             .args(args)
             .arg("--home")
@@ -223,7 +223,7 @@ fn timeouts_stop_the_child_and_report_it() {
 fn missing_npx_is_an_actionable_error() {
     let sandbox = Sandbox::new("nonpx");
     fs::remove_file(sandbox.root.join("bin/npx")).unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_skills-mcp-visualizer"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_loadglass"));
     let home = sandbox.root.join("home");
     let output = command
         .args([

@@ -18,7 +18,7 @@
   "action.openedFolder": "Opened the source folder",
   "action.openedTerminal": "Opened in a terminal",
   "action.pathMissing": "The source path was not found. Rescan and try again.",
-  "action.tuiMissing": "Terminal UI not found. Install it with install.sh, or put skills-mcp-visualizer-tui on PATH.",
+  "action.tuiMissing": "Terminal UI not found. Install it with install.sh, or put loadglass-tui on PATH.",
   "action.unsafeArgs": "This command has an argument the manage command cannot take safely",
 
   "add.checkUpdates": "Check for updates",
@@ -52,8 +52,8 @@
   "badge.shadowed": "shadowed",
   "badge.warning": "warning",
 
-  "bar.tooltip": "Skills & MCP",
-  "bar.tooltipError": "Skills & MCP: %1",
+  "bar.tooltip": "Loadglass",
+  "bar.tooltipError": "Loadglass: %1",
   "bar.tooltipScanning": "Scanning skills, MCP servers, and plugins…",
 
   "client.notInstalled": "%1 (not installed)",
@@ -125,12 +125,12 @@
   "detail.workspace": "workspace %1",
 
   "effective.errorExit": "Could not resolve what this client loads (CLI exited %1)",
-  "effective.errorParse": "The CLI returned an unreadable answer; update skills-mcp-visualizer",
+  "effective.errorParse": "The CLI returned an unreadable answer; update loadglass",
 
   "empty.clearFilters": "Clear filters",
   "empty.clearSearch": "Clear search",
   "empty.failed": "The scan failed.",
-  "empty.failedHint": "Check that skills-mcp-visualizer is installed, then rescan.",
+  "empty.failedHint": "Check that loadglass is installed, then rescan.",
   "empty.hiddenByFilters": { "one": "%1 more here without the %2 filter.", "other": "%1 more here without the %2 filter." },
   "empty.matchesElsewhere": "Matches elsewhere: %1 · ←→ switches type, o owner group",
   "empty.noIssues": "No issues.",
@@ -220,7 +220,7 @@
   "notify.namesAndMore": "%1 and more",
   "notify.newIssues": { "one": "%1 new issue", "other": "%1 new issues" },
   "notify.newItems": { "one": "%1 new skill or MCP server", "other": "%1 new skills and MCP servers" },
-  "notify.title": "New in Skills & MCP",
+  "notify.title": "New in Loadglass",
 
   "number.thousands": "%1k",
 
@@ -275,7 +275,7 @@
   "settings.footer": "Changes apply at once and are saved to %1.",
   "settings.hourly": "Hourly",
   "settings.launcher": "App launcher",
-  "settings.launcherHint": "Adds \"Skills & MCP\" to the app launcher (a .desktop file in ~/.local/share/applications that this plugin owns and removes when you turn this off).",
+  "settings.launcherHint": "Adds \"Loadglass\" to the app launcher (a .desktop file in ~/.local/share/applications that this plugin owns and removes when you turn this off).",
   "settings.launcherShow": "Show in app launcher",
   "settings.minutes1": "1 minute",
   "settings.minutes15": "15 minutes",

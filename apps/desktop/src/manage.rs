@@ -1,6 +1,6 @@
 //! Manage actions, like the plugin's inspector buttons and the TUI's keys:
 //! which ones a record offers, and the exact argv after
-//! `skills-mcp-visualizer manage` for each. Ported from the TUI
+//! `loadglass manage` for each. Ported from the TUI
 //! (`crates/skills-mcp-tui/src/manage.rs`) with the desktop `Record` in place
 //! of the TUI row; `runner.rs` runs them dry-run first.
 //!

@@ -1,6 +1,6 @@
-//! Skills & MCP desktop app (GPUI). Links `inventory-core` in-process for
+//! Loadglass desktop app (GPUI). Links `inventory-core` in-process for
 //! the inventory and runs manage actions through the
-//! `skills-mcp-visualizer` CLI (dry run first).
+//! `loadglass` CLI (dry run first).
 //!
 //! See `--help` and apps/desktop/README.md.
 
@@ -27,7 +27,7 @@ use model::{Kind, Owner};
 use std::time::Instant;
 
 const HELP: &str = "\
-skills-mcp-desktop [options]
+loadglass-desktop [options]
 
   --kind skill|mcp|plugin|catalog|issue    kind tab to open on
   --owner yours|plugins|builtin|distro|other|inactive|all
@@ -41,11 +41,34 @@ skills-mcp-desktop [options]
                                            open a sheet or start a manage
                                            action (dry run only) after the scan
   --prefill TEXT                           first field of the install/add-MCP form
-  --cli PATH                               skills-mcp-visualizer for manage
-                                           (default: SKILLS_MCP_CLI or PATH)
+  --cli PATH                               loadglass for manage
+                                           (default: LOADGLASS_CLI, else loadglass
+                                           on PATH, else skills-mcp-visualizer)
   --settings                               same as --open settings
   --timing                                 print startup timings to stderr
   -h, --help                               this help";
+
+/// A non-empty environment variable, falling back to its pre-rename name
+/// (ADR-020: the `SKILLS_MCP_*` names keep working for one release).
+pub(crate) fn env_compat(name: &str, legacy: &str) -> Option<String> {
+    [name, legacy]
+        .into_iter()
+        .find_map(|key| std::env::var(key).ok().filter(|v| !v.is_empty()))
+}
+
+/// `loadglass` when it is on `PATH`, else the pre-rename
+/// `skills-mcp-visualizer` when only that is installed, else `loadglass`.
+fn default_cli() -> String {
+    const NAMES: [&str; 2] = ["loadglass", "skills-mcp-visualizer"];
+    let dirs: Vec<std::path::PathBuf> = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default();
+    NAMES
+        .into_iter()
+        .find(|name| dirs.iter().any(|dir| dir.join(name).is_file()))
+        .unwrap_or(NAMES[0])
+        .to_owned()
+}
 
 fn parse_args() -> Result<Options, String> {
     let mut options = Options {
@@ -57,10 +80,7 @@ fn parse_args() -> Result<Options, String> {
         zoom: None,
         open: None,
         prefill: None,
-        cli: std::env::var("SKILLS_MCP_CLI")
-            .ok()
-            .filter(|v| !v.is_empty())
-            .unwrap_or_else(|| "skills-mcp-visualizer".into()),
+        cli: env_compat("LOADGLASS_CLI", "SKILLS_MCP_CLI").unwrap_or_else(default_cli),
         language: None,
         timing: false,
         process_start: Instant::now(),
@@ -105,7 +125,7 @@ fn parse_args() -> Result<Options, String> {
             other => return Err(format!("unknown argument {other}")),
         }
     }
-    if std::env::var_os("SKILLS_MCP_DESKTOP_TIMING").is_some() {
+    if env_compat("LOADGLASS_DESKTOP_TIMING", "SKILLS_MCP_DESKTOP_TIMING").is_some() {
         options.timing = true;
     }
     Ok(options)
@@ -115,7 +135,7 @@ fn main() {
     let options = match parse_args() {
         Ok(options) => options,
         Err(message) => {
-            eprintln!("skills-mcp-desktop: {message} (see --help)");
+            eprintln!("loadglass-desktop: {message} (see --help)");
             std::process::exit(2);
         }
     };
@@ -128,17 +148,17 @@ fn main() {
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     titlebar: Some(TitlebarOptions {
-                        title: Some("Skills & MCP".into()),
+                        title: Some("Loadglass".into()),
                         ..Default::default()
                     }),
-                    app_id: Some("skills-mcp-desktop".into()),
+                    app_id: Some("loadglass-desktop".into()),
                     window_min_size: Some(size(px(720.), px(480.))),
                     ..Default::default()
                 },
                 |window, cx| cx.new(|cx| InventoryApp::new(options, window, cx)),
             );
             if let Err(error) = window {
-                eprintln!("skills-mcp-desktop: could not open a window: {error}");
+                eprintln!("loadglass-desktop: could not open a window: {error}");
                 cx.quit();
                 return;
             }

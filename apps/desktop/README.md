@@ -1,10 +1,10 @@
-# Skills & MCP desktop app (GPUI)
+# Loadglass desktop app (GPUI)
 
-A native desktop window for the Skills & MCP inventory, built with
+A native Loadglass window for your skills, MCP servers and plugins, built with
 [GPUI](https://www.gpui.rs/) (Zed's Rust UI framework). It links
 `inventory-core` in-process for the inventory and shows it with the Omarchy
 plugin's layout and wording (its translation catalogs included). Manage
-actions go through the `skills-mcp-visualizer` CLI, dry run first, like the
+actions go through the `loadglass` CLI, dry run first, like the
 TUI. Milestone M5 (issue #68).
 
 This crate is its **own Cargo workspace** (`[workspace]` in `Cargo.toml`). It is
@@ -19,7 +19,7 @@ Linux needs the Wayland, xkbcommon, and Vulkan development libraries (plus
 ```sh
 cd apps/desktop
 cargo build --release -j 4
-./target/release/skills-mcp-desktop
+./target/release/loadglass-desktop
 ```
 
 Options (`--help` lists them):
@@ -35,10 +35,10 @@ Options (`--help` lists them):
 | `--open settings\|install\|add-mcp\|update\|remove\|link\|unlink\|check\|update-all` | Open a sheet, or start a manage action, after the first scan. Manage actions only reach the dry-run plan; running still needs a confirmation |
 | `--settings` | Same as `--open settings` |
 | `--prefill TEXT` | First field of the install / add-MCP form |
-| `--cli PATH` or `SKILLS_MCP_CLI` | The `skills-mcp-visualizer` used for manage (default: `PATH`) |
-| `--timing` or `SKILLS_MCP_DESKTOP_TIMING=1` | Print startup, scan, and first-frame timings to stderr |
-| `SKILLS_MCP_FONT=<family>` | Override the font (default: first installed of JetBrainsMono Nerd Font, JetBrains Mono, SF Mono, Menlo, Cascadia Mono, Consolas, DejaVu Sans Mono) |
-| `SKILLS_MCP_DESKTOP_SLOW_SCAN_MS=<ms>` | Dev aid: sleep this long per scanned source, to check the progress UI |
+| `--cli PATH` or `LOADGLASS_CLI` | The `loadglass` used for manage (default: `loadglass` on `PATH`, else the pre-rename `skills-mcp-visualizer`) |
+| `--timing` or `LOADGLASS_DESKTOP_TIMING=1` | Print startup, scan, and first-frame timings to stderr |
+| `LOADGLASS_FONT=<family>` | Override the font (default: first installed of JetBrainsMono Nerd Font, JetBrains Mono, SF Mono, Menlo, Cascadia Mono, Consolas, DejaVu Sans Mono) |
+| `LOADGLASS_DESKTOP_SLOW_SCAN_MS=<ms>` | Dev aid: sleep this long per scanned source, to check the progress UI |
 
 `cargo test` runs the unit tests (model, zoom math, settings parse, i18n
 fallback and plurals, effective view, manage argv, plan/progress/report
@@ -80,7 +80,7 @@ composition. Everything can also be clicked.
 ## Architecture
 
 ```text
-src/main.rs        arguments, window (title "Skills & MCP", app id skills-mcp-desktop), key bindings
+src/main.rs        arguments, window (title "Loadglass", app id loadglass-desktop), key bindings
 src/scan.rs        inventory_core::scan on a background thread (include_system, 30 s timeout,
                    cancellation); progress written to a shared Mutex
 src/model.rs       pure snapshot → records: ownership buckets, labels, sentences, filters, counts,
@@ -88,7 +88,7 @@ src/model.rs       pure snapshot → records: ownership buckets, labels, sentenc
 src/effective.rs   what one client loads (`ls --for`), the TUI's resolver with its CLI-mirroring test
 src/manage.rs      which manage actions a record offers and their exact argv (the TUI's builders and
                    validation, with its tests case for case)
-src/runner.rs      runs `skills-mcp-visualizer manage …` off the UI thread: dry run → plan, then
+src/runner.rs      runs `loadglass manage …` off the UI thread: dry run → plan, then
                    `--yes --json --progress jsonl` → steps, report, diff summary
 src/settings.rs    desktop.toml (bounded, tolerant read; temp-file + rename write)
 src/i18n.rs        the plugin's catalogs (include_str!), region → base → en → key, CLDR plurals
@@ -125,8 +125,9 @@ src/app/overlays.rs   Settings, install/add-MCP form, link/unlink picker, manage
      and the tool's last lines. The app then rescans.
   Free text is validated before it reaches an argv; nothing goes through a
   shell.
-- **Settings** live in `$XDG_CONFIG_HOME/skills-mcp-visualizer/desktop.toml`
-  (`~/.config/…` when unset): `zoom`, `default_kind`, `default_owner`,
+- **Settings** live in `$XDG_CONFIG_HOME/loadglass/desktop.toml`
+  (`~/.config/…` when unset; until the first save the app reads the
+  pre-rename `skills-mcp-visualizer/desktop.toml`): `zoom`, `default_kind`, `default_owner`,
   `remember` (with a `[saved]` table of kind, owner, client, and search),
   `theme` (`auto`, `omarchy`, `light`, `dark`), and `language` (`auto` or a
   code). The read is capped at 64 KiB; a bad value falls back to its default

@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Contribution and issue-writing guide
-    url: https://github.com/miguelcorderocollar/skills-mcp-visualizer/blob/main/CONTRIBUTING.md
+    url: https://github.com/miguelcorderocollar/loadglass/blob/main/CONTRIBUTING.md
     about: Read the area-prefix, scope, acceptance-criteria, and security guidance before opening an issue.

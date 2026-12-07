@@ -69,7 +69,7 @@ own client.
 To update goldens after an intended behavior change:
 
 ```sh
-UPDATE_GOLDEN=1 cargo test -p skills-mcp-visualizer-cli --test golden
+UPDATE_GOLDEN=1 cargo test -p loadglass-cli --test golden
 git diff fixtures/golden
 ```
 

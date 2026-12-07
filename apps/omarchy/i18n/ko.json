@@ -18,7 +18,7 @@
   "action.openedFolder": "소스 폴더를 열었습니다",
   "action.openedTerminal": "터미널에서 열었습니다",
   "action.pathMissing": "소스 경로를 찾을 수 없습니다. 다시 스캔한 후 시도하세요.",
-  "action.tuiMissing": "터미널 UI를 찾을 수 없습니다. install.sh로 설치하거나 skills-mcp-visualizer-tui를 PATH에 추가하세요.",
+  "action.tuiMissing": "터미널 UI를 찾을 수 없습니다. install.sh로 설치하거나 loadglass-tui를 PATH에 추가하세요.",
   "action.unsafeArgs": "이 명령에는 manage 명령이 안전하게 받을 수 없는 인수가 있습니다",
 
   "add.checkUpdates": "업데이트 확인",
@@ -52,8 +52,8 @@
   "badge.shadowed": "가려짐",
   "badge.warning": "경고",
 
-  "bar.tooltip": "Skills & MCP",
-  "bar.tooltipError": "Skills & MCP: %1",
+  "bar.tooltip": "Loadglass",
+  "bar.tooltipError": "Loadglass: %1",
   "bar.tooltipScanning": "스킬, MCP 서버, 플러그인을 스캔하는 중…",
 
   "client.notInstalled": "%1(설치 안 됨)",
@@ -125,12 +125,12 @@
   "detail.workspace": "작업 공간 %1",
 
   "effective.errorExit": "이 클라이언트가 로드하는 항목을 확인할 수 없습니다(CLI 종료 코드 %1)",
-  "effective.errorParse": "CLI가 읽을 수 없는 응답을 반환했습니다. skills-mcp-visualizer를 업데이트하세요",
+  "effective.errorParse": "CLI가 읽을 수 없는 응답을 반환했습니다. loadglass를 업데이트하세요",
 
   "empty.clearFilters": "필터 지우기",
   "empty.clearSearch": "검색 지우기",
   "empty.failed": "스캔에 실패했습니다.",
-  "empty.failedHint": "skills-mcp-visualizer가 설치되어 있는지 확인한 후 다시 스캔하세요.",
+  "empty.failedHint": "loadglass가 설치되어 있는지 확인한 후 다시 스캔하세요.",
   "empty.hiddenByFilters": { "other": "%2 필터를 해제하면 %1개가 더 있습니다." },
   "empty.matchesElsewhere": "다른 곳의 일치 항목: %1 · ←→ 유형 전환, o 소유자 그룹",
   "empty.noIssues": "문제가 없습니다.",
@@ -220,7 +220,7 @@
   "notify.namesAndMore": "%1 외",
   "notify.newIssues": { "other": "새 문제 %1개" },
   "notify.newItems": { "other": "새 스킬 및 MCP 서버 %1개" },
-  "notify.title": "Skills & MCP 새 항목",
+  "notify.title": "Loadglass 새 항목",
 
   "number.thousands": "%1k",
 
@@ -275,7 +275,7 @@
   "settings.footer": "변경 사항은 즉시 적용되며 %1에 저장됩니다.",
   "settings.hourly": "1시간마다",
   "settings.launcher": "앱 런처",
-  "settings.launcherHint": "앱 런처에 \"Skills & MCP\"를 추가합니다(이 플러그인이 관리하는 .desktop 파일을 ~/.local/share/applications에 만들며, 이 옵션을 끄면 삭제합니다).",
+  "settings.launcherHint": "앱 런처에 \"Loadglass\"를 추가합니다(이 플러그인이 관리하는 .desktop 파일을 ~/.local/share/applications에 만들며, 이 옵션을 끄면 삭제합니다).",
   "settings.launcherShow": "앱 런처에 표시",
   "settings.minutes1": "1분",
   "settings.minutes15": "15분",

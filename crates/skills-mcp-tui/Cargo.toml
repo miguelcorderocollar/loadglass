@@ -1,5 +1,5 @@
 [package]
-name = "skills-mcp-visualizer-tui"
+name = "loadglass-tui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -7,7 +7,7 @@ rust-version.workspace = true
 description = "Cross-platform terminal UI for the Skills and MCP inventory"
 
 [[bin]]
-name = "skills-mcp-visualizer-tui"
+name = "loadglass-tui"
 path = "src/main.rs"
 
 [dependencies]

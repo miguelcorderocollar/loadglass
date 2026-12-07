@@ -8,7 +8,7 @@ Item {
   id: root
   visible: false
 
-  property string cliExecutable: "skills-mcp-visualizer"
+  property string cliExecutable: "loadglass"
   property var snapshot: null
   // Client id (for example `claude`); empty turns the view off.
   property string client: ""

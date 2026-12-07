@@ -1,28 +1,28 @@
-# Skills & MCP Visualizer — Omarchy plugin
+# Loadglass — Omarchy plugin
 
 This directory contains the Omarchy surface. It uses the shared
-`skills-mcp-visualizer` CLI and renders a bar widget plus a searchable
+`loadglass` CLI and renders a bar widget plus a searchable
 inventory. Discovery, parsing, redaction, and schema validation stay in the
 CLI.
 
 Browsing is read-only: scan, search, filter, and inspect redacted details. It
 never runs discovered MCP commands or contacts MCP endpoints. Changing
 anything (install, link, unlink, update, remove) is opt-in and always goes
-through `skills-mcp-visualizer manage` in a terminal, which prints the exact
+through `loadglass manage` in a terminal, which prints the exact
 command and asks before running it. Notifications are off unless you turn them
 on.
 
 ## Open it
 
 By default it opens **like any other app**: an ordinary window titled
-"Skills & MCP" that tiles, follows your Hyprland window rules, and closes with
+"Loadglass" that tiles, follows your Hyprland window rules, and closes with
 your close-window key (`Super+W`). Open it from:
 
-- the app launcher: search for "Skills & MCP" (see `launcherEntry` below);
+- the app launcher: search for "Loadglass" (see `launcherEntry` below);
 - the bar icon;
 - a keybinding, for example in `~/.config/hypr/bindings.lua`:
-  `o.bind("SUPER + SHIFT + K", "Skills & MCP", { panel = "miguelcorderocollar.skills-mcp-visualizer" })`;
-- the command line: `omarchy-shell miguelcorderocollar.skills-mcp-visualizer toggle`
+  `o.bind("SUPER + SHIFT + K", "Loadglass", { panel = "miguelcorderocollar.loadglass" })`;
+- the command line: `omarchy-shell miguelcorderocollar.loadglass toggle`
   (see [Command target](#command-target-ipc) for every method).
 
 Every route opens the same window with the same search and filters. In the app
@@ -39,12 +39,12 @@ turns into a spinner while a scan runs.
 Press `,` (or the cog in the header) for the Settings sheet. It saves straight
 to this plugin's entry in `~/.config/omarchy/shell.json`, and changes apply at
 once. Omarchy's Settings app does not show plugin settings yet. From a
-terminal, use `omarchy bar set miguelcorderocollar.skills-mcp-visualizer <key> <value>`:
+terminal, use `omarchy bar set miguelcorderocollar.loadglass <key> <value>`:
 
 | Key | Default | Values |
 | --- | --- | --- |
 | `presentation` | `app` | `app` (normal window), `window` (floating, centered), `popup` (bar panel) |
-| `launcherEntry` | `true` | Keep `~/.local/share/applications/skills-mcp-visualizer.desktop`. The plugin writes the file, marks it as its own, and deletes only that file when you turn this off. It never touches a hand-made file with the same name |
+| `launcherEntry` | `true` | Keep `~/.local/share/applications/loadglass.desktop`. The plugin writes the file, marks it as its own, and deletes only that file when you turn this off. It also removes the pre-rename `skills-mcp-visualizer.desktop` it made. It never touches a hand-made file with the same name |
 | `defaultKind` | `skill` | `skill`, `mcp`, `plugin`, `marketplace`, `diagnostic` |
 | `defaultEvidence` | `mine` | `mine`, `plugin`, `harness`, `distro`, `all` |
 | `refreshIntervalSec` | `300` | Seconds between background rescans; `0` turns them off. It still scans at startup, when opened, and on Rescan |
@@ -52,10 +52,10 @@ terminal, use `omarchy bar set miguelcorderocollar.skills-mcp-visualizer <key> <
 | `browseStateRetention` | `1 minute` | How long search and filters survive a close: `never`, `1 minute`, `5 minutes`, `15 minutes`, `always` |
 | `windowWidth`, `windowHeight` | `1100`, `760` | Floating window size, capped to the screen |
 | `popupWidth`, `popupHeight` | `960`, `640` | Bar panel size |
-| `cliPath`, `timeoutSec` | `""`, `30` | CLI location (else `$SKILLS_MCP_VISUALIZER_CLI`, else `PATH`) and the per-scan time limit |
+| `cliPath`, `timeoutSec` | `""`, `30` | CLI location (else `$LOADGLASS_CLI`, else `loadglass` on `PATH`, falling back to the pre-rename `skills-mcp-visualizer` for one release) and the per-scan time limit |
 
 If you remove the plugin, also delete the launcher entry:
-`sh ~/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/launcher-entry.sh remove`
+`sh ~/.config/omarchy/plugins/miguelcorderocollar.loadglass/launcher-entry.sh remove`
 (run it before removing the plugin), or delete the `.desktop` file.
 
 ## How it works
@@ -125,7 +125,7 @@ applies to the selected item: Update and Remove for skills the skills CLI
 installed, Unlink for a skill you linked into a client, Remove for an MCP
 server you added, and "Add to" chips that link a skill into installed clients
 that do not read it yet. Every action opens a terminal running
-`skills-mcp-visualizer manage …`, which prints the exact plan and asks before
+`loadglass manage …`, which prints the exact plan and asks before
 running it; the panel rescans when the terminal closes. Records with a source
 path expose copy/open actions; these pass the path as a direct argument and
 never evaluate it as shell code. Keys: `↑↓`/`j k` move, `Enter` (or `Space`) opens the selected
@@ -134,7 +134,7 @@ record's file, like any Omarchy panel acting on its selected item (same as
 type, `o`/`i` switch owner, `c`/`s` cycle client/scope facets, `x` clear the
 client and scope filters and the search (the type and owner tabs stay),
 `/` search, `,` settings, `y` copy, `e` open, `t` open the record in the terminal UI
-(`skills-mcp-visualizer-tui --kind … --owner … --select <id>`, found next to
+(`loadglass-tui --kind … --owner … --select <id>`, found next to
 `cliPath` or on `PATH`), `p` jump to the selected item's plugin, `r` rescan, `Esc` clear search and
 filters (in the floating window and popup, then close). `Tab`/`Shift+Tab`
 switch type. The footer draws the keys that apply right now as a keycap
@@ -147,11 +147,11 @@ the scan step with a spinner while scanning (for example
 `Reading sources 3/19 · ~/.codex/skills`) and the scan time and counts after.
 Cross-surface
 rationale lives in [`docs/design-principles.md`](../../docs/design-principles.md).
-The bar widget uses the transparent `assets/skills-mcp-visualizer.svg` mark: a
+The bar widget uses the transparent `assets/loadglass.svg` mark: a
 closed book with a four-point sparkle, matching the macOS app artwork while
 letting Omarchy tint it with the active bar foreground color.
 When the floating window is shown on Hyprland, the panel adds a session-only
-rule (class `org.quickshell`, title "Skills & MCP Visualizer") and centers the
+rule (class `org.quickshell`, title "Loadglass panel") and centers the
 window by title; other compositors keep their normal placement. The app window
 gets no rule.
 
@@ -181,16 +181,16 @@ directory is published as its own repository, validate and stage it manually:
 
 ```sh
 omarchy plugin validate apps/omarchy
-dest="$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer"
+dest="$HOME/.config/omarchy/plugins/miguelcorderocollar.loadglass"
 mkdir -p "$dest/assets/clients"
 mkdir -p "$dest/i18n"
 cp apps/omarchy/i18n/*.json "$dest/i18n/"
 cp apps/omarchy/manifest.json apps/omarchy/*.qml apps/omarchy/*.js apps/omarchy/*.sh \
   apps/omarchy/README.md apps/omarchy/LICENSE "$dest/"
-cp apps/omarchy/assets/skills-mcp-visualizer.svg apps/omarchy/assets/omarchy.png "$dest/assets/"
+cp apps/omarchy/assets/loadglass.svg apps/omarchy/assets/omarchy.png "$dest/assets/"
 cp apps/omarchy/assets/clients/*.svg apps/omarchy/assets/clients/README.md "$dest/assets/clients/"
 omarchy-shell shell rescanPlugins
-omarchy plugin enable miguelcorderocollar.skills-mcp-visualizer
+omarchy plugin enable miguelcorderocollar.loadglass
 ```
 
 For a distributable archive (with `manifest.json` at its root), run:
@@ -199,26 +199,26 @@ For a distributable archive (with `manifest.json` at its root), run:
 tools/package_omarchy_plugin.sh 0.1.0
 ```
 
-Extract the resulting `dist/skills-mcp-visualizer-omarchy-0.1.0.tar.gz` into a
+Extract the resulting `dist/loadglass-omarchy-0.1.0.tar.gz` into a
 plugin directory before running the validation and enable steps above.
 
 If the widget is enabled, place it with:
 
 ```sh
-omarchy bar move miguelcorderocollar.skills-mcp-visualizer --section right
+omarchy bar move miguelcorderocollar.loadglass --section right
 ```
 
 The panel can also be summoned through the plugin id:
 
 ```sh
-omarchy-shell shell summon miguelcorderocollar.skills-mcp-visualizer '{}'
+omarchy-shell shell summon miguelcorderocollar.loadglass '{}'
 # open straight to a view; every key is optional and unknown values are ignored.
 # A key left out keeps what you had; an empty string ("client":"", "search":"")
 # clears that filter.
 # With "client", the panel shows what that client actually loads (resolved by
-# `skills-mcp-visualizer ls --for`): shadowed and stale copies are dimmed and
+# `loadglass ls --for`): shadowed and stale copies are dimmed and
 # the inspector explains why.
-omarchy-shell shell summon miguelcorderocollar.skills-mcp-visualizer \
+omarchy-shell shell summon miguelcorderocollar.loadglass \
   '{"kind":"skill","owner":"all","client":"claude","search":"pdf"}'
 # {"settings": true} opens the Settings sheet; a payload that asks for a view
 # closes a sheet left open.
@@ -226,7 +226,7 @@ omarchy-shell shell summon miguelcorderocollar.skills-mcp-visualizer \
 
 ## Command target (IPC)
 
-The plugin answers its own IPC target, `miguelcorderocollar.skills-mcp-visualizer`.
+The plugin answers its own IPC target, `miguelcorderocollar.loadglass`.
 It is served by the keep-loaded service and goes through the shell's own
 summon/hide/toggle, so every method reaches the one shell-owned window; it
 never creates a second panel. Each method prints `ok` or an `error: …` line
@@ -246,19 +246,19 @@ their exact argument count. Unknown kinds, owners, and malformed client ids are
 refused with an error instead of being ignored.
 
 ```sh
-omarchy-shell miguelcorderocollar.skills-mcp-visualizer toggle
-omarchy-shell miguelcorderocollar.skills-mcp-visualizer search pdf
-omarchy-shell miguelcorderocollar.skills-mcp-visualizer show "mcp all claude"
-omarchy-shell miguelcorderocollar.skills-mcp-visualizer show "skill - all"
-omarchy-shell miguelcorderocollar.skills-mcp-visualizer rescan
+omarchy-shell miguelcorderocollar.loadglass toggle
+omarchy-shell miguelcorderocollar.loadglass search pdf
+omarchy-shell miguelcorderocollar.loadglass show "mcp all claude"
+omarchy-shell miguelcorderocollar.loadglass show "skill - all"
+omarchy-shell miguelcorderocollar.loadglass rescan
 ```
 
 Keybindings take the target and method joined by a dot, in
 `~/.config/hypr/bindings.lua`:
 
 ```lua
-o.bind("SUPER + SHIFT + K", "Skills & MCP", { ipc = "miguelcorderocollar.skills-mcp-visualizer.toggle" })
-o.bind("SUPER + SHIFT + ALT + K", "Skills & MCP: rescan", { ipc = "miguelcorderocollar.skills-mcp-visualizer.rescan" })
+o.bind("SUPER + SHIFT + K", "Loadglass", { ipc = "miguelcorderocollar.loadglass.toggle" })
+o.bind("SUPER + SHIFT + ALT + K", "Loadglass: rescan", { ipc = "miguelcorderocollar.loadglass.rescan" })
 ```
 
 ## Translations
@@ -283,10 +283,12 @@ placeholders.
 
 ## CLI discovery
 
-The plugin runs `skills-mcp-visualizer scan --include-system --format json
+The plugin runs `loadglass scan --include-system --format json
 --progress jsonl` as an argument array. It first uses the manifest `cliPath` setting, then
-`SKILLS_MCP_VISUALIZER_CLI`, then `skills-mcp-visualizer` from `PATH`. A typical
-user install is `$HOME/.local/bin/skills-mcp-visualizer`; set an absolute
+`LOADGLASS_CLI` (or the older `SKILLS_MCP_VISUALIZER_CLI`), then `loadglass`
+from `PATH`, or the pre-rename `skills-mcp-visualizer` when only that is
+installed. A typical
+user install is `$HOME/.local/bin/loadglass`; set an absolute
 `cliPath` when the shell does not inherit that PATH entry.
 
 The panel keeps the last complete snapshot visible during refresh and when a
@@ -321,7 +323,7 @@ Plugins execute unsandboxed inside the long-lived `omarchy-shell` process. Read
 the source before enabling it and remove it with:
 
 ```sh
-omarchy plugin remove miguelcorderocollar.skills-mcp-visualizer
+omarchy plugin remove miguelcorderocollar.loadglass
 ```
 
 The plugin must never import Rust internals or duplicate discovery logic.

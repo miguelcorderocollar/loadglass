@@ -1,6 +1,6 @@
 # Shared inventory CLI
 
-The `skills-mcp-visualizer` binary is the read-only integration boundary for
+The `loadglass` binary is the read-only integration boundary for
 every surface in this repository (apart from the opt-in, dry-run-first
 `manage` command). It is implemented in Rust so the same parser and
 security rules can run on Linux (including Omarchy) and macOS without a
@@ -14,13 +14,13 @@ compatibility with snapshots created before the executable was renamed.
 For people, start with the three human commands:
 
 ```sh
-skills-mcp-visualizer ls                 # skills grouped by who installed them
-skills-mcp-visualizer ls --owner mine    # only what you installed
-skills-mcp-visualizer ls plugins         # plugins: yours, built in, inactive (--all)
-skills-mcp-visualizer ls mcps            # MCP servers, with disabled state and secret warnings
-skills-mcp-visualizer show <name>        # owner, state, how to disable/remove, every path
-skills-mcp-visualizer doctor             # diagnostics, literal secrets, drifted copies, stale caches, leftover staging folders
-skills-mcp-visualizer manage ...         # opt-in, dry-run-first management (see Manage)
+loadglass ls                 # skills grouped by who installed them
+loadglass ls --owner mine    # only what you installed
+loadglass ls plugins         # plugins: yours, built in, inactive (--all)
+loadglass ls mcps            # MCP servers, with disabled state and secret warnings
+loadglass show <name>        # owner, state, how to disable/remove, every path
+loadglass doctor             # diagnostics, literal secrets, drifted copies, stale caches, leftover staging folders
+loadglass manage ...         # opt-in, dry-run-first management (see Manage)
 ```
 
 `ls` groups records as **Installed by you** (you, the `skills` CLI, or account
@@ -40,11 +40,11 @@ given.
 For tools and surfaces:
 
 ```sh
-cargo run -p skills-mcp-visualizer-cli -- scan --format json --output snapshot.json
-cargo run -p skills-mcp-visualizer-cli -- scan --workspace ~/src/project --progress jsonl
-skills-mcp-visualizer sources --client codex,claude
-skills-mcp-visualizer sources --format table
-skills-mcp-visualizer schema > inventory-snapshot-v3.schema.json
+cargo run -p loadglass-cli -- scan --format json --output snapshot.json
+cargo run -p loadglass-cli -- scan --workspace ~/src/project --progress jsonl
+loadglass sources --client codex,claude
+loadglass sources --format table
+loadglass schema > inventory-snapshot-v3.schema.json
 ```
 
 `scan` writes the v3 `InventorySnapshot` contract. JSON goes to stdout unless
@@ -62,9 +62,9 @@ non-selected records removed, so every surface can keep one decoder. Use
 `--input -` to read a snapshot from stdin:
 
 ```sh
-skills-mcp-visualizer scan --progress off \
-  | skills-mcp-visualizer query --input - --kind mcps --transport http --format table
-skills-mcp-visualizer query --input snapshot.json --kind skills \
+loadglass scan --progress off \
+  | loadglass query --input - --kind mcps --transport http --format table
+loadglass query --input snapshot.json --kind skills \
   --search deploy --client codex --scope workspace
 ```
 
@@ -425,19 +425,21 @@ carry `lockfileProvenance` and `control.installedBy = "skills-cli"`:
 Save a snapshot once, then ask what changed since:
 
 ```sh
-skills-mcp-visualizer scan --save-baseline            # default baseline location
-skills-mcp-visualizer diff --baseline                 # baseline vs a fresh scan
-skills-mcp-visualizer diff old.json new.json          # two saved snapshots
-skills-mcp-visualizer diff old.json --json            # baseline file vs fresh scan, JSON
-skills-mcp-visualizer diff --baseline --exit-code     # exit 1 when anything changed
+loadglass scan --save-baseline            # default baseline location
+loadglass diff --baseline                 # baseline vs a fresh scan
+loadglass diff old.json new.json          # two saved snapshots
+loadglass diff old.json --json            # baseline file vs fresh scan, JSON
+loadglass diff --baseline --exit-code     # exit 1 when anything changed
 ```
 
 `scan --save-baseline [PATH]` writes the complete v3 snapshot atomically
 (temporary file plus rename) and prints where it was saved instead of printing
 the JSON. Without `PATH` it uses
-`$XDG_STATE_HOME/skills-mcp-visualizer/baseline.json`, or
-`~/.local/state/skills-mcp-visualizer/baseline.json` when `XDG_STATE_HOME` is
-unset or relative; the directory is created when needed. `--output` still
+`$XDG_STATE_HOME/loadglass/baseline.json`, or
+`~/.local/state/loadglass/baseline.json` when `XDG_STATE_HOME` is
+unset or relative; the directory is created when needed. `diff --baseline` falls
+back to the pre-rename `skills-mcp-visualizer/baseline.json` there until a
+new baseline is saved. `--output` still
 writes its own copy.
 
 `diff OLD [NEW]` compares two snapshots; without `NEW` it runs a fresh scan with
@@ -485,14 +487,14 @@ opt-in exception: it delegates to the upstream `skills` CLI
 operation. See ADR-018 in `docs/decisions.md`.
 
 ```sh
-skills-mcp-visualizer manage skills check                      # npx skills check
-skills-mcp-visualizer manage skills update [NAME] [--global]   # npx skills update
-skills-mcp-visualizer manage skills add owner/repo --skill web --agent claude --global
-skills-mcp-visualizer manage skills remove web --global        # only skills-CLI-owned skills
-skills-mcp-visualizer manage mcp add https://mcp.example.test/mcp --name demo --agent cursor
-skills-mcp-visualizer manage mcp remove demo --agent cursor
-skills-mcp-visualizer manage link web --to codex               # symlink into another client
-skills-mcp-visualizer manage unlink web --from codex           # remove only that symlink
+loadglass manage skills check                      # npx skills check
+loadglass manage skills update [NAME] [--global]   # npx skills update
+loadglass manage skills add owner/repo --skill web --agent claude --global
+loadglass manage skills remove web --global        # only skills-CLI-owned skills
+loadglass manage mcp add https://mcp.example.test/mcp --name demo --agent cursor
+loadglass manage mcp remove demo --agent cursor
+loadglass manage link web --to codex               # symlink into another client
+loadglass manage unlink web --from codex           # remove only that symlink
 ```
 
 `unlink` is the undo for `link` and the uninstall for a skill you linked by
@@ -625,8 +627,8 @@ shared CLI contracts.
 
 ## Building release artifacts
 
-`cargo build --release -p skills-mcp-visualizer-cli` produces the host binary.
-The installed command is `skills-mcp-visualizer`. Release
+`cargo build --release -p loadglass-cli` produces the host binary.
+The installed command is `loadglass`. Release
 automation should cross-compile the supported triples, archive each binary,
 publish SHA-256 checksums, and sign/notarize only in the platform-specific
 release job. Rust's target support list is the source of truth for the matrix;

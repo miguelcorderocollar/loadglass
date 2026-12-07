@@ -336,7 +336,7 @@ fn print_plan(plan: &Plan, dry_run: bool) {
 
 fn print_diff(diff: Option<&SnapshotDiff>) {
     let Some(diff) = diff else {
-        out!("Rescan failed; run `skills-mcp-visualizer ls` to check the result.");
+        out!("Rescan failed; run `loadglass ls` to check the result.");
         return;
     };
     for line in render(diff, &Style::detect(), width()) {

@@ -1,5 +1,6 @@
-//! Desktop settings, kept in `$XDG_CONFIG_HOME/skills-mcp-visualizer/desktop.toml`
-//! (`~/.config/...` when unset). The read is bounded and tolerant: a bad
+//! Desktop settings, kept in `$XDG_CONFIG_HOME/loadglass/desktop.toml`
+//! (`~/.config/...` when unset). Before the first save it reads the
+//! pre-rename `skills-mcp-visualizer/desktop.toml` instead. The read is bounded and tolerant: a bad
 //! value falls back to its default without discarding the rest, and an
 //! unreadable file means defaults. Writes go through a temp file + rename.
 
@@ -80,7 +81,20 @@ impl Default for Settings {
 }
 
 pub fn path() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
+    Some(config_dir()?.join("loadglass").join("desktop.toml"))
+}
+
+/// `$XDG_CONFIG_HOME/skills-mcp-visualizer/desktop.toml`, the pre-rename location.
+fn legacy_path() -> Option<PathBuf> {
+    Some(
+        config_dir()?
+            .join("skills-mcp-visualizer")
+            .join("desktop.toml"),
+    )
+}
+
+fn config_dir() -> Option<PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| {
@@ -88,8 +102,7 @@ pub fn path() -> Option<PathBuf> {
                 .map(PathBuf::from)
                 .filter(|p| p.is_absolute())
                 .map(|home| home.join(".config"))
-        })?;
-    Some(base.join("skills-mcp-visualizer").join("desktop.toml"))
+        })
 }
 
 fn is_client_id(value: &str) -> bool {
@@ -104,7 +117,11 @@ impl Settings {
         let Some(path) = path() else {
             return Self::default();
         };
-        let Ok(file) = std::fs::File::open(&path) else {
+        // Until the first save under the new name, read the settings written
+        // before the Loadglass rename (ADR-020).
+        let file = std::fs::File::open(&path)
+            .or_else(|_| std::fs::File::open(legacy_path().ok_or(std::io::ErrorKind::NotFound)?));
+        let Ok(file) = file else {
             return Self::default();
         };
         let mut text = String::new();
@@ -202,7 +219,7 @@ impl Settings {
             root.insert("saved".into(), saved.into());
         }
         format!(
-            "# Skills & MCP desktop settings. Edited by the app; safe to delete.\n{}",
+            "# Loadglass desktop settings. Edited by the app; safe to delete.\n{}",
             toml::to_string(&root).unwrap_or_default()
         )
     }

@@ -906,7 +906,7 @@ impl InventoryApp {
                 .text_color(th.fg(0.5))
                 .text_size(r(11.5))
                 .child(format!(
-                    "$ skills-mcp-visualizer manage {}",
+                    "$ loadglass manage {}",
                     flow.request.args.join(" ")
                 )),
         );

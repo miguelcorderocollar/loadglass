@@ -5,16 +5,16 @@ resolver = "2"
 members = ["."]
 
 [package]
-name = "skills-mcp-visualizer-desktop"
+name = "loadglass-desktop"
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 rust-version = "1.85"
-description = "Cross-platform desktop app for the Skills & MCP inventory (GPUI)"
+description = "Loadglass desktop app: see the skills, MCP servers and plugins your agents load (GPUI)"
 publish = false
 
 [[bin]]
-name = "skills-mcp-desktop"
+name = "loadglass-desktop"
 path = "src/main.rs"
 
 [dependencies]

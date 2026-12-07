@@ -63,15 +63,31 @@ Item {
 
   ConfigEntry {
     id: configFile
-    moduleName: "miguelcorderocollar.skills-mcp-visualizer"
+    moduleName: "miguelcorderocollar.loadglass"
     fallbackBarConfig: root.shell ? root.shell.barConfig : null
   }
   function setting(name, fallback) { return SettingsLib.value(root.settings, root.configEntry, name, fallback) }
 
   readonly property string cliExecutable: {
     var configured = String(root.setting("cliPath", "") || "").trim()
-    var environment = String(Quickshell.env("SKILLS_MCP_VISUALIZER_CLI") || "").trim()
-    return configured !== "" ? configured : environment !== "" ? environment : "skills-mcp-visualizer"
+    var environment = String(Quickshell.env("LOADGLASS_CLI") || Quickshell.env("SKILLS_MCP_VISUALIZER_CLI") || "").trim()
+    return configured !== "" ? configured : environment !== "" ? environment : root.detectedCli
+  }
+  // Default CLI when neither cliPath nor an environment override is set:
+  // `loadglass`, or the pre-rename `skills-mcp-visualizer` when only that is
+  // on PATH. The old name is a compatibility fallback for one release (ADR-020).
+  property string detectedCli: "loadglass"
+  property bool cliProbed: false
+  Process {
+    id: cliProbe
+    running: true
+    command: ["sh", "-c", "command -v loadglass || command -v skills-mcp-visualizer || true"]
+    stdout: StdioCollector { id: cliProbeOutput; waitForEnd: true }
+    onExited: function(code) {
+      var found = String(cliProbeOutput.text || "").trim()
+      if (found !== "" && found.indexOf("/loadglass") < 0) root.detectedCli = "skills-mcp-visualizer"
+      root.cliProbed = true
+    }
   }
   // 0 turns background refresh off: the inventory then scans when it opens,
   // on Rescan, and once at startup.
@@ -89,7 +105,7 @@ Item {
 
   PersistentProperties {
     id: persisted
-    reloadableId: "miguelcorderocollar.skills-mcp-visualizer"
+    reloadableId: "miguelcorderocollar.loadglass"
     property bool baselineReady: false
     // Newline-delimited redacted identities only; this is bounded state, not
     // a historical inventory database.
@@ -130,16 +146,17 @@ Item {
     stderr: StdioCollector { id: launcherErrors }
     onExited: function(code) {
       root.launcherStatus = code === 0 ? "" : String(launcherErrors.text || "").trim()
-      if (code !== 0) console.warn("skills-mcp-visualizer launcher entry:", root.launcherStatus)
+      if (code !== 0) console.warn("loadglass launcher entry:", root.launcherStatus)
       // The setting changed while the script ran: apply the latest value.
       if (root.launcherApplied !== root.launcherEntry) Qt.callLater(root.syncLauncherEntry)
     }
   }
 
-  // One scan at startup, whether or not background refresh is on.
+  // One scan at startup, whether or not background refresh is on, once the
+  // default CLI name is known.
   Timer {
     interval: 0
-    running: root.active
+    running: root.active && root.cliProbed
     repeat: false
     onTriggered: root.refresh()
   }
@@ -366,20 +383,20 @@ Item {
     var body = parts.join(" · ")
     var search = names.length > 0 ? names[0] : "diagnostic"
     var args = [root.omarchyPath + "/bin/omarchy-notification-send",
-      "--app-name", "skills-mcp-visualizer", "--glyph", "✦",
+      "--app-name", "loadglass", "--glyph", "✦",
       strings.t("notify.title"), body, "--exec", "omarchy-shell", "shell",
-      "summon", "miguelcorderocollar.skills-mcp-visualizer", JSON.stringify({ search: search })]
+      "summon", "miguelcorderocollar.loadglass", JSON.stringify({ search: search })]
     Quickshell.execDetached(args)
   }
 
   onActiveChanged: if (!active) cancel()
 
-  // ---- IPC: `omarchy-shell miguelcorderocollar.skills-mcp-visualizer <method> [arg]`.
+  // ---- IPC: `omarchy-shell miguelcorderocollar.loadglass <method> [arg]`.
   // It lives here because the service is loaded once and kept loaded; the
   // panel exists per bar and on demand. Every method goes through the shell's
   // own summon/hide/toggle, so it reaches the one shell-owned panel window
   // (never a second instance). Output is for scripts, so it stays English.
-  readonly property string pluginId: "miguelcorderocollar.skills-mcp-visualizer"
+  readonly property string pluginId: "miguelcorderocollar.loadglass"
   readonly property var ipcKinds: ["skill", "mcp", "plugin", "marketplace", "diagnostic"]
   readonly property var ipcOwners: ["mine", "plugin", "harness", "distro", "unknown", "inactive", "all"]
 

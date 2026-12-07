@@ -1,8 +1,8 @@
-# Skills & MCP Visualizer — planning index
+# Loadglass — planning index
 
 Status: review slice implemented; broader roadmap remains in progress.
 Research snapshot: 2026-07-22
-Working product name: **Skills & MCP Visualizer**
+Product name: **Loadglass** (formerly Skills MCP Visualizer; see ADR-020 in `decisions.md`)
 
 This directory is the build plan for a native macOS app that inventories and visualizes agent skills and MCP server configurations across clients, user/global scopes, selected workspaces, profiles, plugins, and managed sources.
 

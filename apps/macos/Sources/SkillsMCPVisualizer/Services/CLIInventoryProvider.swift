@@ -22,17 +22,17 @@ enum CLIInventoryProviderError: LocalizedError, Sendable {
     var errorDescription: String? {
         switch self {
         case let .executableNotFound(searches):
-            return "The bundled Skills MCP CLI was not found. Searched: \(searches.joined(separator: ", "))."
+            return "The bundled Loadglass CLI was not found. Searched: \(searches.joined(separator: ", "))."
         case let .launchFailed(message):
-            return "Could not start the Skills MCP CLI: \(message)"
+            return "Could not start the Loadglass CLI: \(message)"
         case .cancelled:
-            return "The Skills MCP CLI scan was cancelled."
+            return "The Loadglass CLI scan was cancelled."
         case let .failed(status, message):
-            return "The Skills MCP CLI exited with status \(status): \(message)"
+            return "The Loadglass CLI exited with status \(status): \(message)"
         case let .invalidOutput(message):
-            return "The Skills MCP CLI returned invalid inventory data: \(message)"
+            return "The Loadglass CLI returned invalid inventory data: \(message)"
         case let .unsupportedContract(schemaVersion, producer):
-            return "The Skills MCP CLI returned schema \(schemaVersion) from \(producer); this app supports schema 3 from skills-mcp."
+            return "The Loadglass CLI returned schema \(schemaVersion) from \(producer); this app supports schema 3 from skills-mcp."
         }
     }
 }
@@ -139,18 +139,28 @@ struct CLIInventoryProvider: Sendable {
         if let explicitExecutableURL {
             searches.append(explicitExecutableURL)
         }
-        if let configured = environment["SKILLS_MCP_VISUALIZER_CLI_PATH"], !configured.isEmpty {
-            searches.append(URL(fileURLWithPath: configured))
+        // LOADGLASS_CLI_PATH, then the pre-rename variable (ADR-020).
+        for key in ["LOADGLASS_CLI_PATH", "SKILLS_MCP_VISUALIZER_CLI_PATH"] {
+            if let configured = environment[key], !configured.isEmpty {
+                searches.append(URL(fileURLWithPath: configured))
+            }
         }
+        // Each location is tried as `loadglass`, then as the pre-rename
+        // `skills-mcp-visualizer` (kept for one release).
+        let names = ["loadglass", "skills-mcp-visualizer"]
         if let bundleURL = Bundle.main.bundleURL as URL? {
-            searches.append(bundleURL.appendingPathComponent("Contents/Helpers/skills-mcp-visualizer"))
-            searches.append(bundleURL.deletingLastPathComponent().appendingPathComponent("Helpers/skills-mcp-visualizer"))
+            for name in names {
+                searches.append(bundleURL.appendingPathComponent("Contents/Helpers/\(name)"))
+                searches.append(bundleURL.deletingLastPathComponent().appendingPathComponent("Helpers/\(name)"))
+            }
         }
         let cwd = URL(fileURLWithPath: environment["PWD"] ?? FileManager.default.currentDirectoryPath)
-        searches.append(cwd.appendingPathComponent(".build/arm64-apple-macosx/debug/skills-mcp-visualizer"))
-        searches.append(cwd.appendingPathComponent("target/debug/skills-mcp-visualizer"))
-        searches.append(URL(fileURLWithPath: "/opt/homebrew/bin/skills-mcp-visualizer"))
-        searches.append(URL(fileURLWithPath: "/usr/local/bin/skills-mcp-visualizer"))
+        for name in names {
+            searches.append(cwd.appendingPathComponent(".build/arm64-apple-macosx/debug/\(name)"))
+            searches.append(cwd.appendingPathComponent("target/debug/\(name)"))
+            searches.append(URL(fileURLWithPath: "/opt/homebrew/bin/\(name)"))
+            searches.append(URL(fileURLWithPath: "/usr/local/bin/\(name)"))
+        }
 
         var seen = Set<String>()
         for candidate in searches where seen.insert(candidate.standardizedFileURL.path).inserted {

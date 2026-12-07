@@ -1,4 +1,4 @@
-//! Runs `skills-mcp-visualizer manage …` off the UI thread, dry run first.
+//! Runs `loadglass manage …` off the UI thread, dry run first.
 //!
 //! 1. `manage ARGS --json --progress off` returns the plan (nothing runs).
 //! 2. Only after the user confirms: `manage ARGS --yes --json --progress

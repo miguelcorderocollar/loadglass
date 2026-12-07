@@ -393,7 +393,7 @@ final class InventoryStore {
         }
         let panel = NSSavePanel()
         panel.canCreateDirectories = true
-        panel.nameFieldStringValue = "skills-mcp-visualizer-snapshot.\(fileExtension)"
+        panel.nameFieldStringValue = "loadglass-snapshot.\(fileExtension)"
         panel.prompt = "Export Snapshot"
         panel.allowedContentTypes = [UTType(importedAs: contentType)]
         guard panel.runModal() == .OK, let url = panel.url else { return }

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/miguelcorderocollar/skills-mcp-visualizer/schema/inventory-progress-event-v1.schema.json",
-  "title": "Skills MCP Visualizer progress event v1",
+  "$id": "https://github.com/miguelcorderocollar/loadglass/schema/inventory-progress-event-v1.schema.json",
+  "title": "Loadglass progress event v1",
   "type": "object",
   "required": ["phase", "status"],
   "additionalProperties": false,

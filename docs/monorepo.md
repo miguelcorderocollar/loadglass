@@ -19,11 +19,11 @@ tools/            build, verification, and release orchestration
 The dependency direction is one-way:
 
 ```text
-filesystem/config -> inventory-core -> skills-mcp-visualizer -> snapshot contract
+filesystem/config -> inventory-core -> loadglass -> snapshot contract
                                       -> macOS adapter
                                       -> Omarchy adapter
                                       -> Raycast adapter
-                                      -> TUI adapter (`skills-mcp-visualizer-tui`)
+                                      -> TUI adapter (`loadglass-tui`)
 ```
 
 No frontend imports another frontend or parser implementation. The sanitized

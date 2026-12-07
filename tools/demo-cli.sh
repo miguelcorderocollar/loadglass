@@ -5,7 +5,7 @@
 set -eu
 
 dir=${SMV_DEMO_DIR:-${TMPDIR:-/tmp}/skills-mcp-demo}
-cli=${SMV_CLI:-skills-mcp-visualizer}
+cli=${SMV_CLI:-loadglass}
 export XDG_CONFIG_HOME="$dir/home/.config" XDG_DATA_HOME="$dir/home/.local/share"
 unset CODEX_HOME CLAUDE_CONFIG_DIR COPILOT_HOME GEMINI_CLI_HOME PI_CODING_AGENT_DIR \
     GROK_HOME OPENCODE_CONFIG CRUSH_GLOBAL_CONFIG CLINE_MCP_SETTINGS_PATH XDG_STATE_HOME

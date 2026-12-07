@@ -1,6 +1,6 @@
 import Foundation
 
-/// The UI-facing decode boundary for the cross-platform `skills-mcp-visualizer` CLI.
+/// The UI-facing decode boundary for the cross-platform `loadglass` CLI.
 ///
 /// This intentionally remains separate from the app's richer live model: the
 /// CLI payload is a sanitized, stable interchange contract and may contain

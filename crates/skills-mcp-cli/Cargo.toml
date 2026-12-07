@@ -1,5 +1,5 @@
 [package]
-name = "skills-mcp-visualizer-cli"
+name = "loadglass-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -7,7 +7,7 @@ rust-version.workspace = true
 description = "Read-only Skills and MCP inventory CLI"
 
 [[bin]]
-name = "skills-mcp-visualizer"
+name = "loadglass"
 path = "src/main.rs"
 
 [dependencies]

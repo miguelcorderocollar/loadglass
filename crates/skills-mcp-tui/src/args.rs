@@ -5,14 +5,15 @@ use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "skills-mcp-visualizer-tui",
+    name = "loadglass-tui",
     version,
     about = "Interactive terminal view of the Skills and MCP inventory"
 )]
 pub struct Args {
-    /// Explicit path to the skills-mcp-visualizer executable.
-    #[arg(long, value_name = "PATH", default_value = "skills-mcp-visualizer")]
-    pub cli: String,
+    /// Explicit path to the loadglass executable. Default: `loadglass` on
+    /// PATH, else the pre-rename `skills-mcp-visualizer`.
+    #[arg(long, value_name = "PATH")]
+    pub cli: Option<String>,
     /// Load a saved v3 snapshot through the CLI query contract.
     #[arg(long, value_name = "PATH")]
     pub input: Option<PathBuf>,

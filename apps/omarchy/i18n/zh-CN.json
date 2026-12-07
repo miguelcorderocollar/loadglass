@@ -18,7 +18,7 @@
   "action.openedFolder": "已打开源文件夹",
   "action.openedTerminal": "已在终端中打开",
   "action.pathMissing": "找不到源路径。请重新扫描后再试。",
-  "action.tuiMissing": "未找到终端界面。请用 install.sh 安装，或将 skills-mcp-visualizer-tui 加入 PATH。",
+  "action.tuiMissing": "未找到终端界面。请用 install.sh 安装，或将 loadglass-tui 加入 PATH。",
   "action.unsafeArgs": "此命令含有 manage 命令无法安全接受的参数",
 
   "add.checkUpdates": "检查更新",
@@ -52,8 +52,8 @@
   "badge.shadowed": "被覆盖",
   "badge.warning": "警告",
 
-  "bar.tooltip": "Skills & MCP",
-  "bar.tooltipError": "Skills & MCP：%1",
+  "bar.tooltip": "Loadglass",
+  "bar.tooltipError": "Loadglass：%1",
   "bar.tooltipScanning": "正在扫描技能、MCP 服务器和插件…",
 
   "client.notInstalled": "%1（未安装）",
@@ -125,12 +125,12 @@
   "detail.workspace": "工作区 %1",
 
   "effective.errorExit": "无法确定此客户端加载的内容（CLI 退出码 %1）",
-  "effective.errorParse": "CLI 返回了无法解析的结果；请更新 skills-mcp-visualizer",
+  "effective.errorParse": "CLI 返回了无法解析的结果；请更新 loadglass",
 
   "empty.clearFilters": "清除筛选",
   "empty.clearSearch": "清除搜索",
   "empty.failed": "扫描失败。",
-  "empty.failedHint": "请确认已安装 skills-mcp-visualizer，然后重新扫描。",
+  "empty.failedHint": "请确认已安装 loadglass，然后重新扫描。",
   "empty.hiddenByFilters": { "other": "去掉 %2 筛选后还有 %1 项。" },
   "empty.matchesElsewhere": "其他位置的匹配：%1 · ←→ 切换类型，o 切换来源分组",
   "empty.noIssues": "没有问题。",
@@ -220,7 +220,7 @@
   "notify.namesAndMore": "%1 等",
   "notify.newIssues": { "other": "%1 个新问题" },
   "notify.newItems": { "other": "%1 个新技能和 MCP 服务器" },
-  "notify.title": "Skills & MCP 中的新内容",
+  "notify.title": "Loadglass 中的新内容",
 
   "number.thousands": "%1k",
 
@@ -275,7 +275,7 @@
   "settings.footer": "更改会立即生效，并保存到 %1。",
   "settings.hourly": "每小时",
   "settings.launcher": "应用启动器",
-  "settings.launcherHint": "将“Skills & MCP”添加到应用启动器（在 ~/.local/share/applications 中创建一个由本插件管理的 .desktop 文件，关闭此项时会将其删除）。",
+  "settings.launcherHint": "将“Loadglass”添加到应用启动器（在 ~/.local/share/applications 中创建一个由本插件管理的 .desktop 文件，关闭此项时会将其删除）。",
   "settings.launcherShow": "在应用启动器中显示",
   "settings.minutes1": "1 分钟",
   "settings.minutes15": "15 分钟",

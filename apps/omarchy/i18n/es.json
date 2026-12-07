@@ -18,7 +18,7 @@
   "action.openedFolder": "Se abrió la carpeta de origen",
   "action.openedTerminal": "Se abrió en una terminal",
   "action.pathMissing": "No se encontró la ruta de origen. Vuelve a escanear e inténtalo de nuevo.",
-  "action.tuiMissing": "No se encontró la interfaz de terminal. Instálala con install.sh o agrega skills-mcp-visualizer-tui al PATH.",
+  "action.tuiMissing": "No se encontró la interfaz de terminal. Instálala con install.sh o agrega loadglass-tui al PATH.",
   "action.unsafeArgs": "Este comando tiene un argumento que el comando manage no puede recibir de forma segura",
 
   "add.checkUpdates": "Buscar actualizaciones",
@@ -52,8 +52,8 @@
   "badge.shadowed": "oculto",
   "badge.warning": "aviso",
 
-  "bar.tooltip": "Skills & MCP",
-  "bar.tooltipError": "Skills & MCP: %1",
+  "bar.tooltip": "Loadglass",
+  "bar.tooltipError": "Loadglass: %1",
   "bar.tooltipScanning": "Escaneando skills, servidores MCP y plugins…",
 
   "client.notInstalled": "%1 (no instalado)",
@@ -125,12 +125,12 @@
   "detail.workspace": "espacio de trabajo %1",
 
   "effective.errorExit": "No se pudo determinar qué carga este cliente (el CLI terminó con %1)",
-  "effective.errorParse": "El CLI devolvió una respuesta ilegible; actualiza skills-mcp-visualizer",
+  "effective.errorParse": "El CLI devolvió una respuesta ilegible; actualiza loadglass",
 
   "empty.clearFilters": "Quitar filtros",
   "empty.clearSearch": "Borrar búsqueda",
   "empty.failed": "El escaneo falló.",
-  "empty.failedHint": "Comprueba que skills-mcp-visualizer esté instalado y vuelve a escanear.",
+  "empty.failedHint": "Comprueba que loadglass esté instalado y vuelve a escanear.",
   "empty.hiddenByFilters": { "one": "%1 más aquí sin el filtro %2.", "other": "%1 más aquí sin el filtro %2." },
   "empty.matchesElsewhere": "Coincidencias en otros lugares: %1 · ←→ cambia de tipo; la tecla o, de grupo de propietario",
   "empty.noIssues": "No hay problemas.",
@@ -220,7 +220,7 @@
   "notify.namesAndMore": "%1 y más",
   "notify.newIssues": { "one": "%1 problema nuevo", "other": "%1 problemas nuevos" },
   "notify.newItems": { "one": "%1 skill o servidor MCP nuevo", "other": "%1 skills y servidores MCP nuevos" },
-  "notify.title": "Novedades en Skills & MCP",
+  "notify.title": "Novedades en Loadglass",
 
   "number.thousands": "%1k",
 
@@ -275,7 +275,7 @@
   "settings.footer": "Los cambios se aplican al instante y se guardan en %1.",
   "settings.hourly": "Cada hora",
   "settings.launcher": "Lanzador de aplicaciones",
-  "settings.launcherHint": "Agrega \"Skills & MCP\" al lanzador de aplicaciones (un archivo .desktop en ~/.local/share/applications que este plugin administra y elimina cuando desactivas esta opción).",
+  "settings.launcherHint": "Agrega \"Loadglass\" al lanzador de aplicaciones (un archivo .desktop en ~/.local/share/applications que este plugin administra y elimina cuando desactivas esta opción).",
   "settings.launcherShow": "Mostrar en el lanzador de aplicaciones",
   "settings.minutes1": "1 minuto",
   "settings.minutes15": "15 minutos",

@@ -5,7 +5,7 @@ import qs.Ui
 
 // Install a skill or add an MCP server. The sheet only collects input and
 // validates it; the action opens a terminal running
-// `skills-mcp-visualizer manage …`, which prints the exact command, asks
+// `loadglass manage …`, which prints the exact command, asks
 // before running it, and rescans afterwards.
 Item {
   id: sheet

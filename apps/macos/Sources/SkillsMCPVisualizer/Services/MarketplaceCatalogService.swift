@@ -337,7 +337,7 @@ struct MarketplaceCatalogService: Sendable {
     private func fetchURL(_ url: URL) async throws -> MarketplaceCatalogFetchResult {
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
-        request.setValue("SkillsMCPVisualizer catalog reader", forHTTPHeaderField: "User-Agent")
+        request.setValue("Loadglass catalog reader", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard data.count <= MarketplaceCatalogLimits.maximumResponseBytes else {
             throw MarketplaceCatalogError.responseTooLarge

@@ -30,7 +30,7 @@ Item {
 
   PersistentProperties {
     id: persisted
-    reloadableId: "miguelcorderocollar.skills-mcp-visualizer-browse-state-v3"
+    reloadableId: "miguelcorderocollar.loadglass-browse-state-v3"
     property string searchText: ""
     property string kindFilter: "skill"
     property string clientFilter: ""

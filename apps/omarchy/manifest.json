@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "id": "miguelcorderocollar.skills-mcp-visualizer",
-  "name": "Skills & MCP Visualizer",
+  "id": "miguelcorderocollar.loadglass",
+  "name": "Loadglass",
   "version": "0.1.0",
   "author": "Miguel Cordero Collar",
   "license": "Apache-2.0",
@@ -19,7 +19,7 @@
     "panel": "Panel.qml"
   },
   "barWidget": {
-    "displayName": "Skills & MCP",
+    "displayName": "Loadglass",
     "description": "Compact inventory status with a searchable details panel.",
     "category": "Developer Tools",
     "allowMultiple": false,
@@ -46,7 +46,7 @@
         "type": "path",
         "label": "CLI path",
         "defaultValue": "",
-        "description": "Optional absolute path to skills-mcp-visualizer; otherwise PATH is used."
+        "description": "Optional absolute path to loadglass; otherwise PATH is used."
       },
       {
         "key": "refreshIntervalSec",
@@ -85,7 +85,7 @@
         "type": "boolean",
         "label": "Show in app launcher",
         "defaultValue": true,
-        "description": "Keep a \"Skills & MCP\" entry in the app launcher (a .desktop file in ~/.local/share/applications that this plugin writes and removes)."
+        "description": "Keep a \"Loadglass\" entry in the app launcher (a .desktop file in ~/.local/share/applications that this plugin writes and removes)."
       },
       {
         "key": "windowWidth",

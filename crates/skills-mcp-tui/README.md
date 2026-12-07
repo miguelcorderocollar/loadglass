@@ -1,27 +1,27 @@
-# Skills & MCP Visualizer TUI
+# Loadglass TUI
 
 The TUI is a cross-platform Ratatui frontend for the sanitized v3 snapshot.
-It invokes `skills-mcp-visualizer` once per refresh, consumes JSON plus JSONL
+It invokes `loadglass` once per refresh, consumes JSON plus JSONL
 progress, and keeps filtering/rendering logic local to the terminal process.
 
 ## Run
 
 ```sh
-cargo run -p skills-mcp-visualizer-tui -- --cli skills-mcp-visualizer
+cargo run -p loadglass-tui -- --cli loadglass
 ```
 
 Install a release build into Cargo's user bin directory with:
 
 ```sh
 cargo install --path crates/skills-mcp-tui --locked
-skills-mcp-visualizer-tui --cli skills-mcp-visualizer
+loadglass-tui --cli loadglass
 ```
 
 Use a saved snapshot without scanning:
 
 ```sh
-cargo run -p skills-mcp-visualizer-tui -- \
-  --cli "$HOME/.local/bin/skills-mcp-visualizer" \
+cargo run -p loadglass-tui -- \
+  --cli "$HOME/.local/bin/loadglass" \
   --input snapshot.json
 ```
 
@@ -30,7 +30,7 @@ cargo run -p skills-mcp-visualizer-tui -- \
 The Omarchy plugin (or any launcher) can open the TUI on a specific view:
 
 ```sh
-skills-mcp-visualizer-tui --kind mcp --owner plugin --search github --select github
+loadglass-tui --kind mcp --owner plugin --search github --select github
 ```
 
 | Flag | Values | Default |
@@ -50,7 +50,7 @@ The screen follows the Omarchy plugin: one theme background everywhere,
 rounded hairline boxes for the search field and buttons, raised fills for
 the selected tab, chips, keycaps, and cards (see Themes below).
 
-- **Header**: `✦ Skills & MCP`, a rounded search field (`⌕ Search names,
+- **Header**: `✦ Loadglass`, a rounded search field (`⌕ Search names,
   descriptions, paths…   /`), and `+ Add` / `Rescan` buttons (`Rescan`
   turns into a spinner while scanning). Below 30 rows the header is one row.
 - **Kind tabs**: Skills / MCP / Plugins / Catalogs / Issues with counts
@@ -118,7 +118,7 @@ installed it and how to turn it off.`
 ### Effective view
 
 Choosing a client with `c` shows what that client actually loads, using the
-same rules as `skills-mcp-visualizer ls --for <client>`: workspace beats
+same rules as `loadglass ls --for <client>`: workspace beats
 global, the client's own folder beats the shared `~/.agents` root, disabled
 and stale copies never load, and the rest are shadowed by the winner. Rows
 are badged `shadowed` / `not loaded` / `disabled`, the inspector says
@@ -194,7 +194,7 @@ restored on exit and on a panic.
 For skills the [skills CLI](https://github.com/vercel-labs/skills) installed
 (`control.installer == "skills"`), `u` updates and `D` removes, like the
 plugin's inspector buttons. The TUI leaves the alternate screen and runs
-`skills-mcp-visualizer manage skills update|remove NAME` (plus `--global`
+`loadglass manage skills update|remove NAME` (plus `--global`
 when the lockfile scope is global) as a dry run, asks `Run it now? [y/N]`,
 reruns with `--yes` only on `y`, waits for Enter, then restores the screen,
 rescans, and shows the outcome in the status line. Names must match
@@ -236,13 +236,13 @@ previous snapshot and say so.
 
 Apart from the confirmed manage actions, the TUI is read-only; it never
 executes discovered MCP commands or contacts endpoints. The default CLI name is resolved through `PATH`; pass `--cli` for
-a nonstandard install such as `$HOME/.local/bin/skills-mcp-visualizer`.
+a nonstandard install such as `$HOME/.local/bin/loadglass`.
 Ratatui 0.29 is used because it supports the repository's Rust 1.85 minimum.
 The TUI does not require a graphical desktop, Omarchy, or the macOS app.
 
 ## Tests
 
-`cargo test -p skills-mcp-visualizer-tui` renders the list, inspector, help
+`cargo test -p loadglass-tui` renders the list, inspector, help
 overlay, empty search, and scanning states into a `TestBackend` at 160x45 and
 80x24 and compares them with `snapshots/*.txt` (logos are always badges
 there), and checks theme parsing and fallback, keycaps, mouse hit-testing,

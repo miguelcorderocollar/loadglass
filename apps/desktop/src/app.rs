@@ -145,7 +145,7 @@ impl InventoryApp {
         let focus = cx.focus_handle();
         window.focus(&focus);
         // GPUI 0.2.2 does not apply `TitlebarOptions::title` on Wayland.
-        window.set_window_title("Skills & MCP");
+        window.set_window_title("Loadglass");
         let settings = Settings::load();
         i18n::set_language(options.language.as_deref().unwrap_or(&settings.language));
         let os_dark = is_dark(window.appearance());
@@ -1054,7 +1054,7 @@ impl InventoryApp {
                         div()
                             .text_size(r(17.))
                             .font_weight(FontWeight::BOLD)
-                            .child("Skills & MCP"),
+                            .child("Loadglass"),
                     ),
             )
             .child(
@@ -2059,7 +2059,7 @@ fn pick_font(available: &[String]) -> SharedString {
         "Consolas",
         "DejaVu Sans Mono",
     ];
-    if let Ok(family) = std::env::var("SKILLS_MCP_FONT") {
+    if let Some(family) = crate::env_compat("LOADGLASS_FONT", "SKILLS_MCP_FONT") {
         return family.into();
     }
     CANDIDATES

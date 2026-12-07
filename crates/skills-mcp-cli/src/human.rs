@@ -263,7 +263,7 @@ fn ls_effective(
         }) || snapshot.mcps.iter().any(|m| m.client == client);
     if !known {
         out!(
-            "No {} found for client `{client}`. Run `skills-mcp-visualizer sources` to see which clients were detected.",
+            "No {} found for client `{client}`. Run `loadglass sources` to see which clients were detected.",
             if wanted == "skill" {
                 "skills"
             } else {
@@ -1061,9 +1061,7 @@ pub(crate) fn run_doctor(args: DoctorArgs) -> Result<(), String> {
                 "Skill `{name}` exists in {} different versions for the same client",
                 versions.len()
             ),
-            Some(format!(
-                "Run `skills-mcp-visualizer show {name}` to compare locations"
-            )),
+            Some(format!("Run `loadglass show {name}` to compare locations")),
         ));
     }
     // Lock-tracked skills whose files no longer match the portable hash in

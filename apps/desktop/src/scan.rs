@@ -69,10 +69,12 @@ fn run(
     options.limits.timeout_ms = TIMEOUT.as_millis() as u64;
     options.cancellation = cancel;
     // Dev aid for checking the progress UI: slows each source by N ms.
-    let slow = std::env::var("SKILLS_MCP_DESKTOP_SLOW_SCAN_MS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .map(Duration::from_millis);
+    let slow = crate::env_compat(
+        "LOADGLASS_DESKTOP_SLOW_SCAN_MS",
+        "SKILLS_MCP_DESKTOP_SLOW_SCAN_MS",
+    )
+    .and_then(|v| v.parse().ok())
+    .map(Duration::from_millis);
     options.progress = Some(Arc::new(move |event: ProgressEvent| {
         if let Some(delay) = slow {
             std::thread::sleep(delay);

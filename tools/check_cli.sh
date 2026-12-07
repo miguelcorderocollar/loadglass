@@ -7,15 +7,15 @@ repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo_root"
 
 cargo test --workspace
-cargo build -p skills-mcp-visualizer-cli
+cargo build -p loadglass-cli
 
-tmp_dir=$(mktemp -d 2>/dev/null || mktemp -d -t skills-mcp-visualizer)
+tmp_dir=$(mktemp -d 2>/dev/null || mktemp -d -t loadglass)
 trap 'rm -rf "$tmp_dir"' EXIT INT TERM
 fixture_home="$repo_root/fixtures/inventory/fake-home"
 fixture_workspace="$repo_root/fixtures/inventory/fake-workspace"
 export XDG_CONFIG_HOME="$fixture_home/.config"
 
-target/debug/skills-mcp-visualizer scan \
+target/debug/loadglass scan \
   --home "$fixture_home" \
   --workspace "$fixture_workspace" \
   --progress off \
@@ -27,13 +27,13 @@ env -i \
   HOME="$fixture_home" \
   XDG_CONFIG_HOME="$fixture_home/.config" \
   PATH="/usr/bin:/bin" \
-  "$repo_root/target/debug/skills-mcp-visualizer" scan \
+  "$repo_root/target/debug/loadglass" scan \
     --home "$fixture_home" \
     --workspace "$fixture_workspace" \
     --progress off \
     --output "$tmp_dir/clean-path-snapshot.json"
 
-target/debug/skills-mcp-visualizer query \
+target/debug/loadglass query \
   --input "$tmp_dir/snapshot.json" \
   --kind mcps \
   --transport http \

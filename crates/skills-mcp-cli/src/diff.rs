@@ -29,10 +29,22 @@ const IGNORED_FIELDS: [&str; 3] = ["id", "fingerprint", "contentFingerprint"];
 
 // ---------------------------------------------------------------- baseline
 
-/// `$XDG_STATE_HOME/skills-mcp-visualizer/baseline.json`, falling back to
+/// `$XDG_STATE_HOME/loadglass/baseline.json`, falling back to
 /// `~/.local/state/...` when the variable is unset or not absolute.
 pub(crate) fn default_baseline_path() -> Result<PathBuf, String> {
-    let state = std::env::var_os("XDG_STATE_HOME")
+    Ok(state_dir()?.join("loadglass").join("baseline.json"))
+}
+
+/// The baseline written before the Loadglass rename (ADR-020), read when no
+/// new baseline exists yet. Kept for one release.
+fn legacy_baseline_path() -> Option<PathBuf> {
+    state_dir()
+        .ok()
+        .map(|state| state.join("skills-mcp-visualizer").join("baseline.json"))
+}
+
+fn state_dir() -> Result<PathBuf, String> {
+    std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .or_else(|| {
@@ -45,8 +57,7 @@ pub(crate) fn default_baseline_path() -> Result<PathBuf, String> {
             "could not locate a state directory: set XDG_STATE_HOME or HOME, \
              or pass a path to --save-baseline"
                 .to_owned()
-        })?;
-    Ok(state.join("skills-mcp-visualizer").join("baseline.json"))
+        })
 }
 
 pub(crate) fn save_baseline(
@@ -62,7 +73,7 @@ pub(crate) fn save_baseline(
         .map_err(|error| format!("could not save baseline to {}: {error}", path.display()))?;
     if snapshot.scan.status == "partial" {
         eprintln!(
-            "skills-mcp-visualizer: warning: the scan was partial; a later diff may \
+            "loadglass: warning: the scan was partial; a later diff may \
              report records it missed as added"
         );
     }
@@ -386,10 +397,15 @@ pub(crate) fn run_diff(args: DiffArgs) -> Result<(), String> {
                 "diff --baseline takes at most one snapshot (NEW); the baseline is OLD".to_owned(),
             );
         }
-        let path = default_baseline_path()?;
+        let mut path = default_baseline_path()?;
+        if !path.exists() {
+            if let Some(legacy) = legacy_baseline_path().filter(|legacy| legacy.exists()) {
+                path = legacy;
+            }
+        }
         if !path.exists() {
             return Err(format!(
-                "no baseline at {}; run `skills-mcp-visualizer scan --save-baseline` first",
+                "no baseline at {}; run `loadglass scan --save-baseline` first",
                 path.display()
             ));
         }
@@ -435,7 +451,7 @@ pub(crate) fn run_diff(args: DiffArgs) -> Result<(), String> {
 
 fn snapshot_error(which: &str, error: &str) -> String {
     format!(
-        "{which} snapshot: {error}; pass a file written by `skills-mcp-visualizer scan \
+        "{which} snapshot: {error}; pass a file written by `loadglass scan \
          --output` or `scan --save-baseline`"
     )
 }
@@ -787,7 +803,7 @@ mod tests {
     #[test]
     fn default_baseline_path_uses_state_directory() {
         let path = default_baseline_path().unwrap();
-        assert!(path.ends_with("skills-mcp-visualizer/baseline.json"));
+        assert!(path.ends_with("loadglass/baseline.json"));
         assert!(path.is_absolute());
     }
 
@@ -795,32 +811,20 @@ mod tests {
     fn diff_arguments_parse() {
         use crate::args::{Cli, Command};
         use clap::Parser;
-        let cli = Cli::try_parse_from([
-            "skills-mcp-visualizer",
-            "diff",
-            "--baseline",
-            "--json",
-            "--exit-code",
-        ])
-        .unwrap();
+        let cli = Cli::try_parse_from(["loadglass", "diff", "--baseline", "--json", "--exit-code"])
+            .unwrap();
         let Command::Diff(args) = cli.command else {
             panic!("expected diff");
         };
         assert!(args.baseline && args.json && args.exit_code && args.old.is_none());
 
-        let cli =
-            Cli::try_parse_from(["skills-mcp-visualizer", "scan", "--save-baseline"]).unwrap();
+        let cli = Cli::try_parse_from(["loadglass", "scan", "--save-baseline"]).unwrap();
         let Command::Scan(args) = cli.command else {
             panic!("expected scan");
         };
         assert_eq!(args.save_baseline, Some(None));
-        let cli = Cli::try_parse_from([
-            "skills-mcp-visualizer",
-            "scan",
-            "--save-baseline",
-            "/fixture/b.json",
-        ])
-        .unwrap();
+        let cli = Cli::try_parse_from(["loadglass", "scan", "--save-baseline", "/fixture/b.json"])
+            .unwrap();
         let Command::Scan(args) = cli.command else {
             panic!("expected scan");
         };

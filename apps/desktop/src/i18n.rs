@@ -68,7 +68,7 @@ const DESKTOP_EN: &[(&str, &str)] = &[
     ("desktop.planning", "Preparing the plan"),
     (
         "desktop.planningDetail",
-        "Asking skills-mcp-visualizer what it would run (dry run, nothing changes)…",
+        "Asking loadglass what it would run (dry run, nothing changes)…",
     ),
     ("desktop.planTitle", "Review before running"),
     ("desktop.planDryRun", "Dry run: nothing was executed."),
@@ -120,11 +120,11 @@ const DESKTOP_EN: &[(&str, &str)] = &[
     ("desktop.lastLines", "Last lines from the tool"),
     (
         "desktop.cliMissing",
-        "skills-mcp-visualizer was not found. Install it with install.sh, put it on PATH, or start the app with --cli PATH.",
+        "loadglass was not found. Install it with install.sh, put it on PATH, or start the app with --cli PATH.",
     ),
     (
         "desktop.cliFailed",
-        "skills-mcp-visualizer exited %1 without a readable answer. Update it, or run the command in a terminal to see why.",
+        "loadglass exited %1 without a readable answer. Update it, or run the command in a terminal to see why.",
     ),
     ("desktop.pickLink", "Link %1 to…"),
     ("desktop.pickUnlink", "Unlink %1 from…"),

@@ -10,8 +10,8 @@ import "Settings.js" as SettingsLib
 // presentation. InventoryModel, BrowseState, and PathActions own their domains.
 Panel {
   id: root
-  moduleName: "miguelcorderocollar.skills-mcp-visualizer"
-  ipcTarget: "miguelcorderocollar.skills-mcp-visualizer"
+  moduleName: "miguelcorderocollar.loadglass"
+  ipcTarget: "miguelcorderocollar.loadglass"
   manageIpc: false
 
   property var anchorItem: null
@@ -43,7 +43,7 @@ Panel {
     return configured === "popup" || configured === "window" ? configured : "app"
   }
   readonly property bool windowed: root.presentation !== "popup"
-  readonly property string windowTitle: root.presentation === "app" ? "Skills & MCP" : "Skills & MCP Visualizer"
+  readonly property string windowTitle: root.presentation === "app" ? "Loadglass" : "Loadglass panel"
   readonly property var shellApi: root.shell || (root.bar ? root.bar.shell : null) || null
   readonly property var configEntry: configFile.entry
   readonly property bool canSaveSettings: root.shellApi !== null && typeof root.shellApi.updateEntryInline === "function"
@@ -159,7 +159,7 @@ Panel {
 
   EffectiveResolver {
     id: effectiveResolver
-    cliExecutable: String(root.scanner && root.scanner.cliExecutable || "skills-mcp-visualizer")
+    cliExecutable: String(root.scanner && root.scanner.cliExecutable || "loadglass")
     snapshot: root.snapshot
     client: root.clientFilter
     kind: root.effectiveKindFilter
@@ -191,7 +191,7 @@ Panel {
     id: pathActions
     selectedRecord: root.selectedRecord
     strings: translations
-    cliExecutable: String(root.scanner && root.scanner.cliExecutable || "skills-mcp-visualizer")
+    cliExecutable: String(root.scanner && root.scanner.cliExecutable || "loadglass")
     // A manage run may have added, removed, or updated skills.
     onManageFinished: root.refresh()
   }
@@ -391,8 +391,8 @@ Panel {
   // The rule carries the floating size too: the window object is reused
   // across presentations, so without it a window that was tiled before would
   // float at its old tiled size. A new size re-registers the (named) rule.
-  readonly property string windowRuleCommand: "hl.window_rule({ name = 'miguelcorderocollar-skills-mcp-visualizer-window', "
-    + "match = { class = '^org.quickshell$', initial_title = '^Skills & MCP Visualizer$' }, "
+  readonly property string windowRuleCommand: "hl.window_rule({ name = 'miguelcorderocollar-loadglass-window', "
+    + "match = { class = '^org.quickshell$', initial_title = '^Loadglass panel$' }, "
     + "float = true, center = true, size = { " + Math.round(windowSurface.implicitWidth) + ", "
     + Math.round(windowSurface.implicitHeight) + " } })"
   onWindowRuleCommandChanged: root.windowRuleReady = false
@@ -543,7 +543,7 @@ Panel {
     return /^[A-Za-z0-9._-]{1,100}$/.test(folder) ? folder : ""
   }
 
-  // ---- Manage: every action runs `skills-mcp-visualizer manage …` in a
+  // ---- Manage: every action runs `loadglass manage …` in a
   // terminal that prints the exact plan and asks before `--yes`. The CLI is
   // the only thing that changes disk; these helpers only build argv.
 
@@ -728,7 +728,7 @@ Panel {
         // the timer fires, a bare center() would move that window instead and
         // leave this one partly off-screen.
         Quickshell.execDetached(["hyprctl", "dispatch",
-          "hl.dsp.window.center({ window = hl.get_window('title:^Skills & MCP Visualizer$') })"])
+          "hl.dsp.window.center({ window = hl.get_window('title:^Loadglass panel$') })"])
     }
   }
 

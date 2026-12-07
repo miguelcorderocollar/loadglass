@@ -459,7 +459,7 @@ fn draw_header(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
     if show_title {
         let mut title = vec![
             Span::styled("✦ ", p.accent()),
-            Span::styled("Skills & MCP", p.text().add_modifier(Modifier::BOLD)),
+            Span::styled("Loadglass", p.text().add_modifier(Modifier::BOLD)),
         ];
         if !app.page.is_kind() {
             title.push(Span::styled(
@@ -1458,7 +1458,7 @@ fn draw_empty_state(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
             p.error(),
             "The scan failed.".to_owned(),
             format!(
-                "{}\nCheck that skills-mcp-visualizer is installed, then press r.",
+                "{}\nCheck that loadglass is installed, then press r.",
                 app.message.as_deref().unwrap_or("")
             ),
         )

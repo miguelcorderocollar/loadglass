@@ -1,5 +1,5 @@
 //! Manage actions, like the plugin's inspector buttons: show the dry-run plan
-//! from `skills-mcp-visualizer manage`, ask, then run it with `--yes`.
+//! from `loadglass manage`, ask, then run it with `--yes`.
 //!
 //! Every action is an argv after `manage`; free text is validated before it
 //! gets here and nothing goes through a shell. The CLI stays the only thing
@@ -543,7 +543,7 @@ fn ask(prompt: &str) -> io::Result<String> {
 /// code and point at the output above.
 pub fn run_in_terminal(cli: &str, request: &ManageRequest) -> String {
     let label = &request.label;
-    println!("\n  Skills & MCP · {label}\n");
+    println!("\n  Loadglass · {label}\n");
     let shown = std::env::var("HOME")
         .ok()
         .filter(|home| !home.is_empty())

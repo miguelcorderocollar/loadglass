@@ -13,11 +13,11 @@ Item {
   property var strings: null
   function tr(key) { return root.strings ? root.strings.t(key) : key }
   // CLI path from the service; the terminal UI is looked up next to it.
-  property string cliExecutable: "skills-mcp-visualizer"
+  property string cliExecutable: "loadglass"
   readonly property string tuiExecutable: {
     var cli = String(root.cliExecutable || "")
     var slash = cli.lastIndexOf("/")
-    return slash >= 0 ? cli.slice(0, slash + 1) + "skills-mcp-visualizer-tui" : "skills-mcp-visualizer-tui"
+    return slash >= 0 ? cli.slice(0, slash + 1) + "loadglass-tui" : "loadglass-tui"
   }
   property var pendingTerminalArgs: []
   // A `manage` run in a terminal: the window stays open until the person
@@ -110,7 +110,7 @@ Item {
   // as a format; the answer stays y/N in every language.
   readonly property string manageScript: [
     'cli=$1; ask=$2; done_=$3; none=$4; shift 4',
-    'printf "\\033]0;Skills & MCP · manage\\007"',
+    'printf "\\033]0;Loadglass · manage\\007"',
     '"$cli" manage "$@" || { printf "\\n%s " "$done_"; read -r _; exit 1; }',
     'printf "\\n%s [y/N] " "$ask"; read -r answer',
     'case $answer in [yY]*) "$cli" manage "$@" --yes; status=$?;; *) printf "%s\\n" "$none"; status=0;; esac',

@@ -1,6 +1,6 @@
 # Contributing
 
-Skills MCP Visualizer has one shared, read-only Rust inventory CLI and several
+Loadglass has one shared, read-only Rust inventory CLI and several
 surfaces that consume its versioned snapshot: the macOS app, Omarchy plugin,
 TUI, and Raycast integration. Issues and pull requests should make that
 boundary explicit.

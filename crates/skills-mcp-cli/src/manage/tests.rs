@@ -70,7 +70,7 @@ fn control(installed_by: &str, installer: Option<&str>, how: Option<&str>) -> se
 }
 
 fn action(args: &[&str]) -> ManageAction {
-    let mut argv = vec!["skills-mcp-visualizer", "manage"];
+    let mut argv = vec!["loadglass", "manage"];
     argv.extend_from_slice(args);
     let Command::Manage(manage) = Cli::try_parse_from(argv).expect("parse").command else {
         panic!("expected manage");
@@ -431,11 +431,11 @@ fn show_suggestion_matches_ownership() {
     assert!(locked.contains("manage skills update locked --global"));
     assert!(locked.contains("manage skills remove locked --global"));
     let mine = suggestion("mine", &[&snap.skills[1]]).unwrap();
-    assert_eq!(mine, "skills-mcp-visualizer manage link mine --to <CLIENT>");
+    assert_eq!(mine, "loadglass manage link mine --to <CLIENT>");
     // Display names with spaces fall back to the folder name.
     assert_eq!(
         suggestion("My Skill", &[&snap.skills[1]]).unwrap(),
-        "skills-mcp-visualizer manage link mine --to <CLIENT>"
+        "loadglass manage link mine --to <CLIENT>"
     );
 }
 

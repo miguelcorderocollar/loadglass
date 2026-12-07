@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "skills-mcp-visualizer",
+    name = "loadglass",
     version,
     about = "Read-only Skills and MCP inventory for multiple agent clients"
 )]
@@ -170,7 +170,7 @@ pub(crate) struct ScanArgs {
     #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
     pub(crate) format: OutputFormat,
     /// Save the snapshot as a baseline for `diff` instead of printing it.
-    /// Defaults to `$XDG_STATE_HOME/skills-mcp-visualizer/baseline.json`.
+    /// Defaults to `$XDG_STATE_HOME/loadglass/baseline.json`.
     #[arg(long, value_name = "PATH", num_args = 0..=1)]
     pub(crate) save_baseline: Option<Option<PathBuf>>,
 }

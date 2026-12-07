@@ -1,19 +1,29 @@
 #!/bin/sh
-# Install the skills-mcp-visualizer CLI and its Omarchy shell plugin.
+# Install the loadglass CLI and its Omarchy shell plugin.
 #
-#   curl -fsSL https://raw.githubusercontent.com/miguelcorderocollar/skills-mcp-visualizer/main/install.sh -o install.sh
+#   curl -fsSL https://raw.githubusercontent.com/miguelcorderocollar/loadglass/main/install.sh -o install.sh
 #   less install.sh        # read it first
 #   sh install.sh
 #
 # The installer never uses sudo, never edits shell rc files, and only touches
-# the CLI binary and this plugin's own directory. Downloads are verified
+# the CLI binaries and this plugin's own directory. Downloads are verified
 # against the published .sha256 file before anything is installed.
+#
+# Rename compatibility (ADR-020, kept for one release): the product was called
+# skills-mcp-visualizer. The installer also links skills-mcp-visualizer and
+# skills-mcp-visualizer-tui to the new binaries, and moves an Omarchy install
+# of the old plugin id to the new one (see migrate_legacy_plugin below). That
+# migration is the one time it edits ~/.config/omarchy/shell.json, and it
+# backs the file up first.
 set -eu
 
-REPO="miguelcorderocollar/skills-mcp-visualizer"
-BIN_NAME="skills-mcp-visualizer"
-TUI_NAME="skills-mcp-visualizer-tui"
-PLUGIN_ID="miguelcorderocollar.skills-mcp-visualizer"
+REPO="miguelcorderocollar/loadglass"
+BIN_NAME="loadglass"
+TUI_NAME="loadglass-tui"
+PLUGIN_ID="miguelcorderocollar.loadglass"
+LEGACY_BIN_NAME="skills-mcp-visualizer"
+LEGACY_TUI_NAME="skills-mcp-visualizer-tui"
+LEGACY_PLUGIN_ID="miguelcorderocollar.skills-mcp-visualizer"
 
 version="latest"
 prefix="${HOME:?HOME must be set}/.local"
@@ -38,7 +48,7 @@ Options:
   --from-source     Build with cargo from this checkout instead of downloading
   --no-activate     Skip omarchy validate/rescan/enable steps
   --dry-run         Print what would happen without changing anything
-  --uninstall       Remove the CLI binary and this plugin only
+  --uninstall       Remove the CLI binaries (old names too) and this plugin only
   -h, --help        Show this help
 EOF
 }
@@ -89,7 +99,60 @@ bin_dir="$prefix/bin"
 bin_path="$bin_dir/$BIN_NAME"
 tui_path="$bin_dir/$TUI_NAME"
 plugin_dir="$HOME/.config/omarchy/plugins/$PLUGIN_ID"
+legacy_bin_path="$bin_dir/$LEGACY_BIN_NAME"
+legacy_tui_path="$bin_dir/$LEGACY_TUI_NAME"
+legacy_plugin_dir="$HOME/.config/omarchy/plugins/$LEGACY_PLUGIN_ID"
+shell_config="$HOME/.config/omarchy/shell.json"
 [ "$dry_run" -eq 1 ] && say "Dry run: nothing will be changed."
+
+# --------------------------------------------------------- rename migration
+# Moves an install of the pre-rename plugin id to the new one: its bar entry
+# and settings in shell.json are re-keyed to $PLUGIN_ID (after a timestamped
+# backup), then the old plugin folder is removed. Idempotent: once nothing
+# refers to the old id it does nothing. The caller runs it only after the new
+# plugin validated.
+MIGRATE_JQ='
+  def is_old: (type == "object" and .id == $old) or . == $old;
+  def is_new: (type == "object" and .id == $new) or . == $new;
+  if ([.. | select(is_new)] | length) > 0 then
+    walk(if type == "array" then map(select(is_old | not)) else . end)
+  else
+    walk(if type == "object" and .id == $old then .id = $new elif . == $old then $new else . end)
+  end
+'
+migrate_legacy_plugin() {
+    if [ -f "$shell_config" ] && grep -q "\"$LEGACY_PLUGIN_ID\"" "$shell_config"; then
+        if ! has jq; then
+            warn "jq not found; move the $LEGACY_PLUGIN_ID entry in $shell_config to $PLUGIN_ID by hand"
+        elif [ "$dry_run" -eq 1 ]; then
+            say "  would back up $shell_config and move $LEGACY_PLUGIN_ID settings to $PLUGIN_ID"
+        else
+            backup="$shell_config.pre-loadglass-$(date +%Y%m%d%H%M%S)"
+            # Write through a dotfiles link, as omarchy's own config helpers do.
+            target=$(readlink -f "$shell_config" 2>/dev/null) || target=""
+            [ -n "$target" ] && [ -w "$(dirname "$target")" ] || target="$shell_config"
+            cp -p "$shell_config" "$backup" || die "could not back up $shell_config"
+            migrated=$(mktemp "$target.XXXXXX") || die "could not create a temp file beside $target"
+            if ! jq -S --arg old "$LEGACY_PLUGIN_ID" --arg new "$PLUGIN_ID" "$MIGRATE_JQ" "$shell_config" >"$migrated"; then
+                rm -f "$migrated"
+                die "could not migrate $shell_config (left unchanged)" "move the $LEGACY_PLUGIN_ID entry to $PLUGIN_ID by hand"
+            fi
+            mv -f "$migrated" "$target"
+            say "  moved $LEGACY_PLUGIN_ID settings to $PLUGIN_ID (backup: $backup)"
+            if has omarchy-shell; then
+                omarchy-shell shell reloadConfig >/dev/null 2>&1 || warn "shell config reload failed; it applies on the next shell start"
+            fi
+        fi
+    fi
+    if [ -d "$legacy_plugin_dir" ]; then
+        if grep -q "\"$LEGACY_PLUGIN_ID\"" "$legacy_plugin_dir/manifest.json" 2>/dev/null; then
+            say "  removing the pre-rename plugin folder $legacy_plugin_dir"
+            run rm -rf "$legacy_plugin_dir"
+        else
+            warn "$legacy_plugin_dir is not the old plugin; leaving it"
+        fi
+    fi
+}
 
 # ---------------------------------------------------------------- uninstall
 if [ "$uninstall" -eq 1 ]; then
@@ -102,9 +165,12 @@ if [ "$uninstall" -eq 1 ]; then
     fi
     step "Removing $plugin_dir"
     if [ -d "$plugin_dir" ]; then run rm -rf "$plugin_dir"; else say "  not installed"; fi
+    if [ -f "$legacy_plugin_dir/manifest.json" ]; then run rm -rf "$legacy_plugin_dir"; fi
     step "Removing $bin_path"
     if [ -e "$bin_path" ]; then run rm -f "$bin_path"; else say "  not installed"; fi
-    if [ -e "$tui_path" ]; then run rm -f "$tui_path"; fi
+    for old in "$tui_path" "$legacy_bin_path" "$legacy_tui_path"; do
+        if [ -e "$old" ] || [ -L "$old" ]; then run rm -f "$old"; fi
+    done
     if [ "$activate" -eq 1 ] && has omarchy-shell; then
         run omarchy-shell shell rescanPlugins || warn "plugin rescan failed"
     fi
@@ -150,18 +216,18 @@ fi
 if [ "$from_source" -eq 1 ]; then
     repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
     [ -f "$repo_root/Cargo.toml" ] && [ -f "$repo_root/apps/omarchy/manifest.json" ] ||
-        die "--from-source must run from a repository checkout" "git clone https://github.com/$REPO && sh skills-mcp-visualizer/install.sh --from-source"
+        die "--from-source must run from a repository checkout" "git clone https://github.com/$REPO && sh loadglass/install.sh --from-source"
     step "Checking build tools"
     need cargo "install Rust (https://rustup.rs) or drop --from-source to download a release"
     need tar "install tar"
     step "Building CLI with cargo (release)"
-    run cargo build --release --locked -p skills-mcp-visualizer-cli -p skills-mcp-visualizer-tui --manifest-path "$repo_root/Cargo.toml"
+    run cargo build --release --locked -p loadglass-cli -p loadglass-tui --manifest-path "$repo_root/Cargo.toml"
     new_bin="$repo_root/target/release/$BIN_NAME"
     new_tui="$repo_root/target/release/$TUI_NAME"
     step "Packaging plugin from apps/omarchy"
     plugin_version=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$repo_root/apps/omarchy/manifest.json" | head -n 1)
     run sh "$repo_root/tools/package_omarchy_plugin.sh" "$plugin_version"
-    plugin_archive="$repo_root/dist/skills-mcp-visualizer-omarchy-$plugin_version.tar.gz"
+    plugin_archive="$repo_root/dist/loadglass-omarchy-$plugin_version.tar.gz"
 else
     step "Resolving release"
     need tar "install tar"
@@ -186,7 +252,7 @@ else
     fi
     base="https://github.com/$REPO/releases/download/v$version"
     cli_tar="$BIN_NAME-$version-$target.tar.gz"
-    plugin_tar="skills-mcp-visualizer-omarchy-$version.tar.gz"
+    plugin_tar="loadglass-omarchy-$version.tar.gz"
     say "  version $version, target $target"
     step "Downloading release assets"
     for f in "$cli_tar" "$cli_tar.sha256" "$plugin_tar" "$plugin_tar.sha256"; do
@@ -224,6 +290,12 @@ if [ -n "${new_tui:-}" ] && { [ "$dry_run" -eq 1 ] || [ -f "$new_tui" ]; }; then
 else
     say "  terminal UI not in this release; skipping $TUI_NAME"
 fi
+# Pre-rename command names, kept for one release (ADR-020). They replace the
+# old binaries an earlier install left there.
+run ln -sf "$BIN_NAME" "$legacy_bin_path"
+if [ "$dry_run" -eq 1 ] || [ -f "$tui_path" ]; then
+    run ln -sf "$TUI_NAME" "$legacy_tui_path"
+fi
 # Stage the plugin beside its final location, then swap it in, so a failed
 # extraction never leaves a half-written plugin directory.
 run mkdir -p "$(dirname "$plugin_dir")"
@@ -247,6 +319,7 @@ elif ! has omarchy; then
 else
     run omarchy plugin validate "$plugin_dir" ||
         die "omarchy plugin validate failed for $plugin_dir" "re-run, or report the validation output in an issue"
+    migrate_legacy_plugin
     if has omarchy-shell; then
         run omarchy-shell shell rescanPlugins || warn "plugin rescan failed; run 'omarchy-shell shell rescanPlugins' after the shell starts"
     else

@@ -1,4 +1,6 @@
-# Skills MCP Visualizer
+# Loadglass
+
+**See what your agents actually load.**
 
 See every AI-agent **skill**, **MCP server**, and **plugin** on your machine in
 one place — across Claude Code, Codex, Cursor, OpenCode, GitHub Copilot, VS Code,
@@ -67,11 +69,11 @@ skills it contains, and the one setting that turns them all off.*
 
 | Surface | Where | Status |
 | --- | --- | --- |
-| CLI (`skills-mcp-visualizer`) | Linux, macOS | Source of truth: `ls`, `show`, `doctor`, `diff`, `scan`, `query`, `manage` |
+| CLI (`loadglass`) | Linux, macOS | Source of truth: `ls`, `show`, `doctor`, `diff`, `scan`, `query`, `manage` |
 | Omarchy plugin | [apps/omarchy](apps/omarchy) | Floating window + bar widget for Omarchy |
-| Terminal UI (`skills-mcp-visualizer-tui`) | [crates/skills-mcp-tui](crates/skills-mcp-tui) | Ratatui browser on the same snapshot |
+| Terminal UI (`loadglass-tui`) | [crates/skills-mcp-tui](crates/skills-mcp-tui) | Ratatui browser on the same snapshot |
 | macOS app | [apps/macos](apps/macos) | SwiftUI app on the shared CLI (parked) |
-| Desktop app | [#68](https://github.com/miguelcorderocollar/skills-mcp-visualizer/issues/68) | Planned: one GPUI app for macOS, Windows, and Linux |
+| Desktop app | [#68](https://github.com/miguelcorderocollar/loadglass/issues/68) | Planned: one GPUI app for macOS, Windows, and Linux |
 | Raycast | [apps/raycast](apps/raycast) | Parked |
 
 ## How it works
@@ -132,7 +134,7 @@ delegates to them instead of reimplementing them
 Download the installer and read it before you run it:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/miguelcorderocollar/skills-mcp-visualizer/main/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/miguelcorderocollar/loadglass/main/install.sh -o install.sh
 less install.sh
 sh install.sh
 ```
@@ -147,9 +149,9 @@ checkout, run `sh install.sh --from-source`. To remove both, run
 ## Quick start (CLI)
 
 ```sh
-cargo run -p skills-mcp-visualizer-cli -- ls
-cargo run -p skills-mcp-visualizer-cli -- show <skill-name>
-cargo run -p skills-mcp-visualizer-cli -- doctor
+cargo run -p loadglass-cli -- ls
+cargo run -p loadglass-cli -- show <skill-name>
+cargo run -p loadglass-cli -- doctor
 ```
 
 ## Requirements
@@ -168,14 +170,14 @@ The shared read-only inventory CLI is built independently of the macOS app:
 
 ```sh
 cargo test --workspace
-cargo run -p skills-mcp-visualizer-cli -- scan --format summary
+cargo run -p loadglass-cli -- scan --format summary
 ```
 
 For a saved, machine-readable snapshot and focused lookups:
 
 ```sh
-skills-mcp-visualizer scan --progress off --output snapshot.json
-skills-mcp-visualizer query --input snapshot.json --kind mcps --transport http --format table
+loadglass scan --progress off --output snapshot.json
+loadglass query --input snapshot.json --kind mcps --transport http --format table
 ```
 
 See [docs/cli.md](docs/cli.md) for cross-platform paths, output contracts,
@@ -184,7 +186,7 @@ redaction guarantees, progress, cancellation, and release guidance.
 The initial terminal surface is available as a separate binary:
 
 ```sh
-cargo run -p skills-mcp-visualizer-tui -- --cli skills-mcp-visualizer
+cargo run -p loadglass-tui -- --cli loadglass
 ```
 
 The Omarchy Quattro surface lives in [apps/omarchy](apps/omarchy) and is

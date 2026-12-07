@@ -419,7 +419,7 @@ pub(crate) fn build_plan(
                 let records = skills_named(scanned()?, name);
                 if records.is_empty() {
                     return Err(format!(
-                        "no skill named `{name}` in the current scan; check `skills-mcp-visualizer ls`"
+                        "no skill named `{name}` in the current scan; check `loadglass ls`"
                     ));
                 }
                 if !records.iter().any(|r| owned_by_skills_cli(r)) {
@@ -482,7 +482,7 @@ pub(crate) fn build_plan(
             let records = skills_named(scanned()?, name);
             if records.is_empty() {
                 return Err(format!(
-                    "no skill named `{name}` in the current scan; check `skills-mcp-visualizer ls`"
+                    "no skill named `{name}` in the current scan; check `loadglass ls`"
                 ));
             }
             let owned: Vec<_> = records.iter().filter(|r| owned_by_skills_cli(r)).collect();
@@ -636,11 +636,11 @@ pub(crate) fn suggestion(name: &str, records: &[&SkillRecord]) -> Option<String>
                 == Some("global");
             let flag = if global { " --global" } else { "" };
             format!(
-                "skills-mcp-visualizer manage skills update {name}{flag} · \
-                 skills-mcp-visualizer manage skills remove {name}{flag}"
+                "loadglass manage skills update {name}{flag} · \
+                 loadglass manage skills remove {name}{flag}"
             )
         }
-        None => format!("skills-mcp-visualizer manage link {name} --to <CLIENT>"),
+        None => format!("loadglass manage link {name} --to <CLIENT>"),
     })
 }
 

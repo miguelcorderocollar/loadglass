@@ -22,6 +22,6 @@ export XDG_CONFIG_HOME="$dir/home/.config" XDG_DATA_HOME="$dir/home/.local/share
 if [ "${1:-}" = tui ]; then
     shift
     # The TUI asks the CLI for snapshots; route it through this script.
-    exec env SMV_DEMO_DIR="$dir" "${SMV_TUI:-skills-mcp-visualizer-tui}" --cli "$here/demo-cli.sh" "$@"
+    exec env SMV_DEMO_DIR="$dir" "${SMV_TUI:-loadglass-tui}" --cli "$here/demo-cli.sh" "$@"
 fi
 exec env SMV_DEMO_DIR="$dir" sh "$here/demo-cli.sh" "$@"

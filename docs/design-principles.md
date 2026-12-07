@@ -1,4 +1,4 @@
-# Skills & MCP Visualizer design principles
+# Loadglass design principles
 
 The visualizer is an inventory and explanation tool, not a dashboard and not a
 management console. Every surface should help a user answer “what is installed,

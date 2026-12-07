@@ -1,4 +1,4 @@
-  ✦ Skills & MCP   ⌕ Search   /                            [+ Add]   [⠋ Scan]
+  ✦ Loadglass   ⌕ Search names, descriptions, paths…   /   [+ Add]   [⠋ Scan]
 
   Skills 0   MCP 0   Plugins 0   Catalogs 0   Issues 0        Yours 0   All 0
   ▔▔▔▔▔▔▔▔                                                    ▔▔▔▔▔▔▔
