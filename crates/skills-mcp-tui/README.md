@@ -25,15 +25,63 @@ cargo run -p skills-mcp-visualizer-tui -- \
   --input snapshot.json
 ```
 
+## Launch focused on a record
+
+The Omarchy plugin (or any launcher) can open the TUI on a specific view:
+
+```sh
+skills-mcp-visualizer-tui --kind mcp --owner plugin --search github --select github
+```
+
+| Flag | Values | Default |
+| --- | --- | --- |
+| `--kind` | `skill`, `mcp`, `plugin` | `skill` |
+| `--owner` | `mine` (Yours), `plugin`, `harness` (Built-in), `distro`, `unknown` (Other), `inactive`, `all`; tab labels such as `Yours` or `Built-in` are accepted too | `mine` |
+| `--search` | Any text; applied as the initial search | empty |
+| `--select` | A record id (any location id of a grouped skill) or a name | none |
+
+`--select` is applied once, after the first snapshot loads. If the requested
+owner tab or search hides the record, the TUI switches to the record's own owner
+tab and clears the search; if nothing matches, the status line says so.
+
+## Owner groups and inspector
+
+The Skills, MCP, Plugins, and All pages have owner tabs with counts, in the same
+order and with the same labels as the plugin and `skills-mcp-visualizer ls`:
+Yours, Plugins, Built-in, Distro, Other, Inactive, All. The TUI opens on
+Skills + Yours. `o`/`i` cycle the owner forward, `I` backward, and `f` cycles
+Skills → MCP → Plugins. Rows show the state (`● active`, `○ disabled`,
+`◌ inactive`) and the owner. The All tab is sectioned by owner; the Plugins,
+Built-in, and Inactive tabs are sectioned by plugin name and client. Identical
+skill copies are grouped into one record and every location is listed.
+
+The inspector matches the plugin's: state, description, OWNERSHIP (Installed
+by, Can disable, Can remove, the exact `How` instruction, Controlled in),
+CONNECTION for MCP servers (transport, endpoint, env key names, and a warning
+when a literal secret is present; the value is never shown), CLIENTS, and
+LOCATIONS with symlinks marked `link`. Paths under your home are shown with `~`.
+See [docs/vocabulary.md](../../docs/vocabulary.md) for the shared terms.
+
+## Scans and partial snapshots
+
+Every scan shows an animated spinner plus the current step reported by the
+CLI. A partial scan (exit 3) is newer evidence, so the TUI shows that partial
+snapshot with a `PARTIAL` notice and its diagnostic count (page `0`) instead of
+falling back to an older complete snapshot. Cancelled, timed-out, and failed
+scans keep the previous snapshot and say so.
+
+## Pages and keys
+
 The browser is split into Overview, All, Skills, MCP, Plugins, Marketplaces,
 Sources, Clients, Workspaces, and Diagnostics pages. Number keys `1`–`0`
 select pages; the tab bar wraps at narrow terminal widths so every page stays
 discoverable. `Tab`/`Shift-Tab` and `h/l` move between pages. `↑/↓` or `j/k`
-navigate rows, `Home`/`End` jump to the bounds, `/` searches, and `c`, `s`,
-`o`, `v`, and `t` cycle client, scope, origin, status, and transport facets.
+navigate rows, `Home`/`End` jump to the bounds, `/` searches, `o`/`i`/`I`
+cycle owner tabs, `f` cycles kinds, and `c`, `s`, `O`, `v`, and `t` cycle
+client, scope, origin, status, and transport facets.
 `C` clears the search, `x` clears facets, `Enter`/`R` refresh, and `Q`/`Ctrl-C`
 quits. `Esc` cancels an active scan; cancellation and CLI timeouts are shown as
-distinct states while retaining the last complete snapshot. Active facets are
+distinct states while retaining the previous snapshot. Active facets are
 shown as explicit chips, and the selected-item inspector labels its content as
 read-only evidence with redacted values. Rows use stable two-letter client
 monograms (for example `[CX]` for Codex and `[CP]` for Copilot) plus
