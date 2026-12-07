@@ -1,0 +1,28 @@
+{
+  "mcpServers": {
+    "roo-stdio": {
+      "command": "fixture-server",
+      "args": [
+        "--stdio"
+      ],
+      "env": {
+        "API_TOKEN": "sk-test-REDACT-ME"
+      }
+    },
+    "roo-http": {
+      "type": "streamable-http",
+      "url": "https://example.test/mcp",
+      "headers": {
+        "Authorization": "Bearer sk-test-REDACT-ME"
+      }
+    },
+    "roo-sse": {
+      "type": "sse",
+      "url": "https://example.test/sse?token=sk-test-REDACT-ME"
+    },
+    "roo-disabled": {
+      "command": "x",
+      "disabled": true
+    }
+  }
+}

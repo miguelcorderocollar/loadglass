@@ -1,0 +1,26 @@
+{
+  "mcpServers": {
+    "factory-stdio": {
+      "type": "stdio",
+      "command": "fixture-server",
+      "args": [
+        "--stdio"
+      ],
+      "env": {
+        "API_TOKEN": "sk-test-REDACT-ME"
+      }
+    },
+    "factory-http": {
+      "type": "http",
+      "url": "https://example.test/mcp",
+      "headers": {
+        "Authorization": "Bearer sk-test-REDACT-ME"
+      }
+    },
+    "factory-disabled": {
+      "type": "stdio",
+      "command": "x",
+      "disabled": true
+    }
+  }
+}

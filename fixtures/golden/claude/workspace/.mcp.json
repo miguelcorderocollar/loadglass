@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "claude-workspace": {
+      "type": "stdio",
+      "command": "workspace-server"
+    },
+    "claude-workspace-off": {
+      "type": "stdio",
+      "command": "x"
+    }
+  }
+}

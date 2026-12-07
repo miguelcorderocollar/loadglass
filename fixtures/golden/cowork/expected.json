@@ -1,0 +1,110 @@
+{
+  "lsForMcps": [],
+  "lsForSkills": [
+    {
+      "alwaysOnTokens": 15,
+      "id": "skill-#1",
+      "kind": "skill",
+      "name": "cowork-workspace",
+      "path": "workspace/Cowork/skills/cowork-workspace/SKILL.md",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [],
+    "plugins": [],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "home": "<FIXTURE>/home",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 1,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/workspace/Cowork/skills/cowork-workspace/SKILL.md",
+        "compatibleClients": [
+          "cowork"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 15,
+          "fullTokens": 27,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#2",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#3",
+          "mountCount": 1
+        },
+        "id": "skill-#1",
+        "identity": {
+          "compatibleClients": [
+            "cowork"
+          ],
+          "discoveredBy": [
+            "cowork"
+          ],
+          "nativeClient": "cowork",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "cowork-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/Cowork/skills/cowork-workspace/SKILL.md",
+        "primaryClient": "cowork",
+        "scope": "workspace",
+        "sourceHint": "cowork workspace skills",
+        "sourcePrecedence": 0,
+        "status": "available",
+        "summary": "Synthetic cowork-workspace fixture skill.",
+        "workspaceName": "workspace"
+      }
+    ],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/workspace/Cowork/skills",
+        "client": "cowork",
+        "hint": "cowork workspace skills",
+        "id": "source-#4",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/Cowork/skills",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

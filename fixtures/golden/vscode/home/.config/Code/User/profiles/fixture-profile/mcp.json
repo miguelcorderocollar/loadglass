@@ -1,0 +1,8 @@
+{
+  "servers": {
+    "vscode-profile": {
+      "type": "stdio",
+      "command": "profile-server"
+    }
+  }
+}

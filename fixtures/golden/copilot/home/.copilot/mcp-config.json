@@ -1,0 +1,34 @@
+{
+  "mcpServers": {
+    "copilot-local": {
+      "type": "local",
+      "command": "fixture-server",
+      "args": [
+        "--stdio"
+      ],
+      "env": {
+        "API_TOKEN": "sk-test-REDACT-ME"
+      },
+      "tools": [
+        "*"
+      ]
+    },
+    "copilot-http": {
+      "type": "http",
+      "url": "https://example.test/mcp",
+      "headers": {
+        "Authorization": "Bearer sk-test-REDACT-ME"
+      },
+      "tools": [
+        "*"
+      ]
+    },
+    "copilot-sse": {
+      "type": "sse",
+      "url": "https://example.test/sse?token=sk-test-REDACT-ME",
+      "tools": [
+        "*"
+      ]
+    }
+  }
+}

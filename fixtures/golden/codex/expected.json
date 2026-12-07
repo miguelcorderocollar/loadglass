@@ -1,0 +1,642 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "codex-disabled",
+      "path": "~/.codex/config.toml",
+      "reason": "disabled in ~/.codex/config.toml",
+      "scope": "global",
+      "status": "disabled"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "codex-http",
+      "path": "~/.codex/config.toml",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "codex-stdio",
+      "path": "~/.codex/config.toml",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#4",
+      "kind": "mcp",
+      "name": "codex-workspace",
+      "path": "workspace/.codex/config.toml",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [
+    {
+      "alwaysOnTokens": 13,
+      "id": "skill-#5",
+      "kind": "skill",
+      "name": "codex-global",
+      "path": "~/.codex/skills/codex-global/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 14,
+      "id": "skill-#6",
+      "kind": "skill",
+      "name": "codex-disabled",
+      "path": "~/.codex/skills/codex-disabled/SKILL.md",
+      "reason": "disabled in ~/.codex/config.toml",
+      "scope": "global",
+      "status": "disabled"
+    },
+    {
+      "alwaysOnTokens": 14,
+      "id": "skill-#7",
+      "kind": "skill",
+      "name": "codex-workspace",
+      "path": "workspace/.codex/skills/codex-workspace/SKILL.md",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 16,
+      "id": "skill-#8",
+      "kind": "skill",
+      "name": "codex-plugin-skill",
+      "path": "~/.codex/plugins/cache/fixture-market/codex-demo/1.0.0/skills/codex-plugin-skill/SKILL.md",
+      "reason": "disabled: plugin codex-demo is turned off",
+      "scope": "global",
+      "status": "disabled"
+    }
+  ],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [
+      {
+        "catalogLoaded": true,
+        "client": "codex",
+        "fingerprint": "marketplace-fingerprint-#9",
+        "id": "marketplace-#10",
+        "isLocal": true,
+        "isRegistered": true,
+        "name": "fixture-codex-marketplace",
+        "origin": "marketplace",
+        "path": "<FIXTURE>/home/.agents/plugins/marketplace.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "available"
+      }
+    ],
+    "mcps": [
+      {
+        "client": "codex",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.codex/config.toml",
+          "enabled": false,
+          "how": "Set enabled = false under [mcp_servers.codex-disabled] in config.toml",
+          "installedBy": "user",
+          "state": "disabled"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#11",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "codex"
+          ],
+          "discoveredBy": [
+            "codex"
+          ],
+          "nativeClient": "codex",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "codex-disabled",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.codex/config.toml",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "disabled",
+        "transport": "stdio"
+      },
+      {
+        "client": "codex",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.codex/config.toml",
+          "how": "Set enabled = false under [mcp_servers.codex-http] in config.toml",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#12",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "codex"
+          ],
+          "discoveredBy": [
+            "codex"
+          ],
+          "nativeClient": "codex",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "codex-http",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.codex/config.toml",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "codex",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.codex/config.toml",
+          "how": "Set enabled = false under [mcp_servers.codex-stdio] in config.toml",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#13",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "codex"
+          ],
+          "discoveredBy": [
+            "codex"
+          ],
+          "nativeClient": "codex",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "codex-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.codex/config.toml",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "codex",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.codex/config.toml",
+          "how": "Set enabled = false under [mcp_servers.codex-workspace] in config.toml",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "workspace-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#14",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#4",
+        "identity": {
+          "compatibleClients": [
+            "codex"
+          ],
+          "discoveredBy": [
+            "codex"
+          ],
+          "nativeClient": "codex",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "codex-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.codex/config.toml",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      }
+    ],
+    "plugins": [
+      {
+        "capabilities": [
+          "Skills"
+        ],
+        "client": "codex",
+        "compatibleClients": [
+          "codex",
+          "copilot",
+          "vscode",
+          "cursor",
+          "opencode"
+        ],
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.codex/config.toml",
+          "enabled": false,
+          "how": "Set enabled = false under [plugins.\"codex-demo@fixture-market\"] in Codex config.toml",
+          "installedBy": "user",
+          "state": "disabled"
+        },
+        "fingerprint": "plugin-fingerprint-#15",
+        "id": "plugin-#16",
+        "isInstalled": true,
+        "manifestPath": "<FIXTURE>/home/.codex/plugins/cache/fixture-market/codex-demo/1.0.0/.codex-plugin/plugin.json",
+        "marketplaceName": "fixture-market",
+        "name": "codex-demo",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/.codex/plugins/cache/fixture-market/codex-demo/1.0.0",
+        "scope": "global",
+        "sourcePrecedence": 110,
+        "status": "available",
+        "summary": "Synthetic Codex plugin.",
+        "version": "1.0.0"
+      }
+    ],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "home": "<FIXTURE>/home",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 8,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.codex/plugins/cache/fixture-market/codex-demo/1.0.0/skills/codex-plugin-skill/SKILL.md",
+        "compatibleClients": [
+          "codex",
+          "copilot",
+          "vscode",
+          "cursor",
+          "opencode"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 16,
+          "fullTokens": 28,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "via-plugin",
+          "canRemove": "via-plugin",
+          "configPath": "<FIXTURE>/home/.codex/config.toml",
+          "enabled": false,
+          "how": "Comes with the codex-demo plugin; disable or uninstall that plugin",
+          "installedBy": "plugin",
+          "installer": "codex-demo",
+          "pluginId": "plugin-#16",
+          "state": "disabled"
+        },
+        "fingerprint": "skill-fingerprint-#17",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#18",
+          "mountCount": 1
+        },
+        "id": "skill-#8",
+        "identity": {
+          "compatibleClients": [
+            "codex",
+            "copilot",
+            "vscode",
+            "cursor",
+            "opencode"
+          ],
+          "discoveredBy": [
+            "codex"
+          ],
+          "nativeClient": "codex",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "codex-plugin-skill",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/.codex/plugins/cache/fixture-market/codex-demo/1.0.0/skills/codex-plugin-skill/SKILL.md",
+        "primaryClient": "codex",
+        "scope": "global",
+        "sourceHint": "installed plugin skills",
+        "sourcePrecedence": 110,
+        "status": "available",
+        "summary": "Synthetic codex-plugin-skill fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.codex/skills/codex-disabled/SKILL.md",
+        "compatibleClients": [
+          "codex",
+          "copilot",
+          "vscode",
+          "cursor",
+          "opencode"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 14,
+          "fullTokens": 25,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.codex/config.toml",
+          "enabled": false,
+          "how": "Add [[skills.config]] name = \"codex-disabled\" enabled = false to Codex config.toml",
+          "installedBy": "user",
+          "state": "disabled"
+        },
+        "fingerprint": "skill-fingerprint-#19",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#20",
+          "mountCount": 1
+        },
+        "id": "skill-#6",
+        "identity": {
+          "compatibleClients": [
+            "codex",
+            "copilot",
+            "vscode",
+            "cursor",
+            "opencode"
+          ],
+          "discoveredBy": [
+            "codex"
+          ],
+          "nativeClient": "codex",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "codex-disabled",
+        "origin": "installer",
+        "path": "<FIXTURE>/home/.codex/skills/codex-disabled/SKILL.md",
+        "primaryClient": "codex",
+        "scope": "global",
+        "sourceHint": "Codex user skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic codex-disabled fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.codex/skills/codex-global/SKILL.md",
+        "compatibleClients": [
+          "codex",
+          "copilot",
+          "vscode",
+          "cursor",
+          "opencode"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 13,
+          "fullTokens": 24,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.codex/config.toml",
+          "how": "Add [[skills.config]] name = \"codex-global\" enabled = false to Codex config.toml",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#21",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#22",
+          "mountCount": 1
+        },
+        "id": "skill-#5",
+        "identity": {
+          "compatibleClients": [
+            "codex",
+            "copilot",
+            "vscode",
+            "cursor",
+            "opencode"
+          ],
+          "discoveredBy": [
+            "codex"
+          ],
+          "nativeClient": "codex",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "codex-global",
+        "origin": "installer",
+        "path": "<FIXTURE>/home/.codex/skills/codex-global/SKILL.md",
+        "primaryClient": "codex",
+        "scope": "global",
+        "sourceHint": "Codex user skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic codex-global fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.codex/skills/codex-workspace/SKILL.md",
+        "compatibleClients": [
+          "codex",
+          "copilot",
+          "vscode",
+          "cursor",
+          "opencode"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 14,
+          "fullTokens": 26,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.codex/config.toml",
+          "how": "Add [[skills.config]] name = \"codex-workspace\" enabled = false to Codex config.toml",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#23",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#24",
+          "mountCount": 1
+        },
+        "id": "skill-#7",
+        "identity": {
+          "compatibleClients": [
+            "codex",
+            "copilot",
+            "vscode",
+            "cursor",
+            "opencode"
+          ],
+          "discoveredBy": [
+            "codex"
+          ],
+          "nativeClient": "codex",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "codex-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.codex/skills/codex-workspace/SKILL.md",
+        "primaryClient": "codex",
+        "scope": "workspace",
+        "sourceHint": "codex workspace skills",
+        "sourcePrecedence": 0,
+        "status": "available",
+        "summary": "Synthetic codex-workspace fixture skill.",
+        "workspaceName": "workspace"
+      }
+    ],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.agents/plugins",
+        "client": "codex",
+        "hint": "installed plugin manifests",
+        "id": "source-#25",
+        "kind": "plugin",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/.agents/plugins",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.agents/plugins/marketplace.json",
+        "client": "codex",
+        "hint": "Codex personal marketplace",
+        "id": "source-#26",
+        "kind": "marketplace",
+        "origin": "marketplace",
+        "path": "<FIXTURE>/home/.agents/plugins/marketplace.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.codex/config.toml",
+        "client": "codex",
+        "hint": "Codex config.toml",
+        "id": "source-#27",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.codex/config.toml",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.codex/plugins",
+        "client": "codex",
+        "hint": "installed plugin manifests",
+        "id": "source-#28",
+        "kind": "plugin",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/.codex/plugins",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.codex/plugins/cache",
+        "client": "codex",
+        "hint": "managed plugin cache",
+        "id": "source-#29",
+        "kind": "plugin",
+        "origin": "managed",
+        "path": "<FIXTURE>/home/.codex/plugins/cache",
+        "scope": "global",
+        "sourcePrecedence": 110,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.codex/skills",
+        "client": "codex",
+        "hint": "Codex user skills",
+        "id": "source-#30",
+        "kind": "skill",
+        "origin": "installer",
+        "path": "<FIXTURE>/home/.codex/skills",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.codex/config.toml",
+        "client": "codex",
+        "hint": "codex workspace configuration",
+        "id": "source-#31",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.codex/config.toml",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.codex/skills",
+        "client": "codex",
+        "hint": "codex workspace skills",
+        "id": "source-#32",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.codex/skills",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

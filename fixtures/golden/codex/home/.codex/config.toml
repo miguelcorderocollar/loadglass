@@ -1,0 +1,24 @@
+# Synthetic Codex config. Secret values are canaries.
+[mcp_servers.codex-stdio]
+command = "fixture-server"
+args = ["--stdio"]
+
+[mcp_servers.codex-stdio.env]
+API_TOKEN = "sk-test-REDACT-ME"
+
+[mcp_servers.codex-http]
+url = "https://example.test/mcp"
+
+[mcp_servers.codex-http.http_headers]
+Authorization = "Bearer sk-test-REDACT-ME"
+
+[mcp_servers.codex-disabled]
+command = "fixture-server"
+enabled = false
+
+[[skills.config]]
+name = "codex-disabled"
+enabled = false
+
+[plugins."codex-demo@fixture-market"]
+enabled = false

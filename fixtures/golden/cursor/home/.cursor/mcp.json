@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "cursor-stdio": {
+      "command": "fixture-server",
+      "args": [
+        "--stdio"
+      ],
+      "env": {
+        "API_TOKEN": "sk-test-REDACT-ME"
+      }
+    },
+    "cursor-http": {
+      "url": "https://example.test/mcp",
+      "headers": {
+        "Authorization": "Bearer sk-test-REDACT-ME"
+      }
+    }
+  }
+}

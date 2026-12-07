@@ -1,0 +1,339 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "grok-http",
+      "path": "~/.grok/config.toml",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "grok-stdio",
+      "path": "~/.grok/config.toml",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "grok-workspace",
+      "path": "workspace/.grok/config.toml",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [
+    {
+      "alwaysOnTokens": 15,
+      "id": "skill-#4",
+      "kind": "skill",
+      "name": "grok-build-global",
+      "path": "~/.grok/skills/grok-build-global/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 17,
+      "id": "skill-#5",
+      "kind": "skill",
+      "name": "grok-build-workspace",
+      "path": "workspace/.grok/skills/grok-build-workspace/SKILL.md",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [
+      {
+        "client": "grok-build",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.grok/config.toml",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#6",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "grok-build"
+          ],
+          "discoveredBy": [
+            "grok-build"
+          ],
+          "nativeClient": "grok-build",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "grok-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.grok/config.toml",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "grok-build",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.grok/config.toml",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#7",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "grok-build"
+          ],
+          "discoveredBy": [
+            "grok-build"
+          ],
+          "nativeClient": "grok-build",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "grok-http",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.grok/config.toml",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "grok-build",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.grok/config.toml",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "workspace-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "grok-build"
+          ],
+          "discoveredBy": [
+            "grok-build"
+          ],
+          "nativeClient": "grok-build",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "grok-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.grok/config.toml",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      }
+    ],
+    "plugins": [],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "home": "<FIXTURE>/home",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 4,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.grok/skills/grok-build-global/SKILL.md",
+        "compatibleClients": [
+          "grok-build"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 15,
+          "fullTokens": 27,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#9",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#10",
+          "mountCount": 1
+        },
+        "id": "skill-#4",
+        "identity": {
+          "compatibleClients": [
+            "grok-build"
+          ],
+          "discoveredBy": [
+            "grok-build"
+          ],
+          "nativeClient": "grok-build",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "grok-build-global",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.grok/skills/grok-build-global/SKILL.md",
+        "primaryClient": "grok-build",
+        "scope": "global",
+        "sourceHint": "Grok Build user skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic grok-build-global fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.grok/skills/grok-build-workspace/SKILL.md",
+        "compatibleClients": [
+          "grok-build"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 17,
+          "fullTokens": 30,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#11",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#12",
+          "mountCount": 1
+        },
+        "id": "skill-#5",
+        "identity": {
+          "compatibleClients": [
+            "grok-build"
+          ],
+          "discoveredBy": [
+            "grok-build"
+          ],
+          "nativeClient": "grok-build",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "grok-build-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.grok/skills/grok-build-workspace/SKILL.md",
+        "primaryClient": "grok-build",
+        "scope": "workspace",
+        "sourceHint": "grok-build workspace skills",
+        "sourcePrecedence": 0,
+        "status": "available",
+        "summary": "Synthetic grok-build-workspace fixture skill.",
+        "workspaceName": "workspace"
+      }
+    ],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.grok/config.toml",
+        "client": "grok-build",
+        "hint": "Grok Build MCP config",
+        "id": "source-#13",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.grok/config.toml",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.grok/skills",
+        "client": "grok-build",
+        "hint": "Grok Build user skills",
+        "id": "source-#14",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.grok/skills",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.grok/config.toml",
+        "client": "grok-build",
+        "hint": "grok-build workspace configuration",
+        "id": "source-#15",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.grok/config.toml",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.grok/skills",
+        "client": "grok-build",
+        "hint": "grok-build workspace skills",
+        "id": "source-#16",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.grok/skills",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

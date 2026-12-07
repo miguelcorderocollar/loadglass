@@ -1,0 +1,8 @@
+{
+  // Synthetic Kilo Code CLI config; secret values are canaries.
+  "mcp": {
+    "kilo-local": { "type": "local", "command": ["fixture-server", "--stdio"], "environment": { "API_TOKEN": "sk-test-REDACT-ME" } },
+    "kilo-remote": { "type": "remote", "url": "https://example.test/mcp", "headers": { "Authorization": "Bearer sk-test-REDACT-ME" } },
+    "kilo-disabled": { "type": "local", "command": ["fixture-server"], "enabled": false },
+  },
+}

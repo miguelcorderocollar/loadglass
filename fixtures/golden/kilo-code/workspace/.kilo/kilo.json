@@ -1,0 +1,10 @@
+{
+  "mcp": {
+    "kilo-workspace": {
+      "type": "local",
+      "command": [
+        "workspace-server"
+      ]
+    }
+  }
+}

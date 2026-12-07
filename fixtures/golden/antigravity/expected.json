@@ -1,0 +1,381 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "antigravity-disabled",
+      "path": "~/.gemini/config/mcp_config.json",
+      "reason": "disabled in ~/.gemini/config/mcp_config.json",
+      "scope": "global",
+      "status": "disabled"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "antigravity-http",
+      "path": "~/.gemini/config/mcp_config.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "antigravity-stdio",
+      "path": "~/.gemini/config/mcp_config.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#4",
+      "kind": "mcp",
+      "name": "antigravity-workspace",
+      "path": "workspace/.agents/mcp_config.json",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [
+    {
+      "alwaysOnTokens": 16,
+      "id": "skill-#5",
+      "kind": "skill",
+      "name": "antigravity-global",
+      "path": "~/.gemini/config/skills/antigravity-global/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 16,
+      "id": "skill-#6",
+      "kind": "skill",
+      "name": "antigravity-legacy",
+      "path": "~/.gemini/antigravity/skills/antigravity-legacy/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    }
+  ],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [
+      {
+        "client": "antigravity",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.gemini/config/mcp_config.json",
+          "enabled": false,
+          "installedBy": "user",
+          "state": "disabled"
+        },
+        "endpoint": "x",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#7",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "antigravity"
+          ],
+          "discoveredBy": [
+            "antigravity"
+          ],
+          "nativeClient": "antigravity",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "antigravity-disabled",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.gemini/config/mcp_config.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "disabled",
+        "transport": "stdio"
+      },
+      {
+        "client": "antigravity",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.gemini/config/mcp_config.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "antigravity"
+          ],
+          "discoveredBy": [
+            "antigravity"
+          ],
+          "nativeClient": "antigravity",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "antigravity-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.gemini/config/mcp_config.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "antigravity",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.gemini/config/mcp_config.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#9",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "antigravity"
+          ],
+          "discoveredBy": [
+            "antigravity"
+          ],
+          "nativeClient": "antigravity",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "antigravity-http",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.gemini/config/mcp_config.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "antigravity",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.agents/mcp_config.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "workspace-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#10",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#4",
+        "identity": {
+          "compatibleClients": [
+            "antigravity"
+          ],
+          "discoveredBy": [
+            "antigravity"
+          ],
+          "nativeClient": "antigravity",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "antigravity-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.agents/mcp_config.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      }
+    ],
+    "plugins": [],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "home": "<FIXTURE>/home",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 4,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.gemini/antigravity/skills/antigravity-legacy/SKILL.md",
+        "compatibleClients": [
+          "antigravity"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 16,
+          "fullTokens": 28,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#11",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#12",
+          "mountCount": 1
+        },
+        "id": "skill-#6",
+        "identity": {
+          "compatibleClients": [
+            "antigravity"
+          ],
+          "discoveredBy": [
+            "antigravity"
+          ],
+          "nativeClient": "antigravity",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "antigravity-legacy",
+        "origin": "compatibility",
+        "path": "<FIXTURE>/home/.gemini/antigravity/skills/antigravity-legacy/SKILL.md",
+        "primaryClient": "antigravity",
+        "scope": "global",
+        "sourceHint": "Antigravity legacy IDE skills",
+        "sourcePrecedence": 110,
+        "status": "available",
+        "summary": "Synthetic antigravity-legacy fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.gemini/config/skills/antigravity-global/SKILL.md",
+        "compatibleClients": [
+          "antigravity"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 16,
+          "fullTokens": 28,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#13",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#14",
+          "mountCount": 1
+        },
+        "id": "skill-#5",
+        "identity": {
+          "compatibleClients": [
+            "antigravity"
+          ],
+          "discoveredBy": [
+            "antigravity"
+          ],
+          "nativeClient": "antigravity",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "antigravity-global",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.gemini/config/skills/antigravity-global/SKILL.md",
+        "primaryClient": "antigravity",
+        "scope": "global",
+        "sourceHint": "Antigravity user skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic antigravity-global fixture skill."
+      }
+    ],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.gemini/antigravity/skills",
+        "client": "antigravity",
+        "hint": "Antigravity legacy IDE skills",
+        "id": "source-#15",
+        "kind": "skill",
+        "origin": "compatibility",
+        "path": "<FIXTURE>/home/.gemini/antigravity/skills",
+        "scope": "global",
+        "sourcePrecedence": 110,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.gemini/config/mcp_config.json",
+        "client": "antigravity",
+        "hint": "Antigravity MCP config",
+        "id": "source-#16",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.gemini/config/mcp_config.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.gemini/config/skills",
+        "client": "antigravity",
+        "hint": "Antigravity user skills",
+        "id": "source-#17",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.gemini/config/skills",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.agents/mcp_config.json",
+        "client": "antigravity",
+        "hint": "antigravity workspace configuration",
+        "id": "source-#18",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.agents/mcp_config.json",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

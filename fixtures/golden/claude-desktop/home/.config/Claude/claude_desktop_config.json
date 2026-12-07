@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "desktop-stdio": {
+      "command": "npx",
+      "args": [
+        "--stdio"
+      ],
+      "env": {
+        "API_TOKEN": "sk-test-REDACT-ME"
+      }
+    }
+  }
+}

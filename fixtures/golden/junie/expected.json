@@ -1,0 +1,339 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "junie-http",
+      "path": "~/.junie/mcp/mcp.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "junie-stdio",
+      "path": "~/.junie/mcp/mcp.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "junie-workspace",
+      "path": "workspace/.junie/mcp/mcp.json",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [
+    {
+      "alwaysOnTokens": 13,
+      "id": "skill-#4",
+      "kind": "skill",
+      "name": "junie-global",
+      "path": "~/.junie/skills/junie-global/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 14,
+      "id": "skill-#5",
+      "kind": "skill",
+      "name": "junie-workspace",
+      "path": "workspace/.junie/skills/junie-workspace/SKILL.md",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [
+      {
+        "client": "junie",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.junie/mcp/mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#6",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "junie"
+          ],
+          "discoveredBy": [
+            "junie"
+          ],
+          "nativeClient": "junie",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "junie-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.junie/mcp/mcp.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "junie",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.junie/mcp/mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#7",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "junie"
+          ],
+          "discoveredBy": [
+            "junie"
+          ],
+          "nativeClient": "junie",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "junie-http",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.junie/mcp/mcp.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "junie",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.junie/mcp/mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "workspace-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "junie"
+          ],
+          "discoveredBy": [
+            "junie"
+          ],
+          "nativeClient": "junie",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "junie-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.junie/mcp/mcp.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      }
+    ],
+    "plugins": [],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "home": "<FIXTURE>/home",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 4,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.junie/skills/junie-global/SKILL.md",
+        "compatibleClients": [
+          "junie"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 13,
+          "fullTokens": 24,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#9",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#10",
+          "mountCount": 1
+        },
+        "id": "skill-#4",
+        "identity": {
+          "compatibleClients": [
+            "junie"
+          ],
+          "discoveredBy": [
+            "junie"
+          ],
+          "nativeClient": "junie",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "junie-global",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.junie/skills/junie-global/SKILL.md",
+        "primaryClient": "junie",
+        "scope": "global",
+        "sourceHint": "Junie user skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic junie-global fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.junie/skills/junie-workspace/SKILL.md",
+        "compatibleClients": [
+          "junie"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 14,
+          "fullTokens": 26,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#11",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#12",
+          "mountCount": 1
+        },
+        "id": "skill-#5",
+        "identity": {
+          "compatibleClients": [
+            "junie"
+          ],
+          "discoveredBy": [
+            "junie"
+          ],
+          "nativeClient": "junie",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "junie-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.junie/skills/junie-workspace/SKILL.md",
+        "primaryClient": "junie",
+        "scope": "workspace",
+        "sourceHint": "junie workspace skills",
+        "sourcePrecedence": 0,
+        "status": "available",
+        "summary": "Synthetic junie-workspace fixture skill.",
+        "workspaceName": "workspace"
+      }
+    ],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.junie/mcp/mcp.json",
+        "client": "junie",
+        "hint": "Junie user MCP config",
+        "id": "source-#13",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.junie/mcp/mcp.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.junie/skills",
+        "client": "junie",
+        "hint": "Junie user skills",
+        "id": "source-#14",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.junie/skills",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.junie/mcp/mcp.json",
+        "client": "junie",
+        "hint": "junie workspace configuration",
+        "id": "source-#15",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.junie/mcp/mcp.json",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.junie/skills",
+        "client": "junie",
+        "hint": "junie workspace skills",
+        "id": "source-#16",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.junie/skills",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

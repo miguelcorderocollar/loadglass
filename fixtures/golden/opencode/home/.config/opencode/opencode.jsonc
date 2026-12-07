@@ -1,0 +1,10 @@
+{
+  // Synthetic OpenCode config; secret values are canaries.
+  "$schema": "https://opencode.ai/config.json",
+  "permission": { "skill": { "opencode-denied": "deny" } },
+  "mcp": {
+    "opencode-local": { "type": "local", "command": ["fixture-server", "--stdio"], "environment": { "API_TOKEN": "sk-test-REDACT-ME" } },
+    "opencode-remote": { "type": "remote", "url": "https://example.test/mcp", "headers": { "Authorization": "Bearer sk-test-REDACT-ME" } },
+    "opencode-disabled": { "type": "local", "command": ["fixture-server"], "enabled": false },
+  },
+}

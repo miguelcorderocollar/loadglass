@@ -1,0 +1,30 @@
+{
+  "mcp": {
+    "excluded": [
+      "gemini-excluded"
+    ]
+  },
+  "mcpServers": {
+    "gemini-excluded": {
+      "command": "x"
+    },
+    "gemini-stdio": {
+      "command": "fixture-server",
+      "args": [
+        "--stdio"
+      ],
+      "env": {
+        "API_TOKEN": "sk-test-REDACT-ME"
+      }
+    },
+    "gemini-sse": {
+      "url": "https://example.test/sse",
+      "headers": {
+        "Authorization": "Bearer sk-test-REDACT-ME"
+      }
+    },
+    "gemini-http": {
+      "httpUrl": "https://example.test/mcp?api_key=sk-test-REDACT-ME"
+    }
+  }
+}

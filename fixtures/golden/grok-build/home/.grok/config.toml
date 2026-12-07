@@ -1,0 +1,12 @@
+[mcp_servers.grok-stdio]
+command = "fixture-server"
+args = ["--stdio"]
+
+[mcp_servers.grok-stdio.env]
+API_TOKEN = "sk-test-REDACT-ME"
+
+[mcp_servers.grok-http]
+url = "https://example.test/mcp"
+
+[mcp_servers.grok-http.headers]
+Authorization = "Bearer sk-test-REDACT-ME"

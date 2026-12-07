@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "gemini-workspace": {
+      "command": "workspace-server"
+    }
+  }
+}

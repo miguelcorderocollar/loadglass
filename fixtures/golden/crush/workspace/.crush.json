@@ -1,0 +1,8 @@
+{
+  "mcp": {
+    "crush-workspace": {
+      "type": "stdio",
+      "command": "workspace-server"
+    }
+  }
+}

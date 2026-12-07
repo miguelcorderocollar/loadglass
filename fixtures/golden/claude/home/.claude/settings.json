@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Skill(claude-denied)"
+    ]
+  },
+  "disabledMcpjsonServers": [
+    "claude-workspace-off"
+  ]
+}

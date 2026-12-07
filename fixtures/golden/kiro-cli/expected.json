@@ -1,0 +1,383 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "kiro-disabled",
+      "path": "~/.kiro/settings/mcp.json",
+      "reason": "disabled in ~/.kiro/settings/mcp.json",
+      "scope": "global",
+      "status": "disabled"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "kiro-http",
+      "path": "~/.kiro/settings/mcp.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "kiro-stdio",
+      "path": "~/.kiro/settings/mcp.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#4",
+      "kind": "mcp",
+      "name": "kiro-workspace",
+      "path": "workspace/.kiro/settings/mcp.json",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [
+    {
+      "alwaysOnTokens": 14,
+      "id": "skill-#5",
+      "kind": "skill",
+      "name": "kiro-cli-global",
+      "path": "~/.kiro/skills/kiro-cli-global/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 16,
+      "id": "skill-#6",
+      "kind": "skill",
+      "name": "kiro-cli-workspace",
+      "path": "workspace/.kiro/skills/kiro-cli-workspace/SKILL.md",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [
+      {
+        "client": "kiro-cli",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.kiro/settings/mcp.json",
+          "enabled": false,
+          "installedBy": "user",
+          "state": "disabled"
+        },
+        "endpoint": "x",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#7",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "kiro-cli"
+          ],
+          "discoveredBy": [
+            "kiro-cli"
+          ],
+          "nativeClient": "kiro-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "kiro-disabled",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.kiro/settings/mcp.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "disabled",
+        "transport": "stdio"
+      },
+      {
+        "client": "kiro-cli",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.kiro/settings/mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "kiro-cli"
+          ],
+          "discoveredBy": [
+            "kiro-cli"
+          ],
+          "nativeClient": "kiro-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "kiro-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.kiro/settings/mcp.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "kiro-cli",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.kiro/settings/mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#9",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "kiro-cli"
+          ],
+          "discoveredBy": [
+            "kiro-cli"
+          ],
+          "nativeClient": "kiro-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "kiro-http",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.kiro/settings/mcp.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "kiro-cli",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.kiro/settings/mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "workspace-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#10",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#4",
+        "identity": {
+          "compatibleClients": [
+            "kiro-cli"
+          ],
+          "discoveredBy": [
+            "kiro-cli"
+          ],
+          "nativeClient": "kiro-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "kiro-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.kiro/settings/mcp.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      }
+    ],
+    "plugins": [],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "home": "<FIXTURE>/home",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 4,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.kiro/skills/kiro-cli-global/SKILL.md",
+        "compatibleClients": [
+          "kiro-cli"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 14,
+          "fullTokens": 26,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#11",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#12",
+          "mountCount": 1
+        },
+        "id": "skill-#5",
+        "identity": {
+          "compatibleClients": [
+            "kiro-cli"
+          ],
+          "discoveredBy": [
+            "kiro-cli"
+          ],
+          "nativeClient": "kiro-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "kiro-cli-global",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.kiro/skills/kiro-cli-global/SKILL.md",
+        "primaryClient": "kiro-cli",
+        "scope": "global",
+        "sourceHint": "Kiro CLI user skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic kiro-cli-global fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.kiro/skills/kiro-cli-workspace/SKILL.md",
+        "compatibleClients": [
+          "kiro-cli"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 16,
+          "fullTokens": 28,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#13",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#14",
+          "mountCount": 1
+        },
+        "id": "skill-#6",
+        "identity": {
+          "compatibleClients": [
+            "kiro-cli"
+          ],
+          "discoveredBy": [
+            "kiro-cli"
+          ],
+          "nativeClient": "kiro-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "kiro-cli-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.kiro/skills/kiro-cli-workspace/SKILL.md",
+        "primaryClient": "kiro-cli",
+        "scope": "workspace",
+        "sourceHint": "kiro-cli workspace skills",
+        "sourcePrecedence": 0,
+        "status": "available",
+        "summary": "Synthetic kiro-cli-workspace fixture skill.",
+        "workspaceName": "workspace"
+      }
+    ],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.kiro/settings/mcp.json",
+        "client": "kiro-cli",
+        "hint": "Kiro CLI MCP config",
+        "id": "source-#15",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.kiro/settings/mcp.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.kiro/skills",
+        "client": "kiro-cli",
+        "hint": "Kiro CLI user skills",
+        "id": "source-#16",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.kiro/skills",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.kiro/settings/mcp.json",
+        "client": "kiro-cli",
+        "hint": "kiro-cli workspace configuration",
+        "id": "source-#17",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.kiro/settings/mcp.json",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.kiro/skills",
+        "client": "kiro-cli",
+        "hint": "kiro-cli workspace skills",
+        "id": "source-#18",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.kiro/skills",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

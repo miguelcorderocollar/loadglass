@@ -1,0 +1,9 @@
+{
+  "name": "fixture-market",
+  "plugins": [
+    {
+      "name": "claude-demo",
+      "source": "./claude-demo"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "gemini-demo",
+  "version": "1.0.0",
+  "description": "Synthetic Gemini extension.",
+  "mcpServers": {
+    "gemini-extension-mcp": {
+      "command": "node",
+      "args": [
+        "${extensionPath}/server.js"
+      ],
+      "env": {
+        "API_TOKEN": "sk-test-REDACT-ME"
+      }
+    }
+  }
+}
