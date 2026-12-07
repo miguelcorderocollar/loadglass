@@ -3,7 +3,7 @@ set -eu
 
 # Portable smoke test for Linux and macOS developer machines. It uses only
 # Cargo, the checked-in synthetic fixtures, and Python's standard library.
-repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo_root"
 
 cargo test --workspace

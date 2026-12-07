@@ -29,6 +29,23 @@ Installing and updating skills is already solved by
 focuses on seeing and understanding what is installed. See the roadmap in
 [docs/06-roadmap.md](docs/06-roadmap.md).
 
+## Install (Linux / Omarchy)
+
+Download the installer and read it before you run it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/miguelcorderocollar/skills-mcp-visualizer/main/install.sh -o install.sh
+less install.sh
+sh install.sh
+```
+
+This installs the CLI to `~/.local/bin`, checks the release checksums, and
+installs and enables the Omarchy plugin when `omarchy` is present. From a
+checkout, run `sh install.sh --from-source`. To remove both, run
+`sh install.sh --uninstall`. If the panel cannot find the CLI, add
+`~/.local/bin` to `PATH` or set the plugin's `cliPath` setting. See
+[docs/install.md](docs/install.md) for every flag and more troubleshooting.
+
 ## Quick start (CLI)
 
 ```sh
