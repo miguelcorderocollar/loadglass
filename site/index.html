@@ -14,6 +14,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap">
   <link rel="stylesheet" href="styles.css">
+  <!-- Opt into motion's hidden start states only when JS runs; undo it if main.js never arrives. -->
+  <script>
+    document.documentElement.classList.add("js");
+    setTimeout(function () { if (!window.siteReady) document.documentElement.classList.remove("js"); }, 2500);
+  </script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -61,7 +66,7 @@
         </div>
 
         <!-- A live HTML rendition of the plugin panel, with the demo machine's data. -->
-        <div class="panel" role="img" aria-label="The Skills & MCP panel: skills grouped into installed by you, from plugins, and built into clients, with an inspector showing ownership and context cost.">
+        <div class="panel" data-panel role="img" aria-label="The Skills & MCP panel: skills grouped into installed by you, from plugins, and built into clients, with an inspector showing ownership and context cost.">
           <div class="panel-head">
             <span class="panel-title"><span class="spark">✦</span> Skills &amp; MCP</span>
             <span class="panel-search">⌕ Search names, descriptions, paths… <kbd>/</kbd></span>
@@ -78,7 +83,7 @@
             <span class="tab hide-sm">Built-in <i>1</i></span>
           </div>
           <div class="panel-body">
-            <ul class="rows">
+            <ul class="rows" data-rows>
               <li class="group">Installed by you</li>
               <li class="row is-sel">
                 <span class="st on"></span>
@@ -108,7 +113,7 @@
                 <span class="lg"><img src="assets/clients/codex.svg" alt=""></span>
               </li>
             </ul>
-            <div class="inspector">
+            <div class="inspector" data-inspector>
               <p class="in-title">api-conventions</p>
               <p><span class="pill">Active</span> <span class="mut">Skill · workspace acme-web</span></p>
               <p class="in-h">Ownership</p>
@@ -166,7 +171,7 @@
           still wired into three clients. Nothing tells you what is loaded, by whom,
           or what it costs.
         </p>
-        <div class="cards">
+        <div class="cards" data-reveal-group>
           <article class="card">
             <span class="card-ico" aria-hidden="true">⌂</span>
             <h3>Scattered</h3>
@@ -196,7 +201,7 @@
       <div class="wrap">
         <p class="kicker">What it answers</p>
         <h2 id="answers-h">Four questions, one glance.</h2>
-        <ol class="qa">
+        <ol class="qa" data-reveal-group>
           <li>
             <h3>Which skills did <em>I</em> install?</h3>
             <p>Everything is grouped by owner: yours, from plugins, built into clients, from your distro, and inactive leftovers.</p>
@@ -215,7 +220,7 @@
           </li>
         </ol>
 
-        <figure class="term" aria-label="Example terminal output">
+        <figure class="term" data-term data-reveal aria-label="Example terminal output">
           <div class="term-bar"><span></span><span></span><span></span><b>skills-mcp-visualizer ls skills --for claude</b></div>
 <pre><code><span class="mut">What claude loads in workspace acme-web</span>
 
@@ -241,7 +246,7 @@
       <div class="wrap">
         <p class="kicker">Features</p>
         <h2 id="features-h">Built like a native part of your desktop.</h2>
-        <div class="feature-grid">
+        <div class="feature-grid" data-reveal>
           <article><h3>Ownership first</h3><p>Yours, plugins, built-in, distro, inactive. Know what is safe to touch.</p></article>
           <article><h3>Per-client view</h3><p>What one client really loads in one workspace, with overrides and shadows explained.</p></article>
           <article><h3>Context cost</h3><p>Estimated tokens always loaded, and when used, per skill and per client.</p></article>
@@ -252,17 +257,17 @@
           <article><h3>Your theme, your language</h3><p>Follows the Omarchy theme live, in 9 languages.</p></article>
         </div>
 
-        <div class="shots">
+        <div class="shots" data-reveal-group>
           <figure>
-            <img src="assets/shots/omarchy-skills.png" alt="The Omarchy panel listing skills grouped by who installed them, with an inspector." loading="lazy" width="1400" height="897">
+            <a class="shot" href="assets/shots/omarchy-skills.png" data-lightbox><img src="assets/shots/omarchy-skills.png" alt="The Omarchy panel listing skills grouped by who installed them, with an inspector." loading="lazy" width="1400" height="897"></a>
             <figcaption>The Omarchy panel, grouped by who installed what.</figcaption>
           </figure>
           <figure>
-            <img src="assets/shots/omarchy-manage.png" alt="The manage sheet showing the exact command before installing a skill." loading="lazy" width="1400" height="897">
+            <a class="shot" href="assets/shots/omarchy-manage.png" data-lightbox><img src="assets/shots/omarchy-manage.png" alt="The manage sheet showing the exact command before installing a skill." loading="lazy" width="1400" height="897"></a>
             <figcaption>Management shows the exact command before it runs.</figcaption>
           </figure>
           <figure>
-            <img src="assets/shots/tui-plugins.png" alt="The terminal UI listing plugins with their contents." loading="lazy" width="1400" height="893">
+            <a class="shot" href="assets/shots/tui-plugins.png" data-lightbox><img src="assets/shots/tui-plugins.png" alt="The terminal UI listing plugins with their contents." loading="lazy" width="1400" height="893"></a>
             <figcaption>The same inventory in the terminal.</figcaption>
           </figure>
         </div>
@@ -281,7 +286,7 @@
             draws its snapshot.
           </p>
         </div>
-        <ul class="checks">
+        <ul class="checks" data-reveal-group>
           <li><b>Read-only by default.</b> Configuration, manifests, lockfiles, and <code>SKILL.md</code> metadata. Nothing else.</li>
           <li><b>Never runs your tools.</b> No plugin or MCP code is executed, and no MCP endpoint is contacted.</li>
           <li><b>Offline.</b> Scanning never uses the network. Only management actions you confirm do.</li>
@@ -290,7 +295,7 @@
         </ul>
       </div>
       <div class="wrap">
-        <div class="flow" aria-label="How it works: the scanner reads client folders into one snapshot, which every surface displays.">
+        <div class="flow" data-reveal-group aria-label="How it works: the scanner reads client folders into one snapshot, which every surface displays.">
           <div class="flow-step"><span>01</span><b>Scan</b><small>Client folders, configs, plugin manifests</small></div>
           <div class="flow-arrow" aria-hidden="true">→</div>
           <div class="flow-step"><span>02</span><b>Snapshot</b><small>One versioned, redacted JSON contract</small></div>
@@ -334,7 +339,7 @@ sh install.sh</code></pre>
       <div class="wrap">
         <p class="kicker">Everywhere else</p>
         <h2 id="surfaces-h">One scanner, every surface.</h2>
-        <div class="surface-grid">
+        <div class="surface-grid" data-reveal-group>
           <article class="surface">
             <header><h3>Omarchy plugin</h3><span class="badge badge-ok">Available</span></header>
             <p>Bar widget and panel that opens like an app. Settings, translations, IPC for keybindings.</p>

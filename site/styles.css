@@ -18,6 +18,9 @@
   --warn: #e9bb4f;
   --urgent: #ed5b5a;
   --radius: 4px;
+  /* Motion tokens (Emil Kowalski's curves): ease-out to enter/exit, ease-in-out to move on screen. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --mono: "JetBrains Mono", "JetBrainsMono Nerd Font", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --wrap: 1180px;
   color-scheme: dark;
@@ -81,8 +84,11 @@ kbd { font-family: var(--mono); font-size: .8em; color: var(--fg-2); border: 1px
 .brand { color: var(--fg); text-decoration: none; font-weight: 700; font-size: 16px; }
 .nav nav { margin-left: auto; }
 .nav-links { display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; }
-.nav-links a { color: var(--muted); text-decoration: none; padding: 6px 10px; font-size: 14px; border-bottom: 2px solid transparent; }
-.nav-links a:hover { color: var(--fg); border-bottom-color: var(--accent); }
+.nav-links a { position: relative; display: block; color: var(--muted); text-decoration: none; padding: 6px 10px; font-size: 14px; transition: color 150ms ease; }
+/* Accent underline, like the plugin's tabs. Grows from half width, never from zero. */
+.nav-links a::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: var(--accent); opacity: 0; transform: scaleX(.5); transition: opacity 150ms ease, transform 200ms var(--ease-out); }
+.nav-links a:hover, .nav-links a:focus-visible { color: var(--fg); }
+.nav-links a:hover::after, .nav-links a:focus-visible::after { opacity: 1; transform: none; }
 
 /* ── Section scaffolding ── */
 section { padding: 96px 0; }
@@ -234,7 +240,7 @@ summary { cursor: pointer; list-style: none; padding: 16px 0; font-weight: 500; 
 summary::-webkit-details-marker { display: none; }
 summary::after { content: "+"; color: var(--accent); }
 details[open] summary::after { content: "−"; }
-details p { margin: 0 0 18px; color: var(--fg-2); font-size: 14px; max-width: 70ch; }
+details p { margin: 0; padding-bottom: 18px; color: var(--fg-2); font-size: 14px; max-width: 70ch; }
 
 /* ── Footer ── */
 .foot { border-top: 1px solid var(--line); padding: 28px 0 40px; font-size: 13px; }
@@ -258,4 +264,117 @@ details p { margin: 0 0 18px; color: var(--fg-2); font-size: 14px; max-width: 70
   .hide-sm { display: none; }
   .flow { flex-direction: column; }
   .flow-arrow { transform: rotate(90deg); }
+}
+
+/* ───────────────────────── Motion ─────────────────────────
+   Rules: ease-out curves, UI under 300ms, exits shorter than entrances,
+   nothing scales from 0, hover motion only on real pointers, and
+   prefers-reduced-motion keeps opacity only (see the end of this file).
+   Hidden start states apply only under html.js, so no-JS shows everything. */
+
+/* Press feedback: the interface heard the click. */
+.btn, .copy {
+  transition: transform 160ms var(--ease-out), background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.btn:active, .copy:active { transform: scale(.97); }
+
+/* Hero entrance: one wave, seen once per visit. The headline leads;
+   lede and CTAs follow with shrinking gaps; small print only fades;
+   the panel rises as one unit (its contents don't stagger). */
+@keyframes rise { from { opacity: 0; transform: translateY(var(--rise, 12px)); } }
+@keyframes fade-in { from { opacity: 0; } }
+.js .hero-copy > *, .js .hero .panel { animation: rise 640ms var(--ease-out) both; }
+.js .hero .eyebrow { animation-name: fade-in; animation-duration: 500ms; }
+.js .hero h1 { --rise: 16px; }
+.js .hero .lede { --rise: 10px; animation-delay: 90ms; }
+.js .hero .cta { --rise: 8px; animation-delay: 160ms; }
+.js .hero .marketplace, .js .hero .promise { animation-name: fade-in; animation-duration: 500ms; animation-delay: 220ms; }
+.js .hero .panel { --rise: 20px; animation-duration: 760ms; animation-delay: 180ms; }
+
+/* Scroll reveal: marketing content, once, as it enters the viewport. */
+.js [data-reveal], .js [data-reveal-group] > * {
+  opacity: 0; transform: translateY(14px);
+  transition: opacity 560ms var(--ease-out), transform 560ms var(--ease-out);
+  transition-delay: var(--delay, 0ms);
+}
+.js [data-reveal].is-in, .js [data-reveal-group].is-in > * { opacity: 1; transform: none; }
+/* Non-uniform stagger: gaps shrink so the group reads as a wave, not a metronome. */
+[data-reveal-group] > :nth-child(2) { --delay: 60ms; }
+[data-reveal-group] > :nth-child(3) { --delay: 110ms; }
+[data-reveal-group] > :nth-child(4) { --delay: 150ms; }
+[data-reveal-group] > :nth-child(5) { --delay: 180ms; }
+[data-reveal-group] > :nth-child(n+6) { --delay: 200ms; }
+
+/* Panel: a selection highlight that slides between rows, and an inspector
+   that cross-fades to the selected row's data. JS adds .has-cursor. */
+.rows { position: relative; }
+.rows > li { position: relative; z-index: 1; }
+.rows .row-cursor {
+  position: absolute; z-index: 0; top: 0; left: 8px; right: 8px; height: 0;
+  background: var(--selection); border-left: 2px solid var(--accent); border-radius: 2px;
+  pointer-events: none;
+  transition: transform 280ms var(--ease-in-out), height 280ms var(--ease-in-out);
+}
+.rows.has-cursor .row.is-sel { background: transparent; border-left-color: transparent; }
+.inspector .pill.is-off { border-color: var(--warn); color: var(--warn); }
+.inspector .pill.is-builtin { border-color: var(--muted); color: var(--fg-2); }
+
+/* Terminal: the command types in, then output streams line by line.
+   The full text stays in the DOM; only opacity changes. */
+.term .ln { transition: opacity 140ms var(--ease-out); }
+.term.is-typing .ln:not(.is-on) { opacity: 0; }
+.term.is-typing { cursor: pointer; }
+
+/* Copy button: label cross-fades with a touch of blur so it reads as one morph. */
+.copy .copy-label { display: inline-block; }
+
+/* Screenshots: lift on hover, open in a lightbox. */
+.shot { display: block; border-radius: 6px; cursor: zoom-in; }
+.shots img { transition: transform 200ms var(--ease-out), border-color 150ms ease, box-shadow 200ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) {
+  .shot:hover img { transform: translateY(-3px); border-color: var(--accent); box-shadow: 0 14px 34px -14px rgba(0,0,0,.8); }
+}
+.shot:focus-visible img { border-color: var(--accent); }
+
+.lightbox {
+  width: min(1200px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px);
+  padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg);
+  overflow: hidden;
+  opacity: 1; transform: none;
+  transition: opacity 250ms var(--ease-out), transform 250ms var(--ease-out), overlay 250ms allow-discrete, display 250ms allow-discrete;
+}
+.lightbox:not([open]) { opacity: 0; transform: scale(.96); transition-duration: 150ms; }
+@starting-style { .lightbox[open] { opacity: 0; transform: scale(.96); } }
+.lightbox::backdrop { background: rgba(2, 4, 12, .78); opacity: 1; transition: opacity 250ms var(--ease-out), overlay 250ms allow-discrete, display 250ms allow-discrete; }
+.lightbox:not([open])::backdrop { opacity: 0; transition-duration: 150ms; }
+@starting-style { .lightbox[open]::backdrop { opacity: 0; } }
+.lightbox img { width: 100%; height: auto; max-height: calc(100vh - 90px); object-fit: contain; background: #040817; }
+.lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
+.lightbox-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* FAQ: the answer opens with height + opacity where ::details-content exists. */
+@supports selector(::details-content) {
+  :root { interpolate-size: allow-keywords; }
+  details::details-content {
+    block-size: 0; opacity: 0; overflow: clip;
+    transition: block-size 200ms var(--ease-out), opacity 200ms var(--ease-out), content-visibility 200ms allow-discrete;
+  }
+  details[open]::details-content { block-size: auto; opacity: 1; }
+}
+summary { transition: color 150ms ease; }
+@media (hover: hover) and (pointer: fine) { summary:hover { color: var(--accent-2); } }
+
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Reduced motion: no movement, no stagger, no auto-cycling. Opacity fades stay. */
+@media (prefers-reduced-motion: reduce) {
+  .btn:active, .copy:active { transform: none; }
+  .js .hero-copy > *, .js .hero .panel { animation: fade-in 300ms ease both; animation-delay: 0ms; }
+  .js [data-reveal], .js [data-reveal-group] > * { transform: none; transition: opacity 300ms ease; transition-delay: 0ms; }
+  .rows .row-cursor { transition: none; }
+  .nav-links a::after { transform: none; }
+  .shot:hover img { transform: none; }
+  .lightbox, .lightbox:not([open]), .lightbox[open] { transform: none; }
+  @starting-style { .lightbox[open] { transform: none; } }
+  details::details-content { transition: opacity 200ms ease, content-visibility 200ms allow-discrete; }
 }
