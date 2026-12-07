@@ -8,10 +8,11 @@ owned by the CLI.
 The plugin is intentionally read-only: scan, progress, search, type, evidence,
 client, scope, and origin filtering, plus redacted source details. It does not execute
 discovered MCP commands, contact MCP endpoints, mutate configs, or send
-notifications. The default presentation is a spacious, centered, resizable
-`FloatingWindow`; the manifest also exposes an anchored popup mode for users
-who prefer a denser bar-attached panel. Both modes share the same browse,
-search, facet, keyboard, and pointer behavior.
+notifications. The default presentation is an anchored `KeyboardPanel` that
+uses Omarchy's themed popup surface, like the other bar plugins. The manifest
+also exposes a centered, resizable `FloatingWindow` for users who prefer a
+desktop window. Both modes share the same browse, search, facet, keyboard, and
+pointer behavior.
 
 A keep-loaded `Service.qml` owns the process, schedule, snapshot cache, and
 notification baseline. The panel and optional bar widget consume that shared

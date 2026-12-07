@@ -24,7 +24,7 @@
       "cliPath": "",
       "refreshIntervalSec": 300,
       "timeoutSec": 30,
-      "presentation": "window",
+      "presentation": "popup",
       "windowWidth": 1100,
       "windowHeight": 900,
       "popupWidth": 820,
@@ -67,8 +67,8 @@
         "type": "enum",
         "label": "Presentation",
         "options": ["window", "popup"],
-        "defaultValue": "window",
-        "description": "Use a centered resizable window by default, or an anchored bar popup for a denser surface."
+        "defaultValue": "popup",
+        "description": "Use the theme-aware anchored bar panel by default, or a centered resizable window."
       },
       {
         "key": "windowWidth",
