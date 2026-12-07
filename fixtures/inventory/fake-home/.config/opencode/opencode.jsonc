@@ -3,6 +3,7 @@
   "mcp": {
     "servers": {
       "fixture-http": {
+        "type": "remote",
         "url": "https://example.test/mcp?fixture=1"
       }
     }

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "url-as-local": { "type": "local", "url": "https://example.test/local" },
+    "empty-command": { "type": "stdio", "command": "" },
+    "legacy-sse": { "type": "sse", "url": "https://example.test/sse" },
+    "carrier-pigeon": { "type": "carrier-pigeon", "command": "coo" },
+    "no-transport": { "tools": ["*"] }
+  }
+}
