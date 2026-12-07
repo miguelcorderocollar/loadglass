@@ -91,64 +91,65 @@
           </div>
           <!-- Static fallback, from site/demo-data.js; main.js rebuilds it as a working panel. -->
           <div class="panel-tabs">
-            <span class="tab is-on">Skills <i>13</i></span>
-            <span class="tab">MCP <i>10</i></span>
-            <span class="tab">Plugins <i>2</i></span>
+            <span class="tab is-on">Skills <i>22</i></span>
+            <span class="tab">MCP <i>17</i></span>
+            <span class="tab">Plugins <i>4</i></span>
             <span class="tab-spacer"></span>
-            <span class="tab hide-sm">Yours <i>9</i></span>
-            <span class="tab hide-sm">From plugins <i>3</i></span>
-            <span class="tab hide-sm">Built-in <i>1</i></span>
-            <span class="tab hide-sm">Inactive <i>1</i></span>
-            <span class="tab hide-sm is-on">All <i>13</i></span>
+            <span class="tab hide-sm">Yours <i>14</i></span>
+            <span class="tab hide-sm">From plugins <i>6</i></span>
+            <span class="tab hide-sm">Built-in <i>2</i></span>
+            <span class="tab hide-sm">Inactive <i>0</i></span>
+            <span class="tab hide-sm is-on">All <i>22</i></span>
           </div>
           <div class="panel-body">
             <ul class="rows" data-rows>
               <li class="group">Installed by you</li>
               <li class="row is-sel">
                 <span class="st on"></span>
-                <span class="nm">api-conventions<small>This project's REST naming, pagination, and error-shape conventions.</small></span>
-                <span class="lg"><img src="assets/clients/claude.svg" alt=""><img src="assets/clients/codex.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><b>+2</b></span>
-              </li>
-              <li class="row">
-                <span class="st off"></span>
-                <span class="nm">old-helper<small>Legacy helper kept around but denied in settings.</small></span>
-                <span class="lg"><em>disabled</em><img src="assets/clients/claude.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><img src="assets/clients/copilot.svg" alt=""><b>+1</b></span>
+                <span class="nm">emil-design-eng<small>Emil Kowalski's design-engineering philosophy for UI polish, component design, and animation decisions.</small></span>
+                <span class="lg"><img src="assets/clients/claude.svg" alt=""><img src="assets/clients/codex.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><b>+3</b></span>
               </li>
               <li class="row">
                 <span class="st on"></span>
-                <span class="nm">pdf-tools<small>~/.agents/skills — Read, merge, split, and fill PDF files from the command line.</small></span>
-                <span class="lg"><em class="warn">×2 ≠</em><img src="assets/clients/claude.svg" alt=""><img src="assets/clients/codex.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><b>+2</b></span>
+                <span class="nm">grill-me<small>~/.claude/skills — A relentless interview to sharpen a plan or design.</small></span>
+                <span class="lg"><em class="warn">×2 ≠</em><img src="assets/clients/claude.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><img src="assets/clients/copilot.svg" alt=""><b>+2</b></span>
+              </li>
+              <li class="row">
+                <span class="st off"></span>
+                <span class="nm">webapp-testing<small>Toolkit for interacting with and testing local web applications using Playwright.</small></span>
+                <span class="lg"><em>disabled</em><img src="assets/clients/claude.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><img src="assets/clients/copilot.svg" alt=""><b>+2</b></span>
               </li>
               <li class="group">From plugins</li>
               <li class="row">
                 <span class="st on"></span>
-                <span class="nm">brand-voice<small>Rewrite copy in the product's brand voice.</small></span>
-                <span class="lg"><img src="assets/clients/claude.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><img src="assets/clients/copilot.svg" alt=""><b>+1</b></span>
+                <span class="nm">poteto-mode<small>poteto's agent style for concise, detailed responses, deliberate subagents, and verified work.</small></span>
+                <span class="lg"><em>×2</em><img src="assets/clients/claude.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><img src="assets/clients/copilot.svg" alt=""><b>+2</b></span>
               </li>
               <li class="group">Built into clients</li>
               <li class="row">
                 <span class="st on"></span>
                 <span class="nm">skill-creator<small>Guide for creating effective skills (ships with Codex).</small></span>
-                <span class="lg"><img src="assets/clients/codex.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><img src="assets/clients/copilot.svg" alt=""><b>+1</b></span>
+                <span class="lg"><img src="assets/clients/codex.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><img src="assets/clients/copilot.svg" alt=""><b>+2</b></span>
               </li>
             </ul>
             <div class="inspector" data-inspector>
-              <p class="in-title">api-conventions</p>
-              <p><span class="pill">Active</span> <span class="mut">Skill · workspace acme-web</span></p>
+              <p class="in-title">emil-design-eng</p>
+              <p><span class="pill">Active</span> <span class="mut">Skill</span></p>
               <p class="in-h">Ownership</p>
               <dl>
-                <dt>Installed by</dt><dd>You</dd>
+                <dt>Installed by</dt><dd>You, with the skills CLI</dd>
                 <dt>Can disable</dt><dd>Per client</dd>
                 <dt>Can remove</dt><dd>Yes</dd>
               </dl>
               <p class="in-h">Clients</p>
               <dl>
-                <dt>Context</dt><dd>~21 tokens always loaded · ~46 when used</dd>
+                <dt>Via</dt><dd>the shared ~/.agents folder</dd>
+                <dt>Context</dt><dd>~30 tokens always loaded · ~58 when used</dd>
               </dl>
             </div>
           </div>
           <div class="panel-foot">
-            <span>13 shown · ~242 tokens always loaded</span>
+            <span>22 shown · ~518 tokens always loaded</span>
             <span class="keys hide-sm"><kbd>↑↓</kbd> move <kbd>/</kbd> search <kbd>←→</kbd> type <kbd>o</kbd> owner</span>
           </div>
         </div>
@@ -183,24 +184,30 @@
           <div class="term-bar"><span></span><span></span><span></span><b>loadglass ls skills --for claude</b></div>
 <pre><code><span class="mut">What claude loads in workspace acme-web</span>
 
-<span class="h">Loaded (7)</span>
-  <span class="ok">●</span> api-conventions <span class="mut">from the shared ~/.agents root</span>
-  <span class="ok">●</span> brand-voice     <span class="mut">via plugin design-kit</span>
-  <span class="ok">●</span> figma-handoff   <span class="mut">via plugin design-kit</span>
+<span class="h">Loaded (12)</span>
+  <span class="ok">●</span> brainstorming                    <span class="mut">via plugin superpowers</span>
+  <span class="ok">●</span> emil-design-eng                  <span class="mut">from the shared ~/.agents root</span>
+  <span class="ok">●</span> find-skills                      <span class="mut">from the shared ~/.agents root</span>
   <span class="ok">●</span> frontend-design
-  <span class="ok">●</span> pdf-tools
-  <span class="ok">●</span> release-notes   <span class="mut">workspace overrides global</span>
-  <span class="ok">●</span> sql-review      <span class="mut">from the shared ~/.agents root</span>
+  <span class="ok">●</span> grill-me
+  <span class="ok">●</span> pdf                              <span class="mut">workspace overrides global</span>
+  <span class="ok">●</span> supabase-postgres-best-practices <span class="mut">from the shared ~/.agents root</span>
+  <span class="ok">●</span> systematic-debugging             <span class="mut">via plugin superpowers</span>
+  <span class="ok">●</span> tdd                              <span class="mut">from the shared ~/.agents root</span>
+  <span class="ok">●</span> vercel-react-best-practices      <span class="mut">from the shared ~/.agents root</span>
+  <span class="ok">●</span> web-design-guidelines            <span class="mut">from the shared ~/.agents root</span>
+  <span class="ok">●</span> writing-plans                    <span class="mut">via plugin superpowers</span>
 
-<span class="h">Disabled (2)</span>
-  <span class="mut">○</span> lint-rules      <span class="mut">disabled: plugin legacy-lint is turned off</span>
-  <span class="mut">○</span> old-helper      <span class="mut">disabled in ~/.claude/settings.json</span>
+<span class="h">Disabled (3)</span>
+  <span class="mut">○</span> interrogate                      <span class="mut">disabled: plugin pstack is turned off</span>
+  <span class="mut">○</span> poteto-mode                      <span class="mut">disabled: plugin pstack is turned off</span>
+  <span class="mut">○</span> webapp-testing                   <span class="mut">disabled in ~/.claude/settings.json</span>
 
 <span class="h">Shadowed by another copy (2)</span>
-  <span class="warn">◌</span> pdf-tools       <span class="mut">shadowed by the global copy at ~/.claude/skills/pdf-tools/SKILL.md</span>
-  <span class="warn">◌</span> release-notes   <span class="mut">shadowed by the workspace copy at acme-web/.claude/skills/release-notes/SKILL.md</span>
+  <span class="warn">◌</span> grill-me                         <span class="mut">shadowed by the global copy at ~/.claude/skills/grill-me/SKILL.md</span>
+  <span class="warn">◌</span> pdf                              <span class="mut">shadowed by the workspace copy at acme-web/.claude/skills/pdf/SKILL.md</span>
 
-<span class="acc">Always-on context for claude: ~139 tokens across 7 skills (estimate)</span></code></pre>
+<span class="acc">Always-on context for claude: ~299 tokens across 12 skills (estimate)</span></code></pre>
         </figure>
       </div>
     </section>

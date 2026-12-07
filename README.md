@@ -24,8 +24,9 @@ the always-loaded context cost in the footer.*
 ## Try it in 10 seconds
 
 No install and no risk to your own setup: `tools/demo.sh` builds a synthetic
-home directory and project (fake secrets included, to show redaction) and runs
-the CLI or TUI against it.
+home directory and project, stocked with real, popular skills, MCP servers, and
+plugins ([sources](docs/demo-data.md)) and fake secrets (to show redaction), and
+runs the CLI or TUI against it.
 
 ```sh
 cargo build --release
@@ -40,24 +41,30 @@ sh tools/demo.sh tui                   # browse it in the terminal UI
 $ sh tools/demo.sh ls skills --for claude
 What claude loads in workspace acme-web
 
-Loaded (7)
-  ● api-conventions from the shared ~/.agents root
-  ● brand-voice     via plugin design-kit
-  ● figma-handoff   via plugin design-kit
+Loaded (12)
+  ● brainstorming                    via plugin superpowers
+  ● emil-design-eng                  from the shared ~/.agents root
+  ● find-skills                      from the shared ~/.agents root
   ● frontend-design
-  ● pdf-tools
-  ● release-notes   workspace overrides global
-  ● sql-review      from the shared ~/.agents root
+  ● grill-me
+  ● pdf                              workspace overrides global
+  ● supabase-postgres-best-practices from the shared ~/.agents root
+  ● systematic-debugging             via plugin superpowers
+  ● tdd                              from the shared ~/.agents root
+  ● vercel-react-best-practices      from the shared ~/.agents root
+  ● web-design-guidelines            from the shared ~/.agents root
+  ● writing-plans                    via plugin superpowers
 
-Disabled (2)
-  ○ lint-rules      disabled: plugin legacy-lint is turned off
-  ○ old-helper      disabled in ~/.claude/settings.json
+Disabled (3)
+  ○ interrogate                      disabled: plugin pstack is turned off
+  ○ poteto-mode                      disabled: plugin pstack is turned off
+  ○ webapp-testing                   disabled in ~/.claude/settings.json
 
 Shadowed by another copy (2)
-  ◌ pdf-tools       shadowed by the global copy at ~/.claude/skills/pdf-tools/SKILL.md
-  ◌ release-notes   shadowed by the workspace copy at acme-web/.claude/skills/release-notes/SKILL.…
+  ◌ grill-me                         shadowed by the global copy at ~/.claude/skills/grill-me/SKILL.md
+  ◌ pdf                              shadowed by the workspace copy at acme-web/.claude/skills/pdf/SKILL.md
 
-Always-on context for claude: ~139 tokens across 7 skills (estimate)
+Always-on context for claude: ~299 tokens across 12 skills (estimate)
 ```
 
 ![The terminal UI showing a plugin and the skills it contains](docs/images/tui-plugins.png)
