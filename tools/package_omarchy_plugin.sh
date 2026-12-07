@@ -4,7 +4,7 @@ set -eu
 # Stage the Omarchy plugin as a root-manifest archive. Validation and
 # installation stay host-specific; this helper only creates the portable
 # artifact and checksum.
-repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 version=${1:-0.1.0}
 dist_dir="$repo_root/dist"
 archive="$dist_dir/skills-mcp-visualizer-omarchy-$version.tar.gz"
@@ -25,11 +25,15 @@ rm -f "$archive" "$archive.sha256"
         assets/clients/README.md
 )
 
-if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$archive" > "$archive.sha256"
-else
-    sha256sum "$archive" > "$archive.sha256"
-fi
+# Record the bare file name so `sha256sum -c` works next to the download.
+(
+    cd "$dist_dir"
+    if command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$(basename "$archive")" > "$(basename "$archive").sha256"
+    else
+        sha256sum "$(basename "$archive")" > "$(basename "$archive").sha256"
+    fi
+)
 
 printf 'Created %s\n' "$archive"
 printf 'Created %s\n' "$archive.sha256"

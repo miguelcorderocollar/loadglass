@@ -83,7 +83,13 @@ initial view; older saved values (`important`, `system`, `catalog`) are mapped
 to the new owner tabs. The service asks the CLI for `--include-system` so
 built-in and distro skills can be inspected in their own tabs.
 
-## Install from a staged plugin repository
+## Install
+
+From the repository root, run `sh install.sh --from-source`. To install a
+release, run `sh install.sh`. The installer validates, rescans, and enables the
+plugin. See [docs/install.md](../../docs/install.md).
+
+### Manual install from a staged plugin repository
 
 Omarchy expects `manifest.json` at the plugin repository root. Until this
 directory is published as its own repository, validate and stage it manually:
