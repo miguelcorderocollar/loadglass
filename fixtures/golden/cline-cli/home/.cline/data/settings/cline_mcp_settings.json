@@ -22,6 +22,17 @@
     "cline-disabled": {
       "command": "x",
       "disabled": true
+    },
+    "cline-nested": {
+      "transport": {
+        "type": "streamableHttp",
+        "url": "https://example.test/nested"
+      },
+      "disabled": false
+    },
+    "cline-legacy": {
+      "transportType": "sse",
+      "url": "https://example.test/legacy"
     }
   }
 }

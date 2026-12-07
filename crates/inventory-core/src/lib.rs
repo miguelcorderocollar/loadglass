@@ -1697,6 +1697,44 @@ mod tests {
         );
         assert_eq!(zed_legacy.endpoint, "zed-mcp --stdio");
         assert_eq!(zed_legacy.env_keys, vec!["TOKEN".to_owned()]);
+        // Cline: URL-only is SSE; the CLI's nested `transport` form and the
+        // legacy `transportType` key are read like the flat form.
+        let cline_sse = details("cline-cli", false, r#"{"url":"https://example.test/sse"}"#);
+        assert_eq!(
+            (cline_sse.transport.as_str(), cline_sse.status.as_str()),
+            ("sse", "configured")
+        );
+        let cline_nested = details(
+            "cline-cli",
+            false,
+            r#"{"transport":{"type":"streamableHttp","url":"https://example.test/mcp"},"disabled":true}"#,
+        );
+        assert_eq!(
+            (
+                cline_nested.transport.as_str(),
+                cline_nested.status.as_str()
+            ),
+            ("http", "disabled")
+        );
+        assert_eq!(cline_nested.endpoint, "https://example.test/mcp");
+        let cline_stdio = details(
+            "cline-cli",
+            false,
+            r#"{"transport":{"type":"stdio","command":"srv","args":["--x"]}}"#,
+        );
+        assert_eq!(
+            (
+                cline_stdio.transport.as_str(),
+                cline_stdio.endpoint.as_str()
+            ),
+            ("stdio", "srv")
+        );
+        let cline_legacy = details(
+            "cline-cli",
+            false,
+            r#"{"transportType":"streamableHttp","url":"https://example.test/mcp"}"#,
+        );
+        assert_eq!(cline_legacy.transport, "http");
     }
 
     #[test]

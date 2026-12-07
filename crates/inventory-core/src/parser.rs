@@ -476,6 +476,28 @@ fn documented_types(client: &str) -> Option<&'static [&'static str]> {
     }
 }
 
+/// Normalize Cline's alternate entry shapes to the flat one its extension
+/// uses: the nested `{"transport": {"type", "url" | "command", ...}}` form
+/// written by `cline mcp add`, and the legacy `transportType` key. Returns
+/// `None` when the entry is already flat.
+fn cline_flatten(value: &Value) -> Option<Value> {
+    let object = value.as_object()?;
+    if let Some(Value::Object(transport)) = object.get("transport") {
+        let mut merged = object.clone();
+        merged.remove("transport");
+        merged.extend(transport.clone());
+        return Some(Value::Object(merged));
+    }
+    if object.get("type").is_none() {
+        if let Some(legacy @ Value::String(_)) = object.get("transportType") {
+            let mut merged = object.clone();
+            merged.insert("type".into(), legacy.clone());
+            return Some(Value::Object(merged));
+        }
+    }
+    None
+}
+
 /// URL keys in priority order: `url` (most clients), `serverUrl` (Windsurf),
 /// and `httpUrl` (Gemini CLI Streamable HTTP).
 const URL_KEYS: &[&str] = &["url", "serverUrl", "httpUrl"];
@@ -488,6 +510,13 @@ const URL_KEYS: &[&str] = &["url", "serverUrl", "httpUrl"];
 /// `error` issue makes the entry `invalid`. `toml` marks a Codex-style
 /// `config.toml` entry, which has no `type` key.
 pub(crate) fn mcp_details(client: &str, toml: bool, value: &Value) -> McpDetails {
+    let cline_flat;
+    let value = if client == "cline-cli" {
+        cline_flat = cline_flatten(value);
+        cline_flat.as_ref().unwrap_or(value)
+    } else {
+        value
+    };
     let mut issues = Vec::new();
     let mut env_keys = key_names(value.get("env").or_else(|| value.get("environment")));
     let mut header_keys = Vec::new();
@@ -703,8 +732,14 @@ pub(crate) fn mcp_details(client: &str, toml: bool, value: &Value) -> McpDetails
                     // endpoint and `httpUrl` is Streamable HTTP
                     // (https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md,
                     // https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/).
+                    // Cline also reads a URL-only entry as SSE for backward
+                    // compatibility (its config schema lists SSE before
+                    // Streamable HTTP:
+                    // https://github.com/cline/cline/blob/main/apps/vscode/src/services/mcp/schemas.ts).
                     match url_field {
-                        Some(("url", _)) if client == "gemini-cli" || client == "qwen-code" => {
+                        Some(("url", _))
+                            if matches!(client, "gemini-cli" | "qwen-code" | "cline-cli") =>
+                        {
                             Some(Transport::Sse)
                         }
                         _ => Some(Transport::Http),
