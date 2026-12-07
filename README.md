@@ -13,21 +13,108 @@ Everything is read-only and local: the scanner reads configuration, plugin
 manifests, lockfiles, and `SKILL.md` metadata, never executes plugin or MCP
 code, never contacts MCP endpoints, and redacts secret values.
 
+![The Omarchy panel listing skills grouped by who installed them](docs/images/omarchy-skills.png)
+
+*The Omarchy panel on the synthetic demo machine: skills grouped into yours,
+from plugins, and built into clients, with drifted copies, disabled items, and
+the always-loaded context cost in the footer.*
+
+## Try it in 10 seconds
+
+No install and no risk to your own setup: `tools/demo.sh` builds a synthetic
+home directory and project (fake secrets included, to show redaction) and runs
+the CLI or TUI against it.
+
+```sh
+cargo build --release
+export PATH="$PWD/target/release:$PATH"
+sh tools/demo.sh ls                    # everything, grouped by who installed it
+sh tools/demo.sh ls skills --for claude  # what Claude Code actually loads here
+sh tools/demo.sh doctor                # secrets in configs, drifted copies, stale caches
+sh tools/demo.sh tui                   # browse it in the terminal UI
+```
+
+```text
+$ sh tools/demo.sh ls skills --for claude
+What claude loads in workspace acme-web
+
+Loaded (7)
+  ● api-conventions from the shared ~/.agents root
+  ● brand-voice     via plugin design-kit
+  ● figma-handoff   via plugin design-kit
+  ● frontend-design
+  ● pdf-tools
+  ● release-notes   workspace overrides global
+  ● sql-review      from the shared ~/.agents root
+
+Disabled (2)
+  ○ lint-rules      disabled: plugin legacy-lint is turned off
+  ○ old-helper      disabled in ~/.claude/settings.json
+
+Shadowed by another copy (2)
+  ◌ pdf-tools       shadowed by the global copy at ~/.claude/skills/pdf-tools/SKILL.md
+  ◌ release-notes   shadowed by the workspace copy at acme-web/.claude/skills/release-notes/SKILL.…
+
+Always-on context for claude: ~139 tokens across 7 skills (estimate)
+```
+
 ## Surfaces
 
 | Surface | Where | Status |
 | --- | --- | --- |
-| CLI (`skills-mcp-visualizer`) | Linux, macOS | Source of truth: `ls`, `show`, `doctor`, `scan`, `query` |
-| Omarchy plugin | [apps/omarchy](apps/omarchy) | Bar widget + panel for Omarchy Quattro |
-| Terminal UI | `crates/skills-mcp-tui` | Ratatui browser on top of the CLI |
-| macOS app | [apps/macos](apps/macos) | Native SwiftUI app on the shared CLI |
+| CLI (`skills-mcp-visualizer`) | Linux, macOS | Source of truth: `ls`, `show`, `doctor`, `diff`, `scan`, `query`, `manage` |
+| Omarchy plugin | [apps/omarchy](apps/omarchy) | Floating window + bar widget for Omarchy |
+| Terminal UI (`skills-mcp-visualizer-tui`) | [crates/skills-mcp-tui](crates/skills-mcp-tui) | Ratatui browser on the same snapshot |
+| macOS app | [apps/macos](apps/macos) | SwiftUI app on the shared CLI (parked) |
+| Desktop app | [#68](https://github.com/miguelcorderocollar/skills-mcp-visualizer/issues/68) | Planned: one GPUI app for macOS, Windows, and Linux |
 | Raycast | [apps/raycast](apps/raycast) | Parked |
 
-Installing and updating skills is already solved by
+## How it works
+
+```text
+ client configs, plugin caches,           inventory-core (Rust)
+ lockfiles, SKILL.md files       ──▶  discovery → parse → ownership/control
+ (read-only, bounded)                  → effective view → redaction
+                                                   │
+                                     snapshot v3 (JSON schema, versioned)
+                                                   │
+              ┌──────────────────────┬─────────────┴──────────┬──────────────┐
+              ▼                      ▼                        ▼              ▼
+     CLI: ls / show / doctor   Omarchy plugin (QML)   TUI (ratatui)   macOS app
+          diff / manage
+```
+
+- **One contract.** Every surface renders the same versioned snapshot
+  ([schema](schemas/inventory-snapshot-v3.schema.json)); no surface parses
+  client configs itself.
+- **Ownership first.** Each item says who put it there (you, the skills CLI,
+  a plugin, a client, or the distro), whether it is active, and the exact
+  setting that disables it.
+- **Tested per client.** Golden fixtures in `fixtures/golden/` pin the snapshot
+  for 23 clients, including Claude Code and Claude Desktop, Codex, Cursor,
+  OpenCode, Gemini CLI, Copilot, VS Code, Windsurf, Zed, Cline, Roo Code,
+  Kilo Code, Qwen Code, Amp, Crush, and Kiro.
+
+## Managing skills and MCP servers (opt-in)
+
+Installing and updating is already solved by
 [`npx skills`](https://github.com/vercel-labs/skills) and
-[`npx add-mcp`](https://github.com/neon-solutions/add-mcp); this project
-focuses on seeing and understanding what is installed. See the roadmap in
-[docs/06-roadmap.md](docs/06-roadmap.md).
+[`npx add-mcp`](https://github.com/neon-solutions/add-mcp), so `manage`
+delegates to them instead of reimplementing them
+([ADR-018](docs/decisions.md#adr-018-opt-in-management-is-delegated-dry-run-first)):
+
+![A skills-CLI skill in the panel with Update and Remove actions](docs/images/omarchy-manage.png)
+
+- **Dry run by default.** `manage` prints the exact command, the network it
+  needs, and what it changes. Nothing runs without `--yes`.
+- **No shell.** Commands run as an argv list with telemetry off, in their own
+  process group, with a timeout and step-by-step progress.
+- **Ownership guard.** `update NAME` and `remove NAME` refuse skills the skills
+  CLI did not install.
+- **Verified result.** After a run the CLI rescans and prints a diff of what
+  actually changed.
+- **Native and reversible.** `manage link SKILL --to CLIENT` symlinks an
+  existing skill into another client and prints the undo command.
 
 ## Install (Linux / Omarchy)
 
