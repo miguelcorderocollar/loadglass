@@ -252,3 +252,33 @@ Why: upstream tools already solve installation across many agents and keep
 their own lockfiles; duplicating them would diverge. Dry-run-first with an
 exact argv keeps the user in control and makes every surface able to show the
 command before anything changes.
+
+## ADR-019: Plugins are containers; kind views stay primary
+
+Status: accepted (2026-12-07)
+
+Skills, MCP servers, and plugins are related only sometimes: a plugin can bring
+skills, MCP servers, LSP servers, commands, agents, and hooks, while most skills
+and MCP servers stand alone. A skill and an MCP server with the same name (a
+`context7` skill and a `context7` server) may or may not belong together.
+
+Decision:
+
+- The views stay organized by kind (Skills, MCP, Plugins), because the common
+  question is per kind: "which skills does Claude load?" Owner groups inside a
+  kind keep plugin-provided items together under "From plugins".
+- A plugin is the owner and the on/off switch for what it contains. Its
+  inspector lists its contents (skills and MCP servers as links, plus the parts
+  its folders or manifest declare: LSP servers, commands, agents, hooks), and
+  each contained item shows "Part of" with a link back. `ls plugins` and
+  `show <plugin>` print the same contents.
+- Relationships come only from real containment (`control.pluginId`, set when
+  an item lives inside a plugin's install directory or is declared by its
+  manifest). Items are never linked by matching names or endpoints.
+- A plugin with no manifest of its own (a Claude Code `strict: false`
+  marketplace entry, such as an LSP plugin) is still listed from
+  `installed_plugins.json`, described by its marketplace entry.
+
+Why: a single nested tree would hide stand-alone items and make per-kind
+questions harder; flat lists alone would hide the fact that disabling one
+plugin turns off many items. Containment links give both without guessing.
