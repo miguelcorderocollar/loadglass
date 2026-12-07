@@ -1118,6 +1118,47 @@ pub(crate) fn run_doctor(args: DoctorArgs) -> Result<(), String> {
             ),
         ));
     }
+    // Folders a client left behind after an atomic install or update
+    // (`<name>.staging-<uuid>`): they show up as duplicate catalogs, plugins,
+    // or skills that nothing loads on purpose.
+    let mut leftovers: BTreeMap<String, (String, BTreeSet<&str>)> = BTreeMap::new();
+    let records = snapshot
+        .marketplaces
+        .iter()
+        .map(|m| (m.path.as_str(), m.client.as_str()))
+        .chain(
+            snapshot
+                .plugins
+                .iter()
+                .map(|p| (p.path.as_str(), p.client.as_str())),
+        )
+        .chain(
+            snapshot
+                .skills
+                .iter()
+                .map(|s| (s.path.as_str(), s.primary_client.as_str())),
+        );
+    for (path, client) in records {
+        if let Some(root) = staging_root(path) {
+            let entry = leftovers
+                .entry(root.to_owned())
+                .or_insert_with(|| (client.to_owned(), BTreeSet::new()));
+            entry.1.insert(path);
+        }
+    }
+    for (root, (client, paths)) in &leftovers {
+        findings.push((
+            "info".into(),
+            format!(
+                "{client} left a staging folder behind: {} ({})",
+                tilde(root),
+                plural(paths.len(), "record")
+            ),
+            Some(format!(
+                "Nothing loads it on purpose; quit {client} and delete the folder to tidy up"
+            )),
+        ));
+    }
 
     if args.json {
         #[derive(Serialize)]
@@ -1163,9 +1204,67 @@ pub(crate) fn run_doctor(args: DoctorArgs) -> Result<(), String> {
     Ok(())
 }
 
+/// The folder of a path that a client created as a temporary copy during an
+/// atomic install or update: a segment like `name.staging-3a87a491-…` (also
+/// `.tmp-`, `.bak-`, `.old-`) with a hex id of at least eight characters.
+fn staging_root(path: &str) -> Option<&str> {
+    let mut end = 0;
+    for segment in path.split('/') {
+        end += segment.len();
+        if is_staging_segment(segment) {
+            return Some(&path[..end]);
+        }
+        end += 1;
+    }
+    None
+}
+
+fn is_staging_segment(segment: &str) -> bool {
+    ["staging", "tmp", "bak", "old"].iter().any(|marker| {
+        [".", "-"].iter().any(|sep| {
+            let needle = format!("{sep}{marker}");
+            segment.match_indices(&needle).any(|(at, _)| {
+                if at == 0 {
+                    return false;
+                }
+                let rest = &segment[at + needle.len()..];
+                let rest = rest.strip_prefix(['-', '.']).unwrap_or(rest);
+                let hex = rest.chars().take_while(|c| c.is_ascii_hexdigit()).count();
+                hex >= 8 && rest.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+            })
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn staging_root_finds_leftover_install_folders() {
+        let base = "/h/u/.codex/.tmp/bundled-marketplaces";
+        let path = format!(
+            "{base}/openai-bundled.staging-3a87a491-146d-45a5-8c1a-3ebf1012d77e/.agents/plugins/marketplace.json"
+        );
+        assert_eq!(
+            staging_root(&path),
+            Some(
+                format!("{base}/openai-bundled.staging-3a87a491-146d-45a5-8c1a-3ebf1012d77e")
+                    .as_str()
+            )
+        );
+        assert_eq!(
+            staging_root(&format!(
+                "{base}/openai-bundled/.agents/plugins/marketplace.json"
+            )),
+            None
+        );
+        // A name that merely contains a marker word, or a short id, is not one.
+        assert_eq!(staging_root("/h/u/.claude/skills/old-notes/SKILL.md"), None);
+        assert_eq!(staging_root("/h/u/x/cache.tmp-12ab/f.json"), None);
+        assert_eq!(staging_root("/h/u/x/.tmp-0123abcd/f.json"), None);
+        assert!(staging_root("/h/u/x/pkg-bak.0123abcdef/f.json").is_some());
+    }
 
     #[test]
     fn groups_follow_owner_and_state() {

@@ -19,7 +19,7 @@ skills-mcp-visualizer ls --owner mine    # only what you installed
 skills-mcp-visualizer ls plugins         # plugins: yours, built in, inactive (--all)
 skills-mcp-visualizer ls mcps            # MCP servers, with disabled state and secret warnings
 skills-mcp-visualizer show <name>        # owner, state, how to disable/remove, every path
-skills-mcp-visualizer doctor             # diagnostics, literal secrets, drifted copies, stale caches
+skills-mcp-visualizer doctor             # diagnostics, literal secrets, drifted copies, stale caches, leftover staging folders
 skills-mcp-visualizer manage ...         # opt-in, dry-run-first management (see Manage)
 ```
 
@@ -30,7 +30,10 @@ them), **Built into clients**, and **From your distro**. Inactive records
 Skills that resolve to the same file through several folders appear once with
 a `×N` mount count. `ls`, `show`, and `doctor` accept `--json`, `--input`
 (a saved snapshot), and the scan flags below. `doctor` exits with status 1 when
-it finds errors. On an interactive terminal, scans show one animated status
+it finds errors. It also notes folders a client left behind after an atomic
+install or update (`<name>.staging-<id>`, also `.tmp-`, `.bak-`, `.old-` with
+a hex id), which otherwise show up as duplicate catalogs, plugins, or skills;
+it never deletes them. On an interactive terminal, scans show one animated status
 line on stderr; in pipes they stay silent unless `--progress human|jsonl` is
 given.
 
