@@ -30,6 +30,10 @@ pub(crate) enum Command {
     /// Compare two snapshots, or a saved one with a fresh scan: added,
     /// removed, and changed records plus new and resolved diagnostics.
     Diff(Box<DiffArgs>),
+    /// Opt-in management delegated to `npx skills` and `npx add-mcp`, plus a
+    /// native skill link. Dry-run by default: prints the exact command and
+    /// exits; only `--yes` executes, then rescans and prints what changed.
+    Manage(Box<ManageArgs>),
     /// Print the versioned snapshot schema.
     Schema,
 }
@@ -313,4 +317,116 @@ pub(crate) enum ProgressFormat {
     Human,
     Jsonl,
     Off,
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct ManageArgs {
+    #[command(subcommand)]
+    pub(crate) action: ManageAction,
+    #[command(flatten)]
+    pub(crate) options: ManageOptions,
+}
+
+/// Flags shared by every `manage` action; accepted before or after the action.
+#[derive(Debug, Args, Clone)]
+pub(crate) struct ManageOptions {
+    /// Execute the plan. Without it, `manage` only prints what it would run.
+    #[arg(long, short = 'y', global = true)]
+    pub(crate) yes: bool,
+    /// Print the plan (and, with --yes, the result and diff) as JSON on stdout.
+    #[arg(long, global = true)]
+    pub(crate) json: bool,
+    /// Kill the delegated command after a duration such as `90s` or `5m`.
+    #[arg(long, default_value = "120s", global = true)]
+    pub(crate) timeout: String,
+    /// Progress stream on stderr: plan, check-tool, run, rescan, diff, done/failed.
+    #[arg(long, value_enum, default_value_t = ProgressFormat::Auto, global = true)]
+    pub(crate) progress: ProgressFormat,
+    /// Override the home directory used for the scan and for `link` targets.
+    #[arg(long, value_name = "PATH", global = true)]
+    pub(crate) home: Option<PathBuf>,
+    /// Workspace root(s) to include in the before/after scan. May be repeated.
+    #[arg(long = "workspace", value_name = "PATH", global = true)]
+    pub(crate) workspaces: Vec<PathBuf>,
+}
+
+#[derive(Debug, Subcommand, Clone)]
+pub(crate) enum ManageAction {
+    /// Skills through the vercel-labs `skills` CLI (`npx skills`).
+    #[command(subcommand)]
+    Skills(ManageSkills),
+    /// MCP servers through `add-mcp` (`npx add-mcp`).
+    #[command(subcommand)]
+    Mcp(ManageMcp),
+    /// Symlink an existing skill folder into another client's global skills
+    /// directory. Never overwrites; undo by removing the link.
+    Link {
+        /// Skill name as shown by `ls`.
+        skill: String,
+        /// Target client id from the registry (for example `claude`, `codex`).
+        #[arg(long, value_name = "CLIENT")]
+        to: String,
+    },
+}
+
+#[derive(Debug, Subcommand, Clone)]
+pub(crate) enum ManageSkills {
+    /// Check installed skills for updates (`skills check`).
+    Check,
+    /// Update all skills, or one by name (`skills update`).
+    Update {
+        name: Option<String>,
+        /// Update global skills only.
+        #[arg(long)]
+        global: bool,
+    },
+    /// Install skills from a source (`skills add`).
+    Add {
+        /// `owner/repo`, an https URL, or an existing local path.
+        source: String,
+        /// Install only this skill from the source. May be repeated.
+        #[arg(long = "skill", value_name = "NAME")]
+        skills: Vec<String>,
+        /// Link to this client. May be repeated. Uses registry client ids.
+        #[arg(long = "agent", value_name = "CLIENT")]
+        agents: Vec<String>,
+        /// Install globally (user-level) instead of into the project.
+        #[arg(long)]
+        global: bool,
+    },
+    /// Remove a skill the skills CLI installed (`skills remove`).
+    Remove {
+        name: String,
+        /// Remove from the global scope.
+        #[arg(long)]
+        global: bool,
+    },
+}
+
+#[derive(Debug, Subcommand, Clone)]
+pub(crate) enum ManageMcp {
+    /// Add an MCP server by https URL or npm package (`add-mcp`).
+    Add {
+        /// Remote https URL (no credentials or query string) or an npm package name.
+        target: String,
+        /// Server name; add-mcp infers one when omitted.
+        #[arg(long, value_name = "NAME")]
+        name: Option<String>,
+        /// Install for this client. May be repeated. Uses registry client ids.
+        #[arg(long = "agent", value_name = "CLIENT")]
+        agents: Vec<String>,
+        /// Install globally (user-level) instead of into the project.
+        #[arg(long)]
+        global: bool,
+    },
+    /// Remove an MCP server by name (`add-mcp remove`).
+    Remove {
+        name: String,
+        /// Only from this client. May be repeated.
+        #[arg(long = "agent", value_name = "CLIENT")]
+        agents: Vec<String>,
+        /// Remove from global configs instead of project-level ones.
+        #[arg(long)]
+        global: bool,
+    },
 }

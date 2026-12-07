@@ -208,3 +208,47 @@ wrapping or eliding value column. Paths remain copyable and redacted in the
 snapshot. Keyboard focus and accessible labels must expose the artifact,
 client relationship, scope, and status without relying on color. Theme-aware
 semantic colors may reinforce these states, but must not be their only cue.
+
+## ADR-018: Opt-in management is delegated, dry-run first
+
+Status: accepted (M3, issue #55). Narrows ADR-001: the inventory stays
+read-only; `manage` is a separate, explicit command.
+
+Decision:
+
+- Install, update, and remove are delegated to upstream tools: `npx skills`
+  (vercel-labs/skills: `add`, `check`, `update`, `remove`) and `npx add-mcp`
+  (neon add-mcp: add, `remove`). We never reimplement install logic and never
+  edit secret-bearing client configuration ourselves. Packages are pinned to
+  the major version whose flags were verified (`skills@1`, verified against
+  1.10.1; `add-mcp@2`, verified against 2.6.1; checked 2026-12-07).
+- Every `manage` action is a dry run by default: it prints the exact argv, the
+  environment it adds, a one-line explanation, and whether running it uses the
+  network, then exits 0. Only `--yes` executes. `--json` prints a structured
+  plan (and, when executed, the result and diff).
+- Execution spawns an argv vector with no shell, adds `DISABLE_TELEMETRY=1` and
+  `DO_NOT_TRACK=1`, runs in its own process group with a timeout (default
+  120s, `--timeout`), passes the upstream `--yes` so it never prompts, streams
+  the child's output, and emits `--progress jsonl` steps (`plan`,
+  `check-tool`, `run`, `rescan`, `diff`, `done`/`failed`). Errors are
+  actionable: npx missing, non-zero exit with the last stderr lines, timeout.
+  Network use happens only in executed actions.
+- After a run (successful or not) the CLI rescans and prints the snapshot diff,
+  so the user sees exactly which records were added, removed, or changed,
+  including partial changes from a failed run.
+- Every user-provided value is validated before it reaches an argv: names
+  match `^[A-Za-z0-9._-]{1,100}$`; clients must be registry ids and are
+  translated to each tool's agent id; sources are `owner/repo`, an `https://`
+  URL without credentials or query string, or an existing local path
+  (canonicalized); anything starting with `-` is refused.
+- `manage skills remove` resolves the name against the current scan and refuses
+  skills the skills CLI does not own (`control.installer != "skills"`), naming
+  the owner and its `control.how` guidance.
+- The one native write is `manage link SKILL --to CLIENT`: a single symlink
+  from an existing skill folder into the client's registry skills directory.
+  It refuses an existing target, never overwrites, and prints the `rm` undo.
+
+Why: upstream tools already solve installation across many agents and keep
+their own lockfiles; duplicating them would diverge. Dry-run-first with an
+exact argv keeps the user in control and makes every surface able to show the
+command before anything changes.

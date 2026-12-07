@@ -1,0 +1,614 @@
+//! Execution: dry-run output, the delegated child process, rescan, and diff.
+//!
+//! Steps, reported as `ProgressEvent`s with `--progress jsonl`: `plan`,
+//! `check-tool`, `run`, `rescan`, `diff`, then `done` or `failed`.
+
+use super::{CommandPlan, Plan, Registry, build_plan, common_args, link, shell_words};
+use crate::args::{CommonArgs, ManageAction, ManageArgs, ProgressFormat};
+use crate::commands::build_options;
+use crate::diff::{SnapshotDiff, diff_snapshots, render, summary_line};
+use crate::human::{Style, out, width};
+use crate::util::parse_duration_ms;
+use inventory_core::{InventorySnapshot, ProgressEvent, ScanLimits, scan};
+use serde::Serialize;
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader, IsTerminal, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+const SCAN_TIMEOUT_MS: u64 = 30_000;
+const STDERR_TAIL: usize = 8;
+
+static CANCELLED: AtomicBool = AtomicBool::new(false);
+/// Serializes spinner frames with forwarded child output on the terminal.
+static TERMINAL: Mutex<bool> = Mutex::new(false);
+
+pub(super) fn execute(args: ManageArgs) -> Result<(), String> {
+    let progress = Progress::new(args.options.progress);
+    let result = execute_steps(&args, &progress);
+    match &result {
+        Ok(Outcome::DryRun) => {}
+        Ok(Outcome::Done(message)) => progress.emit("done", "completed", Some(message)),
+        Err(error) => progress.emit("failed", "failed", Some(error)),
+    }
+    result.map(|_| ())
+}
+
+enum Outcome {
+    DryRun,
+    Done(String),
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsonReport<'a> {
+    dry_run: bool,
+    plan: &'a Plan,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    result: Option<RunResult>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RunResult {
+    status: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    exit_code: Option<i32>,
+    message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    diff: Option<SnapshotDiff>,
+}
+
+fn needs_snapshot(action: &ManageAction) -> bool {
+    matches!(
+        action,
+        ManageAction::Link { .. } | ManageAction::Skills(crate::args::ManageSkills::Remove { .. })
+    )
+}
+
+fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, String> {
+    let options = &args.options;
+    let timeout_ms =
+        parse_duration_ms(&options.timeout).map_err(|e| format!("invalid --timeout: {e}"))?;
+    let common = common_args(args);
+    let cwd = std::env::current_dir()
+        .map_err(|e| format!("could not determine current directory: {e}"))?;
+
+    progress.emit("plan", "started", None);
+    if options.yes {
+        let _ = ctrlc::set_handler(|| CANCELLED.store(true, Ordering::Relaxed));
+    }
+    let registry = Registry::load(&common)?;
+    // The before-scan resolves ownership and link sources, and is the
+    // baseline for the post-run diff. Pure dry runs that need neither skip it.
+    let before = if options.yes || needs_snapshot(&args.action) {
+        Some(progress.with_spinner("Scanning current inventory", || scan_quiet(&common))?)
+    } else {
+        None
+    };
+    let plan = build_plan(&args.action, &registry, before.as_ref(), &cwd)?;
+    progress.emit("plan", "completed", Some(&plan.explanation));
+
+    if !options.yes {
+        if options.json {
+            print_json(&JsonReport {
+                dry_run: true,
+                plan: &plan,
+                result: None,
+            })?;
+        } else {
+            print_plan(&plan, true);
+        }
+        return Ok(Outcome::DryRun);
+    }
+    if !options.json {
+        print_plan(&plan, false);
+    }
+    let before = before.expect("executed plans always scan first");
+
+    // Run the delegated command or create the link.
+    let run = match (&plan.command, &plan.link) {
+        (Some(command), _) => {
+            progress.emit("check-tool", "started", Some(&command.program));
+            let program = match find_on_path(&command.program) {
+                Some(program) => program,
+                None => {
+                    let error = format!(
+                        "`{}` was not found on PATH; install Node.js 18+ (it provides npx), \
+                         or run the printed command yourself",
+                        command.program
+                    );
+                    return report_failure(options.json, &plan, None, error, None);
+                }
+            };
+            progress.emit(
+                "check-tool",
+                "completed",
+                Some(&program.display().to_string()),
+            );
+            progress.emit(
+                "run",
+                "started",
+                Some(&shell_words(&command.program, &command.argv)),
+            );
+            let result = progress.with_spinner("Running", || {
+                run_child(
+                    &program,
+                    command,
+                    Duration::from_millis(timeout_ms),
+                    options.json,
+                )
+            });
+            match &result {
+                Ok(status) => progress.emit(
+                    "run",
+                    "completed",
+                    Some(&format!("exit {}", status.code().unwrap_or(-1))),
+                ),
+                Err(error) => progress.emit("run", "failed", Some(&error.message)),
+            }
+            result.map(|status| status.code())
+        }
+        (None, Some(link)) => {
+            progress.emit(
+                "run",
+                "started",
+                Some(&format!("{} → {}", link.source, link.target)),
+            );
+            match link::create(link) {
+                Ok(()) => {
+                    progress.emit("run", "completed", Some("link created"));
+                    Ok(Some(0))
+                }
+                Err(message) => {
+                    return report_failure(options.json, &plan, None, message, None);
+                }
+            }
+        }
+        (None, None) => unreachable!("plans always carry a command or a link"),
+    };
+
+    // Rescan and diff even after a failure: the tool may have changed
+    // something before it stopped, and the user should see exactly what.
+    let after = progress.with_spinner("Rescanning", || scan_quiet(&common));
+    let diff = match &after {
+        Ok(after) => {
+            progress.emit("rescan", "completed", None);
+            let diff = diff_snapshots(&before, "before", after, "after")?;
+            progress.emit("diff", "completed", Some(&summary_line(&diff.summary)));
+            Some(diff)
+        }
+        Err(error) => {
+            progress.emit("rescan", "failed", Some(error));
+            None
+        }
+    };
+
+    match run {
+        Ok(code) => {
+            // `run_child` only returns success or an informational exit code.
+            let message = if code == Some(0) {
+                "completed".to_owned()
+            } else {
+                format!(
+                    "completed; the tool reported updates or local changes (exit {})",
+                    code.unwrap_or(-1)
+                )
+            };
+            if let Err(error) = &after {
+                return report_failure(
+                    options.json,
+                    &plan,
+                    code,
+                    format!("the command {message} but the rescan failed: {error}"),
+                    None,
+                );
+            }
+            if options.json {
+                print_json(&JsonReport {
+                    dry_run: false,
+                    plan: &plan,
+                    result: Some(RunResult {
+                        status: "done",
+                        exit_code: code,
+                        message: message.clone(),
+                        diff,
+                    }),
+                })?;
+            } else {
+                print_diff(diff.as_ref());
+                if let Some(link) = &plan.link {
+                    out!("Undo: {}", link.undo);
+                }
+            }
+            Ok(Outcome::Done(message))
+        }
+        Err(error) => {
+            let message = if error.stderr_tail.is_empty() {
+                error.message
+            } else {
+                format!(
+                    "{}\nLast lines from the tool:\n  {}",
+                    error.message,
+                    error.stderr_tail.join("\n  ")
+                )
+            };
+            report_failure(options.json, &plan, error.code, message, diff)
+        }
+    }
+}
+
+fn report_failure(
+    json: bool,
+    plan: &Plan,
+    code: Option<i32>,
+    message: String,
+    diff: Option<SnapshotDiff>,
+) -> Result<Outcome, String> {
+    if json {
+        print_json(&JsonReport {
+            dry_run: false,
+            plan,
+            result: Some(RunResult {
+                status: "failed",
+                exit_code: code,
+                message: message.clone(),
+                diff,
+            }),
+        })?;
+    } else if diff.as_ref().is_some_and(|d| !d.summary.is_empty()) {
+        out!("The command failed, but some records changed:");
+        print_diff(diff.as_ref());
+    }
+    Err(message)
+}
+
+fn print_json<T: Serialize>(value: &T) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    out!("{text}");
+    Ok(())
+}
+
+fn print_plan(plan: &Plan, dry_run: bool) {
+    let style = Style::detect();
+    let label = |text: &str| style.dim(&format!("{text:<10}"));
+    if dry_run {
+        out!("{}", style.bold("Dry run: nothing was executed."));
+    }
+    out!("  {}{}", label("Action:"), plan.action);
+    if let Some(command) = &plan.command {
+        out!(
+            "  {}{}",
+            label("Command:"),
+            shell_words(&command.program, &command.argv)
+        );
+        let env: Vec<_> = command
+            .env
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect();
+        out!("  {}{}", label("Env:"), env.join(" "));
+    }
+    if let Some(link) = &plan.link {
+        out!("  {}{} → {}", label("Link:"), link.source, link.target);
+        if link.creates_parent {
+            out!("  {}creates the missing skills directory first", label(""));
+        }
+        out!("  {}{}", label("Undo:"), link.undo);
+    }
+    out!("  {}{}", label("Why:"), plan.explanation);
+    let network = match &plan.command {
+        Some(command) if command.network => {
+            "yes, only when executed: npx downloads the tool from the npm registry, \
+             and the tool may contact GitHub or its own registry"
+        }
+        _ => "no",
+    };
+    out!("  {}{}", label("Network:"), network);
+    for note in &plan.notes {
+        out!("  {}{}", label("Note:"), note);
+    }
+    if dry_run {
+        out!("Run the same command with --yes to execute it.");
+    }
+}
+
+fn print_diff(diff: Option<&SnapshotDiff>) {
+    let Some(diff) = diff else {
+        out!("Rescan failed; run `skills-mcp-visualizer ls` to check the result.");
+        return;
+    };
+    for line in render(diff, &Style::detect(), width()) {
+        out!("{line}");
+    }
+}
+
+// ---------------------------------------------------------------- scanning
+
+fn scan_quiet(common: &CommonArgs) -> Result<InventorySnapshot, String> {
+    let limits = ScanLimits {
+        max_file_bytes: 2_000_000,
+        max_entries_per_source: 20_000,
+        max_depth: 16,
+        timeout_ms: SCAN_TIMEOUT_MS,
+    };
+    let mut options = build_options(common, SCAN_TIMEOUT_MS, ProgressFormat::Off, limits)?;
+    let stop = options.cancellation.clone();
+    let finished = Arc::new(AtomicBool::new(false));
+    let watcher_finished = finished.clone();
+    let watcher = thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_millis(SCAN_TIMEOUT_MS);
+        while !watcher_finished.load(Ordering::Relaxed) {
+            if Instant::now() >= deadline || CANCELLED.load(Ordering::Relaxed) {
+                stop.store(true, Ordering::Relaxed);
+                return;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+    });
+    options.progress = None;
+    let result = scan(options).map_err(|e| {
+        if CANCELLED.load(Ordering::Relaxed) {
+            "scan cancelled".to_owned()
+        } else {
+            format!("scan failed or timed out: {e}")
+        }
+    });
+    finished.store(true, Ordering::Relaxed);
+    let _ = watcher.join();
+    result
+}
+
+// ---------------------------------------------------------------- child
+
+pub(crate) fn find_on_path(program: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    let names: Vec<String> = if cfg!(windows) {
+        vec![format!("{program}.cmd"), format!("{program}.exe")]
+    } else {
+        vec![program.to_owned()]
+    };
+    std::env::split_paths(&path)
+        .flat_map(|dir| names.iter().map(move |name| dir.join(name)))
+        .find(|candidate| is_executable(candidate))
+}
+
+#[cfg(unix)]
+fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn is_executable(path: &Path) -> bool {
+    path.is_file()
+}
+
+struct RunError {
+    message: String,
+    code: Option<i32>,
+    stderr_tail: Vec<String>,
+}
+
+/// Spawn `program argv` directly (no shell), stream its output, and enforce
+/// the timeout. Returns the exit status, or an error carrying the stderr tail.
+fn run_child(
+    program: &Path,
+    plan: &CommandPlan,
+    timeout: Duration,
+    json: bool,
+) -> Result<ExitStatus, RunError> {
+    let mut command = Command::new(program);
+    command
+        .args(&plan.argv)
+        .envs(&plan.env)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        // Own process group, so a timeout stops npx and everything it started.
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let mut child = command.spawn().map_err(|e| RunError {
+        message: format!("could not start {}: {e}", program.display()),
+        code: None,
+        stderr_tail: Vec::new(),
+    })?;
+    let tail = Arc::new(Mutex::new(VecDeque::new()));
+    // With --json, stdout carries only our report; the tool's output goes to stderr.
+    let stdout = forward(child.stdout.take(), !json, None);
+    let stderr = forward(child.stderr.take(), false, Some(tail.clone()));
+    let deadline = Instant::now() + timeout;
+    let outcome = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Ok(status),
+            Ok(None) => {}
+            Err(e) => break Err(format!("could not wait for the command: {e}")),
+        }
+        if CANCELLED.load(Ordering::Relaxed) {
+            stop_child(&mut child);
+            break Err("cancelled; the tool was stopped and may have made partial changes".into());
+        }
+        if Instant::now() >= deadline {
+            stop_child(&mut child);
+            break Err(format!(
+                "timed out after {}s and was stopped; it may have made partial changes. \
+                 Retry with a larger --timeout",
+                timeout.as_secs()
+            ));
+        }
+        thread::sleep(Duration::from_millis(50));
+    };
+    let _ = stdout.join();
+    let _ = stderr.join();
+    let stderr_tail: Vec<String> = tail
+        .lock()
+        .map(|t| t.iter().cloned().collect())
+        .unwrap_or_default();
+    match outcome {
+        Ok(status) if status.success() => Ok(status),
+        Ok(status) => {
+            let informational = status
+                .code()
+                .is_some_and(|c| plan.informational_exit_codes.contains(&c));
+            if informational {
+                Ok(status)
+            } else {
+                Err(RunError {
+                    message: format!(
+                        "the delegated command exited with status {}",
+                        status
+                            .code()
+                            .map_or("unknown (killed by a signal)".to_owned(), |c| c.to_string())
+                    ),
+                    code: status.code(),
+                    stderr_tail,
+                })
+            }
+        }
+        Err(message) => Err(RunError {
+            message,
+            code: None,
+            stderr_tail,
+        }),
+    }
+}
+
+fn stop_child(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        // Signal only the process group this command created.
+        let group = format!("-{}", child.id());
+        let _ = Command::new("kill")
+            .args(["-TERM", "--", &group])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        let grace = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < grace {
+            if matches!(child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        let _ = Command::new("kill")
+            .args(["-KILL", "--", &group])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+fn forward<R: Read + Send + 'static>(
+    stream: Option<R>,
+    to_stdout: bool,
+    tail: Option<Arc<Mutex<VecDeque<String>>>>,
+) -> thread::JoinHandle<()> {
+    thread::spawn(move || {
+        let Some(stream) = stream else { return };
+        for line in BufReader::new(stream).split(b'\n') {
+            let Ok(line) = line else { break };
+            let text = String::from_utf8_lossy(&line)
+                .trim_end_matches('\r')
+                .to_owned();
+            {
+                let spinning = TERMINAL.lock();
+                if spinning.as_deref().is_ok_and(|s| *s) {
+                    let _ = write!(std::io::stderr(), "\r\x1b[2K");
+                }
+                if to_stdout {
+                    let _ = writeln!(std::io::stdout(), "{text}");
+                } else {
+                    let _ = writeln!(std::io::stderr(), "{text}");
+                }
+            }
+            if let Some(tail) = &tail {
+                if let Ok(mut tail) = tail.lock() {
+                    if !text.trim().is_empty() {
+                        tail.push_back(text);
+                        if tail.len() > STDERR_TAIL {
+                            tail.pop_front();
+                        }
+                    }
+                }
+            }
+        }
+    })
+}
+
+// ---------------------------------------------------------------- progress
+
+struct Progress {
+    format: ProgressFormat,
+    interactive: bool,
+}
+
+impl Progress {
+    fn new(format: ProgressFormat) -> Self {
+        Self {
+            format,
+            interactive: format == ProgressFormat::Auto && std::io::stderr().is_terminal(),
+        }
+    }
+
+    fn emit(&self, step: &str, status: &str, message: Option<&str>) {
+        match self.format {
+            ProgressFormat::Jsonl => {
+                let event = ProgressEvent {
+                    phase: step.into(),
+                    status: status.into(),
+                    path: None,
+                    message: message.map(str::to_owned),
+                    completed: None,
+                };
+                if let Ok(line) = serde_json::to_string(&event) {
+                    eprintln!("{line}");
+                }
+            }
+            ProgressFormat::Human => {
+                eprintln!("[{step}] {status} {}", message.unwrap_or(""));
+            }
+            ProgressFormat::Auto | ProgressFormat::Off => {}
+        }
+    }
+
+    /// Run `work` with an animated status line on interactive terminals.
+    fn with_spinner<T>(&self, label: &str, work: impl FnOnce() -> T) -> T {
+        if !self.interactive {
+            return work();
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread_stop = stop.clone();
+        let label = label.to_owned();
+        let handle = thread::spawn(move || {
+            const FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+            let mut frame = 0;
+            while !thread_stop.load(Ordering::Relaxed) {
+                if let Ok(mut spinning) = TERMINAL.lock() {
+                    *spinning = true;
+                    let mut stderr = std::io::stderr();
+                    let _ = write!(stderr, "\r\x1b[2K{} {label}…", FRAMES[frame % FRAMES.len()]);
+                    let _ = stderr.flush();
+                }
+                frame += 1;
+                thread::sleep(Duration::from_millis(100));
+            }
+            if let Ok(mut spinning) = TERMINAL.lock() {
+                *spinning = false;
+                let _ = write!(std::io::stderr(), "\r\x1b[2K");
+            }
+        });
+        let result = work();
+        stop.store(true, Ordering::Relaxed);
+        let _ = handle.join();
+        result
+    }
+}

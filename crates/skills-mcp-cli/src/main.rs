@@ -2,6 +2,7 @@ mod args;
 mod commands;
 mod diff;
 mod human;
+mod manage;
 mod output;
 mod query;
 mod util;
@@ -23,6 +24,7 @@ fn main() {
         Command::Show(args) => human::run_show(*args),
         Command::Doctor(args) => human::run_doctor(*args),
         Command::Diff(args) => diff::run_diff(*args),
+        Command::Manage(args) => manage::run_manage(*args),
     };
     if let Err(error) = result {
         eprintln!("skills-mcp-visualizer: {error}");
