@@ -279,8 +279,8 @@ Item {
           foreground: inventoryList.foreground
           fontFamily: inventoryList.fontFamily
           markSize: Style.space(15)
-          overlap: Style.space(11)
-          maxVisible: 4
+          overlap: Style.space(12)
+          maxVisible: 3
         }
       }
 

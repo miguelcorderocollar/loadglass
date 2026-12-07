@@ -196,6 +196,23 @@ Panel {
       : "Skills & MCP Visualizer"
 
   function clientLabel(value) { return inventoryModel.clientLabel(value) }
+
+  // Estimated always-on context of the skills in view (name + description
+  // each harness keeps loaded), e.g. " · ~2.3k tokens always loaded".
+  function contextSummary(records) {
+    var tokens = 0
+    var counted = 0
+    for (var i = 0; i < (records || []).length; i++) {
+      var record = records[i]
+      if (record.kind !== "skill" || !(record.alwaysOnTokens >= 0)) continue
+      if (record.owner === "inactive") continue
+      tokens += record.alwaysOnTokens
+      counted++
+    }
+    if (counted === 0) return ""
+    var text = tokens >= 1000 ? (Math.round(tokens / 100) / 10) + "k" : String(tokens)
+    return " · ~" + text + " tokens always loaded"
+  }
   function identityLabel(record) { return inventoryModel.identityLabel(record) }
   function supportedClients(record) { return inventoryModel.supportedClients(record) }
   function isUserInstalledRecord(record) {
@@ -399,7 +416,7 @@ Panel {
       ? completed.toLocaleTimeString(Qt.locale(), "HH:mm") : ""
     var partial = snapshot.scan && snapshot.scan.status === "partial"
     return (time !== "" ? "Scanned " + time : "Scanned")
-      + " · " + visibleRecords.length + " shown · " + mineCount + " installed by you"
+      + " · " + visibleRecords.length + " shown" + contextSummary(visibleRecords)
       + (partial ? " · some sources had issues" : "")
   }
 
