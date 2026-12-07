@@ -378,3 +378,25 @@ summary { transition: color 150ms ease; }
   @starting-style { .lightbox[open] { transform: none; } }
   details::details-content { transition: opacity 200ms ease, content-visibility 200ms allow-discrete; }
 }
+
+/* ── Minimal layout additions ── */
+.answers .wrap { align-items: start; }
+.answers h2 { grid-column: auto; }
+.qa { margin-top: 26px; gap: 14px; }
+.qa h3 { font-size: 18px; }
+.safety-grid { align-items: center; }
+.checks li { font-size: 16px; color: var(--fg); }
+.soon { align-items: center; }
+.surface-list { list-style: none; padding: 0; margin: 28px 0 0; display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.surface-list li { display: flex; align-items: center; gap: 14px; padding: 14px 18px; background: var(--bg); }
+.surface-list .badge { margin-left: auto; }
+.surface-list .mut { font-size: 13px; }
+.answers .wrap { grid-template-columns: minmax(0, 760px); justify-content: center; }
+.answers .term { margin: 0; }
+.soon-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .code-block { display: flex; flex-direction: column; }
+  .code-block .copy { position: static; align-self: flex-end; margin: 10px 10px 0; }
+  .code-block pre { padding-right: 20px; padding-top: 10px; }
+  .term pre { font-size: 11px; }
+}
