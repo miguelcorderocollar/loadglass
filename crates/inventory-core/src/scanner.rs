@@ -297,7 +297,14 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
                 runtime_availability: "unobserved".into(),
             }),
             source_hint: spec.hint.clone(),
-            lockfile_provenance: lockfile_provenance.get(&name_value).cloned(),
+            lockfile_provenance: lockfile_provenance.lookup(
+                &name_value,
+                path.parent()
+                    .and_then(|p| p.file_name())
+                    .and_then(|x| x.to_str())
+                    .unwrap_or(""),
+                &canonical,
+            ),
             control: None,
         });
     }
@@ -343,10 +350,60 @@ fn known_system_skill_roots(options: &ScanOptions) -> Vec<PathBuf> {
     roots
 }
 
-fn load_skill_lock_provenance(
-    walk: &mut WalkContext,
-    spec: &SourceSpec,
-) -> BTreeMap<String, SkillLockProvenanceRecord> {
+/// Lock entries visible to one skill source: project `skills-lock.json`
+/// files near the source, and (for global sources) the `skills` CLI global
+/// lock, which only describes skills installed under `~/.agents/skills` or
+/// copied by `skills add --copy`.
+#[derive(Default)]
+struct SkillLocks {
+    project: BTreeMap<String, SkillLockProvenanceRecord>,
+    global: BTreeMap<String, SkillLockProvenanceRecord>,
+    global_copy: HashSet<String>,
+    global_root: Option<PathBuf>,
+}
+
+impl SkillLocks {
+    fn lookup(
+        &self,
+        name: &str,
+        skill_dir_name: &str,
+        canonical: &Path,
+    ) -> Option<SkillLockProvenanceRecord> {
+        if let Some(entry) = self
+            .project
+            .get(name)
+            .or_else(|| self.project.get(skill_dir_name))
+        {
+            let mut entry = entry.clone();
+            if entry.lock_version.unwrap_or(0) >= 2 {
+                entry.hash_status = Some(match (&entry.content_hash, canonical.parent()) {
+                    (Some(expected), Some(dir)) => {
+                        match crate::skillhash::compute_skill_folder_hash(dir) {
+                            Some(actual) if actual.eq_ignore_ascii_case(expected) => "match".into(),
+                            Some(_) => "modified".into(),
+                            None => "unknown".into(),
+                        }
+                    }
+                    _ => "unknown".into(),
+                });
+            }
+            return Some(entry);
+        }
+        let key = if self.global.contains_key(name) {
+            name
+        } else {
+            skill_dir_name
+        };
+        let entry = self.global.get(key)?;
+        let under_root = self
+            .global_root
+            .as_ref()
+            .is_some_and(|root| canonical.starts_with(root));
+        (under_root || self.global_copy.contains(key)).then(|| entry.clone())
+    }
+}
+
+fn load_skill_lock_provenance(walk: &mut WalkContext, spec: &SourceSpec) -> SkillLocks {
     let candidates = [
         spec.path.join("skills-lock.json"),
         spec.path
@@ -359,108 +416,160 @@ fn load_skill_lock_provenance(
             .unwrap_or(&spec.path)
             .join("skills-lock.json"),
     ];
-    let mut entries = BTreeMap::new();
+    let mut locks = SkillLocks::default();
     let mut seen = HashSet::new();
     for lockfile in candidates {
         if !seen.insert(lockfile.clone()) || !lockfile.is_file() {
             continue;
         }
-        if let Ok(metadata) = fs::metadata(&lockfile) {
-            if metadata.len() > walk.options.limits.max_file_bytes {
-                add_diag(
-                    walk,
-                    "warning",
-                    "file-too-large",
-                    &spec.client,
-                    &lockfile,
-                    "skills-lock.json exceeds the configured size limit".into(),
-                    Some("Increase --max-file-bytes only for trusted input"),
-                );
-                continue;
-            }
+        read_skill_lock(walk, spec, &lockfile, "project", &mut locks.project, None);
+    }
+    if spec.scope == "global" {
+        let context = &walk.options.context;
+        let global = env_path(context, "XDG_STATE_HOME")
+            .map(|state| state.join("skills/.skill-lock.json"))
+            .unwrap_or_else(|| context.home.join(".agents/.skill-lock.json"));
+        let root = context.home.join(".agents/skills");
+        locks.global_root = Some(fs::canonicalize(&root).unwrap_or(root));
+        if global.is_file() {
+            let mut copies = HashSet::new();
+            read_skill_lock(
+                walk,
+                spec,
+                &global,
+                "global",
+                &mut locks.global,
+                Some(&mut copies),
+            );
+            locks.global_copy = copies;
         }
-        let text = match fs::read_to_string(&lockfile) {
-            Ok(text) => text,
-            Err(error) => {
-                add_diag(
-                    walk,
-                    "warning",
-                    "skills.lock.inaccessible",
-                    &spec.client,
-                    &lockfile,
-                    error.to_string(),
-                    Some("Check file permissions"),
-                );
-                continue;
-            }
-        };
-        let value: Value = match serde_json::from_str(&strip_jsonc(&text)) {
-            Ok(value) => value,
-            Err(error) => {
-                add_diag(
-                    walk,
-                    "error",
-                    "skills.lock.invalid",
-                    &spec.client,
-                    &lockfile,
-                    error.to_string(),
-                    Some("Fix skills-lock.json syntax"),
-                );
-                continue;
-            }
-        };
-        let Some(skills) = value.get("skills").and_then(Value::as_object) else {
+    }
+    locks
+}
+
+fn read_skill_lock(
+    walk: &mut WalkContext,
+    spec: &SourceSpec,
+    lockfile: &Path,
+    scope: &str,
+    entries: &mut BTreeMap<String, SkillLockProvenanceRecord>,
+    mut copies: Option<&mut HashSet<String>>,
+) {
+    let label = if scope == "global" {
+        ".skill-lock.json"
+    } else {
+        "skills-lock.json"
+    };
+    if let Ok(metadata) = fs::metadata(lockfile) {
+        if metadata.len() > walk.options.limits.max_file_bytes {
             add_diag(
                 walk,
                 "warning",
-                "skills.lock.no_entries",
+                "file-too-large",
                 &spec.client,
-                &lockfile,
-                "skills-lock.json does not contain a skills object".into(),
-                Some("Add lock entries under the skills object"),
+                lockfile,
+                format!("{label} exceeds the configured size limit"),
+                Some("Increase --max-file-bytes only for trusted input"),
+            );
+            return;
+        }
+    }
+    let text = match fs::read_to_string(lockfile) {
+        Ok(text) => text,
+        Err(error) => {
+            add_diag(
+                walk,
+                "warning",
+                "skills.lock.inaccessible",
+                &spec.client,
+                lockfile,
+                error.to_string(),
+                Some("Check file permissions"),
+            );
+            return;
+        }
+    };
+    let value: Value = match serde_json::from_str(&strip_jsonc(&text)) {
+        Ok(value) => value,
+        Err(error) => {
+            add_diag(
+                walk,
+                "error",
+                "skills.lock.invalid",
+                &spec.client,
+                lockfile,
+                error.to_string(),
+                Some("Fix the lock file syntax, or reinstall with the skills CLI"),
+            );
+            return;
+        }
+    };
+    let version = value.get("version").and_then(Value::as_u64);
+    let Some(skills) = value.get("skills").and_then(Value::as_object) else {
+        add_diag(
+            walk,
+            "warning",
+            "skills.lock.no_entries",
+            &spec.client,
+            lockfile,
+            format!("{label} does not contain a skills object"),
+            Some("Add lock entries under the skills object"),
+        );
+        return;
+    };
+    for (name, raw_entry) in skills {
+        let Some(entry) = raw_entry.as_object() else {
+            add_diag(
+                walk,
+                "warning",
+                "skills.lock.entry.invalid",
+                &spec.client,
+                lockfile,
+                format!("A {label} entry was not an object"),
+                Some("Rewrite the entry as a JSON object"),
             );
             continue;
         };
-        for (name, raw_entry) in skills {
-            let Some(entry) = raw_entry.as_object() else {
-                add_diag(
-                    walk,
-                    "warning",
-                    "skills.lock.entry.invalid",
-                    &spec.client,
-                    &lockfile,
-                    "A skills-lock.json entry was not an object".into(),
-                    Some("Rewrite the entry as a JSON object"),
-                );
-                continue;
-            };
-            let source_url = entry
-                .get("sourceUrl")
-                .or_else(|| entry.get("sourceURL"))
-                .and_then(Value::as_str)
-                .map(|value| sanitize_url(value).0);
-            entries
-                .entry(name.clone())
-                .or_insert_with(|| SkillLockProvenanceRecord {
-                    source: lock_string(entry.get("source")),
-                    source_url,
-                    source_type: lock_string(entry.get("sourceType")),
-                    reference: lock_string(entry.get("ref").or_else(|| entry.get("reference"))),
-                    content_hash: lock_string(
-                        entry
-                            .get("computedHash")
-                            .or_else(|| entry.get("contentHash"))
-                            .or_else(|| entry.get("hash")),
-                    ),
-                    skill_path: lock_string(entry.get("skillPath")),
-                    plugin_name: lock_string(
-                        entry.get("plugin").or_else(|| entry.get("pluginName")),
-                    ),
-                    lockfile_path: lockfile.display().to_string(),
-                });
+        if let Some(copies) = copies.as_deref_mut() {
+            if entry.get("installMode").and_then(Value::as_str) == Some("copy") {
+                copies.insert(name.clone());
+            }
         }
+        let source_url = entry
+            .get("sourceUrl")
+            .or_else(|| entry.get("sourceURL"))
+            .and_then(Value::as_str)
+            .map(|value| sanitize_url(value).0);
+        // Only the project lock's `computedHash` is the portable folder hash;
+        // the global `skillFolderHash` is a GitHub tree SHA and is not
+        // comparable offline, so it is not reported as a content hash.
+        let content_hash = if scope == "project" {
+            lock_string(
+                entry
+                    .get("computedHash")
+                    .or_else(|| entry.get("contentHash"))
+                    .or_else(|| entry.get("hash")),
+            )
+        } else {
+            None
+        };
+        entries
+            .entry(name.clone())
+            .or_insert_with(|| SkillLockProvenanceRecord {
+                source: lock_string(entry.get("source")),
+                source_url,
+                source_type: lock_string(entry.get("sourceType")),
+                reference: lock_string(entry.get("ref").or_else(|| entry.get("reference"))),
+                content_hash,
+                skill_path: lock_string(entry.get("skillPath")),
+                plugin_name: lock_string(entry.get("plugin").or_else(|| entry.get("pluginName"))),
+                lockfile_path: lockfile.display().to_string(),
+                commit: lock_string(entry.get("commit")),
+                lock_scope: Some(scope.into()),
+                lock_version: version,
+                hash_status: None,
+            });
     }
-    entries
 }
 
 fn lock_string(value: Option<&Value>) -> Option<String> {

@@ -253,7 +253,11 @@
         "contentHash": { "type": ["string", "null"] },
         "skillPath": { "type": ["string", "null"] },
         "pluginName": { "type": ["string", "null"] },
-        "lockfilePath": { "type": "string", "minLength": 1 }
+        "lockfilePath": { "type": "string", "minLength": 1 },
+        "commit": { "type": ["string", "null"] },
+        "lockScope": { "enum": ["global", "project", null] },
+        "lockVersion": { "type": ["integer", "null"], "minimum": 0 },
+        "hashStatus": { "enum": ["match", "modified", "unknown", null] }
       }
     }
   }

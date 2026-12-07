@@ -430,6 +430,21 @@ fn skill_control(
         }
         _ => {}
     }
+    if control.installer.as_deref() == Some("skills") {
+        let global = skill
+            .lockfile_provenance
+            .as_ref()
+            .and_then(|lock| lock.lock_scope.as_deref())
+            == Some("global");
+        let removal = format!(
+            "Remove with `npx skills remove {}{name}`",
+            if global { "-g " } else { "" }
+        );
+        control.how = Some(match control.how.take() {
+            Some(how) => format!("{how}. {removal}"),
+            None => removal,
+        });
+    }
     if control.can_remove == "via-owner" {
         let owner = control
             .installer

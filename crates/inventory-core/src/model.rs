@@ -190,6 +190,26 @@ pub struct SkillLockProvenanceRecord {
     pub plugin_name: Option<String>,
     #[serde(rename = "lockfilePath")]
     pub lockfile_path: String,
+    /// Git commit recorded by the `skills` CLI, when the source is Git.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// `global` for `~/.agents/.skill-lock.json`, `project` for `skills-lock.json`.
+    #[serde(rename = "lockScope", default, skip_serializing_if = "Option::is_none")]
+    pub lock_scope: Option<String>,
+    #[serde(
+        rename = "lockVersion",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub lock_version: Option<u64>,
+    /// Offline comparison of the on-disk folder with the lock `computedHash`:
+    /// `match`, `modified`, or `unknown` (no portable hash to compare).
+    #[serde(
+        rename = "hashStatus",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub hash_status: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

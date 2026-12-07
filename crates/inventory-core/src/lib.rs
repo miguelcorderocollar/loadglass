@@ -10,6 +10,7 @@ mod model;
 mod parser;
 mod registry;
 mod scanner;
+mod skillhash;
 mod util;
 
 pub use discovery::discover_sources;
@@ -1186,6 +1187,103 @@ mod tests {
         assert!(!remote.is_installed);
         assert_eq!(remote.control.unwrap().state, "inactive");
 
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn skills_cli_locks_mark_provenance_and_detect_edits() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-locks-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let home = root.join("home");
+        let workspace = root.join("workspace");
+        let skill = |base: &Path, dir: &str, name: &str| {
+            let path = base.join(dir);
+            create_dir_all(&path).unwrap();
+            write(
+                path.join("SKILL.md"),
+                format!("---\nname: {name}\ndescription: {name} skill\n---\n"),
+            )
+            .unwrap();
+            path
+        };
+        // Global: installed by `npx skills add -g` into ~/.agents/skills and
+        // linked into Claude; a same-named hand-made Codex skill is not.
+        let global = skill(&home, ".agents/skills/from-cli", "from-cli");
+        create_dir_all(home.join(".claude/skills")).unwrap();
+        std::os::unix::fs::symlink(&global, home.join(".claude/skills/from-cli")).unwrap();
+        skill(&home, ".codex/skills/hand-made", "hand-made");
+        write(
+            home.join(".agents/.skill-lock.json"),
+            r#"{"version":3,"skills":{
+              "from-cli":{"source":"acme/skills","sourceType":"github","sourceUrl":"https://github.com/acme/skills.git","ref":"main","commit":"0123456789abcdef","skillPath":"skills/from-cli/SKILL.md","skillFolderHash":"deadbeef","installedAt":"x","updatedAt":"x"},
+              "hand-made":{"source":"acme/other","sourceType":"github","sourceUrl":"https://github.com/acme/other.git","skillFolderHash":"x","installedAt":"x","updatedAt":"x"}}}"#,
+        )
+        .unwrap();
+        // Project lock v2: one untouched skill, one edited after install.
+        let clean = skill(&workspace, ".agents/skills/clean", "clean");
+        skill(&workspace, ".agents/skills/edited", "edited");
+        let clean_hash = crate::skillhash::compute_skill_folder_hash(&clean).unwrap();
+        write(
+            workspace.join("skills-lock.json"),
+            format!(
+                r#"{{"version":2,"skills":{{"clean":{{"source":"acme/skills","sourceType":"github","computedHash":"{clean_hash}"}},"edited":{{"source":"acme/skills","sourceType":"github","computedHash":"{}"}}}}}}"#,
+                "0".repeat(64)
+            ),
+        )
+        .unwrap();
+        // A broken lock in another workspace folder yields a diagnostic.
+        skill(&workspace, ".claude/skills/broken-lock", "broken-lock");
+        write(workspace.join(".claude/skills-lock.json"), "{ not json").unwrap();
+
+        let mut options = ScanOptions::new(context(&root));
+        options.workspaces = vec![workspace.clone()];
+        let snapshot = scan(options).unwrap();
+        let find = |name: &str, client: &str| {
+            snapshot
+                .skills
+                .iter()
+                .find(|s| s.name == name && s.primary_client == client)
+                .unwrap_or_else(|| panic!("missing {name} for {client}"))
+        };
+
+        for client in ["shared", "claude"] {
+            let record = find("from-cli", client);
+            let lock = record.lockfile_provenance.as_ref().expect("global lock");
+            assert_eq!(lock.lock_scope.as_deref(), Some("global"));
+            assert_eq!(lock.lock_version, Some(3));
+            assert_eq!(lock.commit.as_deref(), Some("0123456789abcdef"));
+            assert_eq!(lock.content_hash, None, "tree SHA is not a content hash");
+            let control = record.control.as_ref().unwrap();
+            assert_eq!(control.installed_by, "skills-cli");
+            assert!(
+                control
+                    .how
+                    .as_deref()
+                    .unwrap()
+                    .contains("npx skills remove -g from-cli")
+            );
+        }
+        assert!(find("hand-made", "codex").lockfile_provenance.is_none());
+
+        let clean = find("clean", "shared").lockfile_provenance.clone().unwrap();
+        assert_eq!(clean.lock_scope.as_deref(), Some("project"));
+        assert_eq!(clean.hash_status.as_deref(), Some("match"));
+        let edited = find("edited", "shared")
+            .lockfile_provenance
+            .clone()
+            .unwrap();
+        assert_eq!(edited.hash_status.as_deref(), Some("modified"));
+
+        assert!(
+            snapshot
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "skills.lock.invalid")
+        );
+        assert!(find("broken-lock", "claude").lockfile_provenance.is_none());
         let _ = fs::remove_dir_all(root);
     }
 

@@ -563,6 +563,23 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
             if let Some(reference) = &lock.reference {
                 field(&style, "Ref", reference);
             }
+            if let Some(commit) = &lock.commit {
+                field(
+                    &style,
+                    "Commit",
+                    &commit.chars().take(12).collect::<String>(),
+                );
+            }
+            let lock_label = match lock.lock_scope.as_deref() {
+                Some("global") => "skills CLI global lock",
+                _ => "skills-lock.json",
+            };
+            let hash_note = match lock.hash_status.as_deref() {
+                Some("match") => " · files match the lock",
+                Some("modified") => " · files were edited since install",
+                _ => "",
+            };
+            field(&style, "Lock", &format!("{lock_label}{hash_note}"));
         }
         field(&style, "File", &first.canonical_path);
         if group.mounts.len() > 1 || first.canonical_path != first.path {
@@ -755,6 +772,25 @@ pub(crate) fn run_doctor(args: DoctorArgs) -> Result<(), String> {
             Some(format!(
                 "Run `skills-mcp-visualizer show {name}` to compare locations"
             )),
+        ));
+    }
+    // Lock-tracked skills whose files no longer match the portable hash in
+    // `skills-lock.json`: a `skills update` would overwrite local edits.
+    let mut edited: BTreeSet<&str> = BTreeSet::new();
+    for skill in &snapshot.skills {
+        if skill
+            .lockfile_provenance
+            .as_ref()
+            .is_some_and(|lock| lock.hash_status.as_deref() == Some("modified"))
+        {
+            edited.insert(skill.name.as_str());
+        }
+    }
+    for name in edited {
+        findings.push((
+            "info".into(),
+            format!("Skill `{name}` was edited after the skills CLI installed it"),
+            Some("Updating it with `npx skills update` would overwrite those edits".into()),
         ));
     }
     let stale: Vec<_> = snapshot

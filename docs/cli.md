@@ -218,6 +218,29 @@ The process exits 0 for a complete snapshot, 3 when recoverable diagnostics
 make the snapshot partial, and 4 when cancelled or timed out. A cancelled scan
 never replaces an existing output file.
 
+### skills CLI lockfile provenance
+
+Skills installed with the [`skills`](https://github.com/vercel-labs/skills) CLI
+carry `lockfileProvenance` and `control.installedBy = "skills-cli"`:
+
+- **Global lock** — `$XDG_STATE_HOME/skills/.skill-lock.json`, else
+  `~/.agents/.skill-lock.json` (v3). It applies only to global skills whose real
+  path is under `~/.agents/skills` (or entries with `installMode: "copy"`), so a
+  hand-made skill that happens to share a name is not attributed to the CLI.
+  `lockScope` is `global`; `source`, `sourceURL` (redacted), `reference`,
+  `commit`, and `skillPath` are copied. The global `skillFolderHash` is a GitHub
+  tree SHA and is intentionally not reported as `contentHash`.
+- **Project lock** — `skills-lock.json` next to, or up to two levels above, a
+  skills root (v1 and v2). `lockScope` is `project`. For v2, the scanner
+  recomputes the portable folder hash offline (same algorithm as the `skills`
+  CLI) and sets `hashStatus` to `match`, `modified` (files edited since
+  install; `doctor` reports a note), or `unknown`.
+- Malformed locks produce a `skills.lock.invalid` diagnostic; the skills are
+  still listed. No network is used — "update available" is M3 work.
+
+`show <name>` prints the source, ref, commit, and lock status;
+`control.how` reads, for example, ``Remove with `npx skills remove -g name` ``.
+
 ## Surface call contract
 
 The first call for every frontend should be a single `scan --format json`
