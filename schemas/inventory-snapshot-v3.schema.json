@@ -107,7 +107,8 @@
         "identity": { "$ref": "#/$defs/identity" },
         "sourceHint": { "type": ["string", "null"] },
         "lockfileProvenance": { "$ref": "#/$defs/skillLockProvenance" },
-        "control": { "$ref": "#/$defs/control" }
+        "control": { "$ref": "#/$defs/control" },
+        "group": { "$ref": "#/$defs/skillGroup" }
       }
     },
     "mcp": {
@@ -239,6 +240,17 @@
         "how": { "type": ["string", "null"] },
         "configPath": { "type": ["string", "null"] },
         "pluginId": { "type": ["string", "null"] }
+      }
+    },
+    "skillGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "mountCount", "copyCount", "drift"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "mountCount": { "type": "integer", "minimum": 1 },
+        "copyCount": { "type": "integer", "minimum": 1 },
+        "drift": { "enum": ["none", "content", "version"] }
       }
     },
     "skillLockProvenance": {

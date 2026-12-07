@@ -6,6 +6,7 @@
 
 mod control;
 mod discovery;
+mod groups;
 mod model;
 mod parser;
 mod registry;
@@ -17,8 +18,8 @@ pub use discovery::discover_sources;
 pub use model::{
     ControlRecord, Diagnostic, HostContext, IdentityRecord, InventorySnapshot, MarketplaceRecord,
     McpRecord, PRODUCER_NAME, PluginRecord, Producer, ProgressEvent, SCHEMA_VERSION, ScanError,
-    ScanLimits, ScanMetadata, ScanOptions, SkillLockProvenanceRecord, SkillRecord, SourceKind,
-    SourceRecord, SourceSpec,
+    ScanLimits, ScanMetadata, ScanOptions, SkillGroupRecord, SkillLockProvenanceRecord,
+    SkillRecord, SourceKind, SourceRecord, SourceSpec,
 };
 pub use scanner::scan;
 

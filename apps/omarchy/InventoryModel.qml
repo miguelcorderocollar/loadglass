@@ -335,6 +335,8 @@ QtObject {
       childSkills: 0,
       childMcps: 0,
       duplicateKind: "",
+      copyCount: record.group ? Number(record.group.copyCount || 1) : 1,
+      drift: record.group ? String(record.group.drift || "none") : "none",
       duplicateLocationCount: 0,
       locations: [],
       locationsText: ""

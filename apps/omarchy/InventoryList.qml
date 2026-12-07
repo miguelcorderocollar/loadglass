@@ -103,7 +103,9 @@ Item {
     if (record.state === "disabled") return "disabled"
     if (record.state === "inactive") return "inactive"
     if (record.hasSecretRisk) return "secret"
+    if (record.copyCount > 1 && record.drift !== "none") return record.copyCount + " copies ≠"
     if (record.duplicateLocationCount > 1) return "×" + record.duplicateLocationCount
+    if (record.copyCount > 1) return record.copyCount + " copies"
     return ""
   }
 
@@ -248,6 +250,7 @@ Item {
           textFormat: Text.PlainText
           text: row.badgeText
           color: row.badgeText === "disabled" || row.badgeText === "secret" || row.badgeText === "warning"
+            || row.badgeText.indexOf("≠") !== -1
             ? Color.flatColor("yellow", "#d6b25e")
             : row.badgeText === "error" ? Color.urgent : inventoryList.foreground
           opacity: row.badgeText.charAt(0) === "×" || row.badgeText === "inactive" ? 0.55 : 1

@@ -218,6 +218,22 @@ The process exits 0 for a complete snapshot, 3 when recoverable diagnostics
 make the snapshot partial, and 4 when cancelled or timed out. A cancelled scan
 never replaces an existing output file.
 
+### Mounts, copies, and drift
+
+Every skill carries a `group` summary for all skills that share its name
+(case-insensitive):
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Stable across scans for the name |
+| `mountCount` | Paths, including symlinks, that reach this record's real file |
+| `copyCount` | Distinct real files with this name that a client loads (inactive caches excluded) |
+| `drift` | `version` when declared versions differ, `content` when files differ, else `none` |
+
+`ls` prints `×N` for mounts and `N copies (differ)` for diverged copies; `show`
+lists the other copies with the verdict. The plugin shows the same as a
+`N copies ≠` badge and a "Copies" line in the inspector.
+
 ### skills CLI lockfile provenance
 
 Skills installed with the [`skills`](https://github.com/vercel-labs/skills) CLI

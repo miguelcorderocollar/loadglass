@@ -290,6 +290,14 @@ fn ls_skills(
             if group.mounts.len() > 1 {
                 extra.push_str(&format!(" ×{}", group.mounts.len()));
             }
+            if let Some(copies) = group.records[0].group.as_ref() {
+                if copies.copy_count > 1 {
+                    extra.push_str(&format!(" {} copies", copies.copy_count));
+                    if copies.drift != "none" {
+                        extra.push_str(" (differ)");
+                    }
+                }
+            }
             let used = 4 + name_width + client_width + extra.chars().count() + 2;
             let summary = truncate(group.summary, total.saturating_sub(used).max(10));
             out!(
@@ -308,7 +316,7 @@ fn ls_skills(
     }
     out!(
         "{}",
-        style.dim("● active  ○ disabled  ◌ inactive  ×N reachable through N paths")
+        style.dim("● active  ○ disabled  ◌ inactive  ×N reachable through N paths  N copies = separate files with this name")
     );
     Ok(())
 }
@@ -586,6 +594,27 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
             out!("  {}", style.dim("Reachable through:"));
             for mount in &group.mounts {
                 out!("    {mount}");
+            }
+        }
+        if let Some(copies) = first.group.as_ref().filter(|g| g.copy_count > 1) {
+            let others: BTreeSet<&str> = snapshot
+                .skills
+                .iter()
+                .filter(|s| {
+                    s.group.as_ref().is_some_and(|g| g.id == copies.id)
+                        && s.canonical_path != first.canonical_path
+                        && s.control.as_ref().is_none_or(|c| c.state != "inactive")
+                })
+                .map(|s| s.canonical_path.as_str())
+                .collect();
+            let verdict = match copies.drift.as_str() {
+                "version" => "declared versions differ",
+                "content" => "contents differ",
+                _ => "identical",
+            };
+            out!("  {}", style.dim(&format!("Other copies ({verdict}):")));
+            for other in others {
+                out!("    {other}");
             }
         }
         out!();

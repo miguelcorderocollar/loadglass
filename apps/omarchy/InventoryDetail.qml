@@ -347,6 +347,15 @@ Item {
           value: detail.record ? detail.record.lockSource : ""
         }
         Field {
+          label: "Copies"
+          value: detail.record && detail.record.copyCount > 1
+            ? detail.record.copyCount + " separate files share this name — "
+              + (detail.record.drift === "version" ? "declared versions differ"
+                : detail.record.drift === "content" ? "their contents differ" : "identical")
+            : ""
+          valueColor: detail.record && detail.record.drift !== "none" ? detail.warnColor : detail.foreground
+        }
+        Field {
           label: "Contains"
           value: detail.record && detail.record.kind === "plugin"
             ? [detail.record.childSkills + (detail.record.childSkills === 1 ? " skill" : " skills"),

@@ -122,6 +122,9 @@ pub struct SkillRecord {
     pub lockfile_provenance: Option<SkillLockProvenanceRecord>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub control: Option<ControlRecord>,
+    /// Mount, copy, and drift summary for skills sharing this name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<SkillGroupRecord>,
 }
 
 /// Identity evidence is separate from the path that happened to be scanned.
@@ -172,6 +175,20 @@ pub struct ControlRecord {
     /// The owning plugin record for bundled skills and MCP servers.
     #[serde(rename = "pluginId", skip_serializing_if = "Option::is_none")]
     pub plugin_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SkillGroupRecord {
+    /// Stable across scans for the same (case-insensitive) skill name.
+    pub id: String,
+    /// Paths, including symlinks, that reach this record's real file.
+    #[serde(rename = "mountCount")]
+    pub mount_count: usize,
+    /// Distinct loaded files that share this skill name.
+    #[serde(rename = "copyCount")]
+    pub copy_count: usize,
+    /// `none`, `content`, or `version`, across loaded copies.
+    pub drift: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -107,6 +107,7 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
         }
     }
     crate::control::apply(&mut walk);
+    crate::groups::apply(&mut walk.skills);
     sort_snapshot(&mut walk);
     let status = if !walk.diagnostics.is_empty() {
         "partial"
@@ -306,6 +307,7 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
                 &canonical,
             ),
             control: None,
+            group: None,
         });
     }
 }
