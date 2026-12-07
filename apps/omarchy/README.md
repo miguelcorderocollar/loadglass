@@ -8,11 +8,14 @@ owned by the CLI.
 The plugin is intentionally read-only: scan, progress, search, type, evidence,
 client, scope, and origin filtering, plus redacted source details. It does not execute
 discovered MCP commands, contact MCP endpoints, mutate configs, or send
-notifications. The default presentation is an anchored `KeyboardPanel` that
-uses Omarchy's themed popup surface, like the other bar plugins. The manifest
-also exposes a centered, resizable `FloatingWindow` for users who prefer a
-desktop window. Both modes share the same browse, search, facet, keyboard, and
-pointer behavior.
+notifications. The default presentation is a real desktop window: a themed
+`FloatingWindow` titled "Skills & MCP Visualizer" that Hyprland floats and
+centers through a session-only window rule. It is resizable and closes like
+any other window (`Super+W`, Esc, or the bar icon). Set `presentation` to
+`popup` for the anchored `KeyboardPanel` under the bar icon instead. Both modes
+share the same browse, search, facet, keyboard, and pointer behavior. The bar
+icon is a Nerd Font glyph (`md-book_open_page_variant`), like the built-in
+widgets, and turns into a spinner while a scan runs.
 
 A keep-loaded `Service.qml` owns the process, schedule, snapshot cache, and
 notification baseline. The panel and optional bar widget consume that shared

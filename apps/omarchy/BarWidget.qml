@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import qs.Commons
 import qs.Ui
 
@@ -62,32 +61,11 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
-    iconComponent: Component {
-      Item {
-        anchors.fill: parent
-
-        Image {
-          id: iconSource
-          anchors.fill: parent
-          source: Qt.resolvedUrl("assets/skills-mcp-visualizer.svg")
-          fillMode: Image.PreserveAspectFit
-          sourceSize.width: Math.round(width * Screen.devicePixelRatio)
-          sourceSize.height: Math.round(height * Screen.devicePixelRatio)
-          visible: false
-          layer.enabled: true
-        }
-
-        MultiEffect {
-          anchors.fill: iconSource
-          source: iconSource
-          colorization: 1.0
-          colorizationColor: root.bar ? root.bar.foreground : Color.foreground
-        }
-      }
-    }
-    text: panelLoader.item ? panelLoader.item.label : "AI —"
+    // Bar icons are Nerd Font glyphs (md-book_open_page_variant), like the
+    // built-in widgets, so they follow the bar font, color, and optical sizing.
+    // While a scan runs the glyph becomes a braille spinner.
+    text: panelLoader.item && panelLoader.item.scanning ? panelLoader.item.spinner : "\u{F05DA}"
     tooltipText: panelLoader.item ? panelLoader.item.tooltip : "Skills & MCP Visualizer"
-    slotSize: Style.bar.statusSlot
 
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.LeftButton) root.toggle()

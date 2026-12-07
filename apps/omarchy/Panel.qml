@@ -33,7 +33,7 @@ Panel {
   readonly property string actionSpinner: pathActions.spinner
 
   readonly property string presentation: {
-    var configured = String(configuredSetting("presentation", "popup") || "popup").toLowerCase()
+    var configured = String(configuredSetting("presentation", "window") || "window").toLowerCase()
     return configured === "popup" ? "popup" : "window"
   }
   readonly property int windowWidth: Math.max(720, Math.min(1600,
