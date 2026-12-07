@@ -5,9 +5,9 @@
       "kind": "mcp",
       "name": "gemini-excluded",
       "path": "~/.gemini/settings.json",
-      "reason": "effective",
+      "reason": "disabled in ~/.gemini/settings.json",
       "scope": "global",
-      "status": "effective"
+      "status": "disabled"
     },
     {
       "id": "mcp-#2",
@@ -184,47 +184,13 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
-          "configPath": "<FIXTURE>/home/.gemini/settings.json",
-          "installedBy": "user",
-          "state": "active"
-        },
-        "endpoint": "x",
-        "environmentKeys": [],
-        "fingerprint": "mcp-fingerprint-#11",
-        "hasSecretRisk": false,
-        "headerKeys": [],
-        "id": "mcp-#1",
-        "identity": {
-          "compatibleClients": [
-            "gemini-cli"
-          ],
-          "discoveredBy": [
-            "gemini-cli"
-          ],
-          "nativeClient": "gemini-cli",
-          "runtimeAvailability": "unobserved"
-        },
-        "name": "gemini-excluded",
-        "origin": "native",
-        "path": "<FIXTURE>/home/.gemini/settings.json",
-        "queryKeys": [],
-        "scope": "global",
-        "sourcePrecedence": 100,
-        "status": "configured",
-        "transport": "stdio"
-      },
-      {
-        "client": "gemini-cli",
-        "control": {
-          "canDisable": "unknown",
-          "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.gemini/settings.json",
           "installedBy": "user",
           "state": "active"
         },
         "endpoint": "workspace-server",
         "environmentKeys": [],
-        "fingerprint": "mcp-fingerprint-#12",
+        "fingerprint": "mcp-fingerprint-#11",
         "hasSecretRisk": false,
         "headerKeys": [],
         "id": "mcp-#6",
@@ -256,14 +222,14 @@
           "how": "Comes with the gemini-demo plugin; disable or uninstall that plugin",
           "installedBy": "plugin",
           "installer": "gemini-demo",
-          "pluginId": "plugin-#13",
+          "pluginId": "plugin-#12",
           "state": "active"
         },
         "endpoint": "node",
         "environmentKeys": [
           "API_TOKEN"
         ],
-        "fingerprint": "mcp-fingerprint-#14",
+        "fingerprint": "mcp-fingerprint-#13",
         "hasSecretRisk": true,
         "headerKeys": [],
         "id": "mcp-#2",
@@ -285,6 +251,42 @@
         "sourcePrecedence": 100,
         "status": "configured",
         "transport": "stdio"
+      },
+      {
+        "client": "gemini-cli",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.gemini/settings.json",
+          "enabled": false,
+          "how": "Remove \"gemini-excluded\" from mcp.excluded in settings.json",
+          "installedBy": "user",
+          "state": "disabled"
+        },
+        "endpoint": "x",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#14",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "gemini-cli"
+          ],
+          "discoveredBy": [
+            "gemini-cli"
+          ],
+          "nativeClient": "gemini-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "gemini-excluded",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.gemini/settings.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
       }
     ],
     "plugins": [
@@ -300,7 +302,7 @@
           "state": "installed"
         },
         "fingerprint": "plugin-fingerprint-#15",
-        "id": "plugin-#13",
+        "id": "plugin-#12",
         "isInstalled": true,
         "manifestPath": "<FIXTURE>/home/.gemini/extensions/gemini-demo/gemini-extension.json",
         "name": "gemini-demo",

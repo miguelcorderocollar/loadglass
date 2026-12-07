@@ -159,7 +159,7 @@
         "scope": "global",
         "sourcePrecedence": 100,
         "status": "configured",
-        "transport": "http"
+        "transport": "sse"
       },
       {
         "client": "qwen-code",

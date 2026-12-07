@@ -124,7 +124,19 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
         }
     }
 
+    // Two registry entries can resolve to one location (OpenCode's XDG and
+    // ~/.config entries when XDG_CONFIG_HOME is unset); scan it once, keeping
+    // the first entry in registry order.
+    let mut seen = std::collections::HashSet::new();
     out.into_iter()
+        .filter(|source| {
+            seen.insert((
+                source.client.clone(),
+                source.scope.clone(),
+                source.kind,
+                source.path.clone(),
+            ))
+        })
         .filter(|source| source_is_observable(&source.path))
         .filter(|source| {
             options

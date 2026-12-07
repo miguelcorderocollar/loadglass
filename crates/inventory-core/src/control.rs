@@ -7,7 +7,7 @@
 //! client, edits configuration, or infers enabled state without evidence.
 
 use crate::model::{ControlRecord, McpRecord, PluginRecord, SkillRecord, WalkContext};
-use crate::util::{absolutize, env_path, xdg_config};
+use crate::util::{absolutize, env_path, workspace_roots, xdg_config};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -32,6 +32,13 @@ struct ClientState {
     codex_plugins: BTreeMap<String, bool>,
     codex_skill_names: BTreeMap<String, bool>,
     codex_skill_paths: BTreeMap<PathBuf, bool>,
+    /// Project `.mcp.json` servers Claude Code is told not to load
+    /// (`disabledMcpjsonServers`), with the settings file that says so.
+    claude_mcpjson_disabled: BTreeMap<String, PathBuf>,
+    /// Gemini CLI servers removed by `mcp.excluded`, or left out of a
+    /// non-empty `mcp.allowed` list, with the settings file.
+    gemini_excluded: BTreeMap<String, PathBuf>,
+    gemini_allowed: Option<(BTreeSet<String>, PathBuf)>,
     opencode_config: Option<PathBuf>,
     opencode_skill_rules: Vec<(String, String)>,
     distro_roots: Vec<(PathBuf, &'static str)>,
@@ -113,6 +120,62 @@ fn load_state(walk: &WalkContext) -> ClientState {
             {
                 state.claude_denied_skills.insert(name.trim().to_owned());
             }
+        }
+    }
+
+    // Claude Code: user, then project settings; Gemini CLI: user, then
+    // workspace settings (later files add to the lists).
+    let workspaces: Vec<PathBuf> = workspace_roots(&walk.options)
+        .iter()
+        .map(|root| absolutize(root, &c.cwd))
+        .collect();
+    let mut claude_settings_files: Vec<PathBuf> = ["settings.json", "settings.local.json"]
+        .iter()
+        .map(|name| state.claude_dir.join(name))
+        .collect();
+    let gemini_home = env_path(c, "GEMINI_CLI_HOME").unwrap_or_else(|| c.home.clone());
+    let mut gemini_settings_files = vec![gemini_home.join(".gemini/settings.json")];
+    for root in &workspaces {
+        for name in ["settings.json", "settings.local.json"] {
+            claude_settings_files.push(root.join(".claude").join(name));
+        }
+        gemini_settings_files.push(root.join(".gemini/settings.json"));
+    }
+    for file in claude_settings_files {
+        let Some(settings) = read_json(&file) else {
+            continue;
+        };
+        let names = settings
+            .get("disabledMcpjsonServers")
+            .and_then(Value::as_array);
+        for name in names.into_iter().flatten().filter_map(Value::as_str) {
+            state
+                .claude_mcpjson_disabled
+                .insert(name.to_owned(), file.clone());
+        }
+    }
+    for file in gemini_settings_files {
+        let Some(settings) = read_json(&file) else {
+            continue;
+        };
+        let Some(mcp) = settings.get("mcp") else {
+            continue;
+        };
+        let list = |key: &str| -> Vec<String> {
+            mcp.get(key)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        };
+        for name in list("excluded") {
+            state.gemini_excluded.insert(name, file.clone());
+        }
+        let allowed = list("allowed");
+        if !allowed.is_empty() {
+            state.gemini_allowed = Some((allowed.into_iter().collect(), file.clone()));
         }
     }
 
@@ -549,7 +612,53 @@ fn mcp_control(state: &ClientState, plugins: &[PluginRecord], mcp: &McpRecord) -
     }
     .into();
     control.how = how;
-    let _ = state;
+    // Settings that switch a configured server off without editing it.
+    let short = |path: &Path| {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("settings")
+            .to_owned()
+    };
+    let switched_off = match mcp.client.as_str() {
+        "claude" if file == ".mcp.json" => state.claude_mcpjson_disabled.get(name).map(|path| {
+            (
+                path,
+                format!(
+                    "Remove \"{name}\" from disabledMcpjsonServers in {}",
+                    short(path)
+                ),
+            )
+        }),
+        "gemini-cli" => state
+            .gemini_excluded
+            .get(name)
+            .map(|path| {
+                (
+                    path,
+                    format!("Remove \"{name}\" from mcp.excluded in {}", short(path)),
+                )
+            })
+            .or_else(|| {
+                state
+                    .gemini_allowed
+                    .as_ref()
+                    .filter(|(allowed, _)| !allowed.contains(name))
+                    .map(|(_, path)| {
+                        (
+                            path,
+                            format!("Add \"{name}\" to mcp.allowed in {}", short(path)),
+                        )
+                    })
+            }),
+        _ => None,
+    };
+    if let Some((path, how)) = switched_off {
+        control.state = "disabled".into();
+        control.enabled = Some(false);
+        control.can_disable = "yes".into();
+        control.config_path = Some(path.display().to_string());
+        control.how = Some(how);
+    }
     control
 }
 

@@ -50,9 +50,9 @@
       "kind": "mcp",
       "name": "claude-workspace-off",
       "path": "workspace/.mcp.json",
-      "reason": "effective",
+      "reason": "disabled in ~/.claude/settings.json",
       "scope": "workspace",
-      "status": "effective"
+      "status": "disabled"
     }
   ],
   "lsForSkills": [
@@ -274,10 +274,11 @@
         "control": {
           "canDisable": "yes",
           "canRemove": "yes",
-          "configPath": "<FIXTURE>/workspace/.mcp.json",
-          "how": "Toggle it in Claude Code with `/mcp`, or remove \"claude-workspace-off\" from .mcp.json",
+          "configPath": "<FIXTURE>/home/.claude/settings.json",
+          "enabled": false,
+          "how": "Remove \"claude-workspace-off\" from disabledMcpjsonServers in settings.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "disabled"
         },
         "endpoint": "x",
         "environmentKeys": [],

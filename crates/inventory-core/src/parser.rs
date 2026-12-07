@@ -699,11 +699,14 @@ pub(crate) fn mcp_details(client: &str, toml: bool, value: &Value) -> McpDetails
                             "Add \"type\": \"http\" (or \"sse\") next to `url`",
                         );
                     }
-                    // Gemini CLI: `url` is an SSE endpoint and `httpUrl` is
-                    // Streamable HTTP
-                    // (https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md).
+                    // Gemini CLI and its fork Qwen Code: `url` is an SSE
+                    // endpoint and `httpUrl` is Streamable HTTP
+                    // (https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md,
+                    // https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/).
                     match url_field {
-                        Some(("url", _)) if client == "gemini-cli" => Some(Transport::Sse),
+                        Some(("url", _)) if client == "gemini-cli" || client == "qwen-code" => {
+                            Some(Transport::Sse)
+                        }
                         _ => Some(Transport::Http),
                     }
                 }
