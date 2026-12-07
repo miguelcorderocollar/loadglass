@@ -554,7 +554,9 @@ pub(crate) fn build_plan(
                 npx(Tool::AddMcp, args),
             ))
         }
-        ManageAction::Link { skill, to } => link::plan(skill, to, registry, scanned()?),
+        ManageAction::Link { skill, to, from } => {
+            link::plan(skill, to, from.as_deref(), registry, scanned()?)
+        }
     }
 }
 

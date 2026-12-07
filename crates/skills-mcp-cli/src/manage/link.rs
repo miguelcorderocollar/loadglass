@@ -23,6 +23,7 @@ pub(crate) struct LinkPlan {
 pub(super) fn plan(
     skill: &str,
     to: &str,
+    from: Option<&str>,
     registry: &Registry,
     snapshot: &InventorySnapshot,
 ) -> Result<Plan, String> {
@@ -35,6 +36,7 @@ pub(super) fn plan(
     };
     let folders: BTreeSet<PathBuf> = skills_named(snapshot, skill)
         .into_iter()
+        .filter(|r| from.is_none_or(|from| r.primary_client == from))
         .filter_map(|r| Path::new(&r.canonical_path).parent().map(Path::to_path_buf))
         .collect();
     let source = match folders.len() {
@@ -45,11 +47,16 @@ pub(super) fn plan(
         }
         1 => folders.into_iter().next().expect("one folder"),
         _ => {
-            let list: Vec<_> = folders.iter().map(|p| p.display().to_string()).collect();
+            let candidates: Vec<String> = skills_named(snapshot, skill)
+                .into_iter()
+                .map(|r| r.primary_client.clone())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect();
             return Err(format!(
-                "`{skill}` exists in {} different folders ({}); link one by hand to choose",
-                list.len(),
-                list.join(", ")
+                "`{skill}` exists in {} different folders; choose one with --from {}",
+                folders.len(),
+                candidates.join(" | ")
             ));
         }
     };

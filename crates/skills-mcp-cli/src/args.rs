@@ -366,6 +366,10 @@ pub(crate) enum ManageAction {
         /// Target client id from the registry (for example `claude`, `codex`).
         #[arg(long, value_name = "CLIENT")]
         to: String,
+        /// When copies with different content exist, link the one found
+        /// under this client (`shared` for `~/.agents/skills`).
+        #[arg(long, value_name = "CLIENT")]
+        from: Option<String>,
     },
 }
 
