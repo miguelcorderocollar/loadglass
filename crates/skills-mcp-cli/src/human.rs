@@ -327,7 +327,20 @@ fn ls_effective(
         }
         out!();
     }
+    if wanted == "skill" {
+        out!("{}", always_on_total(&rows, client));
+    }
     Ok(())
+}
+
+/// Sum of the estimated always-on context of the skills a client loads.
+fn always_on_total(rows: &[effective::EffectiveRow], client: &str) -> String {
+    let loaded: Vec<_> = rows.iter().filter(|r| r.status == "effective").collect();
+    let tokens: u64 = loaded.iter().filter_map(|r| r.always_on_tokens).sum();
+    format!(
+        "Always-on context for {client}: ~{tokens} tokens across {} (estimate)",
+        plural(loaded.len(), "skill")
+    )
 }
 
 fn header(style: &Style, title: &str, count: usize) {
@@ -681,6 +694,16 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
         print_control(&style, group.control);
         let first = group.records[0];
         field(&style, "Clients", &client_label(&group.clients));
+        if let Some(cost) = &first.context_cost {
+            field(
+                &style,
+                "Context",
+                &format!(
+                    "~{} tokens always loaded, ~{} when used (estimate)",
+                    cost.always_on_tokens, cost.full_tokens
+                ),
+            );
+        }
         if let Some(version) = &first.version {
             field(&style, "Version", version);
         }
@@ -1047,6 +1070,35 @@ mod tests {
         assert_eq!(group_of(Some(&control("harness", "active"))), "harness");
         assert_eq!(group_of(Some(&control("distro", "active"))), "distro");
         assert_eq!(group_of(None), "unknown");
+    }
+
+    #[test]
+    fn always_on_total_sums_only_effective_skills() {
+        let row = |status: &'static str, tokens: Option<u64>| effective::EffectiveRow {
+            kind: "skill",
+            name: status.into(),
+            status,
+            reason: String::new(),
+            scope: "global".into(),
+            path: String::new(),
+            id: status.into(),
+            always_on_tokens: tokens,
+        };
+        let rows = [
+            row("effective", Some(30)),
+            row("effective", Some(12)),
+            row("effective", None),
+            row("shadowed", Some(500)),
+            row("disabled", Some(400)),
+        ];
+        assert_eq!(
+            always_on_total(&rows, "claude"),
+            "Always-on context for claude: ~42 tokens across 3 skills (estimate)"
+        );
+        assert_eq!(
+            always_on_total(&rows[..1], "codex"),
+            "Always-on context for codex: ~30 tokens across 1 skill (estimate)"
+        );
     }
 
     #[test]

@@ -2,10 +2,10 @@
 
 use crate::discovery::discover_sources;
 use crate::model::{
-    Diagnostic, IdentityRecord, InventorySnapshot, MarketplaceRecord, McpRecord, PRODUCER_NAME,
-    PluginRecord, Producer, ProgressEvent, SCHEMA_VERSION, ScanError, ScanMetadata, ScanOptions,
-    SkillLockProvenanceRecord, SkillRecord, SourceKind, SourceRecord, SourceSpec, WalkContext,
-    source_kind_name,
+    ContextCostRecord, Diagnostic, IdentityRecord, InventorySnapshot, MarketplaceRecord, McpRecord,
+    PRODUCER_NAME, PluginRecord, Producer, ProgressEvent, SCHEMA_VERSION, ScanError, ScanMetadata,
+    ScanOptions, SkillLockProvenanceRecord, SkillRecord, SourceKind, SourceRecord, SourceSpec,
+    WalkContext, source_kind_name,
 };
 use crate::parser::{
     compatible_clients, first_content_line, mcp_details, parse_frontmatter, parse_json_mcps,
@@ -262,6 +262,8 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
             .cloned()
             .unwrap_or_else(|| first_content_line(&text));
         let version = parsed.get("version").cloned();
+        // Estimated from the text already read; no extra file access.
+        let context_cost = ContextCostRecord::estimate(&name_value, &summary, &text);
         let compatible = compatible_clients(&spec.client);
         let fingerprint = stable_id(
             "skill-fingerprint",
@@ -308,6 +310,7 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
             ),
             control: None,
             group: None,
+            context_cost: Some(context_cost),
         });
     }
 }

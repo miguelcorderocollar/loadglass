@@ -125,6 +125,43 @@ pub struct SkillRecord {
     /// Mount, copy, and drift summary for skills sharing this name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<SkillGroupRecord>,
+    /// Estimated prompt-context cost of this skill. Absent in older snapshots.
+    #[serde(
+        rename = "contextCost",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub context_cost: Option<ContextCostRecord>,
+}
+
+/// A rough, static estimate of how much model context a skill uses. Harnesses
+/// that follow the Agent Skills format keep every skill's `name` and
+/// `description` in context so the model can choose one; the rest of
+/// `SKILL.md` loads only when the skill is used. Counts are characters / 4,
+/// rounded up: not a tokenizer, and bundled resources are not counted.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ContextCostRecord {
+    #[serde(rename = "alwaysOnTokens")]
+    pub always_on_tokens: u64,
+    #[serde(rename = "fullTokens")]
+    pub full_tokens: u64,
+    /// Always `chars/4` today.
+    pub method: String,
+}
+
+impl ContextCostRecord {
+    pub const METHOD: &'static str = "chars/4";
+
+    /// `name` and `description` are the frontmatter values a harness lists;
+    /// `full_text` is the whole `SKILL.md`.
+    pub fn estimate(name: &str, description: &str, full_text: &str) -> Self {
+        let tokens = |chars: usize| (chars as u64).div_ceil(4);
+        Self {
+            always_on_tokens: tokens(name.chars().count() + description.chars().count()),
+            full_tokens: tokens(full_text.chars().count()),
+            method: Self::METHOD.into(),
+        }
+    }
 }
 
 /// Identity evidence is separate from the path that happened to be scanned.
