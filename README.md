@@ -1,13 +1,46 @@
 # Skills MCP Visualizer
 
-A native macOS app for inspecting locally installed AI-client skills and MCP configuration in a single, privacy-conscious inventory.
+See every AI-agent **skill**, **MCP server**, and **plugin** on your machine in
+one place — across Claude Code, Codex, Cursor, OpenCode, GitHub Copilot, VS Code,
+and more — and answer the questions that matter:
 
-The app reads local configuration, plugin manifests/catalogs, and `SKILL.md` metadata. It never executes plugin or MCP code or persists raw secret values. Marketplace catalog refresh is a separate, opt-in read-only action in Settings.
+- Which skills did **I** install, and which come with a plugin, a client, or my distro?
+- Which ones are active, disabled, or just stale cache that nothing loads?
+- Can I turn this off, and exactly where?
+- Is the same skill copied (or drifted) across several clients?
+
+Everything is read-only and local: the scanner reads configuration, plugin
+manifests, lockfiles, and `SKILL.md` metadata, never executes plugin or MCP
+code, never contacts MCP endpoints, and redacts secret values.
+
+## Surfaces
+
+| Surface | Where | Status |
+| --- | --- | --- |
+| CLI (`skills-mcp-visualizer`) | Linux, macOS | Source of truth: `ls`, `show`, `doctor`, `scan`, `query` |
+| Omarchy plugin | [apps/omarchy](apps/omarchy) | Bar widget + panel for Omarchy Quattro |
+| Terminal UI | `crates/skills-mcp-tui` | Ratatui browser on top of the CLI |
+| macOS app | [apps/macos](apps/macos) | Native SwiftUI app on the shared CLI |
+| Raycast | [apps/raycast](apps/raycast) | Parked |
+
+Installing and updating skills is already solved by
+[`npx skills`](https://github.com/vercel-labs/skills) and
+[`npx add-mcp`](https://github.com/neon-solutions/add-mcp); this project
+focuses on seeing and understanding what is installed. See the roadmap in
+[docs/06-roadmap.md](docs/06-roadmap.md).
+
+## Quick start (CLI)
+
+```sh
+cargo run -p skills-mcp-visualizer-cli -- ls
+cargo run -p skills-mcp-visualizer-cli -- show <skill-name>
+cargo run -p skills-mcp-visualizer-cli -- doctor
+```
 
 ## Requirements
 
-- macOS 14 or later
-- Swift 6 toolchain
+- CLI and TUI: Rust 1.85+ (Linux or macOS)
+- macOS app: macOS 14 or later and the Swift 6 toolchain
 
 ## Build and test
 

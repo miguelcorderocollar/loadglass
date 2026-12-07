@@ -2,7 +2,7 @@ use crate::args::ProgressFormat;
 use crate::util::atomic_write;
 use inventory_core::{ControlRecord, InventorySnapshot, ProgressEvent};
 use serde::Serialize;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -15,10 +15,28 @@ pub(crate) fn progress_callback(
                 eprintln!("{line}");
             }
         }
-        ProgressFormat::Human | ProgressFormat::Auto => {
+        ProgressFormat::Human => {
             let path = event.path.as_deref().unwrap_or("");
             let message = event.message.as_deref().unwrap_or("");
             eprintln!("[{}] {} {} {}", event.phase, event.status, path, message);
+        }
+        // Interactive terminals get one animated status line that is cleared
+        // when the scan ends; pipes and files stay clean.
+        ProgressFormat::Auto => {
+            if !io::stderr().is_terminal() {
+                return;
+            }
+            const FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+            let frame = FRAMES[event.completed.unwrap_or(0) % FRAMES.len()];
+            let done = event.phase == "scan" && event.path.is_none();
+            let mut stderr = io::stderr();
+            if done || event.status == "cancelled" {
+                let _ = write!(stderr, "\r\x1b[2K");
+            } else {
+                let step = event.message.as_deref().unwrap_or("");
+                let _ = write!(stderr, "\r\x1b[2K{frame} Scanning sources {step}");
+            }
+            let _ = stderr.flush();
         }
         ProgressFormat::Off => {}
     })

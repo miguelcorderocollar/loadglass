@@ -10,6 +10,30 @@ compatibility with snapshots created before the executable was renamed.
 
 ## Commands
 
+For people, start with the three human commands:
+
+```sh
+skills-mcp-visualizer ls                 # skills grouped by who installed them
+skills-mcp-visualizer ls --owner mine    # only what you installed
+skills-mcp-visualizer ls plugins         # plugins: yours, built in, inactive (--all)
+skills-mcp-visualizer ls mcps            # MCP servers, with disabled state and secret warnings
+skills-mcp-visualizer show <name>        # owner, state, how to disable/remove, every path
+skills-mcp-visualizer doctor             # diagnostics, literal secrets, drifted copies, stale caches
+```
+
+`ls` groups records as **Installed by you** (you, the `skills` CLI, or account
+sync), **From plugins** (collapsed to one line per plugin; `--expand` lists
+them), **Built into clients**, and **From your distro**. Inactive records
+(stale plugin caches, plugins not enabled) are hidden unless `--all` is given.
+Skills that resolve to the same file through several folders appear once with
+a `×N` mount count. `ls`, `show`, and `doctor` accept `--json`, `--input`
+(a saved snapshot), and the scan flags below. `doctor` exits with status 1 when
+it finds errors. On an interactive terminal, scans show one animated status
+line on stderr; in pipes they stay silent unless `--progress human|jsonl` is
+given.
+
+For tools and surfaces:
+
 ```sh
 cargo run -p skills-mcp-visualizer-cli -- scan --format json --output snapshot.json
 cargo run -p skills-mcp-visualizer-cli -- scan --workspace ~/src/project --progress jsonl

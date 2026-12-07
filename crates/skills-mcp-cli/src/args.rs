@@ -20,8 +20,93 @@ pub(crate) enum Command {
     Sources(SourcesArgs),
     /// Filter a saved snapshot, or run a scan and filter its result.
     Query(Box<QueryArgs>),
+    /// List skills, MCP servers, or plugins grouped by who installed them.
+    #[command(alias = "list")]
+    Ls(Box<LsArgs>),
+    /// Show everything known about one skill, MCP server, or plugin.
+    Show(Box<ShowArgs>),
+    /// Report problems: diagnostics, literal secrets, drifted copies, stale caches.
+    Doctor(Box<DoctorArgs>),
     /// Print the versioned snapshot schema.
     Schema,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq, Default)]
+pub(crate) enum LsKind {
+    #[default]
+    Skills,
+    #[value(alias = "mcp")]
+    Mcps,
+    #[value(alias = "plugin")]
+    Plugins,
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct LsArgs {
+    /// What to list.
+    #[arg(value_enum, default_value_t = LsKind::Skills)]
+    pub(crate) kind: LsKind,
+    #[command(flatten)]
+    pub(crate) common: CommonArgs,
+    #[command(flatten)]
+    pub(crate) controls: ScanControls,
+    /// Only show these owner groups: mine, plugins, harness, distro, unknown, inactive.
+    #[arg(long, value_name = "GROUP", value_delimiter = ',')]
+    pub(crate) owner: Vec<String>,
+    /// Include inactive records (stale plugin caches, plugins not enabled).
+    #[arg(long)]
+    pub(crate) all: bool,
+    /// List every plugin-provided skill instead of one line per plugin.
+    #[arg(long)]
+    pub(crate) expand: bool,
+    /// Machine-readable grouped output.
+    #[arg(long)]
+    pub(crate) json: bool,
+    /// Read an existing JSON snapshot instead of scanning. Use `-` for stdin.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) input: Option<PathBuf>,
+    /// Progress stream; `auto` shows a spinner on an interactive terminal.
+    #[arg(long, value_enum, default_value_t = ProgressFormat::Auto)]
+    pub(crate) progress: ProgressFormat,
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct ShowArgs {
+    /// Name or stable ID. Exact matches win; otherwise names containing it.
+    pub(crate) name: String,
+    #[command(flatten)]
+    pub(crate) common: CommonArgs,
+    #[command(flatten)]
+    pub(crate) controls: ScanControls,
+    /// Include inactive records.
+    #[arg(long)]
+    pub(crate) all: bool,
+    /// Machine-readable output with the full v3 records.
+    #[arg(long)]
+    pub(crate) json: bool,
+    /// Read an existing JSON snapshot instead of scanning. Use `-` for stdin.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) input: Option<PathBuf>,
+    /// Progress stream; `auto` shows a spinner on an interactive terminal.
+    #[arg(long, value_enum, default_value_t = ProgressFormat::Auto)]
+    pub(crate) progress: ProgressFormat,
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct DoctorArgs {
+    #[command(flatten)]
+    pub(crate) common: CommonArgs,
+    #[command(flatten)]
+    pub(crate) controls: ScanControls,
+    /// Machine-readable findings.
+    #[arg(long)]
+    pub(crate) json: bool,
+    /// Read an existing JSON snapshot instead of scanning. Use `-` for stdin.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) input: Option<PathBuf>,
+    /// Progress stream; `auto` shows a spinner on an interactive terminal.
+    #[arg(long, value_enum, default_value_t = ProgressFormat::Auto)]
+    pub(crate) progress: ProgressFormat,
 }
 
 #[derive(Debug, Args, Clone)]

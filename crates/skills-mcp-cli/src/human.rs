@@ -1,0 +1,869 @@
+//! Human-oriented commands: `ls`, `show`, and `doctor`.
+//!
+//! These read the same v3 snapshot as every other surface and only change
+//! presentation. Grouping follows the ownership vocabulary shared with the
+//! Omarchy plugin and the TUI: installed by you, from plugins, built into a
+//! client, and from the distribution.
+
+use crate::args::{DoctorArgs, LsArgs, LsKind, ShowArgs};
+use crate::commands::{read_snapshot, scan_for_cli};
+use inventory_core::{ControlRecord, InventorySnapshot, McpRecord, PluginRecord, SkillRecord};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{IsTerminal, Write};
+
+/// `println!` that exits quietly when the reader goes away (`ls | head`).
+macro_rules! out {
+    () => { out!("") };
+    ($($arg:tt)*) => {{
+        let mut stdout = std::io::stdout().lock();
+        if let Err(error) = writeln!(stdout, $($arg)*) {
+            if error.kind() == std::io::ErrorKind::BrokenPipe {
+                std::process::exit(0);
+            }
+        }
+    }};
+}
+
+/// Owner groups in display order. Shared by `ls`, `show`, and `--json`.
+pub(crate) const GROUPS: [(&str, &str); 6] = [
+    ("mine", "Installed by you"),
+    ("plugin", "From plugins"),
+    ("harness", "Built into clients"),
+    ("distro", "From your distro"),
+    ("unknown", "Unknown origin"),
+    ("inactive", "Inactive (stale caches, not enabled)"),
+];
+
+pub(crate) fn group_of(control: Option<&ControlRecord>) -> &'static str {
+    let Some(control) = control else {
+        return "unknown";
+    };
+    if control.state == "inactive" {
+        return "inactive";
+    }
+    match control.installed_by.as_str() {
+        "user" | "skills-cli" | "sync" => "mine",
+        "plugin" => "plugin",
+        "harness" => "harness",
+        "distro" => "distro",
+        _ => "unknown",
+    }
+}
+
+struct Style {
+    color: bool,
+}
+
+impl Style {
+    fn detect() -> Self {
+        let color = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
+        Self { color }
+    }
+    fn paint(&self, code: &str, text: &str) -> String {
+        if self.color {
+            format!("\x1b[{code}m{text}\x1b[0m")
+        } else {
+            text.to_owned()
+        }
+    }
+    fn bold(&self, text: &str) -> String {
+        self.paint("1", text)
+    }
+    fn dim(&self, text: &str) -> String {
+        self.paint("2", text)
+    }
+    fn accent(&self, text: &str) -> String {
+        self.paint("36", text)
+    }
+    fn warn(&self, text: &str) -> String {
+        self.paint("33", text)
+    }
+    fn error(&self, text: &str) -> String {
+        self.paint("31", text)
+    }
+}
+
+fn width() -> usize {
+    std::env::var("COLUMNS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .filter(|value| *value >= 40)
+        .unwrap_or(100)
+}
+
+fn truncate(text: &str, max: usize) -> String {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.chars().count() <= max {
+        return text;
+    }
+    let cut: String = text.chars().take(max.saturating_sub(1)).collect();
+    format!("{}…", cut.trim_end())
+}
+
+fn pad(text: &str, width: usize) -> String {
+    let len = text.chars().count();
+    if len >= width {
+        text.to_owned()
+    } else {
+        format!("{text}{}", " ".repeat(width - len))
+    }
+}
+
+fn state_mark(style: &Style, control: Option<&ControlRecord>) -> String {
+    match control.map(|c| c.state.as_str()) {
+        Some("disabled") => style.warn("○"),
+        Some("inactive") => style.dim("◌"),
+        _ => style.accent("●"),
+    }
+}
+
+fn load(
+    input: Option<&std::path::Path>,
+    common: &crate::args::CommonArgs,
+    controls: &crate::args::ScanControls,
+    progress: crate::args::ProgressFormat,
+) -> Result<InventorySnapshot, String> {
+    match input {
+        Some(path) => read_snapshot(path),
+        None => scan_for_cli(common, controls, progress),
+    }
+}
+
+/// One logical skill: occurrences that resolve to the same file are one
+/// skill reachable through several mounts.
+#[derive(Serialize)]
+pub(crate) struct SkillGroup<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) summary: &'a str,
+    pub(crate) group: &'static str,
+    pub(crate) clients: BTreeSet<&'a str>,
+    pub(crate) mounts: Vec<&'a str>,
+    pub(crate) control: Option<&'a ControlRecord>,
+    #[serde(skip)]
+    pub(crate) records: Vec<&'a SkillRecord>,
+}
+
+pub(crate) fn group_skills(snapshot: &InventorySnapshot) -> Vec<SkillGroup<'_>> {
+    let mut groups: BTreeMap<&str, SkillGroup<'_>> = BTreeMap::new();
+    for skill in &snapshot.skills {
+        let entry = groups
+            .entry(skill.canonical_path.as_str())
+            .or_insert_with(|| SkillGroup {
+                name: &skill.name,
+                summary: &skill.summary,
+                group: group_of(skill.control.as_ref()),
+                clients: BTreeSet::new(),
+                mounts: Vec::new(),
+                control: skill.control.as_ref(),
+                records: Vec::new(),
+            });
+        entry.clients.insert(skill.primary_client.as_str());
+        entry.mounts.push(skill.path.as_str());
+        entry.records.push(skill);
+        // Prefer the most specific owner evidence: a mount that is active
+        // and directly owned beats a neutral or stale one.
+        let candidate = group_of(skill.control.as_ref());
+        if rank(candidate) < rank(entry.group) {
+            entry.group = candidate;
+            entry.control = skill.control.as_ref();
+        }
+    }
+    let mut out: Vec<_> = groups.into_values().collect();
+    out.sort_by(|a, b| {
+        rank(a.group)
+            .cmp(&rank(b.group))
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    out
+}
+
+fn rank(group: &str) -> usize {
+    GROUPS
+        .iter()
+        .position(|(id, _)| *id == group)
+        .unwrap_or(GROUPS.len())
+}
+
+pub(crate) fn run_ls(args: LsArgs) -> Result<(), String> {
+    let snapshot = load(
+        args.input.as_deref(),
+        &args.common,
+        &args.controls,
+        args.progress,
+    )?;
+    let style = Style::detect();
+    let wanted: BTreeSet<&str> = args.owner.iter().map(|owner| owner.as_str()).collect();
+    let keep = |group: &str| {
+        (args.all || group != "inactive")
+            && (wanted.is_empty()
+                || wanted.contains(group)
+                || (group == "plugin" && wanted.contains("plugins")))
+    };
+    match args.kind {
+        LsKind::Skills => ls_skills(&snapshot, &args, &style, &keep),
+        LsKind::Mcps => ls_mcps(&snapshot, &args, &style, &keep),
+        LsKind::Plugins => ls_plugins(&snapshot, &args, &style, &keep),
+    }
+}
+
+fn header(style: &Style, title: &str, count: usize) {
+    out!("{} {}", style.bold(title), style.dim(&format!("({count})")));
+}
+
+fn ls_skills(
+    snapshot: &InventorySnapshot,
+    args: &LsArgs,
+    style: &Style,
+    keep: &dyn Fn(&str) -> bool,
+) -> Result<(), String> {
+    let groups: Vec<_> = group_skills(snapshot)
+        .into_iter()
+        .filter(|group| keep(group.group))
+        .collect();
+    if args.json {
+        return print_json(&groups);
+    }
+    if groups.is_empty() {
+        out!("No skills match. Try `ls --all` to include inactive records.");
+        return Ok(());
+    }
+    let total = width();
+    let name_width = groups
+        .iter()
+        .map(|g| g.name.chars().count())
+        .max()
+        .unwrap_or(10)
+        .clamp(10, 32);
+    let client_width = groups
+        .iter()
+        .map(|g| client_label(&g.clients).chars().count())
+        .max()
+        .unwrap_or(6)
+        .clamp(6, 28);
+    for (id, title) in GROUPS {
+        let members: Vec<_> = groups.iter().filter(|g| g.group == id).collect();
+        if members.is_empty() {
+            continue;
+        }
+        header(style, title, members.len());
+        if id == "plugin" && !args.expand {
+            let mut by_plugin: BTreeMap<(String, String), (usize, usize)> = BTreeMap::new();
+            for group in &members {
+                let plugin = group
+                    .control
+                    .and_then(|c| c.installer.clone())
+                    .unwrap_or_else(|| "plugin".into());
+                let client = client_label(&group.clients);
+                let entry = by_plugin.entry((plugin, client)).or_default();
+                entry.0 += 1;
+                if group.control.is_some_and(|c| c.state == "disabled") {
+                    entry.1 += 1;
+                }
+            }
+            for ((plugin, client), (count, disabled)) in by_plugin {
+                let note = if disabled == count {
+                    style.warn(" plugin disabled")
+                } else {
+                    String::new()
+                };
+                out!(
+                    "  {} {} {} {}{}",
+                    style.accent("▸"),
+                    pad(&plugin, name_width),
+                    pad(&style.dim(&client), client_width),
+                    style.dim(&plural(count, "skill")),
+                    note
+                );
+            }
+            out!("  {}", style.dim("Use --expand to list plugin skills."));
+            out!();
+            continue;
+        }
+        for group in members {
+            let clients = client_label(&group.clients);
+            let disabled = group.control.is_some_and(|c| c.state == "disabled");
+            let mut extra = String::new();
+            if disabled {
+                extra.push_str(" disabled");
+            }
+            if group.mounts.len() > 1 {
+                extra.push_str(&format!(" ×{}", group.mounts.len()));
+            }
+            let used = 4 + name_width + client_width + extra.chars().count() + 2;
+            let summary = truncate(group.summary, total.saturating_sub(used).max(10));
+            out!(
+                "  {} {} {}{} {}",
+                state_mark(style, group.control),
+                pad(
+                    &style.bold(group.name),
+                    name_width + style_overhead(style, "1")
+                ),
+                pad(&clients, client_width),
+                style.warn(&extra),
+                style.dim(&summary)
+            );
+        }
+        out!();
+    }
+    out!(
+        "{}",
+        style.dim("● active  ○ disabled  ◌ inactive  ×N reachable through N paths")
+    );
+    Ok(())
+}
+
+fn style_overhead(style: &Style, code: &str) -> usize {
+    if style.color {
+        format!("\x1b[{code}m\x1b[0m").len()
+    } else {
+        0
+    }
+}
+
+fn client_label(clients: &BTreeSet<&str>) -> String {
+    clients.iter().copied().collect::<Vec<_>>().join(",")
+}
+
+fn ls_mcps(
+    snapshot: &InventorySnapshot,
+    args: &LsArgs,
+    style: &Style,
+    keep: &dyn Fn(&str) -> bool,
+) -> Result<(), String> {
+    let records: Vec<&McpRecord> = snapshot
+        .mcps
+        .iter()
+        .filter(|mcp| keep(group_of(mcp.control.as_ref())))
+        .collect();
+    if args.json {
+        return print_json(&records);
+    }
+    if records.is_empty() {
+        out!("No MCP servers match. Try `ls mcps --all`.");
+        return Ok(());
+    }
+    for (id, title) in GROUPS {
+        let members: Vec<_> = records
+            .iter()
+            .filter(|mcp| group_of(mcp.control.as_ref()) == id)
+            .collect();
+        if members.is_empty() {
+            continue;
+        }
+        header(style, title, members.len());
+        for mcp in members {
+            let state = mcp.control.as_ref().map(|c| c.state.as_str()).unwrap_or("");
+            let via = mcp
+                .control
+                .as_ref()
+                .and_then(|c| c.installer.as_deref())
+                .map(|name| format!(" via {name}"))
+                .unwrap_or_default();
+            out!(
+                "  {} {} {} {} {}{}",
+                state_mark(style, mcp.control.as_ref()),
+                pad(&mcp.name, 24),
+                pad(&mcp.client, 9),
+                pad(&mcp.transport, 6),
+                style.dim(&truncate(&mcp.endpoint, 48)),
+                style.dim(&via),
+            );
+            if state == "disabled" {
+                out!("    {}", style.warn("disabled"));
+            }
+            if mcp.has_secret_risk {
+                out!(
+                    "    {}",
+                    style.warn("literal secret in config; run `doctor` for details")
+                );
+            }
+        }
+        out!();
+    }
+    Ok(())
+}
+
+fn ls_plugins(
+    snapshot: &InventorySnapshot,
+    args: &LsArgs,
+    style: &Style,
+    keep: &dyn Fn(&str) -> bool,
+) -> Result<(), String> {
+    let records: Vec<&PluginRecord> = snapshot
+        .plugins
+        .iter()
+        .filter(|plugin| plugin.is_installed || args.all)
+        .filter(|plugin| {
+            let group = plugin_group(plugin);
+            keep(group)
+        })
+        .collect();
+    if args.json {
+        return print_json(&records);
+    }
+    if records.is_empty() {
+        out!("No plugins match. Try `ls plugins --all`.");
+        return Ok(());
+    }
+    let children = plugin_child_counts(snapshot);
+    for (id, title) in [
+        ("mine", "Installed by you"),
+        ("harness", "Built into clients"),
+        ("inactive", "Inactive (stale caches, not enabled)"),
+    ] {
+        let members: Vec<_> = records
+            .iter()
+            .filter(|plugin| plugin_group(plugin) == id)
+            .collect();
+        if members.is_empty() {
+            continue;
+        }
+        header(style, title, members.len());
+        for plugin in members {
+            let (skills, mcps) = children.get(plugin.id.as_str()).copied().unwrap_or((0, 0));
+            let state = plugin
+                .control
+                .as_ref()
+                .map(|c| c.state.as_str())
+                .unwrap_or("installed");
+            out!(
+                "  {} {} {} {} {}",
+                state_mark(style, plugin.control.as_ref()),
+                pad(&plugin.name, 26),
+                pad(&plugin.client, 9),
+                pad(
+                    &style.dim(plugin.marketplace_name.as_deref().unwrap_or("-")),
+                    24 + style_overhead(style, "2")
+                ),
+                style.dim(&format!(
+                    "{}, {} · {state}",
+                    plural(skills, "skill"),
+                    plural(mcps, "MCP server")
+                )),
+            );
+        }
+        out!();
+    }
+    Ok(())
+}
+
+fn plugin_group(plugin: &PluginRecord) -> &'static str {
+    match group_of(plugin.control.as_ref()) {
+        "harness" => "harness",
+        "inactive" => "inactive",
+        _ => "mine",
+    }
+}
+
+fn plugin_child_counts(snapshot: &InventorySnapshot) -> BTreeMap<&str, (usize, usize)> {
+    let mut counts: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    for skill in &snapshot.skills {
+        if let Some(id) = skill.control.as_ref().and_then(|c| c.plugin_id.as_deref()) {
+            counts.entry(id).or_default().0 += 1;
+        }
+    }
+    for mcp in &snapshot.mcps {
+        if let Some(id) = mcp.control.as_ref().and_then(|c| c.plugin_id.as_deref()) {
+            counts.entry(id).or_default().1 += 1;
+        }
+    }
+    counts
+}
+
+fn plural(count: usize, noun: &str) -> String {
+    if count == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{count} {noun}s")
+    }
+}
+
+fn print_json<T: Serialize>(value: &T) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    out!("{text}");
+    Ok(())
+}
+
+pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
+    let snapshot = load(
+        args.input.as_deref(),
+        &args.common,
+        &args.controls,
+        args.progress,
+    )?;
+    let style = Style::detect();
+    let needle = args.name.to_lowercase();
+    let exact = |name: &str, id: &str| name.to_lowercase() == needle || id == args.name;
+    let fuzzy = |name: &str| name.to_lowercase().contains(&needle);
+
+    let skills = group_skills(&snapshot);
+    let mut skill_hits: Vec<_> = skills
+        .iter()
+        .filter(|g| g.records.iter().any(|r| exact(&r.name, &r.id)))
+        .collect();
+    let mut mcp_hits: Vec<_> = snapshot
+        .mcps
+        .iter()
+        .filter(|m| exact(&m.name, &m.id))
+        .collect();
+    let mut plugin_hits: Vec<_> = snapshot
+        .plugins
+        .iter()
+        .filter(|p| exact(&p.name, &p.id))
+        .collect();
+    if skill_hits.is_empty() && mcp_hits.is_empty() && plugin_hits.is_empty() {
+        skill_hits = skills.iter().filter(|g| fuzzy(g.name)).collect();
+        mcp_hits = snapshot.mcps.iter().filter(|m| fuzzy(&m.name)).collect();
+        plugin_hits = snapshot.plugins.iter().filter(|p| fuzzy(&p.name)).collect();
+    }
+    if !args.all {
+        skill_hits.retain(|g| g.group != "inactive");
+        plugin_hits.retain(|p| group_of(p.control.as_ref()) != "inactive");
+        mcp_hits.retain(|m| group_of(m.control.as_ref()) != "inactive");
+    }
+    if args.json {
+        #[derive(Serialize)]
+        struct Shown<'a> {
+            skills: Vec<&'a SkillRecord>,
+            mcps: Vec<&'a McpRecord>,
+            plugins: Vec<&'a PluginRecord>,
+        }
+        return print_json(&Shown {
+            skills: skill_hits
+                .iter()
+                .flat_map(|g| g.records.iter().copied())
+                .collect(),
+            mcps: mcp_hits,
+            plugins: plugin_hits,
+        });
+    }
+    if skill_hits.is_empty() && mcp_hits.is_empty() && plugin_hits.is_empty() {
+        return Err(format!(
+            "nothing named `{}` (add --all to include inactive records)",
+            args.name
+        ));
+    }
+    for group in skill_hits {
+        out!("{} {}", style.bold(group.name), style.dim("skill"));
+        out!("  {}", truncate(group.summary, width().saturating_sub(2)));
+        print_control(&style, group.control);
+        let first = group.records[0];
+        field(&style, "Clients", &client_label(&group.clients));
+        if let Some(version) = &first.version {
+            field(&style, "Version", version);
+        }
+        if let Some(lock) = &first.lockfile_provenance {
+            let source = lock
+                .source_url
+                .as_deref()
+                .or(lock.source.as_deref())
+                .unwrap_or("-");
+            field(&style, "Source", source);
+            if let Some(reference) = &lock.reference {
+                field(&style, "Ref", reference);
+            }
+        }
+        field(&style, "File", &first.canonical_path);
+        if group.mounts.len() > 1 || first.canonical_path != first.path {
+            out!("  {}", style.dim("Reachable through:"));
+            for mount in &group.mounts {
+                out!("    {mount}");
+            }
+        }
+        out!();
+    }
+    for mcp in mcp_hits {
+        out!("{} {}", style.bold(&mcp.name), style.dim("MCP server"));
+        print_control(&style, mcp.control.as_ref());
+        field(&style, "Client", &mcp.client);
+        field(&style, "Transport", &mcp.transport);
+        field(&style, "Endpoint", &mcp.endpoint);
+        if !mcp.environment_keys.is_empty() {
+            field(&style, "Env keys", &mcp.environment_keys.join(", "));
+        }
+        field(&style, "Config", &mcp.path);
+        if mcp.has_secret_risk {
+            out!(
+                "  {}",
+                style.warn("Literal secret detected in config (value redacted).")
+            );
+        }
+        out!();
+    }
+    for plugin in plugin_hits {
+        out!("{} {}", style.bold(&plugin.name), style.dim("plugin"));
+        if let Some(summary) = &plugin.summary {
+            out!("  {}", truncate(summary, width().saturating_sub(2)));
+        }
+        print_control(&style, plugin.control.as_ref());
+        field(&style, "Client", &plugin.client);
+        if let Some(version) = &plugin.version {
+            field(&style, "Version", version);
+        }
+        if let Some(market) = &plugin.marketplace_name {
+            field(&style, "Marketplace", market);
+        }
+        field(&style, "Path", &plugin.path);
+        out!();
+    }
+    Ok(())
+}
+
+fn field(style: &Style, label: &str, value: &str) {
+    out!("  {} {value}", style.dim(&pad(&format!("{label}:"), 13)));
+}
+
+fn print_control(style: &Style, control: Option<&ControlRecord>) {
+    let Some(control) = control else {
+        return;
+    };
+    let owner = match control.installed_by.as_str() {
+        "user" => "you".to_owned(),
+        "skills-cli" => "you, via the skills CLI".to_owned(),
+        "sync" => format!(
+            "your account sync ({})",
+            control.installer.as_deref().unwrap_or("cloud")
+        ),
+        "plugin" => format!("the {} plugin", control.installer.as_deref().unwrap_or("?")),
+        "harness" => format!(
+            "{} (built in)",
+            control.installer.as_deref().unwrap_or("the client")
+        ),
+        "distro" => format!(
+            "{} (distro)",
+            control.installer.as_deref().unwrap_or("the system")
+        ),
+        other => other.to_owned(),
+    };
+    field(style, "Installed by", &owner);
+    let state = match control.state.as_str() {
+        "disabled" => style.warn("disabled"),
+        "inactive" => style.dim("inactive (not loaded)"),
+        "installed" => "installed".to_owned(),
+        _ => style.accent("active"),
+    };
+    field(style, "State", &state);
+    let disable = match control.can_disable.as_str() {
+        "yes" => "yes",
+        "via-plugin" => "only by disabling its plugin",
+        "per-client" => "per client",
+        "no" => "no",
+        _ => "unknown",
+    };
+    let remove = match control.can_remove.as_str() {
+        "yes" => "yes",
+        "via-plugin" => "only by uninstalling its plugin",
+        "via-owner" => "comes back when its owner updates",
+        _ => "no",
+    };
+    field(style, "Can disable", disable);
+    field(style, "Can remove", remove);
+    if let Some(how) = &control.how {
+        field(style, "How", how);
+    }
+    if let Some(path) = &control.config_path {
+        field(style, "Controlled in", path);
+    }
+}
+
+pub(crate) fn run_doctor(args: DoctorArgs) -> Result<(), String> {
+    let snapshot = load(
+        args.input.as_deref(),
+        &args.common,
+        &args.controls,
+        args.progress,
+    )?;
+    let style = Style::detect();
+    let mut errors = 0;
+    let mut warnings = 0;
+
+    let mut findings: Vec<(String, String, Option<String>)> = Vec::new();
+    for diagnostic in &snapshot.diagnostics {
+        match diagnostic.severity.as_str() {
+            "error" => errors += 1,
+            _ => warnings += 1,
+        }
+        findings.push((
+            diagnostic.severity.clone(),
+            format!("{} — {}", diagnostic.message, diagnostic.path),
+            diagnostic.recovery.clone(),
+        ));
+    }
+    for mcp in snapshot
+        .mcps
+        .iter()
+        .filter(|mcp| mcp.has_secret_risk && group_of(mcp.control.as_ref()) != "inactive")
+    {
+        warnings += 1;
+        findings.push((
+            "warning".into(),
+            format!(
+                "MCP `{}` ({}) has a literal secret in {}",
+                mcp.name, mcp.client, mcp.path
+            ),
+            Some("Move the value to an environment variable or the client's secret store".into()),
+        ));
+    }
+    // Same skill name, different content, visible to the same client: that
+    // client may load a version you did not expect. `shared` roots are read
+    // by every client, so they overlap with all of them.
+    // Copies inside plugins are the plugin author's business; only flag
+    // drift that involves at least one copy the user controls.
+    let mut by_name: BTreeMap<String, Vec<(&str, &str, bool)>> = BTreeMap::new();
+    for skill in &snapshot.skills {
+        if group_of(skill.control.as_ref()) == "inactive" {
+            continue;
+        }
+        if let Some(fingerprint) = skill.content_fingerprint.as_deref() {
+            by_name.entry(skill.name.to_lowercase()).or_default().push((
+                skill.primary_client.as_str(),
+                fingerprint,
+                skill
+                    .control
+                    .as_ref()
+                    .is_some_and(|c| c.plugin_id.is_some()),
+            ));
+        }
+    }
+    let drift: Vec<_> = by_name
+        .iter()
+        .filter(|(_, copies)| {
+            copies
+                .iter()
+                .enumerate()
+                .any(|(i, (client_a, print_a, plugin_a))| {
+                    copies[i + 1..].iter().any(|(client_b, print_b, plugin_b)| {
+                        print_a != print_b
+                            && !(*plugin_a && *plugin_b)
+                            && (client_a == client_b
+                                || *client_a == "shared"
+                                || *client_b == "shared")
+                    })
+                })
+        })
+        .collect();
+    for (name, copies) in &drift {
+        warnings += 1;
+        let versions: BTreeSet<_> = copies.iter().map(|(_, print, _)| *print).collect();
+        findings.push((
+            "warning".into(),
+            format!(
+                "Skill `{name}` exists in {} different versions for the same client",
+                versions.len()
+            ),
+            Some(format!(
+                "Run `skills-mcp-visualizer show {name}` to compare locations"
+            )),
+        ));
+    }
+    let stale: Vec<_> = snapshot
+        .plugins
+        .iter()
+        .filter(|plugin| {
+            group_of(plugin.control.as_ref()) == "inactive"
+                && plugin
+                    .control
+                    .as_ref()
+                    .is_some_and(|c| c.can_remove == "yes")
+        })
+        .collect();
+    if !stale.is_empty() {
+        let mut clients: BTreeMap<&str, usize> = BTreeMap::new();
+        for plugin in &stale {
+            *clients.entry(plugin.client.as_str()).or_default() += 1;
+        }
+        let detail = clients
+            .iter()
+            .map(|(client, count)| format!("{client} {count}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        findings.push((
+            "info".into(),
+            format!(
+                "{} cached plugin versions are not loaded by any client ({detail})",
+                stale.len()
+            ),
+            Some(
+                "Safe to ignore; clear them from the client if you want the disk space back".into(),
+            ),
+        ));
+    }
+
+    if args.json {
+        #[derive(Serialize)]
+        struct Finding<'a> {
+            severity: &'a str,
+            message: &'a str,
+            recovery: Option<&'a str>,
+        }
+        let out: Vec<_> = findings
+            .iter()
+            .map(|(severity, message, recovery)| Finding {
+                severity,
+                message,
+                recovery: recovery.as_deref(),
+            })
+            .collect();
+        print_json(&out)?;
+    } else if findings.is_empty() {
+        out!("{} No problems found.", style.accent("✓"));
+    } else {
+        for (severity, message, recovery) in &findings {
+            let mark = match severity.as_str() {
+                "error" => style.error("✗"),
+                "warning" => style.warn("!"),
+                _ => style.dim("i"),
+            };
+            out!("{mark} {message}");
+            if let Some(recovery) = recovery {
+                out!("  {}", style.dim(recovery));
+            }
+        }
+        out!();
+        out!(
+            "{} errors, {} warnings, {} notes",
+            errors,
+            warnings,
+            findings.len() - errors - warnings
+        );
+    }
+    if errors > 0 {
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn groups_follow_owner_and_state() {
+        let control = |by: &str, state: &str| ControlRecord {
+            installed_by: by.into(),
+            installer: None,
+            state: state.into(),
+            enabled: None,
+            can_disable: "yes".into(),
+            can_remove: "yes".into(),
+            how: None,
+            config_path: None,
+            plugin_id: None,
+        };
+        assert_eq!(group_of(Some(&control("user", "active"))), "mine");
+        assert_eq!(group_of(Some(&control("skills-cli", "disabled"))), "mine");
+        assert_eq!(group_of(Some(&control("sync", "active"))), "mine");
+        assert_eq!(group_of(Some(&control("plugin", "active"))), "plugin");
+        assert_eq!(group_of(Some(&control("plugin", "inactive"))), "inactive");
+        assert_eq!(group_of(Some(&control("harness", "active"))), "harness");
+        assert_eq!(group_of(Some(&control("distro", "active"))), "distro");
+        assert_eq!(group_of(None), "unknown");
+    }
+
+    #[test]
+    fn truncate_collapses_whitespace_and_adds_ellipsis() {
+        assert_eq!(truncate("a  b\nc", 10), "a b c");
+        assert_eq!(truncate("abcdefghij", 5), "abcd…");
+    }
+}

@@ -1,5 +1,6 @@
 mod args;
 mod commands;
+mod human;
 mod output;
 mod query;
 mod util;
@@ -17,6 +18,9 @@ fn main() {
         Command::Sources(args) => run_sources(args),
         Command::Scan(args) => run_scan(args),
         Command::Query(args) => run_query(*args),
+        Command::Ls(args) => human::run_ls(*args),
+        Command::Show(args) => human::run_show(*args),
+        Command::Doctor(args) => human::run_doctor(*args),
     };
     if let Err(error) = result {
         eprintln!("skills-mcp-visualizer: {error}");

@@ -9,17 +9,49 @@ pub(crate) fn parse_frontmatter(text: &str) -> BTreeMap<String, String> {
     if lines.next().map(str::trim) != Some("---") {
         return result;
     }
-    for line in lines {
-        let trimmed = line.trim();
-        if trimmed == "---" {
-            break;
+    let body: Vec<&str> = lines.take_while(|line| line.trim() != "---").collect();
+    let mut index = 0;
+    while index < body.len() {
+        let line = body[index];
+        index += 1;
+        // Only top-level keys describe the skill; nested maps such as
+        // `metadata:` must not override them.
+        if line.starts_with([' ', '\t']) {
+            continue;
         }
-        let Some((key, value)) = trimmed.split_once(':') else {
+        let Some((key, value)) = line.trim().split_once(':') else {
             continue;
         };
         let key = key.trim().to_ascii_lowercase();
-        if ["name", "description", "version"].contains(&key.as_str()) {
-            result.insert(key, unquote(value.trim()).to_owned());
+        if !["name", "description", "version"].contains(&key.as_str()) {
+            continue;
+        }
+        let value = value.trim();
+        // YAML block scalars (`>`, `|`, with optional chomping) and plain
+        // values continued on indented lines.
+        let block = value.is_empty() || value.starts_with(['>', '|']);
+        if block {
+            let folded = !value.starts_with('|');
+            let mut parts = Vec::new();
+            while index < body.len()
+                && (body[index].starts_with([' ', '\t']) || body[index].trim().is_empty())
+            {
+                parts.push(body[index].trim());
+                index += 1;
+            }
+            let joined = if folded {
+                parts
+                    .iter()
+                    .filter(|part| !part.is_empty())
+                    .copied()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            } else {
+                parts.join("\n").trim().to_owned()
+            };
+            result.insert(key, joined);
+        } else {
+            result.insert(key, unquote(value).to_owned());
         }
     }
     result
@@ -448,4 +480,21 @@ pub(crate) fn strip_jsonc(input: &str) -> String {
         }
     }
     cleaned
+}
+
+#[cfg(test)]
+mod frontmatter_tests {
+    use super::parse_frontmatter;
+
+    #[test]
+    fn reads_folded_literal_and_plain_values_but_not_nested_keys() {
+        let parsed = parse_frontmatter(
+            "---\nname: demo\ndescription: >\n  First line\n  second line.\nmetadata:\n  version: 9\nversion: \"1.2\"\n---\nbody\n",
+        );
+        assert_eq!(parsed["name"], "demo");
+        assert_eq!(parsed["description"], "First line second line.");
+        assert_eq!(parsed["version"], "1.2");
+        let literal = parse_frontmatter("---\ndescription: |-\n  a\n  b\n---\n");
+        assert_eq!(literal["description"], "a\nb");
+    }
 }
