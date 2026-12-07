@@ -100,6 +100,9 @@ Item {
   function badge(record) {
     if (!record) return ""
     if (record.kind === "diagnostic") return record.status
+    var effective = inventoryList.modelRoot.effectiveOf(record)
+    if (effective.status === "shadowed") return "shadowed"
+    if (effective.status === "inactive") return "not loaded"
     if (record.state === "disabled") return "disabled"
     if (record.state === "inactive") return "inactive"
     if (record.hasSecretRisk) return "secret"
@@ -166,6 +169,7 @@ Item {
       readonly property var identities: inventoryList.clientIdentities(modelData)
       readonly property string badgeText: inventoryList.badge(modelData)
       readonly property bool faded: modelData.state === "inactive"
+        || ["shadowed", "inactive"].indexOf(inventoryList.modelRoot.effectiveOf(modelData).status) >= 0
 
       width: recordList.width - (recordList.ScrollBar.vertical.visible ? Style.space(8) : 0)
       height: column.implicitHeight + Style.space(12)
@@ -253,7 +257,8 @@ Item {
             || row.badgeText.indexOf("≠") !== -1
             ? Color.flatColor("yellow", "#d6b25e")
             : row.badgeText === "error" ? Color.urgent : inventoryList.foreground
-          opacity: row.badgeText.charAt(0) === "×" || row.badgeText === "inactive" ? 0.55 : 1
+          opacity: row.badgeText.charAt(0) === "×" || row.badgeText === "inactive"
+            || row.badgeText === "shadowed" || row.badgeText === "not loaded" ? 0.55 : 1
           font.family: inventoryList.fontFamily
           font.pixelSize: Style.font.caption
         }

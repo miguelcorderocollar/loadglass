@@ -347,6 +347,14 @@ Item {
 
         SectionLabel { text: "CLIENTS" }
         Field {
+          label: "For " + detail.modelRoot.facetLabel("client")
+          value: detail.modelRoot.effectiveActive && detail.record
+            ? detail.modelRoot.effectiveOf(detail.record).reason.replace(/^effective/, "Loaded")
+              || "Not read by this client" : ""
+          valueColor: detail.record && detail.modelRoot.effectiveOf(detail.record).status === "effective"
+            ? Color.accent : detail.foreground
+        }
+        Field {
           id: clientsValue
           label: detail.record && detail.record.client === "shared" ? "Read by" : "Client"
           value: detail.record

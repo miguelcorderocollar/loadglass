@@ -122,6 +122,33 @@ Panel {
     homePath: Quickshell.env("HOME") || ""
   }
 
+  EffectiveResolver {
+    id: effectiveResolver
+    cliExecutable: String(root.scanner && root.scanner.cliExecutable || "skills-mcp-visualizer")
+    snapshot: root.snapshot
+    client: root.clientFilter
+    kind: root.effectiveKindFilter
+  }
+  readonly property bool effectiveActive: effectiveResolver.active
+  readonly property bool effectiveRunning: effectiveResolver.running
+  readonly property string effectiveSpinner: effectiveResolver.spinner
+  readonly property string effectiveError: effectiveResolver.error
+  readonly property int effectiveLoadedCount: effectiveResolver.loadedCount
+  readonly property var effectiveRows: effectiveResolver.rowsById
+
+  // Best status across the occurrences merged into one row.
+  function effectiveOf(record) {
+    if (!effectiveResolver.active || !record) return { status: "", reason: "" }
+    var ids = record.occurrenceIds && record.occurrenceIds.length > 0 ? record.occurrenceIds : [record.id]
+    var order = ["effective", "disabled", "shadowed", "inactive"]
+    var best = null
+    for (var i = 0; i < ids.length; i++) {
+      var row = root.effectiveRows[ids[i]]
+      if (row && (!best || order.indexOf(row.status) < order.indexOf(best.status))) best = row
+    }
+    return best || { status: "", reason: "" }
+  }
+
   PathActions {
     id: pathActions
     selectedRecord: root.selectedRecord
@@ -288,15 +315,17 @@ Panel {
     }
   }
 
-  // Summon payload: {"search": "...", "kind": "skill|mcp|plugin|marketplace|diagnostic",
+  // Summon payload: {"search": "...", "client": "claude", "kind": "skill|mcp|plugin|marketplace|diagnostic",
   // "owner": "mine|plugin|harness|distro|unknown|inactive|all"}. Unknown values are ignored.
   property string pendingKind: ""
   property string pendingOwner: ""
+  property string pendingClient: ""
 
   function open(payloadJson) {
     var requestedSearch = ""
     root.pendingKind = ""
     root.pendingOwner = ""
+    root.pendingClient = ""
     if (payloadJson) {
       try {
         var payload = JSON.parse(String(payloadJson))
@@ -307,6 +336,8 @@ Panel {
         if (payload && typeof payload.owner === "string"
             && root.ownerTabs.some(function(tab) { return tab.id === payload.owner }))
           root.pendingOwner = payload.owner
+        if (payload && typeof payload.client === "string" && /^[a-z0-9-]{1,40}$/.test(payload.client))
+          root.pendingClient = payload.client
       } catch (error) { /* Ignore malformed summon payloads. */ }
     }
     if (root.presentation === "window" && root.hyprlandAvailable && !root.windowRuleReady) {
@@ -322,6 +353,10 @@ Panel {
     root.restoreBrowseStateIfNeeded()
     if (root.pendingKind !== "") root.setKind(root.pendingKind)
     if (root.pendingOwner !== "") root.setOwner(root.pendingOwner)
+    if (root.pendingClient !== "") {
+      root.clientFilter = root.pendingClient
+      inventoryModel.rebuildVisibleRecords()
+    }
     root.pendingKind = ""
     root.pendingOwner = ""
     if (requestedSearch !== "") {

@@ -131,9 +131,12 @@ The panel can also be summoned through the plugin id:
 
 ```sh
 omarchy-shell shell summon miguelcorderocollar.skills-mcp-visualizer '{}'
-# open straight to a view; every key is optional and unknown values are ignored
+# open straight to a view; every key is optional and unknown values are ignored.
+# With "client", the panel shows what that client actually loads (resolved by
+# `skills-mcp-visualizer ls --for`): shadowed and stale copies are dimmed and
+# the inspector explains why.
 omarchy-shell shell summon miguelcorderocollar.skills-mcp-visualizer \
-  '{"kind":"mcp","owner":"all","search":"context7"}'
+  '{"kind":"skill","owner":"all","client":"claude","search":"pdf"}'
 ```
 
 ## CLI discovery

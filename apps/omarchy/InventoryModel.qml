@@ -438,6 +438,7 @@ QtObject {
         primary.scope, primary.status, primary.origin, primary.workspaceName,
         "", primary.path, primary.summary, clients)
       root.decorateSkillRecord(result[result.length - 1], skillGroup.records.map(root.skillLocation))
+      result[result.length - 1].occurrenceIds = skillGroup.records.map(function(skill) { return String(skill.id || "") })
     }
     for (var m = 0; m < (value.mcps || []).length; m++) {
       var mcp = value.mcps[m]

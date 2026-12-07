@@ -282,11 +282,30 @@ Column {
     }
   }
 
-  // Active client/scope facets as removable chips.
+  // Active client/scope facets as removable chips, plus the effective-view
+  // status when a client is chosen.
   Flow {
     width: parent.width
     spacing: Style.space(6)
     visible: header.modelRoot.clientFilter !== "" || header.modelRoot.scopeFilter !== ""
+
+    Text {
+      visible: header.modelRoot.effectiveActive
+      height: implicitHeight + Style.space(8)
+      verticalAlignment: Text.AlignVCenter
+      textFormat: Text.PlainText
+      text: header.modelRoot.effectiveRunning
+        ? header.modelRoot.effectiveSpinner + "  Resolving what " + header.modelRoot.facetLabel("client") + " loads…"
+        : header.modelRoot.effectiveError !== ""
+          ? "! " + header.modelRoot.effectiveError
+          : "What " + header.modelRoot.facetLabel("client") + " loads: "
+            + header.modelRoot.effectiveLoadedCount + " loaded · disabled and shadowed copies are dimmed"
+      color: header.modelRoot.effectiveError !== "" ? Color.urgent
+        : header.modelRoot.effectiveRunning ? Color.accent : header.foreground
+      opacity: header.modelRoot.effectiveError !== "" || header.modelRoot.effectiveRunning ? 1 : 0.6
+      font.family: header.fontFamily
+      font.pixelSize: Style.font.caption
+    }
 
     Repeater {
       model: [
