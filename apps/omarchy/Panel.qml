@@ -38,8 +38,8 @@ Panel {
   }
   readonly property int windowWidth: Math.max(720, Math.min(1600,
     Number(configuredSetting("windowWidth", 1100)) || 1100))
-  readonly property int windowHeight: Math.max(560, Math.min(1200,
-    Number(configuredSetting("windowHeight", 900)) || 900))
+  readonly property int windowHeight: Math.max(480, Math.min(1200,
+    Number(configuredSetting("windowHeight", 760)) || 760))
   readonly property int popupWidth: Math.max(640, Math.min(1400,
     Number(configuredSetting("popupWidth", 960)) || 960))
   readonly property int popupHeight: Math.max(440, Math.min(900,
@@ -165,6 +165,7 @@ Panel {
   readonly property var ownerTabs: inventoryModel.ownerTabs
   readonly property var kindCounts: inventoryModel.kindCounts
   readonly property var ownerCounts: inventoryModel.ownerCounts
+  readonly property string searchElsewhere: inventoryModel.searchElsewhere
   readonly property int mineCount: inventoryModel.mineCount
   function ownerSentence(record) { return inventoryModel.ownerSentence(record) }
   function stateLabel(state) { return inventoryModel.stateLabel(state) }
@@ -543,9 +544,18 @@ Panel {
     color: Qt.rgba(Color.menu.background.r, Color.menu.background.g,
       Color.menu.background.b, 1)
     surfaceFormat.opaque: true
-    implicitWidth: root.windowWidth
-    implicitHeight: root.windowHeight
-    minimumSize: Qt.size(720, 560)
+    // A centered floating window, never screen-filling: cap the configured
+    // size to a share of the screen it opens on so the desktop stays visible
+    // around it on small and large displays alike.
+    readonly property var targetScreen: root.anchorScreen()
+      || (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
+    implicitWidth: targetScreen
+      ? Math.min(root.windowWidth, Math.round(targetScreen.width * 0.85))
+      : root.windowWidth
+    implicitHeight: targetScreen
+      ? Math.min(root.windowHeight, Math.round(targetScreen.height * 0.75))
+      : root.windowHeight
+    minimumSize: Qt.size(Math.min(640, implicitWidth), Math.min(480, implicitHeight))
     visible: root.opened && root.presentation === "window"
 
     onVisibleChanged: {

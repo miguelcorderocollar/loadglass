@@ -50,6 +50,9 @@ QtObject {
   property var availableClientIds: ({})
   property var kindCounts: ({})
   property var ownerCounts: ({})
+  // When a search finds nothing under the current kind and owner, where it
+  // does match ("2 skills · 1 in other owner groups"); empty otherwise.
+  property string searchElsewhere: ""
   property int secondaryRecordCount: 0
   property int mineCount: 0
   property int recordsRevision: 0
@@ -139,7 +142,37 @@ QtObject {
     root.kindCounts = kinds
     root.ownerCounts = owners
     root.visibleRecords = filterRecords(root.records)
+    root.searchElsewhere = root.visibleRecords.length === 0 ? searchElsewhereText(kind, owner) : ""
     root.recordsRevision++
+  }
+
+  function recordMatchesQuery(record, query) {
+    return [record.name, record.summary, record.client, (record.clients || []).join(" "),
+      record.installer, record.path, record.locationsText, record.endpoint]
+      .join(" ").toLowerCase().indexOf(query) !== -1
+  }
+
+  function searchElsewhereText(kind, owner) {
+    var query = root.searchText.trim().toLowerCase()
+    if (query === "") return ""
+    var byKind = {}
+    var otherOwners = 0
+    for (var i = 0; i < root.records.length; i++) {
+      var record = root.records[i]
+      if (!recordMatchesQuery(record, query)) continue
+      if (record.kind !== kind) {
+        if (root.ownerMatches(record, owner)) byKind[record.kind] = (byKind[record.kind] || 0) + 1
+      } else if (!root.ownerMatches(record, owner)) otherOwners++
+    }
+    var parts = []
+    var order = ["skill", "mcp", "plugin", "marketplace", "diagnostic"]
+    var nouns = { skill: "skill", mcp: "MCP server", plugin: "plugin", marketplace: "catalog", diagnostic: "issue" }
+    for (var k = 0; k < order.length; k++) {
+      var count = byKind[order[k]] || 0
+      if (count > 0) parts.push(count + " " + nouns[order[k]] + (count === 1 ? "" : "s"))
+    }
+    if (otherOwners > 0) parts.push(otherOwners + " in other owner groups")
+    return parts.join(" · ")
   }
 
   // ---------------------------------------------------------------- labels
@@ -493,9 +526,7 @@ QtObject {
       })) return false
       if (scope !== "" && String(record.scope).toLowerCase() !== scope) return false
       if (query === "") return true
-      return [record.name, record.summary, record.client, (record.clients || []).join(" "),
-        record.installer, record.path, record.locationsText, record.endpoint]
-        .join(" ").toLowerCase().indexOf(query) !== -1
+      return root.recordMatchesQuery(record, query)
     })
     // Section headers: owner groups when showing everything, and plugin
     // names when browsing plugin-provided records.

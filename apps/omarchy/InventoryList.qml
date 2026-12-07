@@ -340,7 +340,10 @@ Item {
         : inventoryList.modelRoot.lastError !== "" && inventoryList.modelRoot.records.length === 0
           ? inventoryList.modelRoot.lastError + "\nCheck that skills-mcp-visualizer is installed, then press r."
           : inventoryList.modelRoot.searchText.trim() !== ""
-            ? "Press Esc to clear the search, or o to look in other owner groups."
+            ? (inventoryList.modelRoot.searchElsewhere !== ""
+              ? "Found elsewhere: " + inventoryList.modelRoot.searchElsewhere
+                + ". Press ←→ to switch kind or o to switch owner group."
+              : "Press Esc to clear the search, or o to look in other owner groups.")
             : "Press o to switch owner group, or ←→ to switch kind."
       color: inventoryList.foreground
       opacity: 0.55

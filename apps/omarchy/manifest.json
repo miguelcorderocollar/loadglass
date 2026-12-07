@@ -26,7 +26,7 @@
       "timeoutSec": 30,
       "presentation": "window",
       "windowWidth": 1100,
-      "windowHeight": 900,
+      "windowHeight": 760,
       "popupWidth": 960,
       "popupHeight": 640,
       "browseStateRetention": "1 minute",
@@ -83,10 +83,10 @@
         "key": "windowHeight",
         "type": "integer",
         "label": "Window height",
-        "min": 560,
+        "min": 480,
         "max": 1200,
         "step": 20,
-        "defaultValue": 900
+        "defaultValue": 760
       },
       {
         "key": "popupWidth",
