@@ -55,6 +55,8 @@ Item {
         modelRoot.copySelectedPath()
       } else if (text === "e" || text === "E") {
         modelRoot.openSelectedPath()
+      } else if (text === "t" || text === "T") {
+        modelRoot.openInTerminal()
       } else if (text === "j") {
         modelRoot.moveSelection(1)
       } else if (text === "k") {
@@ -168,7 +170,7 @@ Item {
           textFormat: Text.PlainText
           text: "↑↓ move   ←→ kind   o owner   / search   "
             + (surface.modelRoot.selectedRecord && surface.modelRoot.selectedRecord.path !== ""
-              ? "y copy   e open   " : "")
+              ? "y copy   e open   t terminal   " : "")
             + "r rescan   esc close"
           color: surface.foreground
           opacity: 0.45

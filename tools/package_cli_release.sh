@@ -16,14 +16,16 @@ archive="$dist_dir/skills-mcp-visualizer-$version-$target.tar.gz"
 cd "$repo_root"
 mkdir -p "$dist_dir"
 rm -rf "$staging" "$archive" "$archive.sha256"
-cargo build --release -p skills-mcp-visualizer-cli --target "$target"
+cargo build --release -p skills-mcp-visualizer-cli -p skills-mcp-visualizer-tui --target "$target"
 mkdir -p "$staging"
-cp "target/$target/release/skills-mcp-visualizer" "$staging/skills-mcp-visualizer"
-chmod +x "$staging/skills-mcp-visualizer"
+for bin in skills-mcp-visualizer skills-mcp-visualizer-tui; do
+    cp "target/$target/release/$bin" "$staging/$bin"
+    chmod +x "$staging/$bin"
+done
 cat > "$staging/README.txt" <<README
 skills-mcp-visualizer $version ($target)
 
-This binary performs a local, read-only inventory. It does not execute MCP
+These binaries (CLI and terminal UI) perform a local, read-only inventory. They do not execute MCP
 commands or contact MCP endpoints. Verify the published checksum before use.
 README
 (cd "$dist_dir" && tar -czf "$(basename "$archive")" "$(basename "$staging")")

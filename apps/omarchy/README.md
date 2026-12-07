@@ -58,7 +58,9 @@ shown), clients, and every location with symlink targets. Records with a source
 path expose copy/open actions; these pass the path as a direct argument and
 never evaluate it as shell code. Keys: `↑↓`/`j k` move, `←→`/`f`/`Tab` switch
 type, `o`/`i` switch owner, `c`/`s` cycle client/scope facets, `x` clear,
-`/` search, `y` copy, `e` open, `r` rescan, `Esc` close. The footer always shows
+`/` search, `y` copy, `e` open, `t` open the record in the terminal UI
+(`skills-mcp-visualizer-tui --kind … --owner … --select <id>`, found next to
+`cliPath` or on `PATH`), `r` rescan, `Esc` close. The footer always shows
 the scan step with a spinner while scanning (for example
 `Reading sources 3/19 · ~/.codex/skills`) and the scan time and counts after.
 Cross-surface

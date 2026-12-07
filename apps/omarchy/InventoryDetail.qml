@@ -195,6 +195,19 @@ Item {
           }
 
           PanelActionButton {
+            iconText: ">_"
+            tooltipText: "Open in terminal UI (t)"
+            foreground: detail.foreground
+            hoverColor: Color.accent
+            fontFamily: detail.fontFamily
+            size: Style.space(26)
+            focusable: true
+            enabled: !detail.modelRoot.pathActionRunning
+            Accessible.name: "Open in terminal UI"
+            onClicked: detail.modelRoot.openInTerminal()
+          }
+
+          PanelActionButton {
             iconText: detail.modelRoot.pathActionRunning ? detail.modelRoot.actionSpinner : "↗"
             tooltipText: detail.modelRoot.pathActionRunning ? "Opening folder" : "Open folder (e)"
             foreground: detail.foreground

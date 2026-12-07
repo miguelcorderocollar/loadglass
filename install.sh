@@ -12,6 +12,7 @@ set -eu
 
 REPO="miguelcorderocollar/skills-mcp-visualizer"
 BIN_NAME="skills-mcp-visualizer"
+TUI_NAME="skills-mcp-visualizer-tui"
 PLUGIN_ID="miguelcorderocollar.skills-mcp-visualizer"
 
 version="latest"
@@ -86,6 +87,7 @@ done
 case "$prefix" in /*) ;; *) die "--prefix must be an absolute path: $prefix" ;; esac
 bin_dir="$prefix/bin"
 bin_path="$bin_dir/$BIN_NAME"
+tui_path="$bin_dir/$TUI_NAME"
 plugin_dir="$HOME/.config/omarchy/plugins/$PLUGIN_ID"
 [ "$dry_run" -eq 1 ] && say "Dry run: nothing will be changed."
 
@@ -102,6 +104,7 @@ if [ "$uninstall" -eq 1 ]; then
     if [ -d "$plugin_dir" ]; then run rm -rf "$plugin_dir"; else say "  not installed"; fi
     step "Removing $bin_path"
     if [ -e "$bin_path" ]; then run rm -f "$bin_path"; else say "  not installed"; fi
+    if [ -e "$tui_path" ]; then run rm -f "$tui_path"; fi
     if [ "$activate" -eq 1 ] && has omarchy-shell; then
         run omarchy-shell shell rescanPlugins || warn "plugin rescan failed"
     fi
@@ -152,8 +155,9 @@ if [ "$from_source" -eq 1 ]; then
     need cargo "install Rust (https://rustup.rs) or drop --from-source to download a release"
     need tar "install tar"
     step "Building CLI with cargo (release)"
-    run cargo build --release --locked -p skills-mcp-visualizer-cli --manifest-path "$repo_root/Cargo.toml"
+    run cargo build --release --locked -p skills-mcp-visualizer-cli -p skills-mcp-visualizer-tui --manifest-path "$repo_root/Cargo.toml"
     new_bin="$repo_root/target/release/$BIN_NAME"
+    new_tui="$repo_root/target/release/$TUI_NAME"
     step "Packaging plugin from apps/omarchy"
     plugin_version=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$repo_root/apps/omarchy/manifest.json" | head -n 1)
     run sh "$repo_root/tools/package_omarchy_plugin.sh" "$plugin_version"
@@ -199,8 +203,9 @@ else
         tar -xzf "$work/$cli_tar" -C "$work/cli" || die "could not extract $cli_tar"
         new_bin=$(find "$work/cli" -type f -name "$BIN_NAME" | head -n 1)
         [ -n "$new_bin" ] || die "$cli_tar does not contain $BIN_NAME"
+        new_tui=$(find "$work/cli" -type f -name "$TUI_NAME" | head -n 1)
     else
-        say "  would verify sha256 of both archives"; new_bin="<binary>"
+        say "  would verify sha256 of both archives"; new_bin="<binary>"; new_tui="<tui>"
     fi
     plugin_archive="$work/$plugin_tar"
 fi
@@ -211,6 +216,14 @@ run mkdir -p "$bin_dir"
 run cp "$new_bin" "$bin_path.tmp"
 run chmod 0755 "$bin_path.tmp"
 run mv -f "$bin_path.tmp" "$bin_path"
+# The terminal UI is optional: older archives ship only the CLI.
+if [ -n "${new_tui:-}" ] && { [ "$dry_run" -eq 1 ] || [ -f "$new_tui" ]; }; then
+    run cp "$new_tui" "$tui_path.tmp"
+    run chmod 0755 "$tui_path.tmp"
+    run mv -f "$tui_path.tmp" "$tui_path"
+else
+    say "  terminal UI not in this release; skipping $TUI_NAME"
+fi
 # Stage the plugin beside its final location, then swap it in, so a failed
 # extraction never leaves a half-written plugin directory.
 run mkdir -p "$(dirname "$plugin_dir")"

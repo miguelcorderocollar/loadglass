@@ -125,6 +125,7 @@ Panel {
   PathActions {
     id: pathActions
     selectedRecord: root.selectedRecord
+    cliExecutable: String(root.scanner && root.scanner.cliExecutable || "skills-mcp-visualizer")
   }
 
   readonly property int recordsRevision: inventoryModel.recordsRevision
@@ -347,6 +348,11 @@ Panel {
   function copySelectedPath() { pathActions.copySelectedPath() }
   function openSelectedPath() { pathActions.openSelectedPath() }
   function copyText(value, label) { pathActions.copyText(value, label) }
+  function openInTerminal() {
+    var record = root.selectedRecord
+    var owner = record && record.owner ? record.owner : root.effectiveEvidenceMode
+    pathActions.openInTerminal(record ? record.kind : root.effectiveKindFilter, owner)
+  }
   function openPath(path) { pathActions.openPath(path) }
   readonly property string footerStatus: {
     if (scanning) return progressMessage !== "" ? progressMessage : "Scanning…"

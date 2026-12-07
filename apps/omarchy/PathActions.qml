@@ -9,6 +9,14 @@ Item {
   visible: false
 
   property var selectedRecord: null
+  // CLI path from the service; the terminal UI is looked up next to it.
+  property string cliExecutable: "skills-mcp-visualizer"
+  readonly property string tuiExecutable: {
+    var cli = String(root.cliExecutable || "")
+    var slash = cli.lastIndexOf("/")
+    return slash >= 0 ? cli.slice(0, slash + 1) + "skills-mcp-visualizer-tui" : "skills-mcp-visualizer-tui"
+  }
+  property var pendingTerminalArgs: []
   property string status: ""
   property bool statusError: false
   property string pendingPath: ""
@@ -67,6 +75,40 @@ Item {
         ? ""
         : "Could not open the source folder. Check that a file manager is available.")
     }
+  }
+
+  // `command -v` with the name as a positional argument: no shell parsing of
+  // plugin or snapshot values.
+  Process {
+    id: tuiCheckProcess
+    command: []
+    onExited: function(exitCode) {
+      if (exitCode !== 0) {
+        root.running = false
+        root.showError("Terminal UI not found. Install it with install.sh, or put skills-mcp-visualizer-tui on PATH.")
+        return
+      }
+      // Detached: the terminal outlives this action, so do not wait on it.
+      Util.execArgv(["uwsm-app", "--", "xdg-terminal-exec"].concat(root.pendingTerminalArgs))
+      root.running = false
+      root.showSuccess("Opened in a terminal")
+    }
+  }
+
+  // Open the terminal UI focused on the selected record.
+  function openInTerminal(kind, owner) {
+    var record = root.selectedRecord
+    if (root.running) return
+    var args = [root.tuiExecutable, "--cli", root.cliExecutable]
+    if (["skill", "mcp", "plugin"].indexOf(String(kind)) >= 0) args.push("--kind", String(kind))
+    if (String(owner || "") !== "") args.push("--owner", String(owner))
+    if (record && String(record.id || "") !== "") args.push("--select", String(record.id))
+    root.clearStatus()
+    root.pendingTerminalArgs = args
+    root.running = true
+    root.spinnerIndex = 0
+    tuiCheckProcess.command = ["sh", "-c", "command -v -- \"$1\" >/dev/null", "sh", root.tuiExecutable]
+    tuiCheckProcess.running = true
   }
 
   function showError(message) {
