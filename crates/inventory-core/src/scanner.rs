@@ -433,9 +433,15 @@ fn load_skill_lock_provenance(walk: &mut WalkContext, spec: &SourceSpec) -> Skil
     }
     if spec.scope == "global" {
         let context = &walk.options.context;
+        // The skills CLI writes `$XDG_STATE_HOME/skills/.skill-lock.json`
+        // when that variable is set and `~/.agents/.skill-lock.json`
+        // otherwise; a lock written under either setting stays valid, so
+        // read the XDG one first and fall back to the home one.
+        let home_lock = context.home.join(".agents/.skill-lock.json");
         let global = env_path(context, "XDG_STATE_HOME")
             .map(|state| state.join("skills/.skill-lock.json"))
-            .unwrap_or_else(|| context.home.join(".agents/.skill-lock.json"));
+            .filter(|path| path.is_file())
+            .unwrap_or(home_lock);
         let root = context.home.join(".agents/skills");
         locks.global_root = Some(fs::canonicalize(&root).unwrap_or(root));
         if global.is_file() {

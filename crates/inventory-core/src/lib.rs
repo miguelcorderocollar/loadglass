@@ -1323,6 +1323,25 @@ mod tests {
                 .any(|d| d.code == "skills.lock.invalid")
         );
         assert!(find("broken-lock", "claude").lockfile_provenance.is_none());
+
+        // XDG_STATE_HOME set but holding no lock (the lock was written while
+        // it was unset): the ~/.agents lock still applies.
+        let mut xdg_context = context(&root);
+        xdg_context.env.insert(
+            "XDG_STATE_HOME".into(),
+            root.join("home/.local/state").display().to_string(),
+        );
+        let snapshot = scan(ScanOptions::new(xdg_context)).unwrap();
+        let shared = snapshot
+            .skills
+            .iter()
+            .find(|s| s.name == "from-cli" && s.primary_client == "shared")
+            .unwrap();
+        assert_eq!(
+            shared.control.as_ref().unwrap().installed_by,
+            "skills-cli",
+            "falls back to ~/.agents/.skill-lock.json"
+        );
         let _ = fs::remove_dir_all(root);
     }
 
