@@ -130,6 +130,16 @@ Item {
         font.pixelSize: Style.font.caption
       }
 
+      Text {
+        visible: detail.modelRoot.selectedRecord !== null
+        text: "ABOUT"
+        color: Color.accent
+        font.family: detail.fontFamily
+        font.pixelSize: Style.font.caption
+        font.bold: true
+        topPadding: Style.space(8)
+      }
+
       InventoryField {
         width: parent.width
         visible: detail.modelRoot.selectedRecord !== null
@@ -154,6 +164,27 @@ Item {
       InventoryField {
         width: parent.width
         visible: detail.modelRoot.selectedRecord !== null
+        label: "Scope"
+        value: detail.displayValue(detail.modelRoot.selectedRecord
+          ? detail.modelRoot.selectedRecord.scope === "workspace"
+            ? "workspace" : "global" : "")
+        foreground: detail.foreground
+        fontFamily: detail.fontFamily
+      }
+
+      Text {
+        visible: detail.modelRoot.selectedRecord !== null
+        text: "CLIENTS"
+        color: Color.accent
+        font.family: detail.fontFamily
+        font.pixelSize: Style.font.caption
+        font.bold: true
+        topPadding: Style.space(8)
+      }
+
+      InventoryField {
+        width: parent.width
+        visible: detail.modelRoot.selectedRecord !== null
           && detail.modelRoot.supportedClients(detail.modelRoot.selectedRecord) !== ""
         label: "Supported clients"
         value: detail.modelRoot.supportedClients(detail.modelRoot.selectedRecord)
@@ -161,15 +192,14 @@ Item {
         fontFamily: detail.fontFamily
       }
 
-      InventoryField {
-        width: parent.width
+      Text {
         visible: detail.modelRoot.selectedRecord !== null
-        label: "Scope"
-        value: detail.displayValue(detail.modelRoot.selectedRecord
-          ? detail.modelRoot.selectedRecord.scope === "workspace"
-            ? "workspace" : "global" : "")
-        foreground: detail.foreground
-        fontFamily: detail.fontFamily
+        text: "WHERE IT LIVES"
+        color: Color.accent
+        font.family: detail.fontFamily
+        font.pixelSize: Style.font.caption
+        font.bold: true
+        topPadding: Style.space(8)
       }
 
       InventoryField {
@@ -240,6 +270,16 @@ Item {
         multiline: true
         foreground: detail.foreground
         fontFamily: detail.fontFamily
+      }
+
+      Text {
+        visible: detail.modelRoot.selectedRecord !== null
+        text: "EVIDENCE"
+        color: Color.accent
+        font.family: detail.fontFamily
+        font.pixelSize: Style.font.caption
+        font.bold: true
+        topPadding: Style.space(8)
       }
 
       Text {

@@ -143,25 +143,40 @@ Item {
       required property var modelData
       required property int index
       width: recordList.width
-      // Keep the list scannable while preserving a third line only when it
-      // carries provenance that is useful for distinguishing sources.
-      height: Style.space(provenanceText === "" ? 44 : 56)
+      height: Style.space(hasSummary ? 80 : 66)
+      radius: Style.cornerRadius
+      opacity: isInactive ? 0.62 : 1
+      readonly property string summaryText: String(modelData.summary || "")
+        .replace(/\s+/g, " ").trim()
+      readonly property bool hasSummary: summaryText !== ""
       readonly property string metadataSuffixText: [
         modelData.scope ? "scope: " + modelData.scope : "",
         modelData.workspace ? "workspace: " + modelData.workspace : ""
       ].filter(function(value) { return value !== "" }).join("  ·  ")
       readonly property var clientIdentities: inventoryList.clientIdentities(modelData)
       readonly property bool isSharedClient: inventoryList.isSharedClient(modelData.client)
+      readonly property bool isInactive: modelData.isInstalled === false
+        || ["disabled", "inactive", "unavailable"].indexOf(
+          String(modelData.status || "").toLowerCase()) !== -1
       readonly property bool showClientStack: clientIdentities.length > 1
         || (isSharedClient && clientIdentities.length > 0)
-      readonly property string provenanceText: [
-        modelData.origin ? "origin: " + modelData.origin : ""
-      ].filter(function(value) { return value !== "" }).join("  ·  ")
       // Use the shell's resolved state color. A broken binding on this
       // Rectangle previously fell back to QML's opaque white default.
       color: index === inventoryList.modelRoot.selectedIndex
         ? Style.selectedFillFor(inventoryList.foreground, Color.accent)
-        : "transparent"
+        : rowPointer.containsMouse
+          ? Style.hoverFillFor(inventoryList.foreground, Color.accent)
+          : "transparent"
+
+      Rectangle {
+        visible: index === inventoryList.modelRoot.selectedIndex
+        anchors.fill: parent
+        color: "transparent"
+        radius: recordDelegate.radius
+        border.color: Color.accent
+        border.width: visible ? Math.max(1, Style.space(1)) : 0
+        opacity: 0.45
+      }
 
       Rectangle {
         visible: index === inventoryList.modelRoot.selectedIndex
@@ -326,24 +341,103 @@ Item {
         }
 
         Text {
-          visible: parent.parent.provenanceText !== ""
+          visible: recordDelegate.hasSummary
           width: parent.width
-          text: parent.parent.provenanceText
+          text: recordDelegate.summaryText
           color: inventoryList.foreground
-          opacity: 0.56
+          opacity: 0.62
           font.family: inventoryList.fontFamily
           font.pixelSize: Style.font.caption
+          textFormat: Text.PlainText
           elide: Text.ElideRight
+          maximumLineCount: 1
+        }
+
+        Rectangle {
+          implicitWidth: ownerLabel.implicitWidth + Style.space(12)
+          width: implicitWidth
+          height: Style.space(18)
+          radius: Style.cornerRadius
+          color: Util.alpha(inventoryList.kindColor(recordDelegate.modelData.kind), 0.14)
+          border.color: Util.alpha(inventoryList.kindColor(recordDelegate.modelData.kind), 0.5)
+          border.width: Math.max(1, Style.space(1))
+
+          Text {
+            id: ownerLabel
+            anchors.centerIn: parent
+            text: (recordDelegate.isInactive ? "Inactive · " : "")
+              + String(recordDelegate.modelData.ownerGroup || "Built-in")
+              + (recordDelegate.modelData.origin
+                ? " · " + String(recordDelegate.modelData.origin) : "")
+            color: inventoryList.foreground
+            font.family: inventoryList.fontFamily
+            font.pixelSize: Style.font.caption
+            font.bold: true
+            textFormat: Text.PlainText
+          }
         }
       }
 
       MouseArea {
+        id: rowPointer
         anchors.fill: parent
+        hoverEnabled: true
         onClicked: {
           inventoryList.modelRoot.selectedIndex = index
           inventoryList.modelRoot.touchBrowseState()
           if (inventoryList.keyCatcher) inventoryList.keyCatcher.forceActiveFocus()
         }
+      }
+    }
+  }
+
+  Rectangle {
+    anchors.fill: parent
+    visible: inventoryList.modelRoot.visibleRecords.length === 0
+    color: Color.menu.background
+    border.color: Color.menu.border
+    border.width: Math.max(1, Style.space(1))
+    radius: Style.cornerRadius
+
+    Column {
+      anchors.centerIn: parent
+      width: Math.max(0, parent.width - Style.space(32))
+      spacing: Style.space(6)
+
+      Text {
+        width: parent.width
+        text: inventoryList.modelRoot.scanning
+          ? inventoryList.modelRoot.spinner + "  Scanning inventory"
+          : inventoryList.modelRoot.lastError !== ""
+            ? "Scan needs attention"
+            : inventoryList.modelRoot.records.length === 0
+              ? "No skills found yet"
+              : "No matching skills"
+        color: inventoryList.modelRoot.lastError !== ""
+          ? Color.urgent : inventoryList.foreground
+        font.family: inventoryList.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        font.bold: true
+        textFormat: Text.PlainText
+        horizontalAlignment: Text.AlignHCenter
+      }
+
+      Text {
+        width: parent.width
+        text: inventoryList.modelRoot.scanning
+          ? String(inventoryList.modelRoot.progressMessage || "Checking installed skill locations")
+          : inventoryList.modelRoot.lastError !== ""
+            ? String(inventoryList.modelRoot.lastError) + " · Check cliPath or refresh."
+            : inventoryList.modelRoot.records.length === 0
+              ? "Refresh to scan local skill and plugin locations."
+              : "Try another search or clear filters to see more results."
+        color: inventoryList.foreground
+        opacity: 0.68
+        font.family: inventoryList.fontFamily
+        font.pixelSize: Style.font.caption
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        horizontalAlignment: Text.AlignHCenter
       }
     }
   }
