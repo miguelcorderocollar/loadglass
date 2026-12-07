@@ -64,6 +64,7 @@ pub(crate) fn parse_json_mcps(text: &str) -> Result<Vec<(String, Value)>, String
         value.get("mcpServers"),
         value.get("servers"),
         value.get("mcp"),
+        value.get("context_servers"),
     ] {
         if let Some(object) = container.and_then(Value::as_object) {
             let nested = object.get("servers").and_then(Value::as_object);
@@ -155,6 +156,7 @@ pub(crate) fn mcp_details(
     let transport;
     if let Some(url_value) = value
         .get("url")
+        .or_else(|| value.get("serverUrl"))
         .or_else(|| value.get("httpUrl"))
         .and_then(Value::as_str)
     {
@@ -353,6 +355,11 @@ pub(crate) fn compatible_clients(primary: &str) -> Vec<String> {
         "cursor" => &["cursor"],
         "vscode" => &["vscode"],
         "opencode" => &["opencode"],
+        "gemini-cli" => &["gemini-cli"],
+        "pi" => &["pi"],
+        "windsurf" => &["windsurf"],
+        "grok-build" => &["grok-build"],
+        "kiro-cli" => &["kiro-cli"],
         "cowork" => &["cowork"],
         _ => &[],
     };

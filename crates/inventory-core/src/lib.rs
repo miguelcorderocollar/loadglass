@@ -8,6 +8,7 @@ mod control;
 mod discovery;
 mod model;
 mod parser;
+mod registry;
 mod scanner;
 mod util;
 
@@ -1186,5 +1187,98 @@ mod tests {
         assert_eq!(remote.control.unwrap().state, "inactive");
 
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn new_client_registry_entries_scan_fixture_paths_and_redact_mcp_values() {
+        let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let fixture = repository.join("../../fixtures/inventory/new-clients");
+        let home = fixture.join("fake-home");
+        let workspace = fixture.join("fake-workspace");
+        let context = HostContext {
+            home: home.clone(),
+            cwd: workspace.clone(),
+            env: BTreeMap::from([(
+                "XDG_CONFIG_HOME".into(),
+                home.join(".config").display().to_string(),
+            )]),
+            os: "linux".into(),
+            arch: "test".into(),
+        };
+        let mut options = ScanOptions::new(context);
+        options.workspaces = vec![workspace];
+        let snapshot = scan(options).unwrap();
+
+        let skill_clients: BTreeSet<_> = snapshot
+            .skills
+            .iter()
+            .map(|skill| skill.primary_client.as_str())
+            .collect();
+        assert!(skill_clients.contains("gemini-cli"));
+        for client in ["pi", "windsurf", "grok-build", "kiro-cli"] {
+            assert!(
+                skill_clients.contains(client),
+                "missing global skill for {client}"
+            );
+            assert!(
+                snapshot
+                    .skills
+                    .iter()
+                    .any(|skill| skill.primary_client == client && skill.scope == "workspace"),
+                "missing workspace skill for {client}"
+            );
+            let control = snapshot
+                .skills
+                .iter()
+                .find(|skill| skill.primary_client == client)
+                .and_then(|skill| skill.control.as_ref())
+                .unwrap();
+            assert_eq!(control.installed_by, "user");
+            assert_eq!(control.can_disable, "unknown");
+        }
+        let mcp_clients: BTreeSet<_> = snapshot
+            .mcps
+            .iter()
+            .map(|mcp| mcp.client.as_str())
+            .collect();
+        for client in [
+            "gemini-cli",
+            "pi",
+            "windsurf",
+            "grok-build",
+            "zed",
+            "kiro-cli",
+            "cline-cli",
+        ] {
+            assert!(
+                mcp_clients.contains(client),
+                "missing MCP source for {client}"
+            );
+        }
+        for client in ["gemini-cli", "pi", "grok-build", "zed", "kiro-cli"] {
+            assert!(
+                snapshot
+                    .mcps
+                    .iter()
+                    .any(|mcp| { mcp.client == client && mcp.scope == "workspace" }),
+                "missing workspace MCP config for {client}"
+            );
+        }
+        assert!(snapshot.mcps.iter().any(|mcp| mcp.name == "zed-fixture"));
+        assert!(
+            snapshot
+                .mcps
+                .iter()
+                .any(|mcp| mcp.name == "zed-project-fixture")
+        );
+        let encoded = serde_json::to_string(&snapshot).unwrap();
+        assert!(!encoded.contains("do-not-leak"));
+        assert!(!encoded.contains("token=private"));
+        assert!(encoded.contains("[redacted]"));
+        assert!(snapshot.mcps.iter().all(|mcp| {
+            mcp.control
+                .as_ref()
+                .is_some_and(|control| control.installed_by == "user")
+        }));
     }
 }

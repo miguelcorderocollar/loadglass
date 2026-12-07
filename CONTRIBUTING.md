@@ -54,3 +54,14 @@ configuration out of commits.
 Before opening a pull request, summarize the changed surface(s), tests run,
 security/privacy impact, and any follow-up issue. Preserve unrelated working
 tree changes.
+
+## Adding a client
+
+Add client-owned source paths to `crates/inventory-core/src/registry.rs` and
+keep only dynamic cases, such as profile enumeration or environment path lists,
+in `discovery.rs`. Verify each path in first-party documentation or an
+authoritative client path table, then add a sanitized fixture and a focused
+scanner test. Extend MCP parsing only for the documented configuration shape,
+and keep secret values redacted. Update the supported clients table in
+`docs/cli.md`. Missing paths must remain absent from `sources[]` so the registry
+does not imply that a client is installed.
