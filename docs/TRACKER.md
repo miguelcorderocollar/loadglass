@@ -2,8 +2,27 @@
 
 This is the canonical implementation tracker for `/goal` runs.
 
-Last updated: 2026-08-05
+Last updated: 2026-12-07
 Current status: typed parsing, client source discovery, plugin/marketplace evidence, installed-vs-catalog filtering, multi-version plugin deduplication with retained installation evidence, opt-in catalog refresh with step-by-step outcomes, narrow client-managed origin classification, grouped bundled skills, marketplace membership, bundled child-artifact relationships, fixture diagnostics, lockfile provenance, OpenCode field-level merge evidence, animated loading states, and a static client-adapter loadability registry are now in place; policy coverage, graph, and runtime probing remain in progress or intentionally deferred.
+
+## Current roadmap: M0–M4 (agreed 2026-12-07)
+
+Direction: be the best cross-client **visualizer** of skills, MCP servers, and
+plugins. The main question: *what did I install, what ships with a harness,
+plugin, or distro, and what can I disable?* Management is an opt-in layer that
+delegates to `npx skills` / `npx add-mcp` (M3). The shared Rust CLI snapshot is
+the source of truth for every surface. Linux focus: CLI + Omarchy plugin, with
+the TUI alongside. Live checklist: GitHub tracker issue #56.
+
+| Milestone | Scope | Status (2026-12-07) |
+| --- | --- | --- |
+| M0 Consolidate | Merge v2, issue reorg, docs refresh, golden fixtures (#42) | Done except #42 |
+| M1 CLI inventory | Ownership/control (#43), agent registry (#44), `ls`/`show`/`doctor` (#45), effective view `ls --for` (#46), mounts/copies/drift (#47), skills CLI lock provenance + offline hash check (#48), baseline/diff (#49), context cost (#50), diagnostics gaps (#21) | #43–#48 done; #49, #50, #21 in review |
+| M2 Omarchy v1 + TUI | Panel redesign around ownership (#51), control/effective/drift in the plugin (#52), TUI parity + terminal handoff (#53), one-command install (#54) | #51–#53 done; #54 installer merged, first release + clean-account test pending |
+| M3 Manage (opt-in) | ADR + delegated management via skills/add-mcp (#55) | Not started |
+| M4 Parked | Raycast (#14), host capabilities (#24), macOS parity, MCP runtime probe | Parked on Linux |
+
+Entries below are the earlier macOS-era research log, kept for history.
 
 ## Plugin and marketplace research — 2026-08-05
 
