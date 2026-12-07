@@ -52,6 +52,7 @@ pub(crate) fn resolve(
     mcps: &[McpRecord],
     client: &str,
     home: &str,
+    workspaces: &[String],
 ) -> Vec<EffectiveRow> {
     let mut candidates: Vec<Candidate<'_>> = Vec::new();
     for skill in skills {
@@ -95,12 +96,7 @@ pub(crate) fn resolve(
             .push(candidate);
     }
 
-    let short = |path: &str| -> String {
-        match path.strip_prefix(home) {
-            Some(rest) if !home.is_empty() => format!("~{rest}"),
-            _ => path.to_owned(),
-        }
-    };
+    let short = |path: &str| super::short_path(path, home, workspaces);
     let mut rows = Vec::new();
     for (_, mut group) in by_name {
         group.sort_by(|a, b| {
@@ -267,7 +263,7 @@ mod tests {
                 skill("x-codex", "review", "codex", &[], "global", "/h/.codex/skills/review/SKILL.md", serde_json::Value::Null),
         ]))
         .unwrap();
-        let rows = resolve(&skills, &[], "claude", "/h");
+        let rows = resolve(&skills, &[], "claude", "/h", &[]);
         assert!(
             rows.iter().all(|r| r.always_on_tokens.is_none()),
             "older snapshots carry no estimate"

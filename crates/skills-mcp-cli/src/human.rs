@@ -236,13 +236,7 @@ fn ls_effective(
             workspaces.len()
         ));
     }
-    let home = args
-        .common
-        .home
-        .clone()
-        .or_else(|| std::env::var_os("HOME").map(std::path::PathBuf::from))
-        .map(|home| home.display().to_string())
-        .unwrap_or_default();
+    let home = scan_home(&args.common);
     let wanted = match args.kind {
         LsKind::Skills => "skill",
         LsKind::Mcps => "mcp",
@@ -250,10 +244,16 @@ fn ls_effective(
             return Err("--for lists skills or mcps; plugins are not resolved per name".into());
         }
     };
-    let rows: Vec<_> = effective::resolve(&snapshot.skills, &snapshot.mcps, client, &home)
-        .into_iter()
-        .filter(|row| row.kind == wanted && (args.all || row.status != "inactive"))
-        .collect();
+    let rows: Vec<_> = effective::resolve(
+        &snapshot.skills,
+        &snapshot.mcps,
+        client,
+        &home,
+        &snapshot.scan.workspaces,
+    )
+    .into_iter()
+    .filter(|row| row.kind == wanted && (args.all || row.status != "inactive"))
+    .collect();
     if args.json {
         return print_json(&rows);
     }
@@ -341,6 +341,46 @@ fn always_on_total(rows: &[effective::EffectiveRow], client: &str) -> String {
         "Always-on context for {client}: ~{tokens} tokens across {} (estimate)",
         plural(loaded.len(), "skill")
     )
+}
+
+/// The home the scan used (`--home`, else `$HOME`), for `~` shortening.
+fn scan_home(common: &crate::args::CommonArgs) -> String {
+    common
+        .home
+        .clone()
+        .or_else(|| std::env::var_os("HOME").map(std::path::PathBuf::from))
+        .map(|home| home.display().to_string())
+        .unwrap_or_default()
+}
+
+/// Paths a person can read: `~/rest` under the home, `<project>/rest` under
+/// a scanned workspace outside it, anything else unchanged. Only whole path
+/// components match, so `/h/user2` is not under `/h/user`.
+pub(crate) fn short_path(path: &str, home: &str, workspaces: &[String]) -> String {
+    fn under<'a>(path: &'a str, root: &str) -> Option<&'a str> {
+        let root = root.trim_end_matches('/');
+        if root.is_empty() {
+            return None;
+        }
+        match path.strip_prefix(root)? {
+            "" => Some(""),
+            rest if rest.starts_with('/') => Some(rest),
+            _ => None,
+        }
+    }
+    if let Some(rest) = under(path, home) {
+        return format!("~{rest}");
+    }
+    for workspace in workspaces {
+        if let Some(rest) = under(path, workspace) {
+            let name = std::path::Path::new(workspace.trim_end_matches('/'))
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            return format!("{name}{rest}");
+        }
+    }
+    path.to_owned()
 }
 
 fn header(style: &Style, title: &str, count: usize) {
@@ -867,6 +907,8 @@ pub(crate) fn run_doctor(args: DoctorArgs) -> Result<(), String> {
         args.progress,
     )?;
     let style = Style::detect();
+    let home = scan_home(&args.common);
+    let tilde = |path: &str| short_path(path, &home, &snapshot.scan.workspaces);
     let mut errors = 0;
     let mut warnings = 0;
 
@@ -878,7 +920,7 @@ pub(crate) fn run_doctor(args: DoctorArgs) -> Result<(), String> {
         }
         findings.push((
             diagnostic.severity.clone(),
-            format!("{} — {}", diagnostic.message, diagnostic.path),
+            format!("{} — {}", diagnostic.message, tilde(&diagnostic.path)),
             diagnostic.recovery.clone(),
         ));
     }
@@ -892,7 +934,9 @@ pub(crate) fn run_doctor(args: DoctorArgs) -> Result<(), String> {
             "warning".into(),
             format!(
                 "MCP `{}` ({}) has a literal secret in {}",
-                mcp.name, mcp.client, mcp.path
+                mcp.name,
+                mcp.client,
+                tilde(&mcp.path)
             ),
             Some("Move the value to an environment variable or the client's secret store".into()),
         ));
@@ -1099,6 +1143,23 @@ mod tests {
             always_on_total(&rows[..1], "codex"),
             "Always-on context for codex: ~30 tokens across 1 skill (estimate)"
         );
+    }
+
+    #[test]
+    fn short_path_only_shortens_whole_components() {
+        assert_eq!(
+            short_path("/h/u/.claude.json", "/h/u", &[]),
+            "~/.claude.json"
+        );
+        assert_eq!(short_path("/h/u", "/h/u/", &[]), "~");
+        assert_eq!(short_path("/h/user2/x", "/h/u", &[]), "/h/user2/x");
+        assert_eq!(short_path("/etc/x", "", &[]), "/etc/x");
+        let ws = ["/w/acme-web".to_owned()];
+        assert_eq!(
+            short_path("/w/acme-web/.mcp.json", "/h/u", &ws),
+            "acme-web/.mcp.json"
+        );
+        assert_eq!(short_path("/h/u/p/.mcp.json", "/h/u", &ws), "~/p/.mcp.json");
     }
 
     #[test]
