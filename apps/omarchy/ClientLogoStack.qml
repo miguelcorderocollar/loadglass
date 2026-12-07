@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 // Compact overlapping client identity marks used wherever a record can belong
 // to more than one installed client.
@@ -16,7 +17,7 @@ Item {
   property int overlap: Style.space(7)
 
   readonly property color chipBackground: Qt.rgba(
-    Color.background.r, Color.background.g, Color.background.b, 1)
+    Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 1)
 
   readonly property int visibleCount: Math.min(maxVisible, identities.length)
   readonly property int overflowCount: Math.max(0, identities.length - maxVisible)

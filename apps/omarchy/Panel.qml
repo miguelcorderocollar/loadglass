@@ -2,7 +2,9 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
+import "Settings.js" as SettingsLib
 
 // Thin coordinator for scanner state, settings, actions, and popup/window
 // presentation. InventoryModel, BrowseState, and PathActions own their domains.
@@ -34,10 +36,18 @@ Panel {
   readonly property bool manageRunning: pathActions.manageRunning
   readonly property string actionSpinner: pathActions.spinner
 
+  // app: an ordinary window the compositor tiles and your window rules
+  // govern. window: a floating, centered window. popup: a panel on the bar.
   readonly property string presentation: {
-    var configured = String(configuredSetting("presentation", "window") || "window").toLowerCase()
-    return configured === "popup" ? "popup" : "window"
+    var configured = String(configuredSetting("presentation", "app") || "app").toLowerCase()
+    return configured === "popup" || configured === "window" ? configured : "app"
   }
+  readonly property bool windowed: root.presentation !== "popup"
+  readonly property string windowTitle: root.presentation === "app" ? "Skills & MCP" : "Skills & MCP Visualizer"
+  readonly property var shellApi: root.shell || (root.bar ? root.bar.shell : null) || null
+  readonly property var configEntry: configFile.entry
+  readonly property bool canSaveSettings: root.shellApi !== null && typeof root.shellApi.updateEntryInline === "function"
+
   readonly property int windowWidth: Math.max(720, Math.min(1600,
     Number(configuredSetting("windowWidth", 1100)) || 1100))
   readonly property int windowHeight: Math.max(480, Math.min(1200,
@@ -46,6 +56,13 @@ Panel {
     Number(configuredSetting("popupWidth", 960)) || 960))
   readonly property int popupHeight: Math.max(440, Math.min(900,
     Number(configuredSetting("popupHeight", 640)) || 640))
+  readonly property int refreshIntervalSec: {
+    var raw = Number(configuredSetting("refreshIntervalSec", 300))
+    return isNaN(raw) ? 300 : Math.max(0, raw)
+  }
+  readonly property bool launcherEntry: SettingsLib.flag(configuredSetting("launcherEntry", true), true)
+  readonly property bool notifyNewItems: SettingsLib.flag(configuredSetting("notifyNewItems", false), false)
+  readonly property bool notifyDiagnostics: SettingsLib.flag(configuredSetting("notifyDiagnostics", false), false)
   readonly property string browseStateRetention: {
     var configured = String(configuredSetting("browseStateRetention", "1 minute") || "")
       .toLowerCase().trim()
@@ -74,6 +91,12 @@ Panel {
     || (root.bar && root.bar.shell && typeof root.bar.shell.serviceFor === "function"
       ? root.bar.shell.serviceFor(root.moduleName) : null)
 
+  ConfigEntry {
+    id: configFile
+    moduleName: root.moduleName
+    fallbackBarConfig: root.shellApi ? root.shellApi.barConfig : null
+  }
+
   BrowseState {
     id: browseState
     defaultKindFilter: root.defaultKindFilter
@@ -98,6 +121,7 @@ Panel {
   readonly property string lastError: scanner.lastError
   readonly property string progressPhase: scanner.progressPhase
   readonly property string progressMessage: scanner.progressMessage
+  readonly property string launcherStatus: String(scanner.launcherStatus || "")
   readonly property string spinner: scanner.spinner
   readonly property string statusText: scanning
     ? (progressMessage !== "" ? progressMessage : "Scanning inventory…")
@@ -282,33 +306,22 @@ Panel {
     root.touchBrowseState()
   }
 
-  // The shell injects settings into bar widgets, but its generic panel loader
-  // intentionally injects only the manifest/service. Resolve the same inline
-  // bar entry here so on-demand summons honor presentation and dimension
-  // settings even when the bar widget is hidden or not the active owner.
+  // The shell injects settings into bar widgets only. A panel summoned by a
+  // keybinding or the app launcher reads the same inline bar entry through
+  // the scoped shell API (see Settings.js).
   function configuredSetting(name, fallback) {
-    var direct = root.settings ? root.settings[name] : undefined
-    if (direct !== undefined && direct !== null) return direct
-    var config = root.shell ? root.shell.shellConfig : null
-    if (!config || !config.bar || !config.bar.layout) return fallback
-    var sections = ["left", "center", "right"]
-    for (var s = 0; s < sections.length; s++) {
-      var entries = config.bar.layout[sections[s]] || []
-      for (var i = 0; i < entries.length; i++) {
-        var entry = entries[i]
-        if (entry && String(entry.id || "") === root.moduleName
-            && entry[name] !== undefined && entry[name] !== null)
-          return entry[name]
-      }
-    }
-    var plugins = config.plugins || []
-    for (var p = 0; p < plugins.length; p++) {
-      var plugin = plugins[p]
-      if (plugin && String(plugin.id || "") === root.moduleName
-          && plugin[name] !== undefined && plugin[name] !== null)
-        return plugin[name]
-    }
-    return fallback
+    return SettingsLib.value(root.settings, root.configEntry, name, fallback)
+  }
+
+  // Write settings back to the plugin's entry in shell.json. The shell
+  // replaces the whole entry, so merge with what is stored.
+  function saveSettings(changes) {
+    if (!root.canSaveSettings) return false
+    var next = {}
+    for (var key in root.configEntry) if (key !== "id") next[key] = root.configEntry[key]
+    for (var change in changes) next[change] = changes[change]
+    root.shellApi.updateEntryInline(root.moduleName, next)
+    return true
   }
 
   function resolveDefaultKindFilter() {
@@ -337,12 +350,12 @@ Panel {
     var anchorWindow = anchor ? anchor.QsWindow : null
     return anchorWindow && anchorWindow.screen ? anchorWindow.screen : null
   }
-  readonly property color contentForeground: root.presentation === "window"
-    ? Color.menu.text
-    : (root.bar ? root.bar.foreground : Color.popups.text)
-  readonly property color contentBackground: root.presentation === "window"
-    ? Color.menu.background
-    : (root.bar ? root.bar.background : Color.popups.background)
+  readonly property color contentForeground: root.windowed
+    ? Commons.Color.menu.text
+    : (root.bar ? root.bar.foreground : Commons.Color.popups.text)
+  readonly property color contentBackground: root.windowed
+    ? Commons.Color.menu.background
+    : (root.bar ? root.bar.background : Commons.Color.popups.background)
   readonly property string contentFontFamily: root.bar ? root.bar.fontFamily : Style.font.family
 
   onSettingsChanged: {
@@ -351,6 +364,7 @@ Panel {
   }
 
   onShellChanged: root.applyConfiguredDefaults()
+  onConfigEntryChanged: root.applyConfiguredDefaults()
   onBarChanged: root.applyConfiguredDefaults()
   Component.onCompleted: root.applyConfiguredDefaults()
 
@@ -358,11 +372,18 @@ Panel {
   // otherwise enter the current layout as a tiled org.quickshell window. Add
   // the rule before mapping it so the compositor can apply float + center from
   // the initial title, without touching the user's persistent config.
+  // The rule carries the floating size too: the window object is reused
+  // across presentations, so without it a window that was tiled before would
+  // float at its old tiled size. A new size re-registers the (named) rule.
+  readonly property string windowRuleCommand: "hl.window_rule({ name = 'miguelcorderocollar-skills-mcp-visualizer-window', "
+    + "match = { class = '^org.quickshell$', initial_title = '^Skills & MCP Visualizer$' }, "
+    + "float = true, center = true, size = { " + Math.round(windowSurface.implicitWidth) + ", "
+    + Math.round(windowSurface.implicitHeight) + " } })"
+  onWindowRuleCommandChanged: root.windowRuleReady = false
+
   Process {
     id: windowRuleProcess
-    command: ["hyprctl", "eval",
-      "hl.window_rule({ name = 'miguelcorderocollar-skills-mcp-visualizer-window', "
-      + "match = { initial_title = '^Skills & MCP Visualizer$' }, float = true, center = true })"]
+    command: ["hyprctl", "eval", root.windowRuleCommand]
     running: false
 
     onExited: {
@@ -401,6 +422,8 @@ Panel {
           root.pendingClient = payload.client
       } catch (error) { /* Ignore malformed summon payloads. */ }
     }
+    // Only the floating window needs the session rule; the app window is
+    // left to the compositor and the user's own rules.
     if (root.presentation === "window" && root.hyprlandAvailable && !root.windowRuleReady) {
       root.pendingSearch = requestedSearch
       root.pendingOpen = true
@@ -435,8 +458,36 @@ Panel {
     })
   }
 
+  // Switching presentation while open: close the old surface and reopen in
+  // the new one so the window gets the right title and rules on map.
+  onPresentationChanged: {
+    if (!root.opened) return
+    root.close()
+    Qt.callLater(function() { root.open("") })
+  }
+
   function openFromHotkey() { open("") }
   function close() { root.controller.hide() }
+  // Closes the user asked for (Esc, the compositor closing the window) go
+  // through the shell when it owns this panel, so its open state and the
+  // next `shell toggle` stay in sync.
+  function requestClose() {
+    if (!root.hostWidget && root.shell && typeof root.shell.hide === "function")
+      root.shell.hide(root.moduleName)
+    else
+      root.close()
+  }
+  // Esc: clear the search, then the filters. A popup or floating window then
+  // closes; the app window stays, like any other app (close it with the
+  // compositor's close-window key).
+  function dismiss() {
+    if (String(root.searchText || "") !== "") { root.clearSearch(); return }
+    if (root.clientFilter !== "" || root.scopeFilter !== "" || root.originFilter !== "") {
+      root.clearFilters()
+      return
+    }
+    if (root.presentation !== "app") root.requestClose()
+  }
   function closeForPopoutSwitch() { root.close() }
   function toggle() { root.opened ? root.close() : root.open("") }
   function refresh() { root.scanner.refresh() }
@@ -463,6 +514,7 @@ Panel {
     && root.snapshot.scan.clientSkillDirs ? root.snapshot.scan.clientSkillDirs : ({})
   readonly property string homeDir: Quickshell.env("HOME") || ""
   property bool addSheetOpen: false
+  property bool settingsSheetOpen: false
   property string addSheetMode: "skill"
 
   function linkTargets(record) { return inventoryModel.linkTargets(record) }
@@ -656,12 +708,13 @@ Panel {
     root.touchBrowseState()
   }
 
-  function cycleKind() {
+  function cycleKind(direction) {
+    var step = direction < 0 ? -1 : 1
     var kinds = root.supportedKindFilters
     var configured = String(root.kindFilter || "").toLowerCase().trim()
     var index = kinds.indexOf(configured)
     if (index < 0) index = kinds.indexOf(root.defaultKindFilter)
-    root.kindFilter = kinds[(index + 1) % kinds.length]
+    root.kindFilter = kinds[(index + step + kinds.length) % kinds.length]
     // The persisted property is an alias owned by BrowseState. Rebuild once
     // after the assignment so the list and the label observe the same kind
     // during the same click, even while QML bindings are settling.
@@ -740,12 +793,12 @@ Panel {
 
   FloatingWindow {
     id: windowSurface
-    title: "Skills & MCP Visualizer"
+    title: root.windowTitle
     // Match the themed floating-window pattern used by OmaPaper. Supplying an
     // opaque menu surface also prevents the native window buffer from showing
     // through with the compositor's default black background.
-    color: Qt.rgba(Color.menu.background.r, Color.menu.background.g,
-      Color.menu.background.b, 1)
+    color: Qt.rgba(Commons.Color.menu.background.r, Commons.Color.menu.background.g,
+      Commons.Color.menu.background.b, 1)
     surfaceFormat.opaque: true
     // A centered floating window, never screen-filling: cap the configured
     // size to a share of the screen it opens on so the desktop stays visible
@@ -759,12 +812,12 @@ Panel {
       ? Math.min(root.windowHeight, Math.round(targetScreen.height * 0.75))
       : root.windowHeight
     minimumSize: Qt.size(Math.min(640, implicitWidth), Math.min(480, implicitHeight))
-    visible: root.opened && root.presentation === "window"
+    visible: root.opened && root.windowed
 
     onVisibleChanged: {
-      if (visible) centerWindowTimer.restart()
+      if (visible && root.presentation === "window") centerWindowTimer.restart()
       if (!visible && root.opened)
-        root.controller.hide()
+        root.requestClose()
     }
 
     InventorySurface {

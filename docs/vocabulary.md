@@ -51,7 +51,7 @@ or the client name.
 | Add skill / MCP server | `a` / `M` | `a` (sheet with both) |
 | Link / unlink, update / remove | `L` / `U`, `u` / `D` | Inspector Manage row |
 | Check / update all skills | `K` / `A` | Add sheet buttons |
-| Cycle kind | `f` (also `1`–`0` pages, `Tab`) | `f` / `Tab` |
+| Cycle kind | `f` (also `1`–`0` pages, `Tab`) | `f` / `Tab` (back: `Shift+Tab`) / `←→` |
 | Search | `/` | `/` |
 | Client / scope facet | `c` / `s` | `c` / `s` |
 | Origin / status / transport facet | `O` / `v` / `t` | — |
@@ -59,7 +59,8 @@ or the client name.
 | Refresh | `r` / `Enter` | `r` / `Enter` |
 | Copy path / open path | `y` / `e` | `y` / `e` |
 | Move | `j` / `k` / arrows | `j` / `k` / arrows |
-| Cancel scan / close | `Esc` / `q` | `Esc` |
+| Cancel scan / close | `Esc` / `q` | `Esc` clears search, then filters; closes the floating window and popup, not the app window |
+| Settings | — | `,` |
 
 ## Handoff
 

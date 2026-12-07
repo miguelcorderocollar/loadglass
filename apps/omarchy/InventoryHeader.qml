@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // Search, kind tabs, and owner tabs. Tabs show live counts so the panel
@@ -42,9 +43,10 @@ Column {
     Rectangle {
       anchors.fill: parent
       radius: Style.cornerRadius
-      color: header.foreground
-      opacity: chip.selected ? 0.10 : chipMouse.containsMouse ? 0.06 : 0
-      Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+      color: chip.selected ? Style.selectedFillFor(header.foreground, Commons.Color.accent, Commons.Color.urgent)
+        : chipMouse.containsMouse ? Style.hoverFillFor(header.foreground, Commons.Color.accent, Commons.Color.urgent)
+        : "transparent"
+      Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
     }
 
     Row {
@@ -66,7 +68,7 @@ Column {
         visible: chip.count >= 0
         textFormat: Text.PlainText
         text: String(chip.count)
-        color: chip.selected ? Color.accent : header.foreground
+        color: chip.selected ? Commons.Color.accent : header.foreground
         opacity: chip.selected ? 1 : 0.45
         font.family: header.fontFamily
         font.pixelSize: Style.font.caption
@@ -82,7 +84,7 @@ Column {
       anchors.rightMargin: Style.space(6)
       height: Math.max(2, Style.space(2))
       radius: height / 2
-      color: Color.accent
+      color: Commons.Color.accent
       visible: chip.selected
     }
 
@@ -113,7 +115,7 @@ Column {
       Text {
         textFormat: Text.PlainText
         text: "✦"
-        color: Color.accent
+        color: Commons.Color.accent
         font.family: header.fontFamily
         font.pixelSize: Style.font.subtitle
         anchors.verticalCenter: parent.verticalCenter
@@ -140,7 +142,7 @@ Column {
       height: Style.space(32)
       color: Qt.rgba(header.foreground.r, header.foreground.g, header.foreground.b, 0.04)
       borderSpec: Border.flat(searchInput.activeFocus
-        ? Color.accent
+        ? Commons.Color.accent
         : Qt.rgba(header.foreground.r, header.foreground.g, header.foreground.b, 0.22), 1)
       opacity: 1
       radius: Style.cornerRadius
@@ -181,7 +183,7 @@ Column {
         anchors.bottom: parent.bottom
         verticalAlignment: TextInput.AlignVCenter
         color: header.foreground
-        selectionColor: Util.alpha(Color.accent, 0.35)
+        selectionColor: Util.alpha(Commons.Color.accent, 0.35)
         font.family: header.fontFamily
         font.pixelSize: Style.font.bodySmall
         clip: true
@@ -237,8 +239,24 @@ Column {
     }
 
     Button {
-      id: refreshButton
+      id: settingsButton
       anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      // md-cog, a Nerd Font glyph like the bar's own icons.
+      text: "\u{F0493}"
+      bordered: true
+      foreground: header.foreground
+      fontFamily: header.fontFamily
+      fontSize: Style.font.caption
+      tooltipText: "Settings (,)"
+      Accessible.name: "Settings"
+      onClicked: modelRoot.settingsSheetOpen = true
+    }
+
+    Button {
+      id: refreshButton
+      anchors.right: settingsButton.left
+      anchors.rightMargin: Style.space(6)
       anchors.verticalCenter: parent.verticalCenter
       text: modelRoot.scanning ? modelRoot.spinner + "  Cancel" : "Rescan"
       bordered: true
@@ -348,9 +366,10 @@ Column {
           Rectangle {
             anchors.fill: parent
             radius: Style.cornerRadius
-            color: clientChip.selected ? Color.accent : header.foreground
-            opacity: clientChip.selected ? 0.16 : clientMouse.containsMouse ? 0.07 : 0
-            Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+            color: clientChip.selected ? Style.selectedFillFor(header.foreground, Commons.Color.accent, Commons.Color.urgent)
+              : clientMouse.containsMouse ? Style.hoverFillFor(header.foreground, Commons.Color.accent, Commons.Color.urgent)
+              : "transparent"
+            Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
           }
 
           Rectangle {
@@ -358,7 +377,7 @@ Column {
             radius: Style.cornerRadius
             color: "transparent"
             border.width: 1
-            border.color: Color.accent
+            border.color: Commons.Color.accent
             visible: clientChip.selected
           }
 
@@ -451,8 +470,8 @@ Column {
         ? "! " + header.modelRoot.effectiveError
         : header.modelRoot.facetLabel("client") + " loads " + header.modelRoot.effectiveLoadedCount
           + " of these; dimmed rows are disabled, shadowed, or not loaded by it"
-    color: header.modelRoot.effectiveError !== "" ? Color.urgent
-      : header.modelRoot.effectiveRunning ? Color.accent : header.foreground
+    color: header.modelRoot.effectiveError !== "" ? Commons.Color.urgent
+      : header.modelRoot.effectiveRunning ? Commons.Color.accent : header.foreground
     opacity: header.modelRoot.effectiveError !== "" || header.modelRoot.effectiveRunning ? 1 : 0.6
     font.family: header.fontFamily
     font.pixelSize: Style.font.caption

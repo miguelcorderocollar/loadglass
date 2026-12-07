@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // Install a skill or add an MCP server. The sheet only collects input and
@@ -133,7 +134,7 @@ Item {
                 anchors.rightMargin: Style.space(6)
                 height: Math.max(2, Style.space(2))
                 radius: height / 2
-                color: Color.accent
+                color: Commons.Color.accent
               }
               MouseArea {
                 anchors.fill: parent
@@ -225,15 +226,16 @@ Item {
             Rectangle {
               anchors.fill: parent
               radius: Style.cornerRadius
-              color: pick.selected ? Color.accent : sheet.foreground
-              opacity: pick.selected ? 0.14 : pickMouse.containsMouse ? 0.06 : 0
+              color: pick.selected ? Style.selectedFillFor(sheet.foreground, Commons.Color.accent, Commons.Color.urgent)
+                : pickMouse.containsMouse ? Style.hoverFillFor(sheet.foreground, Commons.Color.accent, Commons.Color.urgent)
+                : "transparent"
             }
             Rectangle {
               anchors.fill: parent
               radius: Style.cornerRadius
               color: "transparent"
               border.width: 1
-              border.color: pick.selected ? Color.accent
+              border.color: pick.selected ? Commons.Color.accent
                 : Qt.rgba(sheet.foreground.r, sheet.foreground.g, sheet.foreground.b, 0.2)
             }
 
@@ -246,7 +248,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 textFormat: Text.PlainText
                 text: pick.selected ? "✓" : " "
-                color: Color.accent
+                color: Commons.Color.accent
                 font.family: sheet.fontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
@@ -285,7 +287,7 @@ Item {
           visible: sheet.targets.length === 0
           textFormat: Text.PlainText
           text: "No installed client can take this yet."
-          color: Color.urgent
+          color: Commons.Color.urgent
           font.family: sheet.fontFamily
           font.pixelSize: Style.font.caption
         }
@@ -297,7 +299,7 @@ Item {
         wrapMode: Text.WordWrap
         textFormat: Text.PlainText
         text: "! " + sheet.error
-        color: Color.urgent
+        color: Commons.Color.urgent
         font.family: sheet.fontFamily
         font.pixelSize: Style.font.caption
       }
@@ -336,7 +338,7 @@ Item {
           anchors.right: parent.right
           text: (sheet.mode === "mcp" ? "Add server" : "Install") + " · review in terminal  ↵"
           bordered: true
-          foreground: Color.accent
+          foreground: Commons.Color.accent
           fontFamily: sheet.fontFamily
           fontSize: Style.font.bodySmall
           enabled: !sheet.modelRoot.manageRunning

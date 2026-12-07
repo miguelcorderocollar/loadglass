@@ -19,8 +19,17 @@ BarWidget {
     if (panelLoader.item && panelLoader.item.close) panelLoader.item.close()
   }
 
+  // The popup drops from this icon, so this widget's own panel shows it.
+  // The app and floating windows belong to the shell's panel instance (the
+  // one keybindings, the app launcher, and `shell summon` reach): toggling
+  // it here keeps a single window with a single browse state.
   function toggle() {
-    if (panelLoader.item && panelLoader.item.toggle) panelLoader.item.toggle()
+    var panel = panelLoader.item
+    var shell = root.bar ? root.bar.shell : null
+    if (panel && panel.presentation !== "popup" && shell && typeof shell.toggle === "function"
+        && shell.toggle(root.moduleName, "{}"))
+      return
+    if (panel && panel.toggle) panel.toggle()
   }
 
   function closeForPopoutSwitch() {

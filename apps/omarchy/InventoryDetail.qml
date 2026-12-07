@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // Inspector for the selected record. Ordered by the questions people ask:
@@ -17,7 +18,7 @@ Item {
   property var iconForClient: function() { return "" }
 
   readonly property var record: modelRoot.selectedRecord
-  readonly property color warnColor: Color.flatColor("yellow", "#d6b25e")
+  readonly property color warnColor: Commons.Color.flatColor("yellow", "#d6b25e")
 
   function stateColor(state) {
     switch (String(state || "")) {
@@ -25,7 +26,7 @@ Item {
     // kept for warnings.
     case "disabled": return Qt.rgba(foreground.r, foreground.g, foreground.b, 0.7)
     case "inactive": return Qt.rgba(foreground.r, foreground.g, foreground.b, 0.5)
-    default: return Color.accent
+    default: return Commons.Color.accent
     }
   }
 
@@ -95,9 +96,9 @@ Item {
     implicitWidth: chipText.implicitWidth + Style.space(16)
     implicitHeight: chipText.implicitHeight + Style.space(8)
     radius: Style.space(4)
-    color: chipMouse.containsMouse ? Qt.alpha(Color.accent, 0.18) : Qt.alpha(detail.foreground, 0.06)
+    color: chipMouse.containsMouse ? Qt.alpha(Commons.Color.accent, 0.18) : Qt.alpha(detail.foreground, 0.06)
     border.width: 1
-    border.color: chipMouse.containsMouse ? Color.accent : Qt.alpha(detail.foreground, 0.14)
+    border.color: chipMouse.containsMouse ? Commons.Color.accent : Qt.alpha(detail.foreground, 0.14)
     Accessible.role: Accessible.Link
     Accessible.name: chip.target ? "Show " + chip.target.name : ""
 
@@ -106,7 +107,7 @@ Item {
       anchors.centerIn: parent
       textFormat: Text.PlainText
       text: chip.target ? chip.prefix + chip.target.name : ""
-      color: chipMouse.containsMouse ? Color.accent : detail.foreground
+      color: chipMouse.containsMouse ? Commons.Color.accent : detail.foreground
       opacity: chip.target && chip.target.state === "inactive" ? 0.55 : 1
       font.family: detail.fontFamily
       font.pixelSize: Style.font.caption
@@ -224,7 +225,7 @@ Item {
             iconText: "⧉"
             tooltipText: "Copy path (y)"
             foreground: detail.foreground
-            hoverColor: Color.accent
+            hoverColor: Commons.Color.accent
             fontFamily: detail.fontFamily
             size: Style.space(26)
             focusable: true
@@ -236,7 +237,7 @@ Item {
             iconText: ">_"
             tooltipText: "Open in terminal UI (t)"
             foreground: detail.foreground
-            hoverColor: Color.accent
+            hoverColor: Commons.Color.accent
             fontFamily: detail.fontFamily
             size: Style.space(26)
             focusable: true
@@ -249,7 +250,7 @@ Item {
             iconText: detail.modelRoot.pathActionRunning ? detail.modelRoot.actionSpinner : "↗"
             tooltipText: detail.modelRoot.pathActionRunning ? "Opening folder" : "Open folder (e)"
             foreground: detail.foreground
-            hoverColor: Color.accent
+            hoverColor: Commons.Color.accent
             fontFamily: detail.fontFamily
             size: Style.space(26)
             focusable: true
@@ -346,7 +347,7 @@ Item {
             iconText: "⧉"
             tooltipText: "Copy instruction"
             foreground: detail.foreground
-            hoverColor: Color.accent
+            hoverColor: Commons.Color.accent
             fontFamily: detail.fontFamily
             size: Style.space(22)
             onClicked: detail.modelRoot.copyText(detail.record.how, "instruction")
@@ -474,7 +475,7 @@ Item {
                       anchors.verticalCenter: parent.verticalCenter
                       textFormat: Text.PlainText
                       text: "+"
-                      color: Color.accent
+                      color: Commons.Color.accent
                       font.family: detail.fontFamily
                       font.pixelSize: Style.font.caption
                       font.bold: true
@@ -527,7 +528,7 @@ Item {
                 verticalAlignment: Text.AlignVCenter
                 textFormat: Text.PlainText
                 text: detail.modelRoot.actionSpinner + "  Waiting for the terminal…"
-                color: Color.accent
+                color: Commons.Color.accent
                 font.family: detail.fontFamily
                 font.pixelSize: Style.font.caption
               }
@@ -598,7 +599,7 @@ Item {
             ? detail.modelRoot.effectiveOf(detail.record).reason.replace(/^effective/, "Loaded")
               || "Not read by this client" : ""
           valueColor: detail.record && detail.modelRoot.effectiveOf(detail.record).status === "effective"
-            ? Color.accent : detail.foreground
+            ? Commons.Color.accent : detail.foreground
         }
         // One answer everywhere: the same readers the list row shows, as
         // logo chips; clients it was placed for but you do not have, dimmed.

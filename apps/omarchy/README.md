@@ -1,21 +1,63 @@
 # Skills & MCP Visualizer — Omarchy plugin
 
-This directory contains the read-only Omarchy surface. It uses the shared
-`skills-mcp-visualizer` CLI and renders one compact bar widget plus a searchable
-inventory surface. Discovery, parsing, redaction, and schema validation remain
-owned by the CLI.
+This directory contains the Omarchy surface. It uses the shared
+`skills-mcp-visualizer` CLI and renders a bar widget plus a searchable
+inventory. Discovery, parsing, redaction, and schema validation stay in the
+CLI.
 
-The plugin is intentionally read-only: scan, progress, search, type, evidence,
-client, scope, and origin filtering, plus redacted source details. It does not execute
-discovered MCP commands, contact MCP endpoints, mutate configs, or send
-notifications. The default presentation is a real desktop window: a themed
-`FloatingWindow` titled "Skills & MCP Visualizer" that Hyprland floats and
-centers through a session-only window rule. It is resizable and closes like
-any other window (`Super+W`, Esc, or the bar icon). Set `presentation` to
-`popup` for the anchored `KeyboardPanel` under the bar icon instead. Both modes
-share the same browse, search, facet, keyboard, and pointer behavior. The bar
-icon is a Nerd Font glyph (`md-book_open_page_variant`), like the built-in
-widgets, and turns into a spinner while a scan runs.
+Browsing is read-only: scan, search, filter, and inspect redacted details. It
+never runs discovered MCP commands or contacts MCP endpoints. Changing
+anything (install, link, unlink, update, remove) is opt-in and always goes
+through `skills-mcp-visualizer manage` in a terminal, which prints the exact
+command and asks before running it. Notifications are off unless you turn them
+on.
+
+## Open it
+
+By default it opens **like any other app**: an ordinary window titled
+"Skills & MCP" that tiles, follows your Hyprland window rules, and closes with
+your close-window key (`Super+W`). Open it from:
+
+- the app launcher: search for "Skills & MCP" (see `launcherEntry` below);
+- the bar icon;
+- a keybinding, for example in `~/.config/hypr/bindings.lua`:
+  `o.bind("SUPER + SHIFT + K", "Skills & MCP", { panel = "miguelcorderocollar.skills-mcp-visualizer" })`;
+- the command line: `omarchy-shell shell toggle miguelcorderocollar.skills-mcp-visualizer`.
+
+Every route opens the same window with the same search and filters. In the app
+window, `Esc` clears the search, then the filters; it does not close the app.
+
+Two other presentations are a setting away: a floating window centered on the
+screen (`window`, closed by `Esc` too), or a panel that drops from the bar icon
+(`popup`). All three share the same browse, search, keyboard, and pointer
+behavior. The bar icon is a Nerd Font glyph (`md-book_open_page_variant`) and
+turns into a spinner while a scan runs.
+
+## Settings
+
+Press `,` (or the cog in the header) for the Settings sheet. It saves straight
+to this plugin's entry in `~/.config/omarchy/shell.json`, and changes apply at
+once. Omarchy's Settings app does not show plugin settings yet. From a
+terminal, use `omarchy bar set miguelcorderocollar.skills-mcp-visualizer <key> <value>`:
+
+| Key | Default | Values |
+| --- | --- | --- |
+| `presentation` | `app` | `app` (normal window), `window` (floating, centered), `popup` (bar panel) |
+| `launcherEntry` | `true` | Keep `~/.local/share/applications/skills-mcp-visualizer.desktop`. The plugin writes the file, marks it as its own, and deletes only that file when you turn this off. It never touches a hand-made file with the same name |
+| `defaultKind` | `skill` | `skill`, `mcp`, `plugin`, `marketplace`, `diagnostic` |
+| `defaultEvidence` | `mine` | `mine`, `plugin`, `harness`, `distro`, `all` |
+| `refreshIntervalSec` | `300` | Seconds between background rescans; `0` turns them off. It still scans at startup, when opened, and on Rescan |
+| `notifyNewItems`, `notifyDiagnostics` | `false` | One coalesced notification per scan for new items or new issues |
+| `browseStateRetention` | `1 minute` | How long search and filters survive a close: `never`, `1 minute`, `5 minutes`, `15 minutes`, `always` |
+| `windowWidth`, `windowHeight` | `1100`, `760` | Floating window size, capped to the screen |
+| `popupWidth`, `popupHeight` | `960`, `640` | Bar panel size |
+| `cliPath`, `timeoutSec` | `""`, `30` | CLI location (else `$SKILLS_MCP_VISUALIZER_CLI`, else `PATH`) and the per-scan time limit |
+
+If you remove the plugin, also delete the launcher entry:
+`sh ~/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/launcher-entry.sh remove`
+(run it before removing the plugin), or delete the `.desktop` file.
+
+## How it works
 
 A keep-loaded `Service.qml` owns the process, schedule, snapshot cache, and
 notification baseline. The panel and optional bar widget consume that shared
@@ -24,7 +66,12 @@ state, so moving or hiding the widget does not start a competing scan.
 The QML is split by responsibility: `Service.qml` owns scanning and cache
 state; `InventoryModel.qml` normalizes and filters snapshots;
 `BrowseState.qml` persists browse controls; `PathActions.qml` owns copy/open
-commands; and `Panel.qml` coordinates settings and presentation.
+commands; `Panel.qml` coordinates settings and presentation;
+`ConfigEntry.qml` watches this plugin's entry in `shell.json` (with
+`Settings.js` for lookups) so saved settings apply at once; `SettingsSheet.qml`
+and `AddSheet.qml` are the two overlay sheets; and `launcher-entry.sh` writes or
+removes the app-launcher entry. The bar icon, keybindings, the launcher, and
+`shell summon` all reach the shell-owned panel, so there is one window.
 `InventorySurface.qml` composes the reusable `InventoryHeader.qml`,
 `InventoryList.qml`, and `InventoryDetail.qml` views. This keeps the popup and
 centered window aligned while making changes local to one component. Browse
@@ -39,7 +86,7 @@ Catalogs, Issues) and owner tabs, each with a live count:
 | Tab | Meaning |
 | --- | --- |
 | Yours | Installed by you (skills folders, `skills` CLI, your own MCP entries and plugins) |
-| Plugins | Shipped inside a plugin; disable the plugin to remove them |
+| From plugins | Shipped inside a plugin; disable the plugin to remove them |
 | Built-in | Bundled with a client (Codex `.system`, bundled plugin marketplaces) |
 | Distro | Installed by the OS distribution (Omarchy's default agent skills) |
 | Inactive | Caches, stale plugin copies, or entries the client no longer loads |
@@ -82,9 +129,11 @@ running it; the panel rescans when the terminal closes. Records with a source
 path expose copy/open actions; these pass the path as a direct argument and
 never evaluate it as shell code. Keys: `↑↓`/`j k` move, `←→`/`f`/`Tab` switch
 type, `o`/`i` switch owner, `c`/`s` cycle client/scope facets, `x` clear,
-`/` search, `y` copy, `e` open, `t` open the record in the terminal UI
+`/` search, `,` settings, `y` copy, `e` open, `t` open the record in the terminal UI
 (`skills-mcp-visualizer-tui --kind … --owner … --select <id>`, found next to
-`cliPath` or on `PATH`), `p` jump to the selected item's plugin, `r` rescan, `Esc` close. The footer always shows
+`cliPath` or on `PATH`), `p` jump to the selected item's plugin, `r` rescan, `Esc` clear search and
+filters (in the floating window and popup, then close). `Tab`/`Shift+Tab`
+switch type. The footer always shows
 the scan step with a spinner while scanning (for example
 `Reading sources 3/19 · ~/.codex/skills`) and the scan time and counts after.
 Cross-surface
@@ -92,12 +141,13 @@ rationale lives in [`docs/design-principles.md`](../../docs/design-principles.md
 The bar widget uses the transparent `assets/skills-mcp-visualizer.svg` mark: a
 closed book with a four-point sparkle, matching the macOS app artwork while
 letting Omarchy tint it with the active bar foreground color.
-When the centered window is shown on Hyprland, the panel asks the compositor to
-center the newly mapped floating window; other compositors simply keep their
-normal placement.
+When the floating window is shown on Hyprland, the panel adds a session-only
+rule (class `org.quickshell`, title "Skills & MCP Visualizer") and centers the
+window by title; other compositors keep their normal placement. The app window
+gets no rule.
 
-Discovery notifications are quiet by default. Enable `notifyNewItems` and/or
-`notifyDiagnostics` in the manifest settings to opt in. The first complete
+Discovery notifications are quiet by default. Turn on `notifyNewItems` and/or
+`notifyDiagnostics` in Settings to opt in. The first complete
 scan establishes a baseline; later complete scans coalesce new-item counts and
 representative names into one notification, persist only bounded redacted IDs,
 and include a safe action that summons the panel focused on the new item.
@@ -122,16 +172,12 @@ directory is published as its own repository, validate and stage it manually:
 
 ```sh
 omarchy plugin validate apps/omarchy
-mkdir -p "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets"
-mkdir -p "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets/clients"
-cp apps/omarchy/{manifest.json,Service.qml,BarWidget.qml,Panel.qml,InventoryModel.qml,BrowseState.qml,PathActions.qml,InventorySurface.qml,InventoryHeader.qml,InventoryList.qml,ClientLogoStack.qml,InventoryDetail.qml,README.md,LICENSE} \
-  "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/"
-cp apps/omarchy/InventoryField.qml \
-  "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/"
-cp apps/omarchy/assets/{skills-mcp-visualizer.svg,omarchy.png} \
-  "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets/"
-cp apps/omarchy/assets/clients/*.svg apps/omarchy/assets/clients/README.md \
-  "$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer/assets/clients/"
+dest="$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer"
+mkdir -p "$dest/assets/clients"
+cp apps/omarchy/manifest.json apps/omarchy/*.qml apps/omarchy/*.js apps/omarchy/*.sh \
+  apps/omarchy/README.md apps/omarchy/LICENSE "$dest/"
+cp apps/omarchy/assets/skills-mcp-visualizer.svg apps/omarchy/assets/omarchy.png "$dest/assets/"
+cp apps/omarchy/assets/clients/*.svg apps/omarchy/assets/clients/README.md "$dest/assets/clients/"
 omarchy-shell shell rescanPlugins
 omarchy plugin enable miguelcorderocollar.skills-mcp-visualizer
 ```

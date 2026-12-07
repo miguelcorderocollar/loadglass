@@ -5,8 +5,10 @@
 set -eu
 dir=${1:-apps/omarchy}
 status=0
-for name in $(grep -ohE "modelRoot\.[A-Za-z_]+" "$dir"/Inventory*.qml "$dir"/AddSheet.qml | sed 's/.*\.//' | sort -u); do
-  if ! grep -qE "(property [A-Za-z<> ]+ $name\b|function $name\(|alias $name\b|signal $name\b)" "$dir/Panel.qml"; then
+for name in $(grep -ohE "modelRoot\.[A-Za-z_]+" "$dir"/Inventory*.qml "$dir"/*Sheet.qml | sed 's/.*\.//' | sort -u); do
+  # Declared here, or a base-Panel property Panel.qml sets at its root
+  # (two-space indent, e.g. `  moduleName: "…"`).
+  if ! grep -qE "(property [A-Za-z<> ]+ $name\b|function $name\(|alias $name\b|signal $name\b|^  $name:)" "$dir/Panel.qml"; then
     echo "Panel.qml does not define modelRoot.$name" >&2
     status=1
   fi

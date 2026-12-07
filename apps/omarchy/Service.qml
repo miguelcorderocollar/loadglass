@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "Settings.js" as SettingsLib
 
 // Shared scanner/cache owner. The shell keeps this service independent from
 // the optional bar widget and on-demand panel, so moving or hiding the widget
@@ -23,17 +24,34 @@ Item {
   property string stderrText: ""
   property int spinnerIndex: 0
 
+  // Injected settings win; otherwise the plugin's bar entry in shell.json,
+  // read through the scoped shell API so summons without a bar widget still
+  // honor the user's configuration.
+  readonly property var configEntry: configFile.entry
+
+  ConfigEntry {
+    id: configFile
+    moduleName: "miguelcorderocollar.skills-mcp-visualizer"
+    fallbackBarConfig: root.shell ? root.shell.barConfig : null
+  }
+  function setting(name, fallback) { return SettingsLib.value(root.settings, root.configEntry, name, fallback) }
+
   readonly property string cliExecutable: {
-    var configured = String(settings && settings.cliPath || "").trim()
+    var configured = String(root.setting("cliPath", "") || "").trim()
     var environment = String(Quickshell.env("SKILLS_MCP_VISUALIZER_CLI") || "").trim()
     return configured !== "" ? configured : environment !== "" ? environment : "skills-mcp-visualizer"
   }
-  readonly property int refreshIntervalSec: Math.max(30, Math.min(3600,
-    Number(settings && settings.refreshIntervalSec || 300) || 300))
+  // 0 turns background refresh off: the inventory then scans when it opens,
+  // on Rescan, and once at startup.
+  readonly property int refreshIntervalSec: {
+    var raw = Number(root.setting("refreshIntervalSec", 300))
+    if (isNaN(raw)) return 300
+    return raw <= 0 ? 0 : Math.max(30, Math.min(3600, raw))
+  }
   readonly property int timeoutSec: Math.max(5, Math.min(300,
-    Number(settings && settings.timeoutSec || 30) || 30))
-  readonly property bool notifyNewItems: String(settings && settings.notifyNewItems || "off").toLowerCase() === "on"
-  readonly property bool notifyDiagnostics: String(settings && settings.notifyDiagnostics || "off").toLowerCase() === "on"
+    Number(root.setting("timeoutSec", 30)) || 30))
+  readonly property bool notifyNewItems: SettingsLib.flag(root.setting("notifyNewItems", false), false)
+  readonly property bool notifyDiagnostics: SettingsLib.flag(root.setting("notifyDiagnostics", false), false)
   readonly property var spinnerFrames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
   readonly property string spinner: spinnerFrames[spinnerIndex % spinnerFrames.length]
 
@@ -48,10 +66,49 @@ Item {
 
   Timer {
     id: refreshTimer
-    interval: root.refreshIntervalSec * 1000
-    running: root.active
+    interval: Math.max(30, root.refreshIntervalSec) * 1000
+    running: root.active && root.refreshIntervalSec > 0
     repeat: true
-    triggeredOnStart: true
+    onTriggered: root.refresh()
+  }
+
+  // App-launcher entry: on by default, so the visualizer opens like any other
+  // app. launcher-entry.sh writes (or removes) only its own marked .desktop
+  // file. It runs once the shell has handed over settings, and on change.
+  readonly property bool launcherEntry: SettingsLib.flag(root.setting("launcherEntry", true), true)
+  readonly property string pluginDir: decodeURIComponent(String(Qt.resolvedUrl(".")).replace(/^file:\/\//, "")).replace(/\/+$/, "")
+  property string launcherStatus: ""
+  property var launcherApplied: null
+
+  function syncLauncherEntry() {
+    if (!root.shell || launcherProcess.running) return
+    root.launcherApplied = root.launcherEntry
+    launcherProcess.command = root.launcherEntry
+      ? ["sh", root.pluginDir + "/launcher-entry.sh", "install", root.pluginDir]
+      : ["sh", root.pluginDir + "/launcher-entry.sh", "remove"]
+    launcherProcess.running = true
+  }
+
+  onLauncherEntryChanged: syncLauncherEntry()
+  onShellChanged: Qt.callLater(syncLauncherEntry)
+
+  Process {
+    id: launcherProcess
+    running: false
+    stderr: StdioCollector { id: launcherErrors }
+    onExited: function(code) {
+      root.launcherStatus = code === 0 ? "" : String(launcherErrors.text || "").trim()
+      if (code !== 0) console.warn("skills-mcp-visualizer launcher entry:", root.launcherStatus)
+      // The setting changed while the script ran: apply the latest value.
+      if (root.launcherApplied !== root.launcherEntry) Qt.callLater(root.syncLauncherEntry)
+    }
+  }
+
+  // One scan at startup, whether or not background refresh is on.
+  Timer {
+    interval: 0
+    running: root.active
+    repeat: false
     onTriggered: root.refresh()
   }
 

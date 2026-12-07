@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // Shared browse surface for the popup and centered window presentations:
@@ -28,14 +29,15 @@ Item {
   PanelKeyCatcher {
     id: keyCatcher
     anchors.fill: parent
-    blocked: header.searchInput.activeFocus || modelRoot.addSheetOpen
+    blocked: header.searchInput.activeFocus || modelRoot.addSheetOpen || modelRoot.settingsSheetOpen
 
     onMoveRequested: function(dx, dy) {
       if (dy !== 0) modelRoot.moveSelection(dy)
-      else if (dx !== 0) modelRoot.cycleKind()
+      else if (dx !== 0) modelRoot.cycleKind(dx)
     }
     onActivateRequested: modelRoot.refresh()
-    onCloseRequested: modelRoot.close()
+    onCloseRequested: modelRoot.dismiss()
+    onTabRequested: function(direction) { modelRoot.cycleKind(direction) }
     onDeleteRequested: modelRoot.clearFilters()
     onTextKey: function(text) {
       if (text === "/") {
@@ -63,6 +65,8 @@ Item {
         modelRoot.reveal(modelRoot.pluginOf(modelRoot.selectedRecord))
       } else if (text === "a" || text === "A") {
         modelRoot.openAddSheet("")
+      } else if (text === ",") {
+        modelRoot.settingsSheetOpen = true
       } else if (text === "j") {
         modelRoot.moveSelection(1)
       } else if (text === "k") {
@@ -151,7 +155,7 @@ Item {
             visible: surface.modelRoot.scanning
             textFormat: Text.PlainText
             text: surface.modelRoot.spinner
-            color: Color.accent
+            color: Commons.Color.accent
             font.family: surface.fontFamily
             font.pixelSize: Style.font.caption
           }
@@ -160,7 +164,7 @@ Item {
             id: statusText
             textFormat: Text.PlainText
             text: surface.modelRoot.footerStatus
-            color: surface.modelRoot.lastError !== "" ? Color.urgent : surface.foreground
+            color: surface.modelRoot.lastError !== "" ? Commons.Color.urgent : surface.foreground
             opacity: surface.modelRoot.lastError !== "" ? 1 : 0.6
             font.family: surface.fontFamily
             font.pixelSize: Style.font.caption
@@ -181,7 +185,8 @@ Item {
             + (surface.modelRoot.selectedRecord && surface.modelRoot.selectedRecord.path !== ""
               ? "y copy   e open   t terminal   " : "")
             + (surface.modelRoot.pluginOf(surface.modelRoot.selectedRecord) ? "p plugin   " : "")
-            + "a add   r rescan   esc close"
+            + "a add   r rescan   , settings   "
+            + (surface.modelRoot.presentation === "app" ? "esc clear" : "esc close")
           color: surface.foreground
           opacity: 0.45
           font.family: surface.fontFamily
@@ -202,6 +207,16 @@ Item {
       keyCatcher: keyCatcher
     }
 
+    SettingsSheet {
+      z: 15
+      anchors.fill: parent
+      modelRoot: surface.modelRoot
+      foreground: surface.foreground
+      background: surface.background
+      fontFamily: surface.fontFamily
+      keyCatcher: keyCatcher
+    }
+
     BorderSurface {
       id: actionToast
       z: 20
@@ -214,8 +229,8 @@ Item {
       height: toastRow.implicitHeight + Style.space(12)
       radius: Style.cornerRadius
       property color toneColor: surface.modelRoot.actionStatusError
-        ? Color.urgent
-        : Color.flatColor("green", "#6fba7a")
+        ? Commons.Color.urgent
+        : Commons.Color.flatColor("green", "#6fba7a")
       color: Qt.rgba(surface.background.r, surface.background.g, surface.background.b, 0.96)
       borderSpec: Border.flat(toneColor, Math.max(1, Style.space(1)))
 

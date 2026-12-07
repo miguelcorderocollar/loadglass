@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // Compact, keyboard/mouse-selectable rows. Each row answers three questions
@@ -102,11 +103,11 @@ Item {
   function stateColor(record) {
     if (!record) return inventoryList.mutedColor
     if (record.kind === "diagnostic")
-      return record.status === "error" ? Color.urgent : Color.flatColor("yellow", "#d6b25e")
+      return record.status === "error" ? Commons.Color.urgent : Commons.Color.flatColor("yellow", "#d6b25e")
     switch (record.state) {
     case "disabled":
     case "inactive": return inventoryList.mutedColor
-    default: return Color.accent
+    default: return Commons.Color.accent
     }
   }
 
@@ -226,9 +227,9 @@ Item {
       Rectangle {
         anchors.fill: parent
         radius: Style.cornerRadius
-        color: row.selected ? Util.alpha(Color.accent, 0.16)
-          : rowMouse.containsMouse ? Qt.rgba(inventoryList.foreground.r,
-            inventoryList.foreground.g, inventoryList.foreground.b, 0.06)
+        // The kit's state fills follow the theme's selection and hover tokens.
+        color: row.selected ? Style.selectedFillFor(inventoryList.foreground, Commons.Color.accent, Commons.Color.urgent)
+          : rowMouse.containsMouse ? Style.hoverFillFor(inventoryList.foreground, Commons.Color.accent, Commons.Color.urgent)
           : "transparent"
       }
 
@@ -241,7 +242,7 @@ Item {
         anchors.bottomMargin: Style.space(6)
         width: Math.max(2, Style.space(2))
         radius: width / 2
-        color: Color.accent
+        color: Commons.Color.accent
       }
 
       Rectangle {
@@ -302,7 +303,7 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: row.warningText
-          color: Color.flatColor("yellow", "#d6b25e")
+          color: Commons.Color.flatColor("yellow", "#d6b25e")
           font.family: inventoryList.fontFamily
           font.pixelSize: Style.font.caption
         }
@@ -312,8 +313,8 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: row.badgeText
-          color: row.badgeText === "error" ? Color.urgent
-            : row.badgeText === "warning" ? Color.flatColor("yellow", "#d6b25e")
+          color: row.badgeText === "error" ? Commons.Color.urgent
+            : row.badgeText === "warning" ? Commons.Color.flatColor("yellow", "#d6b25e")
             : inventoryList.foreground
           opacity: row.badgeText === "error" || row.badgeText === "warning" ? 1 : 0.6
           font.family: inventoryList.fontFamily
@@ -325,7 +326,7 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: row.copiesText
-          color: row.copiesText.indexOf("≠") !== -1 ? Color.flatColor("yellow", "#d6b25e") : inventoryList.foreground
+          color: row.copiesText.indexOf("≠") !== -1 ? Commons.Color.flatColor("yellow", "#d6b25e") : inventoryList.foreground
           opacity: row.copiesText.indexOf("≠") !== -1 ? 1 : 0.5
           font.family: inventoryList.fontFamily
           font.pixelSize: Style.font.caption
@@ -415,8 +416,8 @@ Item {
       anchors.horizontalCenter: parent.horizontalCenter
       textFormat: Text.PlainText
       text: parent.state.glyph
-      color: parent.state.tone === "urgent" ? Color.urgent
-        : parent.state.tone === "ok" ? Color.flatColor("green", "#6fba7a") : Color.accent
+      color: parent.state.tone === "urgent" ? Commons.Color.urgent
+        : parent.state.tone === "ok" ? Commons.Color.flatColor("green", "#6fba7a") : Commons.Color.accent
       font.family: inventoryList.fontFamily
       font.pixelSize: Style.font.display
     }
