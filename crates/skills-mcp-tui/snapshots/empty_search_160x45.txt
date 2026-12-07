@@ -1,45 +1,45 @@
- ✦ Skills & MCP                                                                                                                     Scanned 00:00 UTC · 0 shown
- Skills 1   MCP 0   Plugins 0   Catalogs 0   Issues 0                                                                                     owner  Yours 0  All 0
- / deploy   Esc clears
-╭ Everything · 0 shown ────────────────────────────────────────────────────────────────╮╭ Details ─────────────────────────────────────────────────────────────╮
-│                                                                                      ││ Select a record to see who installed it and how to turn it off.      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                           ∅                                          ││                                                                      │
-│                                                                                      ││                                                                      │
-│                               Nothing matches “deploy”.                              ││                                                                      │
-│                               Found elsewhere: 1 skill.                              ││                                                                      │
-│                  Press ←→ to switch kind or o to switch owner group.                 ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-╰──────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
- ↑↓ move   ←→ kind   o owner   / search   c client   g views   ? help   q quit
+  ✦ Skills & MCP                                                                                                                   Scanned 00:00 UTC · 0 shown
+  Skills 1    MCP 0    Plugins 0    Catalogs 0    Issues 0                                                                                     Yours 0   All 0
+  ⌕ deploy   Esc clears
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                          │
+  EVERYTHING   0 shown                                                                    │  Select a record to see who installed it and how to turn it off.
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                             ∅                                            │
+                                                                                          │
+                                 Nothing matches “deploy”.                                │
+                                 Found elsewhere: 1 skill.                                │
+                    Press ←→ to switch kind or o to switch owner group.                   │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+  ↑↓ move   ←→ kind   o owner   / search   c client   g views   ? help   q quit

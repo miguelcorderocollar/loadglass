@@ -1,4 +1,5 @@
 use crate::model::{Owner, Page};
+use crate::theme::ThemeChoice;
 use clap::{Parser, ValueEnum};
 use std::path::PathBuf;
 
@@ -25,6 +26,10 @@ pub struct Args {
     /// Start with this search text applied.
     #[arg(long, value_name = "TEXT")]
     pub search: Option<String>,
+    /// Colours: `auto` uses the Omarchy theme when present, `ansi` the
+    /// terminal palette. Also read from SMV_TUI_THEME. NO_COLOR always wins.
+    #[arg(long, value_name = "auto|ansi", value_parser = parse_theme)]
+    pub theme: Option<ThemeChoice>,
     /// Select this record (id or name) once the first snapshot loads.
     #[arg(long, value_name = "ID_OR_NAME")]
     pub select: Option<String>,
@@ -45,6 +50,11 @@ impl KindArg {
             Self::Plugin => Page::Plugins,
         }
     }
+}
+
+fn parse_theme(value: &str) -> Result<ThemeChoice, String> {
+    ThemeChoice::parse(value)
+        .ok_or_else(|| format!("unknown theme `{value}`; expected auto or ansi"))
 }
 
 fn parse_owner(value: &str) -> Result<Owner, String> {
@@ -128,5 +138,8 @@ mod tests {
         }
         assert!(Args::try_parse_from(["tui", "--owner", "nobody"]).is_err());
         assert!(Args::try_parse_from(["tui", "--kind", "marketplace"]).is_err());
+        let args = Args::try_parse_from(["tui", "--theme", "ansi"]).expect("theme parses");
+        assert_eq!(args.theme, Some(ThemeChoice::Ansi));
+        assert!(Args::try_parse_from(["tui", "--theme", "neon"]).is_err());
     }
 }

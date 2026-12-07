@@ -1,113 +1,49 @@
 //! Rendering. Layout and wording follow the Omarchy plugin
-//! (`apps/omarchy/Inventory*.qml`): a title line with the scan status, kind
-//! and owner tabs with counts, one line per record, and an inspector with
-//! OWNERSHIP / CLIENTS / LOCATION sections.
+//! (`apps/omarchy/Inventory*.qml`): a header strip with the scan status,
+//! kind and owner tabs with counts, a search field, one line per record, and
+//! an inspector pane with OWNERSHIP / CLIENTS / LOCATION sections.
 //!
-//! Colours come only from the terminal's 16 ANSI slots, so the TUI follows
-//! the user's theme, and `NO_COLOR` turns them into bold/dim modifiers.
+//! With an Omarchy theme the panes are filled with the theme's backgrounds
+//! (no box drawing) and the selected row is a `selection` bar with an accent
+//! marker. With the ANSI palette nothing is filled, so the terminal's own
+//! background shows; `NO_COLOR` uses only bold, dim, and reverse.
 
 use crate::app::{App, AppStatus};
 use crate::effective::Effective;
+use crate::manage;
 use crate::model::{
     Owner, Page, PathContext, Row, client_label, disable_sentence, has_owner, kind_label,
     owner_sentence, remove_sentence, state_label,
 };
+use crate::theme::Palette;
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Direction, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{
-    Block, BorderType, Borders, Clear, HighlightSpacing, List, ListItem, ListState, Paragraph, Wrap,
-};
+use ratatui::widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph, Wrap};
 use std::collections::BTreeSet;
 
 /// Wide enough for the list and inspector side by side.
 const SPLIT_WIDTH: u16 = 100;
 /// Width of the label column in the inspector.
-const LABEL_WIDTH: usize = 14;
-
-// ------------------------------------------------------------------ palette
-
-/// Restrained palette: accent, warning, error and muted, from ANSI colours.
-#[derive(Debug, Clone, Copy)]
-pub struct Palette {
-    color: bool,
-}
-
-impl Palette {
-    pub const fn new(color: bool) -> Self {
-        Self { color }
-    }
-
-    fn text(self) -> Style {
-        Style::default()
-    }
-
-    fn accent(self) -> Style {
-        if self.color {
-            Style::default().fg(Color::Cyan)
-        } else {
-            Style::default().add_modifier(Modifier::BOLD)
-        }
-    }
-
-    fn warn(self) -> Style {
-        if self.color {
-            Style::default().fg(Color::Yellow)
-        } else {
-            Style::default()
-        }
-    }
-
-    fn error(self) -> Style {
-        if self.color {
-            Style::default().fg(Color::Red)
-        } else {
-            Style::default().add_modifier(Modifier::BOLD)
-        }
-    }
-
-    fn muted(self) -> Style {
-        if self.color {
-            Style::default().fg(Color::DarkGray)
-        } else {
-            Style::default().add_modifier(Modifier::DIM)
-        }
-    }
-
-    /// Muted text on the selected (reversed) row: dim, never a colour.
-    fn muted_on(self, selected: bool) -> Style {
-        if selected {
-            Style::default().add_modifier(Modifier::DIM)
-        } else {
-            self.muted()
-        }
-    }
-
-    fn border(self) -> Style {
-        self.muted()
-    }
-
-    /// One selected-row style for every theme: the row is reversed and bold,
-    /// and its spans drop their colours so the bar is a single colour.
-    fn selected(self) -> Style {
-        Style::default().add_modifier(Modifier::REVERSED | Modifier::BOLD)
-    }
-
-    fn tone(self, tone: Tone) -> Style {
-        match tone {
-            Tone::Warn => self.warn(),
-            Tone::Error => self.error(),
-            Tone::Muted => self.muted(),
-        }
-    }
-}
+const LABEL_WIDTH: usize = 16;
+/// Horizontal padding inside strips and panes.
+const PAD: u16 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tone {
     Warn,
     Error,
     Muted,
+}
+
+fn tone(p: Palette, tone: Tone) -> Style {
+    match tone {
+        Tone::Warn => p.warn(),
+        Tone::Error => p.error(),
+        Tone::Muted => p.muted(),
+    }
 }
 
 // ------------------------------------------------------------------ helpers
@@ -170,6 +106,44 @@ fn plain(line: &Line<'_>) -> String {
         .collect()
 }
 
+/// Word wrap; words longer than a line (paths) break anywhere.
+fn wrap(text: &str, width: usize) -> Vec<String> {
+    let width = width.max(1);
+    let mut lines = Vec::new();
+    for paragraph in text.split('\n') {
+        let mut line = String::new();
+        for word in paragraph.split_whitespace() {
+            let word_len = word.chars().count();
+            let line_len = line.chars().count();
+            if line_len > 0 && line_len + 1 + word_len > width {
+                lines.push(std::mem::take(&mut line));
+            }
+            if word_len > width {
+                if !line.is_empty() {
+                    lines.push(std::mem::take(&mut line));
+                }
+                let chars = word.chars().collect::<Vec<_>>();
+                let mut chunks = chars.chunks(width).peekable();
+                while let Some(chunk) = chunks.next() {
+                    let chunk = chunk.iter().collect::<String>();
+                    if chunks.peek().is_some() {
+                        lines.push(chunk);
+                    } else {
+                        line = chunk;
+                    }
+                }
+            } else {
+                if !line.is_empty() {
+                    line.push(' ');
+                }
+                line.push_str(word);
+            }
+        }
+        lines.push(line);
+    }
+    lines
+}
+
 fn centered(area: Rect, width: u16, height: u16) -> Rect {
     let width = width.min(area.width);
     let height = height.min(area.height);
@@ -181,12 +155,43 @@ fn centered(area: Rect, width: u16, height: u16) -> Rect {
     }
 }
 
-fn panel(title: Vec<Span<'static>>, p: Palette) -> Block<'static> {
-    Block::default()
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(p.border())
-        .title(Line::from(title))
+fn inset(area: Rect, horizontal: u16, vertical: u16) -> Rect {
+    Rect {
+        x: area.x + horizontal.min(area.width / 2),
+        y: area.y + vertical.min(area.height / 2),
+        width: area.width.saturating_sub(horizontal * 2),
+        height: area.height.saturating_sub(vertical * 2),
+    }
+}
+
+fn fill(frame: &mut Frame<'_>, area: Rect, style: Style) {
+    frame.render_widget(Block::default().style(style), area);
+}
+
+/// Overlay or card container: a filled pane with a theme, else a rounded
+/// border in the muted colour.
+fn card(p: Palette) -> Block<'static> {
+    if p.filled() {
+        Block::default()
+            .style(p.bg(p.panel_bg))
+            .padding(Padding::new(PAD, PAD, 1, 1))
+    } else {
+        Block::default()
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(p.muted())
+            .padding(Padding::horizontal(1))
+    }
+}
+
+/// Help and views overlays: one step lighter than the inspector so they
+/// stand apart from it.
+fn overlay(p: Palette) -> Block<'static> {
+    if p.filled() {
+        card(p).style(p.bg(p.selection_bg))
+    } else {
+        card(p)
+    }
 }
 
 /// `HH:MM` of an RFC 3339 timestamp, shifted to local time when the offset
@@ -213,26 +218,30 @@ pub(crate) fn scan_time(completed_at: &str, utc_offset: Option<i32>) -> String {
 // ------------------------------------------------------------------ frame
 
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
-    let p = Palette::new(app.color);
+    let p = app.palette;
     let area = frame.area();
-    let header = header_lines(app, p, area.width as usize);
+    fill(frame, area, p.bg(p.base_bg).patch(p.text()));
+    let content_width = area.width.saturating_sub(PAD * 2) as usize;
+    let header = header_lines(app, p, content_width);
+    let header_height = header.len() as u16 + if p.filled() { 2 } else { 1 };
     let vertical = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(header.len() as u16),
+            Constraint::Length(header_height),
             Constraint::Min(3),
             Constraint::Length(1),
         ])
         .split(area);
-    frame.render_widget(Paragraph::new(header), vertical[0]);
+    draw_header(frame, vertical[0], header, p);
     if app.page == Page::Overview {
         draw_overview(frame, vertical[1], app, p);
     } else {
         draw_inventory(frame, vertical[1], app, p);
     }
+    fill(frame, vertical[2], p.bg(p.strip_bg));
     frame.render_widget(
-        Paragraph::new(footer_line(app, p, area.width as usize)),
-        vertical[2],
+        Paragraph::new(footer_line(app, p, content_width)),
+        inset(vertical[2], PAD, 0),
     );
     if app.views_open {
         draw_views_menu(frame, area, app, p);
@@ -244,33 +253,64 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
 
 // ------------------------------------------------------------------ header
 
-fn header_lines(app: &App, p: Palette, width: usize) -> Vec<Line<'static>> {
-    let mut title = vec![Span::styled(
-        " ✦ Skills & MCP",
-        p.accent().add_modifier(Modifier::BOLD),
-    )];
-    if !app.page.is_kind() {
-        title.push(Span::styled(format!("  ·  {}", app.page.label()), p.text()));
+fn draw_header(frame: &mut Frame<'_>, area: Rect, lines: Vec<Line<'static>>, p: Palette) {
+    fill(frame, area, p.bg(p.strip_bg));
+    let inner = if p.filled() {
+        inset(area, PAD, 1)
+    } else {
+        Rect {
+            height: area.height.saturating_sub(1),
+            ..inset(area, PAD, 0)
+        }
+    };
+    // The search field is the last header line; give it its own fill.
+    if let Some(last) = inner.height.checked_sub(1) {
+        let field = Rect {
+            x: inner.x.saturating_sub(1),
+            y: inner.y + last,
+            width: inner.width + 2,
+            height: 1,
+        };
+        fill(frame, field, p.bg(p.panel_bg));
     }
-    let mut lines = vec![spread(title, status_spans(app, p), width.saturating_sub(1))];
+    frame.render_widget(Paragraph::new(lines), inner);
+    if !p.filled() {
+        let rule = Rect {
+            y: area.y + area.height.saturating_sub(1),
+            height: 1,
+            ..area
+        };
+        frame.render_widget(
+            Paragraph::new(Span::styled("─".repeat(rule.width as usize), p.muted())),
+            rule,
+        );
+    }
+}
+
+fn header_lines(app: &App, p: Palette, width: usize) -> Vec<Line<'static>> {
+    let mut title = vec![
+        Span::styled("✦ ", p.accent()),
+        Span::styled("Skills & MCP", p.text().add_modifier(Modifier::BOLD)),
+    ];
+    if !app.page.is_kind() {
+        title.push(Span::styled(
+            format!("  ·  {}", app.page.label()),
+            p.muted(),
+        ));
+    }
+    let mut lines = vec![spread(title, status_spans(app, p), width)];
 
     let kinds = kind_tabs(app, p);
     let owners = owner_tabs(app, p);
-    let kinds_width = width_of(&kinds);
-    let owners_width = width_of(&owners);
     if owners.is_empty() {
         lines.push(Line::from(fit(kinds, width)));
-    } else if kinds_width + owners_width + 4 <= width {
-        lines.push(spread(kinds, owners, width.saturating_sub(1)));
+    } else if width_of(&kinds) + width_of(&owners) + 4 <= width {
+        lines.push(spread(kinds, owners, width));
     } else {
         lines.push(Line::from(fit(kinds, width)));
         lines.push(Line::from(fit(owners, width)));
     }
-    lines.push(spread(
-        search_spans(app, p),
-        notice_spans(app, p),
-        width.saturating_sub(1),
-    ));
+    lines.push(spread(search_spans(app, p), notice_spans(app, p), width));
     lines
 }
 
@@ -289,12 +329,8 @@ fn status_spans(app: &App, p: Palette) -> Vec<Span<'static>> {
         AppStatus::Error => {
             spans.push(Span::styled("! Scan failed · press r to retry", p.error()));
         }
-        AppStatus::Cancelled => {
-            spans.push(Span::styled("Scan cancelled", p.warn()));
-        }
-        AppStatus::Timeout => {
-            spans.push(Span::styled("Scan timed out", p.warn()));
-        }
+        AppStatus::Cancelled => spans.push(Span::styled("Scan cancelled", p.warn())),
+        AppStatus::Timeout => spans.push(Span::styled("Scan timed out", p.warn())),
         AppStatus::Ready | AppStatus::Partial => {}
     }
     if let Some(snapshot) = &app.snapshot {
@@ -325,10 +361,15 @@ fn status_spans(app: &App, p: Palette) -> Vec<Span<'static>> {
     spans
 }
 
+/// A text tab like the plugin's: bold with an accent underline when active,
+/// the count dimmed.
 fn tab(label: &str, count: usize, selected: bool, dim: bool, p: Palette) -> Vec<Span<'static>> {
     let style = if selected {
-        p.accent()
-            .add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
+        let style = p.text().add_modifier(Modifier::BOLD | Modifier::UNDERLINED);
+        match p.accent().fg {
+            Some(color) => style.underline_color(color),
+            None => style,
+        }
     } else if dim {
         p.muted()
     } else {
@@ -344,10 +385,10 @@ fn tab(label: &str, count: usize, selected: bool, dim: bool, p: Palette) -> Vec<
 }
 
 fn kind_tabs(app: &App, p: Palette) -> Vec<Span<'static>> {
-    let mut spans = vec![Span::raw(" ")];
+    let mut spans = Vec::new();
     for (index, (page, count)) in app.kind_counts().into_iter().enumerate() {
         if index > 0 {
-            spans.push(Span::raw("   "));
+            spans.push(Span::raw("    "));
         }
         spans.extend(tab(page.label(), count, page == app.page, count == 0, p));
     }
@@ -360,17 +401,15 @@ fn owner_tabs(app: &App, p: Palette) -> Vec<Span<'static>> {
     if !app.page.has_owners() {
         return Vec::new();
     }
-    let mut spans = vec![Span::styled(" owner  ", p.muted())];
-    let mut first = true;
+    let mut spans = Vec::new();
     for (owner, count) in app.owner_counts() {
         let shown = count > 0 || matches!(owner, Owner::Mine | Owner::All) || owner == app.owner;
         if !shown {
             continue;
         }
-        if !first {
-            spans.push(Span::raw("  "));
+        if !spans.is_empty() {
+            spans.push(Span::raw("   "));
         }
-        first = false;
         spans.extend(tab(
             owner.label(),
             count,
@@ -385,19 +424,19 @@ fn owner_tabs(app: &App, p: Palette) -> Vec<Span<'static>> {
 fn search_spans(app: &App, p: Palette) -> Vec<Span<'static>> {
     if app.search_mode {
         return vec![
-            Span::styled(" / ", p.accent()),
+            Span::styled("⌕ ", p.accent()),
             Span::styled(app.search_input.clone(), p.text()),
             Span::styled("▏", p.accent()),
         ];
     }
     if app.search.is_empty() {
         vec![
-            Span::styled(" / ", p.muted()),
-            Span::styled("search names, descriptions, paths", p.muted()),
+            Span::styled("⌕ ", p.muted()),
+            Span::styled("Search names, descriptions, paths…   /", p.muted()),
         ]
     } else {
         vec![
-            Span::styled(" / ", p.accent()),
+            Span::styled("⌕ ", p.accent()),
             Span::styled(app.search.clone(), p.text()),
             Span::styled("   Esc clears", p.muted()),
         ]
@@ -432,10 +471,11 @@ fn notice_spans(app: &App, p: Palette) -> Vec<Span<'static>> {
     }
     if filters.active_count() > 0 {
         spans.push(Span::styled("x clears", p.muted()));
-    } else if let Some(last) = spans.last() {
-        if last.content.trim().is_empty() {
-            spans.pop();
-        }
+    } else if spans
+        .last()
+        .is_some_and(|last| last.content.trim().is_empty())
+    {
+        spans.pop();
     }
     spans
 }
@@ -446,7 +486,7 @@ fn draw_inventory(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
     if area.width >= SPLIT_WIDTH {
         let horizontal = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(55), Constraint::Percentage(45)])
+            .constraints([Constraint::Percentage(56), Constraint::Percentage(44)])
             .split(area);
         draw_list(frame, horizontal[0], app, p);
         draw_detail(frame, horizontal[1], app, p, false);
@@ -457,40 +497,117 @@ fn draw_inventory(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
     }
 }
 
-fn list_title(app: &App, p: Palette) -> Vec<Span<'static>> {
+fn list_title(app: &App, p: Palette) -> Line<'static> {
     let heading = if app.page.is_kind() && app.page.has_owners() {
         app.owner.title()
     } else {
         app.page.label()
     };
-    let mut title = vec![
+    let mut spans = vec![
         Span::styled(
-            format!(" {heading} "),
-            p.text().add_modifier(Modifier::BOLD),
+            heading.to_uppercase(),
+            p.muted().add_modifier(Modifier::BOLD),
         ),
-        Span::styled(format!("· {} shown ", app.visible_rows.len()), p.muted()),
+        Span::styled(format!("   {} shown", app.visible_rows.len()), p.muted()),
     ];
     if app.page.has_owners() && !app.visible_rows.is_empty() {
         let active = app.active_count();
-        let text = match app.filters.client.as_deref() {
-            Some(client) => format!("· {active} loaded by {} ", client_label(client)),
-            None => format!("· {active} active "),
-        };
-        title.push(Span::styled(text, p.muted()));
+        spans.push(Span::styled(
+            match app.filters.client.as_deref() {
+                Some(client) => format!(" · {active} loaded by {}", client_label(client)),
+                None => format!(" · {active} active"),
+            },
+            p.muted(),
+        ));
     }
-    title
+    Line::from(spans)
+}
+
+/// One rendered list line; `row` is the index of the record it belongs to.
+struct ListLine {
+    line: Line<'static>,
+    row: Option<usize>,
 }
 
 fn draw_list(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
-    let block = panel(list_title(app, p), p);
-    let inner = block.inner(area);
-    if app.visible_rows.is_empty() {
-        frame.render_widget(block, area);
-        draw_empty_state(frame, inner, app, p);
+    // Column 0 holds the selection marker; text starts after the padding.
+    let content = Rect {
+        x: area.x + PAD,
+        y: area.y + 1,
+        width: area.width.saturating_sub(PAD * 2),
+        height: area.height.saturating_sub(1),
+    };
+    if content.height < 3 || content.width < 10 {
         return;
     }
-    // Two columns for the selection marker, one as a right margin.
-    let width = (inner.width as usize).saturating_sub(3);
+    frame.render_widget(
+        Paragraph::new(list_title(app, p)),
+        Rect {
+            height: 1,
+            ..content
+        },
+    );
+    let body = Rect {
+        y: content.y + 2,
+        height: content.height.saturating_sub(2),
+        ..content
+    };
+    if app.visible_rows.is_empty() {
+        draw_empty_state(frame, body, app, p);
+        return;
+    }
+    let lines = list_lines(app, p, body.width as usize);
+    let selected = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.row == Some(app.selected))
+        .map(|(index, _)| index)
+        .collect::<Vec<_>>();
+    let first = selected.first().copied().unwrap_or(0);
+    let last = selected.last().copied().unwrap_or(0);
+    let height = body.height as usize;
+    let mut offset = app.list_offset.get();
+    // Keep a section header above the first row of a section in view.
+    let lead = if first > 0 && lines[first - 1].row.is_none() {
+        first - 1
+    } else {
+        first
+    };
+    if lead < offset {
+        offset = lead;
+    }
+    if last + 1 > offset + height {
+        offset = last + 1 - height;
+    }
+    offset = offset.min(lines.len().saturating_sub(height));
+    app.list_offset.set(offset);
+
+    let buffer = frame.buffer_mut();
+    for (index, line) in lines.iter().enumerate().skip(offset).take(height) {
+        let y = body.y + (index - offset) as u16;
+        let is_selected = line.row == Some(app.selected);
+        if is_selected {
+            paint_selection(buffer, Rect::new(area.x, y, area.width, 1), p);
+        }
+        buffer.set_line(body.x, y, &line.line, body.width);
+        if is_selected && p.is_plain() {
+            buffer.set_style(
+                Rect::new(body.x, y, body.width, 1),
+                Style::default().add_modifier(Modifier::REVERSED),
+            );
+        }
+    }
+}
+
+/// Full-width selection bar with a one-column accent marker on its left.
+fn paint_selection(buffer: &mut Buffer, row: Rect, p: Palette) {
+    buffer.set_style(row, p.bg(p.selection_bg));
+    if row.width > 0 {
+        buffer.set_string(row.x, row.y, "▌", p.accent());
+    }
+}
+
+fn list_lines(app: &App, p: Palette, width: usize) -> Vec<ListLine> {
     let badges = app
         .visible_rows
         .iter()
@@ -507,62 +624,60 @@ fn draw_list(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
         .map(|(text, _)| text.chars().count())
         .max()
         .unwrap_or(0);
-    let marks_width = marks.iter().map(|m| m.chars().count()).max().unwrap_or(0);
+    let marks_width = marks.iter().map(|m| chips_width(m)).max().unwrap_or(0);
     let show_summary = width >= 60;
-
-    let mut items = Vec::new();
-    let mut selected_item = 0;
+    let mut lines = Vec::new();
     for (index, row) in app.visible_rows.iter().enumerate() {
         let previous = index.checked_sub(1).and_then(|i| app.visible_rows.get(i));
         if !row.section.is_empty() && previous.is_none_or(|prev| prev.section != row.section) {
-            if !items.is_empty() {
-                items.push(ListItem::new(Line::from("")));
+            if !lines.is_empty() {
+                lines.push(ListLine {
+                    line: Line::from(""),
+                    row: None,
+                });
             }
-            items.push(ListItem::new(Line::from(Span::styled(
-                row.section.to_uppercase(),
-                p.muted().add_modifier(Modifier::BOLD),
-            ))));
+            lines.push(ListLine {
+                line: Line::from(Span::styled(
+                    row.section.to_uppercase(),
+                    p.muted().add_modifier(Modifier::BOLD),
+                )),
+                row: None,
+            });
         }
         let selected = index == app.selected;
-        if selected {
-            selected_item = items.len();
-        }
-        let mut lines = vec![row_line(
-            row,
-            app.effective_of(row),
-            badges[index].as_ref(),
-            &marks[index],
-            RowLayout {
-                width,
-                copy_root: drifted(row).then(|| app.paths.copy_root(&row.path)),
-                badge_width,
-                marks_width,
-            },
-            selected,
-            p,
-        )];
+        lines.push(ListLine {
+            line: row_line(
+                row,
+                app.effective_of(row),
+                badges[index].as_ref(),
+                &marks[index],
+                &RowLayout {
+                    width,
+                    copy_root: drifted(row).then(|| app.paths.copy_root(&row.path)),
+                    badge_width,
+                    marks_width,
+                },
+                selected,
+                p,
+            ),
+            row: Some(index),
+        });
         if selected && show_summary {
             let subtitle = subtitle(row, &app.paths);
             if !subtitle.is_empty() {
-                lines.push(Line::from(Span::styled(
-                    format!("  {}", truncate(&subtitle, width.saturating_sub(2))),
-                    p.muted_on(true),
-                )));
+                lines.push(ListLine {
+                    line: Line::from(Span::styled(
+                        format!("  {}", truncate(&subtitle, width.saturating_sub(4))),
+                        p.muted(),
+                    )),
+                    row: Some(index),
+                });
             }
         }
-        items.push(ListItem::new(lines));
     }
-    let list = List::new(items)
-        .block(block)
-        .highlight_style(p.selected())
-        .highlight_symbol("› ")
-        .highlight_spacing(HighlightSpacing::Always);
-    let mut state = ListState::default();
-    state.select(Some(selected_item));
-    frame.render_stateful_widget(list, area, &mut state);
+    lines
 }
 
-#[derive(Clone)]
 struct RowLayout {
     width: usize,
     /// Folder of a copy whose content differs from same-named copies.
@@ -572,24 +687,23 @@ struct RowLayout {
 }
 
 /// One line per record: state mark and name, then right-aligned badge and
-/// client marks.
+/// client chips.
 fn row_line(
     row: &Row,
     effective: Option<&Effective>,
     badge: Option<&(String, Tone)>,
-    marks: &str,
-    layout: RowLayout,
+    marks: &[(String, String)],
+    layout: &RowLayout,
     selected: bool,
     p: Palette,
 ) -> Line<'static> {
     let faded = row.state == "inactive"
         || effective.is_some_and(|e| matches!(e.status, "shadowed" | "inactive"));
     let (mark, mark_style) = state_mark(row, effective, p);
-    let name_style = if faded {
-        p.muted_on(selected)
-    } else {
-        p.text()
-    };
+    let mut name_style = if faded { p.muted() } else { p.text() };
+    if selected {
+        name_style = name_style.add_modifier(Modifier::BOLD);
+    }
     let name = if row.name.is_empty() {
         "Unnamed"
     } else {
@@ -597,22 +711,17 @@ fn row_line(
     };
     let mut right = Vec::new();
     if layout.badge_width > 0 {
-        let (text, tone) = badge.cloned().unwrap_or((String::new(), Tone::Muted));
-        let style = if tone == Tone::Muted {
-            p.muted_on(selected)
-        } else {
-            p.tone(tone)
-        };
+        let (text, badge_tone) = badge.cloned().unwrap_or((String::new(), Tone::Muted));
         right.push(Span::styled(
             format!("{text:>width$}", width = layout.badge_width),
-            style,
+            tone(p, badge_tone),
         ));
     }
     if layout.marks_width > 0 {
-        right.push(Span::styled(
-            format!("  {marks:<width$}", width = layout.marks_width),
-            p.muted_on(selected),
-        ));
+        right.push(Span::raw("  "));
+        right.extend(chip_spans(marks, selected, p));
+        let used = chips_width(marks);
+        right.push(Span::raw(" ".repeat(layout.marks_width - used)));
     }
     let right_width = width_of(&right);
     let name_room = layout.width.saturating_sub(right_width + 4);
@@ -623,29 +732,18 @@ fn row_line(
         Span::styled(name, name_style),
     ];
     // Same-named copies with different content: say where this one lives.
-    if let Some(root) = layout.copy_root {
+    if let Some(root) = &layout.copy_root {
         let room = name_room.saturating_sub(used);
         if room > 8 {
             let root = truncate(&format!("  {root}"), room);
             used += root.chars().count();
-            spans.push(Span::styled(root, p.muted_on(selected)));
+            spans.push(Span::styled(root, p.muted()));
         }
     }
     spans.push(Span::raw(
         " ".repeat(layout.width.saturating_sub(used + right_width)),
     ));
     spans.extend(right);
-    if selected {
-        // Plain spans on the reversed bar; dim text stays dim.
-        for span in &mut spans {
-            let dim = span.style.add_modifier.contains(Modifier::DIM);
-            span.style = if dim {
-                Style::default().add_modifier(Modifier::DIM)
-            } else {
-                Style::default()
-            };
-        }
-    }
     Line::from(spans)
 }
 
@@ -709,7 +807,7 @@ fn badge(row: &Row, effective: Option<&Effective>) -> Option<(String, Tone)> {
     if row.has_secret_risk {
         return Some(("secret".into(), Tone::Warn));
     }
-    if row.copy_count > 1 && row.drift != "none" && !row.drift.is_empty() {
+    if drifted(row) {
         return Some((format!("{} copies ≠", row.copy_count), Tone::Warn));
     }
     if row.locations.len() > 1 {
@@ -721,27 +819,63 @@ fn badge(row: &Row, effective: Option<&Effective>) -> Option<(String, Tone)> {
     None
 }
 
-/// Client monograms, deduplicated; a shared copy lists its readers.
-fn client_marks(row: &Row) -> String {
-    let mut marks = Vec::new();
+/// Client monograms with the client id they stand for, deduplicated; at
+/// most three plus `+N`. A shared copy lists its readers.
+fn client_marks(row: &Row) -> Vec<(String, String)> {
+    let mut marks: Vec<(String, String)> = Vec::new();
     for client in row.clients.iter().chain(&row.compatible) {
         if client.is_empty() || client == "shared" || client == "omarchy" {
             continue;
         }
         let mark = client_mark(client);
-        if !marks.contains(&mark) {
-            marks.push(mark);
+        if !marks.iter().any(|(existing, _)| *existing == mark) {
+            marks.push((mark, client.clone()));
         }
     }
     if marks.is_empty() && (row.client == "shared" || row.clients.iter().any(|c| c == "shared")) {
-        marks.push("SH".into());
+        marks.push(("SH".into(), "shared".into()));
     }
     if marks.len() > 3 {
         let extra = marks.len() - 3;
         marks.truncate(3);
-        marks.push(format!("+{extra}"));
+        marks.push((format!("+{extra}"), String::new()));
     }
-    marks.join(" ")
+    marks
+}
+
+fn chips_width(marks: &[(String, String)]) -> usize {
+    marks
+        .iter()
+        .map(|(mark, client)| {
+            if client.is_empty() {
+                mark.chars().count()
+            } else {
+                mark.chars().count() + 2
+            }
+        })
+        .sum::<usize>()
+        + marks.len().saturating_sub(1)
+}
+
+/// Small coloured chips: the client's colour on a slightly different
+/// background; `+N` stays plain.
+fn chip_spans(marks: &[(String, String)], selected: bool, p: Palette) -> Vec<Span<'static>> {
+    let chip_bg = p.bg(if selected { p.strip_bg } else { p.panel_bg });
+    let mut spans = Vec::new();
+    for (index, (mark, client)) in marks.iter().enumerate() {
+        if index > 0 {
+            spans.push(Span::raw(" "));
+        }
+        if client.is_empty() {
+            spans.push(Span::styled(mark.clone(), p.muted()));
+        } else {
+            spans.push(Span::styled(
+                format!(" {mark} "),
+                p.client(client).patch(chip_bg),
+            ));
+        }
+    }
+    spans
 }
 
 /// A skill whose same-named copies have different content or versions.
@@ -757,25 +891,20 @@ fn subtitle(row: &Row, paths: &PathContext) -> String {
             .filter(|v| !v.is_empty())
             .collect::<Vec<_>>()
             .join(" · "),
-        "plugin" if !row.marketplace.is_empty() => {
-            if row.summary.is_empty() {
-                row.marketplace.clone()
-            } else {
-                format!("{} — {}", row.marketplace, row.summary)
+        "plugin" => {
+            let mut head = row.parts.clone();
+            if !row.marketplace.is_empty() {
+                head.push(row.marketplace.clone());
+            }
+            match (head.join(" · "), row.summary.is_empty()) {
+                (head, true) => head,
+                (head, false) if head.is_empty() => row.summary.clone(),
+                (head, false) => format!("{head} — {}", row.summary),
             }
         }
         _ => row.summary.clone(),
     };
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    // Copies with different content share a name; lead with where each lives.
-    if drifted(row) {
-        let root = paths.copy_root(&row.path);
-        return if text.is_empty() {
-            root
-        } else {
-            format!("{root} — {text}")
-        };
-    }
     if text.is_empty() && !row.path.is_empty() {
         paths.display(&row.path)
     } else {
@@ -840,7 +969,7 @@ fn draw_empty_state(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
     for hint in hint.lines().filter(|line| !line.is_empty()) {
         lines.push(Line::from(Span::styled(hint.to_owned(), p.muted())));
     }
-    let width = area.width.saturating_sub(4).min(84);
+    let width = area.width.min(84);
     let text_height = lines
         .iter()
         .map(|line| (plain(line).chars().count().max(1) as u16).div_ceil(width.max(1)))
@@ -848,28 +977,38 @@ fn draw_empty_state(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
     let target = centered(area, width, text_height + 1);
     frame.render_widget(
         Paragraph::new(lines)
-            .alignment(ratatui::layout::Alignment::Center)
+            .alignment(Alignment::Center)
             .wrap(Wrap { trim: true }),
         target,
     );
 }
 
 fn draw_detail(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette, full: bool) {
-    let mut title = vec![Span::styled(
-        " Details ",
-        p.text().add_modifier(Modifier::BOLD),
-    )];
-    if full {
-        title.push(Span::styled("· Enter back ", p.muted()));
+    fill(frame, area, p.bg(p.panel_bg));
+    if !p.filled() && !full {
+        let rule = Rect { width: 1, ..area };
+        frame.render_widget(
+            Paragraph::new(
+                (0..rule.height)
+                    .map(|_| Line::from(Span::styled("│", p.muted())))
+                    .collect::<Vec<_>>(),
+            ),
+            rule,
+        );
     }
-    let block = panel(title, p);
-    let lines = if let Some(row) = app.selected_row() {
+    let inner = inset(area, PAD + 1, 1);
+    let width = inner.width as usize;
+    let mut lines = if let Some(row) = app.selected_row() {
         let effective = app
             .filters
             .client
             .as_deref()
             .map(|client| (client, app.effective_of(row)));
-        detail_lines(row, &app.paths, effective, p)
+        let related = Related {
+            plugin: app.plugin_of(row),
+            children: app.plugin_children(row),
+        };
+        detail_lines(row, &app.paths, effective, &related, p, width)
     } else if app.status == AppStatus::Scanning {
         vec![
             Line::from(vec![
@@ -879,45 +1018,100 @@ fn draw_detail(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette, full: b
             Line::from(Span::styled(app.progress.clone(), p.muted())),
         ]
     } else {
-        vec![Line::from(Span::styled(
+        wrap(
             "Select a record to see who installed it and how to turn it off.",
-            p.muted(),
-        ))]
+            width,
+        )
+        .into_iter()
+        .map(|line| Line::from(Span::styled(line, p.muted())))
+        .collect()
     };
+    if full {
+        lines.insert(
+            0,
+            Line::from(Span::styled("Enter back to the list", p.muted())),
+        );
+        lines.insert(1, Line::from(""));
+    }
     let scroll = if full { app.detail_scroll } else { 0 };
-    frame.render_widget(
-        Paragraph::new(lines)
-            .block(block.padding(ratatui::widgets::Padding::horizontal(1)))
-            .wrap(Wrap { trim: false })
-            .scroll((scroll, 0)),
-        area,
-    );
+    frame.render_widget(Paragraph::new(lines).scroll((scroll, 0)), inner);
 }
 
-fn field(label: &str, value: &str, p: Palette) -> Line<'static> {
-    field_styled(label, value, p.text(), p)
-}
-
-fn field_styled(label: &str, value: &str, style: Style, p: Palette) -> Line<'static> {
-    let label = if label.chars().count() >= LABEL_WIDTH {
-        format!("{label}  ")
-    } else {
-        format!("{label:<LABEL_WIDTH$}")
-    };
-    Line::from(vec![
-        Span::styled(label, p.muted()),
-        Span::styled(value.to_owned(), style),
-    ])
+/// `label  value`, the value wrapped under itself.
+fn field_lines(
+    label: &str,
+    value: &str,
+    style: Style,
+    p: Palette,
+    width: usize,
+) -> Vec<Line<'static>> {
+    let label_width = LABEL_WIDTH.max(label.chars().count() + 2);
+    let room = width.saturating_sub(label_width).max(12);
+    wrap(value, room)
+        .into_iter()
+        .enumerate()
+        .map(|(index, chunk)| {
+            let lead = if index == 0 {
+                Span::styled(format!("{label:<label_width$}"), p.muted())
+            } else {
+                Span::raw(" ".repeat(label_width))
+            };
+            Line::from(vec![lead, Span::styled(chunk, style)])
+        })
+        .collect()
 }
 
 fn section(text: &str, p: Palette) -> [Line<'static>; 2] {
     [
         Line::from(""),
         Line::from(Span::styled(
-            text.to_owned(),
+            text.to_uppercase(),
             p.muted().add_modifier(Modifier::BOLD),
         )),
     ]
+}
+
+/// A subtle inset card (the "How" instruction).
+fn card_lines(text: &str, p: Palette, width: usize) -> Vec<Line<'static>> {
+    if !p.filled() {
+        return wrap(text, width.saturating_sub(2))
+            .into_iter()
+            .map(|chunk| {
+                Line::from(vec![
+                    Span::styled("│ ", p.accent()),
+                    Span::styled(chunk, p.text()),
+                ])
+            })
+            .collect();
+    }
+    let inner = width.saturating_sub(4).max(8);
+    let card_bg = p.bg(p.card_bg);
+    let blank = Line::from(Span::styled(" ".repeat(width), card_bg));
+    let mut lines = vec![blank.clone()];
+    for chunk in wrap(text, inner) {
+        let pad = width.saturating_sub(chunk.chars().count() + 2);
+        lines.push(Line::from(vec![
+            Span::styled("  ", card_bg),
+            Span::styled(chunk, p.text().patch(card_bg)),
+            Span::styled(" ".repeat(pad), card_bg),
+        ]));
+    }
+    lines.push(blank);
+    lines
+}
+
+fn push_wrapped(lines: &mut Vec<Line<'static>>, text: &str, style: Style, width: usize) {
+    for chunk in wrap(text, width) {
+        lines.push(Line::from(Span::styled(chunk, style)));
+    }
+}
+
+/// Containment links of a record (ADR-019): the plugin a skill or MCP
+/// server came with, or what a plugin contains.
+#[derive(Default)]
+pub(crate) struct Related<'a> {
+    pub plugin: Option<&'a Row>,
+    pub children: Vec<&'a Row>,
 }
 
 /// Inspector. `effective` is the client facet and what that client does with
@@ -926,10 +1120,12 @@ pub(crate) fn detail_lines(
     row: &Row,
     paths: &PathContext,
     effective: Option<(&str, Option<&Effective>)>,
+    related: &Related<'_>,
     p: Palette,
+    width: usize,
 ) -> Vec<Line<'static>> {
     if has_owner(&row.kind) {
-        return owned_detail_lines(row, paths, effective, p);
+        return owned_detail_lines(row, paths, effective, related, p, width);
     }
     let mut lines = vec![
         Line::from(Span::styled(
@@ -951,21 +1147,21 @@ pub(crate) fn detail_lines(
     ];
     if !row.summary.is_empty() {
         lines.push(Line::from(""));
-        lines.push(Line::from(row.summary.clone()));
+        push_wrapped(&mut lines, &row.summary, p.text(), width);
     }
     if row.kind == "diagnostic" {
-        lines.extend(section("ISSUE", p));
+        lines.extend(section("Issue", p));
         let style = if row.status == "error" {
             p.error()
         } else {
             p.warn()
         };
-        lines.push(field_styled("Severity", &row.status, style, p));
+        lines.extend(field_lines("Severity", &row.status, style, p, width));
         if !row.recovery.is_empty() {
-            lines.push(field("Fix", &row.recovery, p));
+            lines.extend(field_lines("Fix", &row.recovery, p.text(), p, width));
         }
     }
-    lines.extend(section("DETAILS", p));
+    lines.extend(section("Details", p));
     let path = paths.display(&row.path);
     let client = if row.client.is_empty() {
         String::new()
@@ -981,7 +1177,7 @@ pub(crate) fn detail_lines(
         ("ID", row.id.as_str()),
     ] {
         if !value.is_empty() {
-            lines.push(field(label, value, p));
+            lines.extend(field_lines(label, value, p.text(), p, width));
         }
     }
     lines.push(Line::from(""));
@@ -998,7 +1194,9 @@ fn owned_detail_lines(
     row: &Row,
     paths: &PathContext,
     effective: Option<(&str, Option<&Effective>)>,
+    related: &Related<'_>,
     p: Palette,
+    width: usize,
 ) -> Vec<Line<'static>> {
     let state = state_label(&row.state);
     let state_style = match row.state.as_str() {
@@ -1007,11 +1205,19 @@ fn owned_detail_lines(
         _ => p.accent(),
     };
     let owner = Owner::from_id(&row.owner).map_or("", Owner::title);
+    let pill = if p.filled() {
+        Span::styled(
+            format!(" {state} "),
+            state_style.patch(p.bg(p.selection_bg)),
+        )
+    } else {
+        Span::styled(state.to_owned(), state_style)
+    };
     let mut lines = vec![
         Line::from(vec![
             Span::styled(row.name.clone(), p.text().add_modifier(Modifier::BOLD)),
             Span::raw("  "),
-            Span::styled(state.to_owned(), state_style),
+            pill,
         ]),
         Line::from(Span::styled(
             format!("{}  ·  {owner}", kind_label(&row.kind)),
@@ -1020,49 +1226,101 @@ fn owned_detail_lines(
     ];
     if row.kind != "mcp" && !row.summary.is_empty() {
         lines.push(Line::from(""));
-        lines.push(Line::from(row.summary.clone()));
+        push_wrapped(&mut lines, &row.summary, p.text(), width);
     }
 
-    lines.extend(section("OWNERSHIP", p));
+    lines.extend(section("Ownership", p));
     if let Some(control) = &row.control {
-        lines.push(field("Installed by", &owner_sentence(row), p));
-        lines.push(field_styled("State", state, state_style, p));
-        lines.push(field("Can disable", disable_sentence(row), p));
-        lines.push(field("Can remove", &remove_sentence(row), p));
-        if let Some(how) = control.how.as_deref() {
-            lines.push(field_styled("How", how, p.accent(), p));
-        }
+        lines.extend(field_lines(
+            "Installed by",
+            &owner_sentence(row),
+            p.text(),
+            p,
+            width,
+        ));
+        lines.extend(field_lines("State", state, state_style, p, width));
+        lines.extend(field_lines(
+            "Can disable",
+            disable_sentence(row),
+            p.text(),
+            p,
+            width,
+        ));
+        lines.extend(field_lines(
+            "Can remove",
+            &remove_sentence(row),
+            p.text(),
+            p,
+            width,
+        ));
         if let Some(path) = control.config_path.as_deref().filter(|p| !p.is_empty()) {
-            lines.push(field("Controlled in", &paths.display(path), p));
+            lines.extend(field_lines(
+                "Controlled in",
+                &paths.display(path),
+                p.text(),
+                p,
+                width,
+            ));
+        }
+        if let Some(plugin) = related.plugin {
+            lines.push(Line::from(vec![
+                Span::styled(format!("{:<LABEL_WIDTH$}", "Part of"), p.muted()),
+                Span::styled(plugin.name.clone(), p.accent().add_modifier(Modifier::BOLD)),
+                Span::styled("  ·  ", p.muted()),
+                Span::styled("p", p.accent().add_modifier(Modifier::BOLD)),
+                Span::styled(" jumps there", p.muted()),
+            ]));
+        }
+        if manage::can_manage(row) {
+            lines.push(Line::from(vec![
+                Span::styled(format!("{:<LABEL_WIDTH$}", "Manage"), p.muted()),
+                Span::styled("u", p.accent().add_modifier(Modifier::BOLD)),
+                Span::styled(" update", p.text()),
+                Span::styled("  ·  ", p.muted()),
+                Span::styled("D", p.accent().add_modifier(Modifier::BOLD)),
+                Span::styled(" remove", p.text()),
+            ]));
+        }
+        if let Some(how) = control.how.as_deref() {
+            lines.push(Line::from(""));
+            lines.extend(card_lines(how, p, width));
         }
     } else {
-        lines.push(field_styled("State", state, state_style, p));
-        lines.push(field(
+        lines.extend(field_lines("State", state, state_style, p, width));
+        lines.extend(field_lines(
             "Installed by",
             "No control evidence in this snapshot (older CLI)",
+            p.text(),
             p,
+            width,
         ));
     }
 
     if row.kind == "mcp" {
-        lines.extend(section("CONNECTION", p));
+        lines.extend(section("Connection", p));
         for (label, value) in [
             ("Transport", row.transport.as_str()),
             ("Endpoint", row.endpoint.as_str()),
         ] {
             if !value.is_empty() {
-                lines.push(field(label, value, p));
+                lines.extend(field_lines(label, value, p.text(), p, width));
             }
         }
         if !row.environment_keys.is_empty() {
-            lines.push(field("Env keys", &row.environment_keys.join(", "), p));
+            lines.extend(field_lines(
+                "Env keys",
+                &row.environment_keys.join(", "),
+                p.text(),
+                p,
+                width,
+            ));
         }
         if row.has_secret_risk {
-            lines.push(field_styled("Warning", SECRET_WARNING, p.warn(), p));
+            lines.extend(field_lines("Warning", SECRET_WARNING, p.warn(), p, width));
         }
     }
 
-    lines.extend(section("CLIENTS", p));
+    lines.extend(section("Clients", p));
     if let Some((client, outcome)) = effective {
         let (text, style) = match outcome {
             Some(outcome) => (
@@ -1075,11 +1333,12 @@ fn owned_detail_lines(
             ),
             None => ("Not read by this client".to_owned(), p.muted()),
         };
-        lines.push(field_styled(
+        lines.extend(field_lines(
             &format!("For {}", client_label(client)),
             &text,
             style,
             p,
+            width,
         ));
     }
     let clients = row
@@ -1093,35 +1352,41 @@ fn owned_detail_lines(
         .collect::<Vec<_>>()
         .join(", ");
     if row.client == "shared" {
-        lines.push(field(
+        lines.extend(field_lines(
             "Read by",
             if clients.is_empty() {
                 "Every client that reads the shared ~/.agents folder"
             } else {
                 &clients
             },
+            p.text(),
             p,
+            width,
         ));
     } else {
-        lines.push(field(
+        lines.extend(field_lines(
             "Client",
             if clients.is_empty() {
                 "Shared"
             } else {
                 &clients
             },
+            p.text(),
             p,
+            width,
         ));
     }
     if let Some((always, full)) = row.context {
-        lines.push(field(
+        lines.extend(field_lines(
             "Context",
             &format!("~{always} tokens always loaded · ~{full} when used"),
+            p.text(),
             p,
+            width,
         ));
     }
     if !row.lock_source.is_empty() {
-        lines.push(field("Source", &row.lock_source, p));
+        lines.extend(field_lines("Source", &row.lock_source, p.text(), p, width));
     }
     if !row.lock_file.is_empty() {
         let hash = match row.lock_hash.as_str() {
@@ -1129,7 +1394,7 @@ fn owned_detail_lines(
             "modified" => " · modified since install",
             _ => "",
         };
-        lines.push(field_styled(
+        lines.extend(field_lines(
             "Lockfile",
             &format!("{}{hash}", paths.display(&row.lock_file)),
             if row.lock_hash == "modified" {
@@ -1138,6 +1403,7 @@ fn owned_detail_lines(
                 p.text()
             },
             p,
+            width,
         ));
     }
     if row.copy_count > 1 {
@@ -1146,25 +1412,54 @@ fn owned_detail_lines(
             "content" => "their contents differ",
             _ => "identical",
         };
-        lines.push(field_styled(
+        lines.extend(field_lines(
             "Copies",
             &format!(
                 "{} separate files share this name — {drift}",
                 row.copy_count
             ),
-            if matches!(row.drift.as_str(), "version" | "content") {
-                p.warn()
-            } else {
-                p.text()
-            },
+            if drifted(row) { p.warn() } else { p.text() },
             p,
+            width,
         ));
     }
     if !row.marketplace.is_empty() {
-        lines.push(field("Marketplace", &row.marketplace, p));
+        lines.extend(field_lines(
+            "Marketplace",
+            &row.marketplace,
+            p.text(),
+            p,
+            width,
+        ));
     }
     if !row.workspace.is_empty() {
-        lines.push(field("Workspace", &row.workspace, p));
+        lines.extend(field_lines("Workspace", &row.workspace, p.text(), p, width));
+    }
+
+    if row.kind == "plugin" {
+        lines.extend(section("Contents", p));
+        if row.parts.is_empty() {
+            push_wrapped(
+                &mut lines,
+                "No skills or MCP servers found in this plugin",
+                p.muted(),
+                width,
+            );
+        } else {
+            let mut text = row.parts.join(", ");
+            if !related.children.is_empty() {
+                text.push_str(". Disabling the plugin turns all of these off.");
+            }
+            push_wrapped(&mut lines, &text, p.text(), width);
+        }
+        for child in &related.children {
+            let (mark, style) = state_mark(child, None, p);
+            lines.push(Line::from(vec![
+                Span::styled(format!("{mark} "), style),
+                Span::styled(format!("{:<12}", kind_label(&child.kind)), p.muted()),
+                Span::styled(truncate(&child.name, width.saturating_sub(14)), p.text()),
+            ]));
+        }
     }
 
     if !row.locations.is_empty() {
@@ -1181,29 +1476,41 @@ fn owned_detail_lines(
             .collect::<BTreeSet<_>>();
         let heading = if row.locations.len() > 1 {
             format!(
-                "LOCATIONS  ·  {}{}",
+                "Locations  ·  {}{}",
                 row.locations.len(),
                 if targets.len() == 1 {
-                    " LINKS TO ONE FILE"
+                    " links to one file"
                 } else {
-                    " COPIES"
+                    " copies"
                 }
             )
         } else {
-            "LOCATION".to_owned()
+            "Location".to_owned()
         };
         lines.extend(section(&heading, p));
         for location in &row.locations {
-            let mut spans = vec![Span::raw(paths.display(&location.path))];
-            if location.is_symlink {
-                spans.push(Span::styled("  link", p.muted()));
+            let path = paths.display(&location.path);
+            let link = if location.is_symlink { "  link" } else { "" };
+            let mut wrapped = wrap(&path, width.saturating_sub(link.len()));
+            let last = wrapped.pop().unwrap_or_default();
+            for chunk in wrapped {
+                lines.push(Line::from(Span::styled(chunk, p.text())));
             }
-            lines.push(Line::from(spans));
+            lines.push(Line::from(vec![
+                Span::styled(last, p.text()),
+                Span::styled(link, p.muted()),
+            ]));
         }
         if targets.len() == 1 {
             if let Some(target) = targets.into_iter().next() {
                 if row.locations.iter().any(|l| l.path != target) {
-                    lines.push(field("Points to", &paths.display(target), p));
+                    lines.extend(field_lines(
+                        "Points to",
+                        &paths.display(target),
+                        p.text(),
+                        p,
+                        width,
+                    ));
                 }
             }
         }
@@ -1221,9 +1528,14 @@ pub(crate) const SECRET_WARNING: &str = "A literal secret is written in this con
 // ------------------------------------------------------------------ overview
 
 fn draw_overview(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
+    let area = inset(area, PAD - 1, 1);
     let vertical = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(4), Constraint::Min(5)])
+        .constraints([
+            Constraint::Length(5),
+            Constraint::Length(1),
+            Constraint::Min(5),
+        ])
         .split(area);
     let pages = [
         Page::Skills,
@@ -1235,6 +1547,7 @@ fn draw_overview(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
     ];
     let cards = Layout::default()
         .direction(Direction::Horizontal)
+        .spacing(1)
         .constraints(pages.map(|_| Constraint::Ratio(1, pages.len() as u32)))
         .split(vertical[0]);
     for (rect, page) in cards.iter().zip(pages) {
@@ -1245,21 +1558,18 @@ fn draw_overview(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
             )),
             Line::from(Span::styled(page.label(), p.muted())),
         ];
-        frame.render_widget(
-            Paragraph::new(content)
-                .block(panel(Vec::new(), p).padding(ratatui::widgets::Padding::horizontal(1))),
-            *rect,
-        );
+        frame.render_widget(Paragraph::new(content).block(card(p)), *rect);
     }
 
-    let (clients_area, scan_area) = if vertical[1].width >= 90 {
+    let (clients_area, scan_area) = if vertical[2].width >= 90 {
         let horizontal = Layout::default()
             .direction(Direction::Horizontal)
+            .spacing(1)
             .constraints([Constraint::Percentage(52), Constraint::Percentage(48)])
-            .split(vertical[1]);
+            .split(vertical[2]);
         (Some(horizontal[0]), horizontal[1])
     } else {
-        (None, vertical[1])
+        (None, vertical[2])
     };
     if let Some(area) = clients_area {
         let rows = app
@@ -1267,92 +1577,89 @@ fn draw_overview(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
             .as_ref()
             .map(|snapshot| crate::model::rows_for_page(snapshot, Page::Clients))
             .unwrap_or_default();
-        let lines = if rows.is_empty() {
-            vec![Line::from(Span::styled(
+        let mut lines = vec![
+            Line::from(Span::styled(
+                "CLIENT COVERAGE",
+                p.muted().add_modifier(Modifier::BOLD),
+            )),
+            Line::from(""),
+        ];
+        if rows.is_empty() {
+            lines.push(Line::from(Span::styled(
                 "No client evidence in this snapshot",
                 p.muted(),
-            ))]
-        } else {
-            rows.into_iter()
-                .map(|row| {
-                    Line::from(vec![
-                        Span::styled(format!("{:<3}", client_mark(&row.client)), p.muted()),
-                        Span::styled(
-                            format!("{:<16}", client_label(&row.name)),
-                            p.text().add_modifier(Modifier::BOLD),
-                        ),
-                        Span::styled(row.summary, p.muted()),
-                    ])
-                })
-                .collect()
-        };
+            )));
+        }
+        for row in rows {
+            let mark = client_mark(&row.client);
+            let mut spans = chip_spans(&[(mark, row.client.clone())], false, p);
+            spans.push(Span::raw("  "));
+            spans.push(Span::styled(
+                format!("{:<16}", client_label(&row.name)),
+                p.text().add_modifier(Modifier::BOLD),
+            ));
+            spans.push(Span::styled(row.summary, p.muted()));
+            lines.push(Line::from(spans));
+        }
         frame.render_widget(
             Paragraph::new(lines)
-                .block(
-                    panel(vec![Span::raw(" Client coverage ")], p)
-                        .padding(ratatui::widgets::Padding::horizontal(1)),
-                )
+                .block(card(p))
                 .wrap(Wrap { trim: false }),
             area,
         );
     }
-    let lines = if let Some(snapshot) = &app.snapshot {
-        let mut lines = vec![
-            field("Status", &snapshot.scan.status, p),
-            field(
-                "Producer",
-                &format!("{} {}", snapshot.producer.name, snapshot.producer.version),
-                p,
-            ),
-            field(
-                "Host",
-                &format!("{} / {}", snapshot.producer.os, snapshot.producer.arch),
-                p,
-            ),
-            field("Sources", &snapshot.scan.scanned_sources.to_string(), p),
-            field("Workspaces", &snapshot.scan.workspaces.len().to_string(), p),
-            field(
-                "Issues",
-                &format!("{} (press 5 to review)", snapshot.diagnostics.len()),
-                p,
-            ),
-            Line::from(""),
-            Line::from(Span::styled(
-                "Read-only · secrets redacted · static evidence",
-                p.muted(),
-            )),
-        ];
+    let width = scan_area.width.saturating_sub(PAD * 2 + 2) as usize;
+    let mut lines = vec![
+        Line::from(Span::styled(
+            "SCAN & SAFETY",
+            p.muted().add_modifier(Modifier::BOLD),
+        )),
+        Line::from(""),
+    ];
+    if let Some(snapshot) = &app.snapshot {
         if snapshot.scan.status == "partial" {
-            lines.insert(
-                0,
-                Line::from(Span::styled(
-                    "Partial snapshot: some sources could not be read",
-                    p.warn(),
-                )),
-            );
+            lines.push(Line::from(Span::styled(
+                "Partial snapshot: some sources could not be read",
+                p.warn(),
+            )));
         }
-        lines
+        for (label, value) in [
+            ("Status", snapshot.scan.status.clone()),
+            (
+                "Producer",
+                format!("{} {}", snapshot.producer.name, snapshot.producer.version),
+            ),
+            (
+                "Host",
+                format!("{} / {}", snapshot.producer.os, snapshot.producer.arch),
+            ),
+            ("Sources", snapshot.scan.scanned_sources.to_string()),
+            ("Workspaces", snapshot.scan.workspaces.len().to_string()),
+            (
+                "Issues",
+                format!("{} (press 5 to review)", snapshot.diagnostics.len()),
+            ),
+        ] {
+            lines.extend(field_lines(label, &value, p.text(), p, width));
+        }
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            "Read-only · secrets redacted · static evidence",
+            p.muted(),
+        )));
     } else {
-        vec![Line::from(vec![
+        lines.push(Line::from(vec![
             Span::styled(format!("{} ", app.spinner()), p.accent()),
             Span::styled(app.progress.clone(), p.text()),
-        ])]
-    };
-    frame.render_widget(
-        Paragraph::new(lines)
-            .block(
-                panel(vec![Span::raw(" Scan & safety ")], p)
-                    .padding(ratatui::widgets::Padding::horizontal(1)),
-            )
-            .wrap(Wrap { trim: false }),
-        scan_area,
-    );
+        ]));
+    }
+    frame.render_widget(Paragraph::new(lines).block(card(p)), scan_area);
 }
 
 // ------------------------------------------------------------------ footer & overlays
 
 fn footer_line(app: &App, p: Palette, width: usize) -> Line<'static> {
-    let narrow = width < SPLIT_WIDTH as usize;
+    let narrow = width + (PAD as usize * 2) < SPLIT_WIDTH as usize;
     let mut hints: Vec<(&str, &str)> = Vec::new();
     if app.help_open {
         hints.push(("Esc", "close help"));
@@ -1372,7 +1679,6 @@ fn footer_line(app: &App, p: Palette, width: usize) -> Line<'static> {
             hints.push(("↑↓", "scroll"));
             hints.push(("Enter", "back to list"));
             hints.push(("y", "copy path"));
-            hints.push(("e", "open"));
         } else {
             hints.push(("↑↓", "move"));
             hints.push(("←→", "kind"));
@@ -1385,13 +1691,19 @@ fn footer_line(app: &App, p: Palette, width: usize) -> Line<'static> {
             } else {
                 hints.push(("c", "client"));
             }
+            if app
+                .selected_row()
+                .is_some_and(|row| app.plugin_of(row).is_some())
+            {
+                hints.push(("p", "plugin"));
+            }
             hints.push(("g", "views"));
         }
         hints.push(("?", "help"));
         hints.push(("q", "quit"));
     }
     let render = |hints: &[(&str, &str)]| {
-        let mut spans = vec![Span::raw(" ")];
+        let mut spans = Vec::new();
         for (index, (key, label)) in hints.iter().enumerate() {
             if index > 0 {
                 spans.push(Span::raw("   "));
@@ -1426,8 +1738,8 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
                 "o  I",
                 "Next / previous owner group (Yours, Plugins, Built-in…)",
             ),
-            ("f", "Cycle Skills → MCP → Plugins"),
             ("Enter", "Open the inspector (narrow terminals)"),
+            ("p", "Jump from a skill or MCP server to its plugin"),
             (
                 "g",
                 "Other views: Overview, All, Sources, Clients, Workspaces",
@@ -1439,13 +1751,19 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
         &[
             ("/", "Search names, descriptions, paths; Esc clears"),
             ("c", "Client facet: shows what that client actually loads"),
-            ("s  O  v  t", "Scope, origin, status, transport facets"),
-            ("x", "Clear every facet"),
+            (
+                "s  O  v  t",
+                "Scope, origin, status, transport facets; x clears",
+            ),
         ],
     ),
     (
         "Act",
         &[
+            (
+                "u  D",
+                "Update / remove a skill the skills CLI installed (asks first)",
+            ),
             ("y  e", "Copy / open the selected source path"),
             ("r", "Rescan; Esc cancels a running scan"),
             ("?  q", "This help; quit"),
@@ -1454,12 +1772,16 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
 ];
 
 fn draw_help(frame: &mut Frame<'_>, area: Rect, p: Palette) {
-    let mut lines = Vec::new();
+    let entries = HELP.iter().map(|(_, keys)| keys.len() + 1).sum::<usize>() + 2;
+    let chrome: u16 = 2;
     // Blank lines between groups only when the terminal is tall enough.
-    let entries = HELP.iter().map(|(_, keys)| keys.len() + 1).sum::<usize>() + 1;
-    let roomy = usize::from(area.height) > entries + HELP.len() + 2;
-    for (index, (heading, keys)) in HELP.iter().enumerate() {
-        if index > 0 && roomy {
+    let roomy = usize::from(area.height) >= entries + HELP.len() + 1 + usize::from(chrome) + 2;
+    let mut lines = vec![Line::from(vec![
+        Span::styled("Keys", p.text().add_modifier(Modifier::BOLD)),
+        Span::styled(" · any key closes", p.muted()),
+    ])];
+    for (heading, keys) in HELP {
+        if roomy {
             lines.push(Line::from(""));
         }
         lines.push(Line::from(Span::styled(
@@ -1480,28 +1802,22 @@ fn draw_help(frame: &mut Frame<'_>, area: Rect, p: Palette) {
         "Read-only: never runs MCP commands or contacts endpoints.",
         p.muted(),
     )));
-    let height = lines.len() as u16 + 2;
-    let target = centered(area, 78, height);
+    let height = lines.len() as u16 + chrome;
+    let target = centered(area, 80, height);
     frame.render_widget(Clear, target);
     frame.render_widget(
         Paragraph::new(lines)
-            .block(
-                panel(
-                    vec![
-                        Span::styled(" Keys ", p.text().add_modifier(Modifier::BOLD)),
-                        Span::styled("· any key closes ", p.muted()),
-                    ],
-                    p,
-                )
-                .padding(ratatui::widgets::Padding::horizontal(1)),
-            )
+            .block(overlay(p))
             .wrap(Wrap { trim: false }),
         target,
     );
 }
 
 fn draw_views_menu(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
-    let mut lines = Vec::new();
+    let mut lines = vec![
+        Line::from(Span::styled("Go to", p.text().add_modifier(Modifier::BOLD))),
+        Line::from(""),
+    ];
     for page in Page::VIEWS {
         let style = if page == app.page {
             p.accent().add_modifier(Modifier::BOLD)
@@ -1517,21 +1833,9 @@ fn draw_views_menu(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
         Span::styled("k  ", p.accent()),
         Span::styled("Back to Skills", p.text()),
     ]));
-    let target = centered(area, 30, lines.len() as u16 + 2);
+    let target = centered(area, 32, lines.len() as u16 + 2);
     frame.render_widget(Clear, target);
-    frame.render_widget(
-        Paragraph::new(lines).block(
-            panel(
-                vec![Span::styled(
-                    " Go to ",
-                    p.text().add_modifier(Modifier::BOLD),
-                )],
-                p,
-            )
-            .padding(ratatui::widgets::Padding::horizontal(1)),
-        ),
-        target,
-    );
+    frame.render_widget(Paragraph::new(lines).block(overlay(p)), target);
 }
 
 // ------------------------------------------------------------------ glyphs

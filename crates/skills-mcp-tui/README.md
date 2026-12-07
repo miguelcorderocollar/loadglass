@@ -46,7 +46,9 @@ tab and clears the search; if nothing matches, the status line says so.
 
 ## Layout
 
-The screen follows the Omarchy plugin:
+The screen follows the Omarchy plugin. There is no box drawing: with an
+Omarchy theme the header and footer sit on a darker strip, the list on the
+theme background, and the inspector on a lighter pane (see Themes below).
 
 - **Title line**: `✦ Skills & MCP`, and on the right either a spinner plus
   the CLI's current step while scanning, or `Scanned HH:MM · N shown · ~T
@@ -64,11 +66,15 @@ The screen follows the Omarchy plugin:
   when something is notable: `disabled`, `inactive`, `shadowed`, `not
   loaded`, `secret`, `N copies ≠` (same-named copies whose content differs;
   those rows also show the folder each copy lives in), `×N` (several paths to
-  one file). The selected row is a single reversed bar; wide terminals add a
-  dim summary under it. The list title counts what is shown and what is
+  one file). Client marks are small chips in a stable colour per client
+  (Claude orange, the rest from the theme). The selected row is a
+  full-width `selection`-coloured bar with an accent `▌` on its left edge and
+  normal text; wide terminals add a dim summary under it. The list title counts what is shown and what is
   actually active, or loaded by the chosen client.
-- **Inspector**: OWNERSHIP (Installed by, State, Can disable, Can remove,
-  How, Controlled in), CONNECTION for MCP servers (transport, endpoint, env
+- **Inspector**: the name with a state pill, then OWNERSHIP (Installed by,
+  State, Can disable, Can remove, Controlled in, `Manage: u update · D
+  remove` for skills the skills CLI installed, and the How instruction in a
+  subtle card), CONNECTION for MCP servers (transport, endpoint, env
   key names, literal-secret warning; values are never shown), CLIENTS, and
   LOCATION(S). CLIENTS adds, when they apply: `For <client>` (the effective
   view below), `Context` (`~N tokens always loaded · ~M when used`),
@@ -95,13 +101,52 @@ are badged `shadowed` / `not loaded` / `disabled`, the inspector says
 lives in `src/effective.rs`; the CLI keeps its copy private to its binary, so
 the TUI test mirrors the CLI test case for case.
 
-### Narrow terminals, colour, and themes
+### Plugins and their contents
+
+Plugins are containers (ADR-019); the kind tabs stay primary. A plugin row
+summarizes what it brings like the CLI's `ls plugins`: `7 skills · 1 MCP
+server · LSP servers · commands` (zero counts are left out), then its
+marketplace and description. Its inspector adds CONTENTS: that summary and
+each skill and MCP server it contains with its state. A skill or MCP server
+that came with a plugin shows `Part of  <plugin>` in OWNERSHIP, and `p` jumps
+to that plugin (switching to the Plugins tab and the plugin's owner group;
+the footer offers `p plugin` only then). Relationships come only from
+`control.pluginId`, never from matching names.
+
+### Narrow terminals
 
 Below 100 columns the inspector collapses: `Enter` opens it full screen
-(`↑↓` scroll, `Enter`/`Esc` back). 80x24 stays usable. Colours are only the
-terminal's ANSI slots (accent cyan, warnings yellow, errors red, muted dark
-gray), so the TUI follows the terminal theme; `NO_COLOR` replaces them with
-bold, dim, and reverse.
+(`↑↓` scroll, `Enter`/`Esc` back). 80x24 stays usable.
+
+### Themes
+
+On Omarchy the TUI reads the current theme's
+`$XDG_STATE_HOME/omarchy/current/theme/colors.toml` (default
+`~/.local/state/omarchy/current/theme/colors.toml`), the same palette the
+plugin uses, and renders in truecolor: `background` for the list,
+`dark_background` for the header and footer strips, `lighter_background` for
+the inspector, `selection` for the selected row and overlays, `accent`,
+`muted`, `foreground`, and `red` / `yellow` / `orange` for errors, warnings,
+and Claude. The file is read once at start, must be under 64 KiB, and
+invalid colour values fall back to related keys.
+
+Without that file, or with `--theme ansi` (also `SMV_TUI_THEME=ansi`), the TUI
+uses only the terminal's ANSI slots (accent cyan, warnings yellow, errors
+red, muted dark gray) and paints no backgrounds, so it follows the terminal
+theme; panes are separated by thin rules instead. `NO_COLOR` always wins and
+leaves only bold, dim, and reverse.
+
+### Update or remove skills
+
+For skills the [skills CLI](https://github.com/vercel-labs/skills) installed
+(`control.installer == "skills"`), `u` updates and `D` removes, like the
+plugin's inspector buttons. The TUI leaves the alternate screen and runs
+`skills-mcp-visualizer manage skills update|remove NAME` (plus `--global`
+when the lockfile scope is global) as a dry run, asks `Run it now? [y/N]`,
+reruns with `--yes` only on `y`, waits for Enter, then restores the screen,
+rescans, and shows the outcome in the status line. Names must match
+`^[A-Za-z0-9._-]{1,100}$` (falling back to the skill's folder name) and are
+passed as argv, never through a shell.
 
 ### Other views
 
@@ -124,14 +169,16 @@ previous snapshot and say so.
 | `←→` `h` `l` `Tab`, `1`–`5` | Switch kind |
 | `o` `i` / `I`, `f` | Next / previous owner group; cycle Skills → MCP → Plugins |
 | `Enter` | Inspector (narrow terminals) |
+| `p` | Jump from a skill or MCP server to its plugin |
 | `/`, `C`, `Esc` | Search; clear search; Esc closes an overlay, cancels a scan, or clears the search |
 | `c` `s` `O` `v` `t`, `x` | Client, scope, origin, status, transport facets; clear facets |
 | `y`, `e` | Copy / open the selected source path (argv/stdin only) |
+| `u`, `D` | Update / remove a skill the skills CLI installed (dry run, then asks) |
 | `r` | Rescan |
 | `g`, `?`, `q` | Other views, help, quit |
 
-The TUI is read-only and never executes discovered MCP commands or contacts
-endpoints. The default CLI name is resolved through `PATH`; pass `--cli` for
+Apart from the confirmed `u`/`D` actions, the TUI is read-only; it never
+executes discovered MCP commands or contacts endpoints. The default CLI name is resolved through `PATH`; pass `--cli` for
 a nonstandard install such as `$HOME/.local/bin/skills-mcp-visualizer`.
 Ratatui 0.29 is used because it supports the repository's Rust 1.85 minimum.
 The TUI does not require a graphical desktop, Omarchy, or the macOS app.

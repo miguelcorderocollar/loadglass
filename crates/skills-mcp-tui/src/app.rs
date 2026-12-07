@@ -1,11 +1,14 @@
 use crate::args::Launch;
 use crate::effective::{self, Effective};
+use crate::manage::{self, ManageAction, ManageRequest};
 use crate::model::{
     Facet, Filters, KindFilter, Owner, Page, PathContext, Row, active_count, context_summary,
     cycle_facet, filter_rows, kind_counts, owner_counts, rows_for, rows_for_page, search_elsewhere,
 };
 use crate::runner::{ScanEvent, ScanHandle, ScanResult, spawn_scan};
+use crate::theme::Palette;
 use inventory_core::InventorySnapshot;
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::PathBuf;
@@ -59,8 +62,14 @@ pub struct App {
     pub effective: BTreeMap<String, Effective>,
     /// Local offset from UTC in minutes, for "Scanned HH:MM".
     pub utc_offset: Option<i32>,
-    /// False when `NO_COLOR` is set.
-    pub color: bool,
+    /// Colours: Omarchy theme, ANSI, or none (`NO_COLOR`).
+    pub palette: Palette,
+    /// First visible list line; kept between frames so scrolling is smooth.
+    pub list_offset: Cell<usize>,
+    /// `u`/`D` request, run by the event loop on the normal screen.
+    pub pending_manage: Option<ManageRequest>,
+    /// Outcome of the last manage action, kept through the rescan it starts.
+    pub manage_outcome: Option<String>,
     /// `--select` value waiting for the first snapshot.
     pending_select: Option<String>,
     cli: String,
@@ -90,7 +99,10 @@ impl App {
             detail_scroll: 0,
             effective: BTreeMap::new(),
             utc_offset: None,
-            color: true,
+            palette: Palette::ansi(),
+            list_offset: Cell::new(0),
+            pending_manage: None,
+            manage_outcome: None,
             all_rows: Vec::new(),
             visible_rows: Vec::new(),
             selected: 0,
@@ -168,6 +180,7 @@ impl App {
 
     fn apply_result(&mut self, result: ScanResult) {
         self.scan_handle = None;
+        let outcome = self.manage_outcome.take();
         if let Some(snapshot) = result.snapshot {
             let partial = snapshot.scan.status == "partial" || result.warning.is_some();
             if partial {
@@ -177,12 +190,16 @@ impl App {
                 let diagnostics = snapshot.diagnostics.len();
                 self.snapshot = Some(snapshot);
                 self.status = AppStatus::Partial;
-                self.message = Some(partial_notice(result.warning.as_deref(), diagnostics));
+                let notice = partial_notice(result.warning.as_deref(), diagnostics);
+                self.message = Some(match outcome {
+                    Some(outcome) => format!("{outcome} · {notice}"),
+                    None => notice,
+                });
             } else {
                 self.last_complete = Some(snapshot.clone());
                 self.snapshot = Some(snapshot);
                 self.status = AppStatus::Ready;
-                self.message = None;
+                self.message = outcome;
             }
             self.rebuild_rows();
             self.apply_pending_select();
@@ -247,6 +264,79 @@ impl App {
             .iter()
             .position(|candidate| candidate.id == row.id)
             .unwrap_or(0);
+    }
+
+    /// The plugin a skill or MCP server came with (`control.pluginId`), never
+    /// matched by name (ADR-019).
+    pub fn plugin_of(&self, row: &Row) -> Option<&Row> {
+        let id = row.plugin_id();
+        if id.is_empty() || row.kind == "plugin" {
+            return None;
+        }
+        self.records
+            .iter()
+            .find(|candidate| candidate.kind == "plugin" && candidate.id == id)
+    }
+
+    /// Skills and MCP servers a plugin contains, skills first, then by name.
+    pub fn plugin_children(&self, row: &Row) -> Vec<&Row> {
+        if row.kind != "plugin" || row.id.is_empty() {
+            return Vec::new();
+        }
+        let mut children = self
+            .records
+            .iter()
+            .filter(|candidate| {
+                matches!(candidate.kind.as_str(), "skill" | "mcp")
+                    && candidate.plugin_id() == row.id
+            })
+            .collect::<Vec<_>>();
+        children.sort_by(|a, b| {
+            (a.kind != "skill")
+                .cmp(&(b.kind != "skill"))
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+        children
+    }
+
+    /// `p`: jump from the selected skill or MCP server to its plugin.
+    pub fn jump_to_plugin(&mut self) {
+        let Some(plugin) = self
+            .selected_row()
+            .and_then(|row| self.plugin_of(row))
+            .cloned()
+        else {
+            self.message = Some("The selected item did not come with a plugin".into());
+            return;
+        };
+        self.reveal(&plugin);
+    }
+
+    /// Selects a record: its kind tab, its own owner group, and no search or
+    /// facets that would hide it.
+    pub fn reveal(&mut self, target: &Row) {
+        let page = match target.kind.as_str() {
+            "skill" => Page::Skills,
+            "mcp" => Page::Mcps,
+            "plugin" => Page::Plugins,
+            _ => return,
+        };
+        self.detail_scroll = 0;
+        self.set_page(page);
+        if !self.owner.matches(target) {
+            if let Some(owner) = Owner::from_id(&target.owner) {
+                self.owner = owner;
+            }
+        }
+        self.rebuild_rows();
+        let find = |rows: &[Row]| rows.iter().position(|row| row.id == target.id);
+        if find(&self.visible_rows).is_none() {
+            self.search.clear();
+            self.search_input.clear();
+            self.filters.clear();
+            self.rebuild_rows();
+        }
+        self.selected = find(&self.visible_rows).unwrap_or(0);
     }
 
     /// Cycles owner tabs, skipping empty ones except Yours and All (the
@@ -360,6 +450,30 @@ impl App {
         } else if !self.search.is_empty() {
             self.clear_search();
         }
+    }
+
+    /// `u` / `D`: queue an update or removal through the skills CLI.
+    pub fn request_manage(&mut self, action: ManageAction) {
+        let Some(row) = self.selected_row() else {
+            return;
+        };
+        if self.scan_handle.is_some() {
+            self.message = Some("Wait for the scan to finish, or press Esc to cancel it".into());
+            return;
+        }
+        match manage::request(row, action) {
+            Some(request) => self.pending_manage = Some(request),
+            None => {
+                self.message = Some(format!(
+                    "Only skills the skills CLI installed can be {}d here",
+                    action.verb()
+                ))
+            }
+        }
+    }
+
+    pub fn cli(&self) -> &str {
+        &self.cli
     }
 
     pub fn is_scanning(&self) -> bool {
