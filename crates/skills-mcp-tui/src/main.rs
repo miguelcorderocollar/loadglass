@@ -1,5 +1,7 @@
 mod app;
 mod args;
+#[cfg(test)]
+mod fixture;
 mod model;
 mod runner;
 mod ui;
@@ -41,7 +43,8 @@ fn restore_terminal(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io
 }
 
 fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, args: Args) -> io::Result<()> {
-    let mut app = App::new(args.cli, args.input);
+    let launch = args.launch();
+    let mut app = App::with_launch(args.cli, args.input, launch);
     while !app.should_quit {
         app.poll_events();
         terminal.draw(|frame| ui::draw(frame, &app))?;
@@ -89,7 +92,10 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Char('e') => app.open_selected_path(),
         KeyCode::Char('c') => app.cycle_facet(Facet::Client),
         KeyCode::Char('s') => app.cycle_facet(Facet::Scope),
-        KeyCode::Char('o') => app.cycle_facet(Facet::Origin),
+        KeyCode::Char('o') | KeyCode::Char('i') => app.cycle_owner(1),
+        KeyCode::Char('I') => app.cycle_owner(-1),
+        KeyCode::Char('f') => app.cycle_kind(),
+        KeyCode::Char('O') => app.cycle_facet(Facet::Origin),
         KeyCode::Char('v') => app.cycle_facet(Facet::Status),
         KeyCode::Char('t') => app.cycle_facet(Facet::Transport),
         KeyCode::Char('C') => app.clear_search(),
@@ -136,5 +142,32 @@ mod tests {
         handle_key(&mut app, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert!(!app.search_mode);
         assert!(app.search.is_empty());
+    }
+
+    #[test]
+    fn owner_and_kind_keys_match_the_plugin() {
+        let mut app = App::new("definitely-not-installed-skills-cli".into(), None);
+        assert_eq!(app.page, Page::Skills);
+        assert_eq!(app.owner, model::Owner::Mine);
+        handle_key(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('o'), KeyModifiers::NONE),
+        );
+        assert_eq!(app.owner, model::Owner::Plugin);
+        handle_key(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('I'), KeyModifiers::SHIFT),
+        );
+        assert_eq!(app.owner, model::Owner::Mine);
+        handle_key(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('f'), KeyModifiers::NONE),
+        );
+        assert_eq!(app.page, Page::Mcps);
+        handle_key(
+            &mut app,
+            KeyEvent::new(KeyCode::Char('O'), KeyModifiers::SHIFT),
+        );
+        assert_eq!(app.owner, model::Owner::Mine, "O cycles origin, not owner");
     }
 }

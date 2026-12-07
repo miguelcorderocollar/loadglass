@@ -1,5 +1,5 @@
-use inventory_core::InventorySnapshot;
-use std::collections::BTreeSet;
+use inventory_core::{ControlRecord, InventorySnapshot, SkillRecord};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum KindFilter {
@@ -33,9 +33,9 @@ impl KindFilter {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Page {
-    #[default]
     Overview,
     All,
+    #[default]
     Skills,
     Mcps,
     Plugins,
@@ -103,6 +103,11 @@ impl Page {
         }
     }
 
+    /// Whether the page lists records that carry an owner group.
+    pub const fn has_owners(self) -> bool {
+        matches!(self, Self::All | Self::Skills | Self::Mcps | Self::Plugins)
+    }
+
     pub fn from_key(key: char) -> Option<Self> {
         Self::ALL.into_iter().find(|page| page.key() == key)
     }
@@ -151,7 +156,163 @@ impl Filters {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Owner groups, in display order. Ids, labels and titles match the CLI human
+/// output (`group_of`) and the Omarchy plugin (`ownerOf`); see
+/// docs/vocabulary.md.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Owner {
+    #[default]
+    Mine,
+    Plugin,
+    Harness,
+    Distro,
+    Unknown,
+    Inactive,
+    All,
+}
+
+impl Owner {
+    pub const ALL: [Self; 7] = [
+        Self::Mine,
+        Self::Plugin,
+        Self::Harness,
+        Self::Distro,
+        Self::Unknown,
+        Self::Inactive,
+        Self::All,
+    ];
+
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Mine => "mine",
+            Self::Plugin => "plugin",
+            Self::Harness => "harness",
+            Self::Distro => "distro",
+            Self::Unknown => "unknown",
+            Self::Inactive => "inactive",
+            Self::All => "all",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Mine => "Yours",
+            Self::Plugin => "Plugins",
+            Self::Harness => "Built-in",
+            Self::Distro => "Distro",
+            Self::Unknown => "Other",
+            Self::Inactive => "Inactive",
+            Self::All => "All",
+        }
+    }
+
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Mine => "Installed by you",
+            Self::Plugin => "From plugins",
+            Self::Harness => "Built into clients",
+            Self::Distro => "From your distro",
+            Self::Unknown => "Unknown origin",
+            Self::Inactive => "Inactive: not loaded by any client",
+            Self::All => "Everything",
+        }
+    }
+
+    /// Accepts group ids (`mine`), tab labels (`Yours`, `Built-in`) and the
+    /// legacy evidence-mode names the plugin also migrates.
+    pub fn parse(value: &str) -> Option<Self> {
+        let value = value.trim().to_ascii_lowercase();
+        match value.as_str() {
+            "important" | "user" | "yours" => return Some(Self::Mine),
+            "system" | "built-in" | "builtin" => return Some(Self::Harness),
+            "catalog" => return Some(Self::Inactive),
+            "other" => return Some(Self::Unknown),
+            "plugins" => return Some(Self::Plugin),
+            _ => {}
+        }
+        Self::ALL.into_iter().find(|owner| owner.id() == value)
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|owner| owner.id() == id)
+    }
+
+    pub fn rank(id: &str) -> usize {
+        Self::ALL
+            .iter()
+            .position(|owner| owner.id() == id)
+            .unwrap_or(Self::ALL.len())
+    }
+
+    pub fn next(self, delta: isize) -> Self {
+        let index = Self::ALL
+            .iter()
+            .position(|owner| *owner == self)
+            .unwrap_or(0) as isize;
+        Self::ALL[(index + delta).rem_euclid(Self::ALL.len() as isize) as usize]
+    }
+
+    pub fn matches(self, row: &Row) -> bool {
+        if row.owner.is_empty() {
+            return true;
+        }
+        match self {
+            Self::All => row.owner != "inactive",
+            owner => row.owner == owner.id(),
+        }
+    }
+}
+
+/// Kinds that carry ownership and control evidence.
+pub fn has_owner(kind: &str) -> bool {
+    matches!(kind, "skill" | "mcp" | "plugin")
+}
+
+/// Same mapping as `group_of` in the CLI and `ownerOf` in the plugin,
+/// including the plugin's fallback for snapshots without `control`.
+pub fn owner_of(
+    kind: &str,
+    control: Option<&ControlRecord>,
+    origin: &str,
+    is_installed: bool,
+) -> &'static str {
+    if !has_owner(kind) {
+        return "";
+    }
+    if let Some(control) = control {
+        if control.state == "inactive" {
+            return "inactive";
+        }
+        return match control.installed_by.as_str() {
+            "user" | "skills-cli" | "sync" => "mine",
+            "plugin" => "plugin",
+            "harness" => "harness",
+            "distro" => "distro",
+            _ => "unknown",
+        };
+    }
+    let origin = origin.to_ascii_lowercase();
+    if kind == "plugin" && !is_installed {
+        return "inactive";
+    }
+    match origin.as_str() {
+        "native" | "installer" | "shared" | "authorized" => "mine",
+        "plugin" => "plugin",
+        "managed" => "harness",
+        "system" => "distro",
+        _ => "unknown",
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Location {
+    pub id: String,
+    pub path: String,
+    pub canonical_path: String,
+    pub is_symlink: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Row {
     pub kind: String,
     pub category: String,
@@ -167,6 +328,21 @@ pub struct Row {
     pub marketplace: String,
     pub path: String,
     pub summary: String,
+    /// Owner group id (`mine`, `plugin`, …); empty for kinds without owners.
+    pub owner: String,
+    /// `active`, `disabled`, `inactive`, or `installed`; empty when unknown.
+    pub state: String,
+    pub control: Option<ControlRecord>,
+    /// Every client that reads this record (grouped skill copies included).
+    pub clients: Vec<String>,
+    /// Every path that reaches this record; one entry for ungrouped records.
+    pub locations: Vec<Location>,
+    pub endpoint: String,
+    pub environment_keys: Vec<String>,
+    pub has_secret_risk: bool,
+    pub recovery: String,
+    /// List section header, set by [`filter_rows`].
+    pub section: String,
 }
 
 impl Row {
@@ -174,6 +350,11 @@ impl Row {
         if query.is_empty() {
             return true;
         }
+        let installer = self
+            .control
+            .as_ref()
+            .and_then(|control| control.installer.as_deref())
+            .unwrap_or_default();
         [
             self.kind.as_str(),
             self.category.as_str(),
@@ -188,20 +369,38 @@ impl Row {
             self.marketplace.as_str(),
             self.path.as_str(),
             self.summary.as_str(),
+            self.endpoint.as_str(),
+            installer,
         ]
         .iter()
+        .chain(
+            self.clients
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .iter(),
+        )
+        .chain(
+            self.locations
+                .iter()
+                .map(|location| location.path.as_str())
+                .collect::<Vec<_>>()
+                .iter(),
+        )
         .any(|field| field.to_ascii_lowercase().contains(query))
     }
 
     fn matches_facets(&self, filters: &Filters) -> bool {
-        filters
-            .client
+        filters.client.as_deref().is_none_or(|value| {
+            self.client.eq_ignore_ascii_case(value)
+                || self
+                    .clients
+                    .iter()
+                    .any(|client| client.eq_ignore_ascii_case(value))
+        }) && filters
+            .scope
             .as_deref()
-            .is_none_or(|value| self.client.eq_ignore_ascii_case(value))
-            && filters
-                .scope
-                .as_deref()
-                .is_none_or(|value| self.scope.eq_ignore_ascii_case(value))
+            .is_none_or(|value| self.scope.eq_ignore_ascii_case(value))
             && filters
                 .origin
                 .as_deref()
@@ -215,6 +414,122 @@ impl Row {
                 .as_deref()
                 .is_none_or(|value| self.transport.eq_ignore_ascii_case(value))
     }
+
+    pub fn installer(&self) -> &str {
+        self.control
+            .as_ref()
+            .and_then(|control| control.installer.as_deref())
+            .unwrap_or_default()
+    }
+
+    pub fn plugin_id(&self) -> &str {
+        self.control
+            .as_ref()
+            .and_then(|control| control.plugin_id.as_deref())
+            .unwrap_or_default()
+    }
+}
+
+fn state_of(control: Option<&ControlRecord>, status: &str, owner: &str) -> String {
+    if let Some(control) = control {
+        return control.state.clone();
+    }
+    if status == "disabled" {
+        "disabled".into()
+    } else if owner == "inactive" {
+        "inactive".into()
+    } else {
+        "active".into()
+    }
+}
+
+fn skill_group_key(skill: &SkillRecord) -> String {
+    if let Some(content) = skill
+        .content_fingerprint
+        .as_deref()
+        .filter(|v| !v.is_empty())
+    {
+        return format!("content:{content}");
+    }
+    if !skill.canonical_path.is_empty() {
+        return format!("target:{}", skill.canonical_path);
+    }
+    format!("occurrence:{}", skill.id)
+}
+
+/// One row per distinct skill content, like the plugin: copies and symlinks
+/// of the same `SKILL.md` become locations of one record. The occurrence with
+/// the most specific owner (yours before distro before stale cache) leads.
+fn skill_rows(skills: &[SkillRecord]) -> Vec<Row> {
+    let mut order: Vec<String> = Vec::new();
+    let mut groups: BTreeMap<String, Vec<&SkillRecord>> = BTreeMap::new();
+    for skill in skills {
+        let key = skill_group_key(skill);
+        if !groups.contains_key(&key) {
+            order.push(key.clone());
+        }
+        groups.entry(key).or_default().push(skill);
+    }
+    let owner =
+        |skill: &SkillRecord| owner_of("skill", skill.control.as_ref(), &skill.origin, true);
+    order
+        .iter()
+        .filter_map(|key| groups.get(key))
+        .filter_map(|group| {
+            let primary = group
+                .iter()
+                .copied()
+                .min_by_key(|skill| Owner::rank(owner(skill)))?;
+            let clients = group
+                .iter()
+                .map(|skill| skill.primary_client.clone())
+                .filter(|client| !client.is_empty())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect::<Vec<_>>();
+            let mut locations = group
+                .iter()
+                .map(|skill| Location {
+                    id: skill.id.clone(),
+                    path: skill.path.clone(),
+                    canonical_path: skill.canonical_path.clone(),
+                    is_symlink: skill.is_symlink,
+                })
+                .collect::<Vec<_>>();
+            locations.sort_by(|left, right| left.path.cmp(&right.path));
+            locations.dedup_by(|left, right| left.path == right.path);
+            let owner = owner(primary);
+            Some(Row {
+                kind: "skill".into(),
+                id: primary.id.clone(),
+                name: primary.name.clone(),
+                client: primary.primary_client.clone(),
+                scope: primary.scope.clone(),
+                status: primary.status.clone(),
+                origin: primary.origin.clone(),
+                workspace: primary.workspace_name.clone().unwrap_or_default(),
+                path: primary.path.clone(),
+                summary: primary.summary.clone(),
+                owner: owner.into(),
+                state: state_of(primary.control.as_ref(), &primary.status, owner),
+                control: primary.control.clone(),
+                clients,
+                locations,
+                ..Row::default()
+            })
+        })
+        .collect()
+}
+
+fn single_location(id: &str, path: &str) -> Vec<Location> {
+    if path.is_empty() {
+        return Vec::new();
+    }
+    vec![Location {
+        id: id.into(),
+        path: path.into(),
+        ..Location::default()
+    }]
 }
 
 pub fn rows_for(snapshot: &InventorySnapshot) -> Vec<Row> {
@@ -236,74 +551,59 @@ pub fn rows_for(snapshot: &InventorySnapshot) -> Vec<Row> {
             source.hint.as_deref().unwrap_or_default(),
         );
     }
-    for skill in &snapshot.skills {
-        push_row(
-            &mut rows,
-            "skill",
-            "",
-            &skill.id,
-            &skill.name,
-            &skill.primary_client,
-            &skill.scope,
-            &skill.status,
-            &skill.origin,
-            skill.workspace_name.as_deref().unwrap_or_default(),
-            "",
-            &skill.path,
-            &skill.summary,
-        );
-    }
+    rows.extend(skill_rows(&snapshot.skills));
     for mcp in &snapshot.mcps {
-        let summary = format!(
-            "{}{}{}",
-            mcp.endpoint,
-            if mcp.environment_keys.is_empty() {
-                ""
-            } else {
-                " · env keys: "
-            },
-            if mcp.environment_keys.is_empty() {
-                String::new()
-            } else {
-                mcp.environment_keys.join(", ")
-            }
-        );
-        push_row(
-            &mut rows,
-            "mcp",
-            "",
-            &mcp.id,
-            &mcp.name,
-            &mcp.client,
-            &mcp.scope,
-            &mcp.status,
-            &mcp.origin,
-            mcp.workspace_name.as_deref().unwrap_or_default(),
-            &mcp.transport,
-            &mcp.path,
-            &summary,
-        );
+        let owner = owner_of("mcp", mcp.control.as_ref(), &mcp.origin, true);
+        rows.push(Row {
+            kind: "mcp".into(),
+            id: mcp.id.clone(),
+            name: mcp.name.clone(),
+            client: mcp.client.clone(),
+            scope: mcp.scope.clone(),
+            status: mcp.status.clone(),
+            origin: mcp.origin.clone(),
+            workspace: mcp.workspace_name.clone().unwrap_or_default(),
+            transport: mcp.transport.clone(),
+            path: mcp.path.clone(),
+            summary: mcp.endpoint.clone(),
+            owner: owner.into(),
+            state: state_of(mcp.control.as_ref(), &mcp.status, owner),
+            control: mcp.control.clone(),
+            clients: vec![mcp.client.clone()],
+            locations: single_location(&mcp.id, &mcp.path),
+            endpoint: mcp.endpoint.clone(),
+            environment_keys: mcp.environment_keys.clone(),
+            has_secret_risk: mcp.has_secret_risk,
+            ..Row::default()
+        });
     }
     for plugin in &snapshot.plugins {
-        push_row(
-            &mut rows,
+        let owner = owner_of(
             "plugin",
-            "",
-            &plugin.id,
-            &plugin.name,
-            &plugin.client,
-            &plugin.scope,
-            &plugin.status,
+            plugin.control.as_ref(),
             &plugin.origin,
-            "",
-            "",
-            &plugin.path,
-            plugin.summary.as_deref().unwrap_or_default(),
+            plugin.is_installed,
         );
-        if let Some(row) = rows.last_mut() {
-            row.installed = Some(plugin.is_installed);
-            row.marketplace = plugin.marketplace_name.clone().unwrap_or_default();
-        }
+        rows.push(Row {
+            kind: "plugin".into(),
+            id: plugin.id.clone(),
+            name: plugin.name.clone(),
+            client: plugin.client.clone(),
+            scope: plugin.scope.clone(),
+            status: plugin.status.clone(),
+            origin: plugin.origin.clone(),
+            workspace: plugin.workspace_name.clone().unwrap_or_default(),
+            installed: Some(plugin.is_installed),
+            marketplace: plugin.marketplace_name.clone().unwrap_or_default(),
+            path: plugin.path.clone(),
+            summary: plugin.summary.clone().unwrap_or_default(),
+            owner: owner.into(),
+            state: state_of(plugin.control.as_ref(), &plugin.status, owner),
+            control: plugin.control.clone(),
+            clients: vec![plugin.client.clone()],
+            locations: single_location(&plugin.id, &plugin.path),
+            ..Row::default()
+        });
     }
     for marketplace in &snapshot.marketplaces {
         push_row(
@@ -338,6 +638,9 @@ pub fn rows_for(snapshot: &InventorySnapshot) -> Vec<Row> {
             &diagnostic.path,
             &diagnostic.message,
         );
+        if let Some(row) = rows.last_mut() {
+            row.recovery = diagnostic.recovery.clone().unwrap_or_default();
+        }
     }
     rows
 }
@@ -392,6 +695,7 @@ fn client_rows(rows: &[Row]) -> Vec<Row> {
                 summary: format!(
                     "{skills} skills · {mcps} MCP · {plugins} plugins · {diagnostics} diagnostics"
                 ),
+                ..Row::default()
             }
         })
         .collect()
@@ -432,19 +736,225 @@ fn workspace_rows(rows: &[Row]) -> Vec<Row> {
                 marketplace: String::new(),
                 path: String::new(),
                 summary: format!("{skills} skills · {mcps} MCP configurations"),
+                ..Row::default()
             }
         })
         .collect()
 }
 
-pub fn filter_rows(rows: &[Row], kind: KindFilter, search: &str, filters: &Filters) -> Vec<Row> {
+pub fn filter_rows(
+    rows: &[Row],
+    kind: KindFilter,
+    owner: Owner,
+    search: &str,
+    filters: &Filters,
+) -> Vec<Row> {
     let query = search.trim().to_ascii_lowercase();
-    rows.iter()
+    let mut visible = rows
+        .iter()
         .filter(|row| {
-            kind.matches(&row.kind) && row.matches_search(&query) && row.matches_facets(filters)
+            kind.matches(&row.kind)
+                && owner.matches(row)
+                && row.matches_search(&query)
+                && row.matches_facets(filters)
         })
         .cloned()
+        .collect::<Vec<_>>();
+    for row in &mut visible {
+        row.section = section_for(row, owner);
+    }
+    // Stable: keeps the kind order of the snapshot, then groups by owner and
+    // section exactly like the plugin list.
+    visible.sort_by(|left, right| {
+        kind_rank(&left.kind)
+            .cmp(&kind_rank(&right.kind))
+            .then_with(|| Owner::rank(&left.owner).cmp(&Owner::rank(&right.owner)))
+            .then_with(|| left.section.cmp(&right.section))
+            .then_with(|| {
+                if has_owner(&left.kind) {
+                    left.name
+                        .to_ascii_lowercase()
+                        .cmp(&right.name.to_ascii_lowercase())
+                } else {
+                    std::cmp::Ordering::Equal
+                }
+            })
+    });
+    visible
+}
+
+fn kind_rank(kind: &str) -> usize {
+    [
+        "source",
+        "skill",
+        "mcp",
+        "plugin",
+        "marketplace",
+        "diagnostic",
+    ]
+    .iter()
+    .position(|value| *value == kind)
+    .unwrap_or(usize::MAX)
+}
+
+/// Section header: owner groups when showing everything, and the plugin
+/// name plus client when browsing plugin-provided or built-in records.
+pub fn section_for(row: &Row, owner: Owner) -> String {
+    if !has_owner(&row.kind) {
+        return String::new();
+    }
+    match owner {
+        Owner::All => Owner::from_id(&row.owner)
+            .map(Owner::title)
+            .unwrap_or_default()
+            .into(),
+        Owner::Plugin | Owner::Harness | Owner::Inactive
+            if row.kind != "plugin" && !row.installer().is_empty() =>
+        {
+            let client = client_label(&row.client);
+            let source = if row.plugin_id().is_empty() {
+                client_label(row.installer())
+            } else {
+                format!("{} plugin", row.installer())
+            };
+            if source == client {
+                client
+            } else {
+                format!("{source} · {client}")
+            }
+        }
+        _ => String::new(),
+    }
+}
+
+/// Per-owner counts for the owner tabs, over rows that carry an owner.
+pub fn owner_counts(rows: &[Row]) -> Vec<(Owner, usize)> {
+    Owner::ALL
+        .into_iter()
+        .map(|owner| {
+            let count = rows
+                .iter()
+                .filter(|row| has_owner(&row.kind) && owner.matches(row))
+                .count();
+            (owner, count)
+        })
         .collect()
+}
+
+// ------------------------------------------------------------------ labels
+// Wording shared with the plugin inspector (InventoryModel.qml).
+
+pub fn client_label(value: &str) -> String {
+    match value.to_ascii_lowercase().as_str() {
+        "shared" | "omarchy" => "Shared".into(),
+        "copilot" => "GitHub Copilot".into(),
+        "claude" => "Claude Code".into(),
+        "codex" => "Codex".into(),
+        "cursor" => "Cursor".into(),
+        "opencode" => "OpenCode".into(),
+        "vscode" => "VS Code".into(),
+        "cowork" => "Cowork".into(),
+        _ => value.into(),
+    }
+}
+
+pub fn kind_label(kind: &str) -> &str {
+    match kind {
+        "skill" => "Skill",
+        "mcp" => "MCP server",
+        "plugin" => "Plugin",
+        "marketplace" => "Catalog",
+        "diagnostic" => "Issue",
+        other => other,
+    }
+}
+
+pub fn state_label(state: &str) -> &'static str {
+    match state {
+        "active" => "Active",
+        "disabled" => "Disabled",
+        "inactive" => "Inactive",
+        "installed" => "Installed",
+        _ => "",
+    }
+}
+
+pub fn owner_sentence(row: &Row) -> String {
+    let Some(control) = &row.control else {
+        return String::new();
+    };
+    let installer = control.installer.as_deref().unwrap_or_default();
+    match control.installed_by.as_str() {
+        "user" => "You".into(),
+        "skills-cli" => "You, with the skills CLI".into(),
+        "sync" => format!(
+            "Synced from {}",
+            if installer.is_empty() {
+                "your account"
+            } else {
+                installer
+            }
+        ),
+        "plugin" => format!("The {installer} plugin"),
+        "harness" => {
+            if control
+                .plugin_id
+                .as_deref()
+                .is_some_and(|id| !id.is_empty())
+            {
+                format!("{}, built-in {installer} plugin", client_label(&row.client))
+            } else if installer.is_empty() {
+                "The client, built in".into()
+            } else {
+                format!("{}, built in", client_label(installer))
+            }
+        }
+        "distro" => match installer {
+            "omarchy" => "Omarchy".into(),
+            "" => "Your distro".into(),
+            other => other.into(),
+        },
+        _ => "Unknown".into(),
+    }
+}
+
+pub fn disable_sentence(row: &Row) -> &'static str {
+    match row.control.as_ref().map(|c| c.can_disable.as_str()) {
+        Some("yes") => "Yes",
+        Some("via-plugin") => "Only by disabling its plugin",
+        Some("per-client") => "Per client",
+        Some("no") => "No",
+        _ => "Not known for this client",
+    }
+}
+
+pub fn remove_sentence(row: &Row) -> String {
+    match row.control.as_ref().map(|c| c.can_remove.as_str()) {
+        Some("yes") => "Yes".into(),
+        Some("via-plugin") => "Only by uninstalling its plugin".into(),
+        Some("via-owner") => format!(
+            "Comes back when {} updates",
+            if row.installer() == "omarchy" {
+                "Omarchy"
+            } else {
+                "its owner"
+            }
+        ),
+        _ => "No".into(),
+    }
+}
+
+/// Shortens the home directory to `~`, like the plugin's `shortPath`.
+pub fn short_path(path: &str, home: &str) -> String {
+    let home = home.trim_end_matches('/');
+    if !home.is_empty() {
+        if let Some(rest) = path.strip_prefix(home) {
+            if rest.starts_with('/') {
+                return format!("~{rest}");
+            }
+        }
+    }
+    path.to_owned()
 }
 
 pub fn facet_values(rows: &[Row], facet: Facet) -> Vec<String> {
@@ -522,6 +1032,7 @@ fn push_row(
         marketplace: String::new(),
         path: path.into(),
         summary: summary.into(),
+        ..Row::default()
     });
 }
 
@@ -545,6 +1056,7 @@ mod tests {
             marketplace: String::new(),
             path: "/tmp/item".into(),
             summary: String::new(),
+            ..Row::default()
         }
     }
 
@@ -555,11 +1067,18 @@ mod tests {
             client: Some("CODEX".into()),
             ..Filters::default()
         };
-        let result = filter_rows(&rows, KindFilter::Skill, "deploy", &filters);
+        let result = filter_rows(&rows, KindFilter::Skill, Owner::All, "deploy", &filters);
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].name, "Deploy Helper");
         assert_eq!(
-            filter_rows(&rows, KindFilter::All, "DATABASE", &Filters::default()).len(),
+            filter_rows(
+                &rows,
+                KindFilter::All,
+                Owner::All,
+                "DATABASE",
+                &Filters::default()
+            )
+            .len(),
             1
         );
     }
@@ -574,5 +1093,175 @@ mod tests {
         assert_eq!(filters.client.as_deref(), Some("codex"));
         cycle_facet(&rows, &mut filters, Facet::Client);
         assert!(filters.client.is_none());
+    }
+
+    fn page_rows(page: Page) -> Vec<Row> {
+        rows_for_page(&crate::fixture::snapshot("complete"), page)
+    }
+
+    #[test]
+    fn owner_mapping_matches_cli_and_plugin() {
+        let control = |by: &str, state: &str| ControlRecord {
+            installed_by: by.into(),
+            installer: None,
+            state: state.into(),
+            enabled: None,
+            can_disable: "yes".into(),
+            can_remove: "yes".into(),
+            how: None,
+            config_path: None,
+            plugin_id: None,
+        };
+        for (by, owner) in [
+            ("user", "mine"),
+            ("skills-cli", "mine"),
+            ("sync", "mine"),
+            ("plugin", "plugin"),
+            ("harness", "harness"),
+            ("distro", "distro"),
+            ("mystery", "unknown"),
+        ] {
+            assert_eq!(
+                owner_of("skill", Some(&control(by, "active")), "", true),
+                owner
+            );
+        }
+        assert_eq!(
+            owner_of("mcp", Some(&control("user", "inactive")), "", true),
+            "inactive"
+        );
+        // Older snapshots without control fall back to origin, like the plugin.
+        assert_eq!(owner_of("skill", None, "managed", true), "harness");
+        assert_eq!(owner_of("plugin", None, "native", false), "inactive");
+        assert_eq!(owner_of("diagnostic", None, "", true), "");
+        let labels = Owner::ALL.map(Owner::label);
+        assert_eq!(
+            labels,
+            [
+                "Yours", "Plugins", "Built-in", "Distro", "Other", "Inactive", "All"
+            ]
+        );
+    }
+
+    #[test]
+    fn skill_copies_group_into_one_record_led_by_your_copy() {
+        let rows = page_rows(Page::Skills);
+        assert_eq!(rows.len(), 3, "deploy copies collapse into one row");
+        let deploy = rows
+            .iter()
+            .find(|row| row.name == "deploy")
+            .expect("deploy");
+        assert_eq!(deploy.owner, "mine");
+        assert_eq!(deploy.id, "skill:a1");
+        assert_eq!(deploy.clients, ["claude", "codex"]);
+        assert_eq!(deploy.locations.len(), 2);
+        assert!(deploy.locations.iter().any(|l| l.is_symlink));
+    }
+
+    #[test]
+    fn owner_filter_counts_and_default_tab() {
+        let rows = page_rows(Page::Skills);
+        let mine = filter_rows(
+            &rows,
+            KindFilter::Skill,
+            Owner::default(),
+            "",
+            &Filters::default(),
+        );
+        assert_eq!(
+            mine.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
+            ["deploy"]
+        );
+        let counts = owner_counts(&rows)
+            .into_iter()
+            .map(|(owner, count)| (owner.label(), count))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            counts,
+            [
+                ("Yours", 1),
+                ("Plugins", 0),
+                ("Built-in", 1),
+                ("Distro", 0),
+                ("Other", 0),
+                ("Inactive", 1),
+                ("All", 2),
+            ]
+        );
+        let all = filter_rows(
+            &rows,
+            KindFilter::Skill,
+            Owner::All,
+            "",
+            &Filters::default(),
+        );
+        assert!(
+            all.iter().all(|row| row.owner != "inactive"),
+            "All hides inactive"
+        );
+        // Facet client matches any client that reads a grouped skill.
+        let filters = Filters {
+            client: Some("claude".into()),
+            ..Filters::default()
+        };
+        assert_eq!(
+            filter_rows(&rows, KindFilter::Skill, Owner::Mine, "", &filters).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn sections_follow_owner_then_plugin_and_client() {
+        let rows = page_rows(Page::Skills);
+        let all = filter_rows(
+            &rows,
+            KindFilter::Skill,
+            Owner::All,
+            "",
+            &Filters::default(),
+        );
+        let sections = all
+            .iter()
+            .map(|row| row.section.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(sections, ["Installed by you", "Built into clients"]);
+        let builtin = filter_rows(
+            &rows,
+            KindFilter::Skill,
+            Owner::Harness,
+            "",
+            &Filters::default(),
+        );
+        assert_eq!(builtin[0].section, "Codex");
+        let mcps = page_rows(Page::Mcps);
+        let plugin = filter_rows(
+            &mcps,
+            KindFilter::Mcp,
+            Owner::Plugin,
+            "",
+            &Filters::default(),
+        );
+        assert_eq!(plugin[0].section, "github plugin · Claude Code");
+        let mine = filter_rows(
+            &rows,
+            KindFilter::Skill,
+            Owner::Mine,
+            "",
+            &Filters::default(),
+        );
+        assert!(mine[0].section.is_empty());
+    }
+
+    #[test]
+    fn short_path_only_shortens_the_home_prefix() {
+        assert_eq!(
+            short_path("/home/tester/.codex/config.toml", "/home/tester"),
+            "~/.codex/config.toml"
+        );
+        assert_eq!(
+            short_path("/home/testerx/a", "/home/tester"),
+            "/home/testerx/a"
+        );
+        assert_eq!(short_path("/etc/a", ""), "/etc/a");
     }
 }
