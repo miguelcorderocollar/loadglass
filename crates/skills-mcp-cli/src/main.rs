@@ -16,7 +16,7 @@ fn main() {
         Command::Schema => print_schema(),
         Command::Sources(args) => run_sources(args),
         Command::Scan(args) => run_scan(args),
-        Command::Query(args) => run_query(args),
+        Command::Query(args) => run_query(*args),
     };
     if let Err(error) = result {
         eprintln!("skills-mcp-visualizer: {error}");
@@ -99,6 +99,7 @@ mod tests {
                 origin: Some("native"),
                 workspace_name: None,
                 transport: None,
+                control: None,
                 search_fields: &["shared skill"],
             },
         ));

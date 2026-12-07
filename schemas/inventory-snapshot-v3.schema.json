@@ -106,7 +106,8 @@
         },
         "identity": { "$ref": "#/$defs/identity" },
         "sourceHint": { "type": ["string", "null"] },
-        "lockfileProvenance": { "$ref": "#/$defs/skillLockProvenance" }
+        "lockfileProvenance": { "$ref": "#/$defs/skillLockProvenance" },
+        "control": { "$ref": "#/$defs/control" }
       }
     },
     "mcp": {
@@ -130,7 +131,8 @@
         "origin": { "type": "string", "minLength": 1 },
         "sourcePrecedence": { "type": "integer" },
         "fingerprint": { "type": "string", "minLength": 1 },
-        "identity": { "$ref": "#/$defs/identity" }
+        "identity": { "$ref": "#/$defs/identity" },
+        "control": { "$ref": "#/$defs/control" }
       }
     },
     "plugin": {
@@ -157,7 +159,8 @@
         "sourceKind": { "type": ["string", "null"] },
         "capabilities": { "type": "array", "items": { "type": "string" } },
         "enabled": { "type": ["boolean", "null"] },
-        "isInstalled": { "type": ["boolean", "null"] }
+        "isInstalled": { "type": ["boolean", "null"] },
+        "control": { "$ref": "#/$defs/control" }
       }
     },
     "marketplace": {
@@ -219,6 +222,23 @@
           "enum": ["unobserved"],
           "description": "Static inventory does not infer runtime connection or loadability."
         }
+      }
+    },
+    "control": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Who installed the record and whether/how it can be turned off. Derived only from local path, lockfile, manifest, and client-config evidence.",
+      "required": ["installedBy", "state", "canDisable", "canRemove"],
+      "properties": {
+        "installedBy": { "type": "string", "enum": ["user", "skills-cli", "sync", "plugin", "harness", "distro", "unknown"] },
+        "installer": { "type": ["string", "null"], "description": "Plugin name, harness client, distro, or account sync source." },
+        "state": { "type": "string", "enum": ["active", "disabled", "installed", "inactive"], "description": "inactive: on disk but not registered or enabled (stale cache, catalog). installed: present, enabled flag not stated." },
+        "enabled": { "type": ["boolean", "null"] },
+        "canDisable": { "type": "string", "enum": ["yes", "via-plugin", "per-client", "no", "unknown"] },
+        "canRemove": { "type": "string", "enum": ["yes", "via-plugin", "via-owner", "no"] },
+        "how": { "type": ["string", "null"] },
+        "configPath": { "type": ["string", "null"] },
+        "pluginId": { "type": ["string", "null"] }
       }
     },
     "skillLockProvenance": {

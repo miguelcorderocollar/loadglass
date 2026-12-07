@@ -1,6 +1,6 @@
 use crate::args::ProgressFormat;
 use crate::util::atomic_write;
-use inventory_core::{InventorySnapshot, ProgressEvent};
+use inventory_core::{ControlRecord, InventorySnapshot, ProgressEvent};
 use serde::Serialize;
 use std::io::{self, Write};
 use std::path::Path;
@@ -72,6 +72,25 @@ pub(crate) fn write_summary(
         summary.marketplaces,
         summary.diagnostics
     );
+    let mut owners = std::collections::BTreeMap::<&str, usize>::new();
+    for skill in &snapshot.skills {
+        let owner = skill.control.as_ref().map_or("unknown", |control| {
+            if control.state == "inactive" {
+                "inactive"
+            } else {
+                control.installed_by.as_str()
+            }
+        });
+        *owners.entry(owner).or_default() += 1;
+    }
+    let mut text = text;
+    if !owners.is_empty() {
+        let parts: Vec<String> = owners
+            .iter()
+            .map(|(owner, count)| format!("{owner} {count}"))
+            .collect();
+        text.push_str(&format!("skills by owner: {}\n", parts.join(", ")));
+    }
     if let Some(path) = output {
         atomic_write(path, text.as_bytes())
     } else {
@@ -85,7 +104,7 @@ pub(crate) fn write_query_table(
     output: Option<&Path>,
 ) -> Result<(), String> {
     let mut text = String::from(
-        "KIND\tID\tNAME\tCLIENT\tSCOPE\tSTATUS\tTRANSPORT\tWORKSPACE\tORIGIN\tINSTALLED\tMARKETPLACE\tPATH\n",
+        "KIND\tID\tNAME\tCLIENT\tSCOPE\tSTATUS\tTRANSPORT\tWORKSPACE\tORIGIN\tINSTALLED\tMARKETPLACE\tPATH\tOWNER\tSTATE\n",
     );
     for source in &snapshot.sources {
         text.push_str(&query_table_row(QueryTableRow {
@@ -101,6 +120,7 @@ pub(crate) fn write_query_table(
             installed: "",
             marketplace: "",
             path: &source.path,
+            control: None,
         }));
     }
     for skill in &snapshot.skills {
@@ -117,6 +137,7 @@ pub(crate) fn write_query_table(
             installed: "",
             marketplace: "",
             path: &skill.path,
+            control: skill.control.as_ref(),
         }));
     }
     for mcp in &snapshot.mcps {
@@ -133,6 +154,7 @@ pub(crate) fn write_query_table(
             installed: "",
             marketplace: "",
             path: &mcp.path,
+            control: mcp.control.as_ref(),
         }));
     }
     for plugin in &snapshot.plugins {
@@ -149,6 +171,7 @@ pub(crate) fn write_query_table(
             installed: if plugin.is_installed { "yes" } else { "no" },
             marketplace: plugin.marketplace_name.as_deref().unwrap_or_default(),
             path: &plugin.path,
+            control: plugin.control.as_ref(),
         }));
     }
     for marketplace in &snapshot.marketplaces {
@@ -165,6 +188,7 @@ pub(crate) fn write_query_table(
             installed: "",
             marketplace: "",
             path: &marketplace.path,
+            control: None,
         }));
     }
     for diagnostic in &snapshot.diagnostics {
@@ -181,6 +205,7 @@ pub(crate) fn write_query_table(
             installed: "",
             marketplace: "",
             path: &diagnostic.path,
+            control: None,
         }));
     }
     if let Some(path) = output {
@@ -204,11 +229,12 @@ struct QueryTableRow<'a> {
     installed: &'a str,
     marketplace: &'a str,
     path: &'a str,
+    control: Option<&'a ControlRecord>,
 }
 
 fn query_table_row(row: QueryTableRow<'_>) -> String {
     format!(
-        "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+        "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
         table_cell(row.kind),
         table_cell(row.id),
         table_cell(row.name),
@@ -221,6 +247,8 @@ fn query_table_row(row: QueryTableRow<'_>) -> String {
         table_cell(row.installed),
         table_cell(row.marketplace),
         table_cell(row.path),
+        table_cell(row.control.map_or("", |c| c.installed_by.as_str())),
+        table_cell(row.control.map_or("", |c| c.state.as_str())),
     )
 }
 

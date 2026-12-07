@@ -120,6 +120,8 @@ pub struct SkillRecord {
     pub source_hint: Option<String>,
     #[serde(rename = "lockfileProvenance", skip_serializing_if = "Option::is_none")]
     pub lockfile_provenance: Option<SkillLockProvenanceRecord>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub control: Option<ControlRecord>,
 }
 
 /// Identity evidence is separate from the path that happened to be scanned.
@@ -136,6 +138,40 @@ pub struct IdentityRecord {
     pub compatible_clients: Vec<String>,
     #[serde(rename = "runtimeAvailability")]
     pub runtime_availability: String,
+}
+
+/// Who put an artifact on this machine and whether/how it can be turned off.
+///
+/// Every value comes from local path, lockfile, manifest, or client-config
+/// evidence. `enabled` is only set when a client configuration states it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ControlRecord {
+    /// `user`, `skills-cli`, `sync`, `plugin`, `harness`, `distro`, or `unknown`.
+    #[serde(rename = "installedBy")]
+    pub installed_by: String,
+    /// The concrete installer: a plugin name, harness client, or distro name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub installer: Option<String>,
+    /// `active`, `disabled`, `inactive` (not registered/stale), or `installed`
+    /// (present, but the client does not state an enabled flag).
+    pub state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    /// `yes`, `via-plugin`, `per-client`, `no`, or `unknown`.
+    #[serde(rename = "canDisable")]
+    pub can_disable: String,
+    /// `yes`, `via-plugin`, `via-owner`, or `no`.
+    #[serde(rename = "canRemove")]
+    pub can_remove: String,
+    /// Short, redacted instruction describing how to disable or remove it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub how: Option<String>,
+    /// The configuration file that controls the enabled state, when known.
+    #[serde(rename = "configPath", skip_serializing_if = "Option::is_none")]
+    pub config_path: Option<String>,
+    /// The owning plugin record for bundled skills and MCP servers.
+    #[serde(rename = "pluginId", skip_serializing_if = "Option::is_none")]
+    pub plugin_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -182,6 +218,8 @@ pub struct McpRecord {
     pub fingerprint: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub identity: Option<IdentityRecord>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub control: Option<ControlRecord>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -223,6 +261,8 @@ pub struct PluginRecord {
     /// Installed/cache evidence is true; marketplace catalog records are false.
     #[serde(rename = "isInstalled", default = "default_plugin_installed")]
     pub is_installed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub control: Option<ControlRecord>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

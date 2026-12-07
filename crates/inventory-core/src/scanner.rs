@@ -106,6 +106,7 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
             SourceKind::Marketplace => scan_marketplace_source(&mut walk, spec),
         }
     }
+    crate::control::apply(&mut walk);
     sort_snapshot(&mut walk);
     let status = if !walk.diagnostics.is_empty() {
         "partial"
@@ -297,6 +298,7 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
             }),
             source_hint: spec.hint.clone(),
             lockfile_provenance: lockfile_provenance.get(&name_value).cloned(),
+            control: None,
         });
     }
 }
@@ -587,6 +589,7 @@ fn scan_mcp_source(walk: &mut WalkContext, spec: &SourceSpec) {
                 },
                 runtime_availability: "unobserved".into(),
             }),
+            control: None,
         });
     }
 }
@@ -936,8 +939,11 @@ fn parse_plugin_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path)
         source_kind: source.as_deref().map(classify_plugin_source),
         source,
         capabilities: plugin_capabilities(&plugin_root),
-        enabled: Some(true),
+        // Enabled state is filled from client configuration evidence by the
+        // control pass; a manifest on disk does not prove it is enabled.
+        enabled: None,
         is_installed: true,
+        control: None,
     });
     scan_plugin_children(walk, spec, path);
 }
@@ -1257,6 +1263,14 @@ fn walk_files(
             }
         }
         if path.is_dir() {
+            // Client tombstone folders hold deleted skills and plugins. They
+            // are not installed and must never be reported as such.
+            if matches!(
+                path.file_name().and_then(|name| name.to_str()),
+                Some(".trash" | ".Trash" | ".staging")
+            ) {
+                continue;
+            }
             walk_files(
                 &path,
                 depth + 1,

@@ -1,5 +1,5 @@
 use crate::args::{EvidenceMode, QueryArgs, QueryKind};
-use inventory_core::InventorySnapshot;
+use inventory_core::{ControlRecord, InventorySnapshot};
 
 pub(crate) fn filter_snapshot(snapshot: &mut InventorySnapshot, args: &QueryArgs) {
     filter_to_evidence(snapshot, args.evidence);
@@ -21,6 +21,7 @@ pub(crate) fn filter_snapshot(snapshot: &mut InventorySnapshot, args: &QueryArgs
                     origin: Some(&record.origin),
                     workspace_name: record.workspace_name.as_deref(),
                     transport: None,
+                    control: None,
                     search_fields: &[
                         record.id.as_str(),
                         record.client.as_str(),
@@ -48,6 +49,7 @@ pub(crate) fn filter_snapshot(snapshot: &mut InventorySnapshot, args: &QueryArgs
                     origin: Some(&record.origin),
                     workspace_name: record.workspace_name.as_deref(),
                     transport: None,
+                    control: record.control.as_ref(),
                     search_fields: &[
                         record.id.as_str(),
                         record.name.as_str(),
@@ -77,6 +79,7 @@ pub(crate) fn filter_snapshot(snapshot: &mut InventorySnapshot, args: &QueryArgs
                     origin: Some(&record.origin),
                     workspace_name: record.workspace_name.as_deref(),
                     transport: Some(&record.transport),
+                    control: record.control.as_ref(),
                     search_fields: &[
                         record.id.as_str(),
                         record.name.as_str(),
@@ -108,6 +111,7 @@ pub(crate) fn filter_snapshot(snapshot: &mut InventorySnapshot, args: &QueryArgs
                     origin: Some(&record.origin),
                     workspace_name: None,
                     transport: None,
+                    control: record.control.as_ref(),
                     search_fields: &[
                         record.id.as_str(),
                         record.name.as_str(),
@@ -135,6 +139,7 @@ pub(crate) fn filter_snapshot(snapshot: &mut InventorySnapshot, args: &QueryArgs
                     origin: Some(&record.origin),
                     workspace_name: None,
                     transport: None,
+                    control: None,
                     search_fields: &[
                         record.id.as_str(),
                         record.name.as_str(),
@@ -160,6 +165,7 @@ pub(crate) fn filter_snapshot(snapshot: &mut InventorySnapshot, args: &QueryArgs
                     origin: None,
                     workspace_name: None,
                     transport: None,
+                    control: None,
                     search_fields: &[
                         record.id.as_str(),
                         record.severity.as_str(),
@@ -182,31 +188,34 @@ fn filter_to_evidence(snapshot: &mut InventorySnapshot, mode: EvidenceMode) {
     }
 
     snapshot.sources.retain(|record| match mode {
-        EvidenceMode::Important => false,
+        EvidenceMode::Mine | EvidenceMode::Important => false,
         EvidenceMode::System => system_origin(&record.origin),
         EvidenceMode::Catalog => catalog_evidence("source", &record.origin, true),
         EvidenceMode::All => true,
     });
     snapshot.skills.retain(|record| match mode {
-        EvidenceMode::Important => important_origin(&record.origin),
+        EvidenceMode::Mine => mine(record.control.as_ref()),
+        EvidenceMode::Important => important(&record.origin, record.control.as_ref()),
         EvidenceMode::System => system_origin(&record.origin),
         EvidenceMode::Catalog => catalog_evidence("skill", &record.origin, true),
         EvidenceMode::All => true,
     });
     snapshot.mcps.retain(|record| match mode {
-        EvidenceMode::Important => important_origin(&record.origin),
+        EvidenceMode::Mine => mine(record.control.as_ref()),
+        EvidenceMode::Important => important(&record.origin, record.control.as_ref()),
         EvidenceMode::System => system_origin(&record.origin),
         EvidenceMode::Catalog => catalog_evidence("mcp", &record.origin, true),
         EvidenceMode::All => true,
     });
     snapshot.plugins.retain(|record| match mode {
-        EvidenceMode::Important => important_origin(&record.origin),
+        EvidenceMode::Mine => mine(record.control.as_ref()) && record.is_installed,
+        EvidenceMode::Important => important(&record.origin, record.control.as_ref()),
         EvidenceMode::System => system_origin(&record.origin),
         EvidenceMode::Catalog => catalog_evidence("plugin", &record.origin, record.is_installed),
         EvidenceMode::All => true,
     });
     snapshot.marketplaces.retain(|record| match mode {
-        EvidenceMode::Important => false,
+        EvidenceMode::Mine | EvidenceMode::Important => false,
         EvidenceMode::System => false,
         EvidenceMode::Catalog => catalog_evidence("marketplace", &record.origin, true),
         EvidenceMode::All => true,
@@ -220,6 +229,30 @@ fn catalog_evidence(kind: &str, origin: &str, is_installed: bool) -> bool {
         || origin.eq_ignore_ascii_case("catalog")
         || origin.eq_ignore_ascii_case("marketplace")
         || (kind == "plugin" && !is_installed)
+}
+
+/// Records the user put on the machine themselves. Inactive (stale cache)
+/// records never count.
+fn mine(control: Option<&ControlRecord>) -> bool {
+    control.is_some_and(|control| {
+        control.state != "inactive"
+            && matches!(
+                control.installed_by.as_str(),
+                "user" | "skills-cli" | "sync"
+            )
+    })
+}
+
+/// The default view: everything the user can act on. Prefer control
+/// evidence; snapshots without it fall back to the legacy origin rule.
+fn important(origin: &str, control: Option<&ControlRecord>) -> bool {
+    match control {
+        Some(control) => {
+            control.state != "inactive"
+                && !matches!(control.installed_by.as_str(), "harness" | "distro")
+        }
+        None => important_origin(origin),
+    }
 }
 
 fn system_origin(origin: &str) -> bool {
@@ -256,6 +289,7 @@ pub(crate) struct QueryRecord<'a> {
     pub(crate) origin: Option<&'a str>,
     pub(crate) workspace_name: Option<&'a str>,
     pub(crate) transport: Option<&'a str>,
+    pub(crate) control: Option<&'a ControlRecord>,
     pub(crate) search_fields: &'a [&'a str],
 }
 
@@ -276,6 +310,14 @@ pub(crate) fn matches_record(args: &QueryArgs, record: &QueryRecord<'_>) -> bool
         return false;
     }
     if !matches_any(&args.transport, &[record.transport.unwrap_or_default()]) {
+        return false;
+    }
+    let installed_by = record.control.map_or("", |c| c.installed_by.as_str());
+    if !matches_any(&args.installed_by, &[installed_by]) {
+        return false;
+    }
+    let state = record.control.map_or("", |c| c.state.as_str());
+    if !matches_any(&args.control_state, &[state]) {
         return false;
     }
     if let Some(expected) = args.workspace_name.as_deref() {

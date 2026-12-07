@@ -19,7 +19,7 @@ pub(crate) enum Command {
     /// Show the source paths the scanner will consider.
     Sources(SourcesArgs),
     /// Filter a saved snapshot, or run a scan and filter its result.
-    Query(QueryArgs),
+    Query(Box<QueryArgs>),
     /// Print the versioned snapshot schema.
     Schema,
 }
@@ -121,6 +121,12 @@ pub(crate) struct QueryArgs {
     /// Match comma-separated origins such as `native,plugin,managed`.
     #[arg(long, value_name = "ORIGIN", value_delimiter = ',')]
     pub(crate) origin: Vec<String>,
+    /// Match who installed a record: `user,skills-cli,sync,plugin,harness,distro,unknown`.
+    #[arg(long = "installed-by", value_name = "OWNER", value_delimiter = ',')]
+    pub(crate) installed_by: Vec<String>,
+    /// Match control state: `active,disabled,installed,inactive`.
+    #[arg(long = "state", value_name = "STATE", value_delimiter = ',')]
+    pub(crate) control_state: Vec<String>,
     /// Match comma-separated MCP transports such as `stdio,http,sse`.
     #[arg(long, value_name = "TRANSPORT", value_delimiter = ',')]
     pub(crate) transport: Vec<String>,
@@ -133,7 +139,8 @@ pub(crate) struct QueryArgs {
     /// Progress stream when query must run a scan; always goes to stderr.
     #[arg(long, value_enum, default_value_t = ProgressFormat::Auto)]
     pub(crate) progress: ProgressFormat,
-    /// Select the evidence class: important, system, catalog, or all.
+    /// Select the evidence class: mine (installed by you), important
+    /// (everything active except harness and distro items), system, catalog, or all.
     #[arg(long, value_enum, default_value_t = EvidenceMode::Important)]
     pub(crate) evidence: EvidenceMode,
 }
@@ -169,6 +176,8 @@ pub(crate) enum QueryOutputFormat {
 
 #[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq)]
 pub(crate) enum EvidenceMode {
+    /// Installed by you directly, through the `skills` CLI, or synced from your account.
+    Mine,
     #[value(alias = "user")]
     Important,
     System,

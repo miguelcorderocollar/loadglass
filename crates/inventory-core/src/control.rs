@@ -1,0 +1,573 @@
+//! Ownership and control evidence.
+//!
+//! Answers "who installed this, is it active, and how can it be turned off?"
+//! for every skill, MCP server, and plugin. The pass only reads small client
+//! configuration files that the scanner already treats as sources (plugin
+//! registries, settings, `config.toml`, OpenCode config). It never executes a
+//! client, edits configuration, or infers enabled state without evidence.
+
+use crate::model::{ControlRecord, McpRecord, PluginRecord, SkillRecord, WalkContext};
+use crate::util::{absolutize, env_path, xdg_config};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const MAX_CONFIG_BYTES: u64 = 2_000_000;
+
+/// Codex marketplaces that ship with the Codex app/runtime itself rather than
+/// being picked by the user from a catalog.
+const CODEX_HARNESS_MARKETPLACES: [&str; 2] = ["openai-bundled", "openai-primary-runtime"];
+
+#[derive(Default)]
+struct ClientState {
+    claude_dir: PathBuf,
+    claude_settings: PathBuf,
+    /// `name@marketplace` → canonical install paths from `installed_plugins.json`.
+    claude_registry: Option<BTreeMap<String, Vec<PathBuf>>>,
+    claude_enabled: BTreeMap<String, bool>,
+    claude_denied_skills: BTreeSet<String>,
+    codex_home: PathBuf,
+    codex_config: PathBuf,
+    codex_plugins: BTreeMap<String, bool>,
+    codex_skill_names: BTreeMap<String, bool>,
+    codex_skill_paths: BTreeMap<PathBuf, bool>,
+    opencode_config: Option<PathBuf>,
+    opencode_skill_rules: Vec<(String, String)>,
+    distro_roots: Vec<(PathBuf, &'static str)>,
+}
+
+pub(crate) fn apply(walk: &mut WalkContext) {
+    let state = load_state(walk);
+    for plugin in &mut walk.plugins {
+        plugin.control = Some(plugin_control(&state, plugin));
+    }
+    let plugins: Vec<PluginRecord> = walk
+        .plugins
+        .iter()
+        .filter(|plugin| plugin.is_installed || plugin_is_stale(plugin))
+        .cloned()
+        .collect();
+    for skill in &mut walk.skills {
+        skill.control = Some(skill_control(&state, &plugins, skill));
+    }
+    for mcp in &mut walk.mcps {
+        mcp.control = Some(mcp_control(&state, &plugins, mcp));
+    }
+}
+
+fn plugin_is_stale(plugin: &PluginRecord) -> bool {
+    plugin
+        .control
+        .as_ref()
+        .is_some_and(|control| control.state == "inactive")
+}
+
+fn load_state(walk: &WalkContext) -> ClientState {
+    let c = &walk.options.context;
+    let mut state = ClientState {
+        claude_dir: c.home.join(".claude"),
+        claude_settings: c.home.join(".claude/settings.json"),
+        codex_home: env_path(c, "CODEX_HOME").unwrap_or_else(|| c.home.join(".codex")),
+        ..ClientState::default()
+    };
+    state.codex_config = state.codex_home.join("config.toml");
+
+    if let Some(registry) = read_json(&state.claude_dir.join("plugins/installed_plugins.json")) {
+        let mut map = BTreeMap::new();
+        if let Some(plugins) = registry.get("plugins").and_then(Value::as_object) {
+            for (key, entries) in plugins {
+                let paths = entries
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|entry| entry.get("installPath").and_then(Value::as_str))
+                    .map(|path| canonical(Path::new(path)))
+                    .collect();
+                map.insert(key.clone(), paths);
+            }
+        }
+        state.claude_registry = Some(map);
+    }
+    for name in ["settings.json", "settings.local.json"] {
+        let Some(settings) = read_json(&state.claude_dir.join(name)) else {
+            continue;
+        };
+        if let Some(enabled) = settings.get("enabledPlugins").and_then(Value::as_object) {
+            for (key, value) in enabled {
+                if let Some(flag) = value.as_bool() {
+                    state.claude_enabled.insert(key.clone(), flag);
+                }
+            }
+        }
+        let deny = settings
+            .get("permissions")
+            .and_then(|permissions| permissions.get("deny"))
+            .and_then(Value::as_array);
+        for rule in deny.into_iter().flatten().filter_map(Value::as_str) {
+            if let Some(name) = rule
+                .strip_prefix("Skill(")
+                .and_then(|rest| rest.strip_suffix(')'))
+            {
+                state.claude_denied_skills.insert(name.trim().to_owned());
+            }
+        }
+    }
+
+    if let Some(config) = read_toml(&state.codex_config) {
+        if let Some(plugins) = config.get("plugins").and_then(toml::Value::as_table) {
+            for (key, entry) in plugins {
+                let enabled = entry
+                    .get("enabled")
+                    .and_then(toml::Value::as_bool)
+                    .unwrap_or(true);
+                state.codex_plugins.insert(key.clone(), enabled);
+            }
+        }
+        let overrides = config
+            .get("skills")
+            .and_then(|skills| skills.get("config"))
+            .and_then(toml::Value::as_array);
+        for entry in overrides.into_iter().flatten() {
+            let Some(enabled) = entry.get("enabled").and_then(toml::Value::as_bool) else {
+                continue;
+            };
+            if let Some(path) = entry.get("path").and_then(toml::Value::as_str) {
+                let path = absolutize(Path::new(path), &state.codex_home);
+                state.codex_skill_paths.insert(canonical(&path), enabled);
+            } else if let Some(name) = entry.get("name").and_then(toml::Value::as_str) {
+                state.codex_skill_names.insert(name.to_owned(), enabled);
+            }
+        }
+    }
+
+    let opencode_dir = xdg_config(c).join("opencode");
+    for name in ["opencode.json", "opencode.jsonc"] {
+        let path = opencode_dir.join(name);
+        let Some(config) = read_json(&path) else {
+            continue;
+        };
+        state.opencode_config = Some(path);
+        match config
+            .get("permission")
+            .and_then(|permission| permission.get("skill"))
+        {
+            Some(Value::Object(rules)) => {
+                for (pattern, action) in rules {
+                    if let Some(action) = action.as_str() {
+                        state
+                            .opencode_skill_rules
+                            .push((pattern.clone(), action.to_owned()));
+                    }
+                }
+            }
+            Some(Value::String(action)) => {
+                state
+                    .opencode_skill_rules
+                    .push(("*".into(), action.clone()));
+            }
+            _ => {}
+        }
+        break;
+    }
+
+    state.distro_roots.push((
+        PathBuf::from("/usr/share/omarchy/default/agents/skills"),
+        "omarchy",
+    ));
+    if let Some(base) = c.env.get("OMARCHY_PATH").filter(|v| !v.trim().is_empty()) {
+        let root = absolutize(Path::new(base), &c.cwd).join("default/agents/skills");
+        state.distro_roots.push((canonical(&root), "omarchy"));
+    }
+    state
+}
+
+fn plugin_key(plugin: &PluginRecord) -> Option<String> {
+    plugin
+        .marketplace_name
+        .as_ref()
+        .map(|market| format!("{}@{}", plugin.name, market))
+}
+
+fn plugin_control(state: &ClientState, plugin: &mut PluginRecord) -> ControlRecord {
+    let path = PathBuf::from(&plugin.path);
+    let key = plugin_key(plugin);
+    let mut control = ControlRecord {
+        installed_by: "user".into(),
+        installer: None,
+        state: "installed".into(),
+        enabled: None,
+        can_disable: "unknown".into(),
+        can_remove: "yes".into(),
+        how: None,
+        config_path: None,
+        plugin_id: None,
+    };
+    if !plugin.is_installed {
+        control.state = "inactive".into();
+        control.can_remove = "no".into();
+        control.how = Some("Catalog entry only; install it from the client to use it".into());
+        return control;
+    }
+    match plugin.client.as_str() {
+        "claude" if path.starts_with(state.claude_dir.join("plugins/cache")) => {
+            control.can_disable = "yes".into();
+            control.config_path = Some(state.claude_settings.display().to_string());
+            let registered = key.as_ref().and_then(|key| {
+                state
+                    .claude_registry
+                    .as_ref()
+                    .map(|registry| registry.get(key))
+            });
+            match registered {
+                // No registry file: keep cache evidence, but do not guess.
+                None => {}
+                Some(None) => mark_stale(
+                    plugin,
+                    &mut control,
+                    "Not listed in Claude's installed_plugins.json",
+                ),
+                Some(Some(paths)) if !paths.is_empty() && !paths.contains(&canonical(&path)) => {
+                    mark_stale(
+                        plugin,
+                        &mut control,
+                        "An older cached version; Claude uses another installed version",
+                    )
+                }
+                Some(Some(_)) => {
+                    let enabled = key
+                        .as_ref()
+                        .and_then(|key| state.claude_enabled.get(key))
+                        .copied();
+                    set_enabled(&mut control, enabled);
+                    control.how = Some(format!(
+                        "Run `/plugin disable {}` in Claude Code, or set enabledPlugins[\"{}\"] = false in settings.json",
+                        plugin.name,
+                        key.clone().unwrap_or_default()
+                    ));
+                }
+            }
+        }
+        "codex" if path.starts_with(state.codex_home.join("plugins/cache")) => {
+            let market = plugin.marketplace_name.clone().unwrap_or_default();
+            if CODEX_HARNESS_MARKETPLACES.contains(&market.as_str()) {
+                control.installed_by = "harness".into();
+                control.installer = Some("codex".into());
+                control.can_remove = "no".into();
+            }
+            control.can_disable = "yes".into();
+            control.config_path = Some(state.codex_config.display().to_string());
+            match key.as_ref().and_then(|key| state.codex_plugins.get(key)) {
+                Some(enabled) => {
+                    set_enabled(&mut control, Some(*enabled));
+                    control.how = Some(format!(
+                        "Set enabled = false under [plugins.\"{}\"] in Codex config.toml",
+                        key.clone().unwrap_or_default()
+                    ));
+                }
+                None => mark_stale(
+                    plugin,
+                    &mut control,
+                    "Cached by Codex but not enabled in config.toml",
+                ),
+            }
+        }
+        _ => {}
+    }
+    control
+}
+
+fn mark_stale(plugin: &mut PluginRecord, control: &mut ControlRecord, why: &str) {
+    plugin.is_installed = false;
+    plugin.enabled = None;
+    control.state = "inactive".into();
+    control.enabled = None;
+    control.can_disable = "no".into();
+    control.can_remove = "yes".into();
+    control.how = Some(format!(
+        "{why}. Safe to ignore; the client does not load it"
+    ));
+}
+
+fn set_enabled(control: &mut ControlRecord, enabled: Option<bool>) {
+    control.enabled = enabled;
+    control.state = match enabled {
+        Some(true) => "active",
+        Some(false) => "disabled",
+        None => "installed",
+    }
+    .into();
+}
+
+fn owning_plugin<'a>(
+    plugins: &'a [PluginRecord],
+    client: &str,
+    path: &str,
+) -> Option<&'a PluginRecord> {
+    let path = Path::new(path);
+    plugins
+        .iter()
+        .filter(|plugin| plugin.client == client)
+        .filter(|plugin| path.starts_with(&plugin.path))
+        .max_by_key(|plugin| plugin.path.len())
+}
+
+fn inherit_plugin(control: &mut ControlRecord, plugin: &PluginRecord) {
+    let parent = plugin.control.as_ref();
+    control.installed_by = match parent.map(|p| p.installed_by.as_str()) {
+        Some("harness") => "harness".into(),
+        _ => "plugin".into(),
+    };
+    control.installer = Some(plugin.name.clone());
+    control.plugin_id = Some(plugin.id.clone());
+    control.state = parent.map_or("installed".into(), |p| p.state.clone());
+    control.enabled = parent.and_then(|p| p.enabled);
+    control.can_disable = "via-plugin".into();
+    control.can_remove = "via-plugin".into();
+    control.config_path = parent.and_then(|p| p.config_path.clone());
+    control.how = Some(format!(
+        "Comes with the {} plugin; disable or uninstall that plugin",
+        plugin.name
+    ));
+}
+
+fn skill_control(
+    state: &ClientState,
+    plugins: &[PluginRecord],
+    skill: &SkillRecord,
+) -> ControlRecord {
+    let mut control = ControlRecord {
+        installed_by: "user".into(),
+        installer: None,
+        state: "active".into(),
+        enabled: None,
+        can_disable: "unknown".into(),
+        can_remove: "yes".into(),
+        how: None,
+        config_path: None,
+        plugin_id: None,
+    };
+    if let Some(plugin) = owning_plugin(plugins, &skill.primary_client, &skill.path)
+        .or_else(|| owning_plugin(plugins, &skill.primary_client, &skill.canonical_path))
+    {
+        inherit_plugin(&mut control, plugin);
+        if control.state == "installed" {
+            control.state = "active".into();
+        }
+        return control;
+    }
+    let path = Path::new(&skill.path);
+    let canonical_path = Path::new(&skill.canonical_path);
+    if let Some((_, distro)) = state
+        .distro_roots
+        .iter()
+        .find(|(root, _)| canonical_path.starts_with(root))
+    {
+        control.installed_by = "distro".into();
+        control.installer = Some((*distro).into());
+        control.can_remove = "via-owner".into();
+    } else if skill.primary_client == "codex"
+        && path.starts_with(state.codex_home.join("skills/.system"))
+    {
+        control.installed_by = "harness".into();
+        control.installer = Some("codex".into());
+        control.can_remove = "no".into();
+    } else if skill.origin == "system" {
+        control.installed_by = "distro".into();
+        control.can_remove = "via-owner".into();
+    } else if skill.lockfile_provenance.is_some() {
+        control.installed_by = "skills-cli".into();
+        control.installer = Some("skills".into());
+    } else if path.starts_with(state.claude_dir.join("skills/synced")) {
+        control.installed_by = "sync".into();
+        control.installer = Some("claude.ai".into());
+        control.can_remove = "via-owner".into();
+    }
+
+    let name = skill.name.as_str();
+    match skill.primary_client.as_str() {
+        "codex" => {
+            control.can_disable = "yes".into();
+            control.config_path = Some(state.codex_config.display().to_string());
+            let enabled = state
+                .codex_skill_paths
+                .get(&canonical(path))
+                .or_else(|| state.codex_skill_paths.get(&canonical(canonical_path)))
+                .or_else(|| state.codex_skill_names.get(name))
+                .copied();
+            apply_skill_enabled(&mut control, enabled);
+            control.how = Some(format!(
+                "Add [[skills.config]] name = \"{name}\" enabled = false to Codex config.toml"
+            ));
+        }
+        "claude" => {
+            control.can_disable = "yes".into();
+            control.config_path = Some(state.claude_settings.display().to_string());
+            if state.claude_denied_skills.contains(name) {
+                apply_skill_enabled(&mut control, Some(false));
+            }
+            control.how = Some(format!(
+                "Add \"Skill({name})\" to permissions.deny in Claude settings.json"
+            ));
+        }
+        "opencode" => {
+            control.can_disable = "yes".into();
+            control.config_path = state
+                .opencode_config
+                .as_ref()
+                .map(|p| p.display().to_string());
+            if let Some(action) = opencode_rule(&state.opencode_skill_rules, name) {
+                apply_skill_enabled(&mut control, Some(action != "deny"));
+            }
+            control.how = Some(format!(
+                "Set permission.skill[\"{name}\"] = \"deny\" in opencode.json"
+            ));
+        }
+        "shared" => {
+            control.can_disable = "per-client".into();
+            control.how =
+                Some("Read by several clients; disable it in each client's own config".into());
+        }
+        _ => {}
+    }
+    if control.can_remove == "via-owner" {
+        let owner = control
+            .installer
+            .clone()
+            .unwrap_or_else(|| "its owner".into());
+        let removal = format!("Removing the files is undone when {owner} updates");
+        control.how = Some(match control.how.take() {
+            Some(how) => format!("{how}. {removal}"),
+            None => removal,
+        });
+    }
+    control
+}
+
+fn apply_skill_enabled(control: &mut ControlRecord, enabled: Option<bool>) {
+    if let Some(enabled) = enabled {
+        control.enabled = Some(enabled);
+        control.state = if enabled { "active" } else { "disabled" }.into();
+    }
+}
+
+/// OpenCode applies the most specific matching pattern; `*` is a wildcard.
+fn opencode_rule<'a>(rules: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    rules
+        .iter()
+        .filter(|(pattern, _)| wildcard_match(pattern, name))
+        .max_by_key(|(pattern, _)| pattern.replace('*', "").len())
+        .map(|(_, action)| action.as_str())
+}
+
+fn wildcard_match(pattern: &str, value: &str) -> bool {
+    match pattern.split_once('*') {
+        None => pattern == value,
+        Some((prefix, rest)) => {
+            value.starts_with(prefix)
+                && (rest.is_empty()
+                    || (0..=value.len() - prefix.len()).any(|i| {
+                        value
+                            .get(prefix.len() + i..)
+                            .is_some_and(|tail| wildcard_match(rest, tail))
+                    }))
+        }
+    }
+}
+
+fn mcp_control(state: &ClientState, plugins: &[PluginRecord], mcp: &McpRecord) -> ControlRecord {
+    let mut control = ControlRecord {
+        installed_by: "user".into(),
+        installer: None,
+        state: "active".into(),
+        enabled: None,
+        can_disable: "unknown".into(),
+        can_remove: "yes".into(),
+        how: None,
+        config_path: Some(mcp.path.clone()),
+        plugin_id: None,
+    };
+    if let Some(plugin) = owning_plugin(plugins, &mcp.client, &mcp.path) {
+        inherit_plugin(&mut control, plugin);
+        if control.state == "installed" {
+            control.state = "active".into();
+        }
+        if mcp.status == "disabled" {
+            control.state = "disabled".into();
+            control.enabled = Some(false);
+        }
+        return control;
+    }
+    if mcp.origin == "system" {
+        control.installed_by = "distro".into();
+        control.can_remove = "via-owner".into();
+    }
+    if mcp.status == "disabled" {
+        control.state = "disabled".into();
+        control.enabled = Some(false);
+    }
+    let file = Path::new(&mcp.path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("its config file")
+        .to_owned();
+    let name = &mcp.name;
+    let how = match mcp.client.as_str() {
+        "codex" => Some(format!(
+            "Set enabled = false under [mcp_servers.{name}] in {file}"
+        )),
+        "opencode" => Some(format!("Set mcp.{name}.enabled = false in {file}")),
+        "claude" => Some(format!(
+            "Toggle it in Claude Code with `/mcp`, or remove \"{name}\" from {file}"
+        )),
+        "cursor" => Some(format!(
+            "Toggle it in Cursor Settings → MCP, or remove \"{name}\" from {file}"
+        )),
+        "vscode" | "copilot" => Some(format!("Remove or comment out \"{name}\" in {file}")),
+        _ => None,
+    };
+    control.can_disable = match mcp.client.as_str() {
+        "codex" | "opencode" | "claude" | "cursor" => "yes",
+        _ => "unknown",
+    }
+    .into();
+    control.how = how;
+    let _ = state;
+    control
+}
+
+fn canonical(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+fn read_text(path: &Path) -> Option<String> {
+    let metadata = fs::metadata(path).ok()?;
+    if !metadata.is_file() || metadata.len() > MAX_CONFIG_BYTES {
+        return None;
+    }
+    fs::read_to_string(path).ok()
+}
+
+fn read_json(path: &Path) -> Option<Value> {
+    let text = read_text(path)?;
+    serde_json::from_str(&crate::parser::strip_jsonc(&text)).ok()
+}
+
+fn read_toml(path: &Path) -> Option<toml::Value> {
+    read_text(path)?.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wildcard_match;
+
+    #[test]
+    fn wildcard_patterns_match_like_opencode() {
+        assert!(wildcard_match("*", "anything"));
+        assert!(wildcard_match("internal-*", "internal-docs"));
+        assert!(!wildcard_match("internal-*", "docs"));
+        assert!(wildcard_match("a*c", "abbc"));
+        assert!(wildcard_match("exact", "exact"));
+        assert!(!wildcard_match("exact", "exactly"));
+    }
+}

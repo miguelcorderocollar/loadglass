@@ -4,6 +4,7 @@
 //! dependencies. Frontends provide a `ScanOptions` value and consume the
 //! versioned `InventorySnapshot` contract.
 
+mod control;
 mod discovery;
 mod model;
 mod parser;
@@ -12,10 +13,10 @@ mod util;
 
 pub use discovery::discover_sources;
 pub use model::{
-    Diagnostic, HostContext, IdentityRecord, InventorySnapshot, MarketplaceRecord, McpRecord,
-    PRODUCER_NAME, PluginRecord, Producer, ProgressEvent, SCHEMA_VERSION, ScanError, ScanLimits,
-    ScanMetadata, ScanOptions, SkillLockProvenanceRecord, SkillRecord, SourceKind, SourceRecord,
-    SourceSpec,
+    ControlRecord, Diagnostic, HostContext, IdentityRecord, InventorySnapshot, MarketplaceRecord,
+    McpRecord, PRODUCER_NAME, PluginRecord, Producer, ProgressEvent, SCHEMA_VERSION, ScanError,
+    ScanLimits, ScanMetadata, ScanOptions, SkillLockProvenanceRecord, SkillRecord, SourceKind,
+    SourceRecord, SourceSpec,
 };
 pub use scanner::scan;
 
@@ -1034,6 +1035,155 @@ mod tests {
         assert_eq!(aliases.len(), 3);
         assert!(aliases.iter().all(|skill| skill.origin == "system"));
         assert!(aliases.iter().all(|skill| skill.is_symlink));
+
+        let _ = fs::remove_dir_all(root);
+    }
+    #[test]
+    fn control_separates_mine_from_harness_plugin_and_stale_evidence() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-control-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let home = root.join("home");
+        let skill = |dir: &str, name: &str| {
+            let path = home.join(dir);
+            create_dir_all(&path).unwrap();
+            write(
+                path.join("SKILL.md"),
+                format!("---\nname: {name}\ndescription: {name} skill\n---\n"),
+            )
+            .unwrap();
+        };
+        let manifest = |dir: &str, folder: &str, name: &str| {
+            let path = home.join(dir).join(folder);
+            create_dir_all(&path).unwrap();
+            write(path.join("plugin.json"), format!("{{\"name\":\"{name}\"}}")).unwrap();
+        };
+        create_dir_all(root.join("workspace")).unwrap();
+        // Claude: user skill, a deleted skill in .trash, an account-synced skill.
+        skill(".claude/skills/mine", "mine");
+        skill(".claude/skills/.trash/123/old", "old");
+        skill(".claude/skills/synced/account/synced-one", "synced-one");
+        skill(
+            ".claude/skills/synced/account/.staging/1/tmp",
+            "staging-copy",
+        );
+        // Claude plugins: one registered and enabled, one stale cache entry.
+        let good = ".claude/plugins/cache/mkt/good/1.0.0";
+        manifest(good, ".claude-plugin", "good");
+        skill(&format!("{good}/skills/from-good"), "from-good");
+        manifest(
+            ".claude/plugins/cache/mkt/stale/1.0.0",
+            ".claude-plugin",
+            "stale",
+        );
+        skill(
+            ".claude/plugins/cache/mkt/stale/1.0.0/skills/from-stale",
+            "from-stale",
+        );
+        write(
+            home.join(".claude/plugins/installed_plugins.json"),
+            format!(
+                "{{\"version\":2,\"plugins\":{{\"good@mkt\":[{{\"installPath\":\"{}\"}}]}}}}",
+                home.join(good).display()
+            ),
+        )
+        .unwrap();
+        write(
+            home.join(".claude/settings.json"),
+            r#"{"enabledPlugins":{"good@mkt":false},"permissions":{"deny":["Skill(mine)"]}}"#,
+        )
+        .unwrap();
+        // Codex: built-in skill, a user skill disabled by name, bundled and
+        // cache-only plugins.
+        skill(".codex/skills/.system/builtin", "builtin");
+        skill(".codex/skills/personal", "personal");
+        manifest(
+            ".codex/plugins/cache/openai-bundled/bundled/1",
+            ".codex-plugin",
+            "bundled",
+        );
+        manifest(
+            ".codex/plugins/cache/openai-curated-remote/remote/1",
+            ".codex-plugin",
+            "remote",
+        );
+        write(
+            home.join(".codex/config.toml"),
+            "[plugins.\"bundled@openai-bundled\"]\nenabled = true\n\n[[skills.config]]\nname = \"personal\"\nenabled = false\n",
+        )
+        .unwrap();
+
+        let mut options = ScanOptions::new(context(&root));
+        options.workspaces = vec![root.join("workspace")];
+        let snapshot = scan(options).unwrap();
+        let skill_control = |name: &str| {
+            snapshot
+                .skills
+                .iter()
+                .find(|skill| skill.name == name)
+                .unwrap_or_else(|| panic!("missing skill {name}"))
+                .control
+                .clone()
+                .unwrap()
+        };
+        let plugin = |name: &str| {
+            snapshot
+                .plugins
+                .iter()
+                .find(|plugin| plugin.name == name)
+                .unwrap_or_else(|| panic!("missing plugin {name}"))
+                .clone()
+        };
+
+        assert!(snapshot.skills.iter().all(|skill| skill.name != "old"));
+        assert!(
+            snapshot
+                .skills
+                .iter()
+                .all(|skill| skill.name != "staging-copy")
+        );
+
+        let mine = skill_control("mine");
+        assert_eq!(mine.installed_by, "user");
+        assert_eq!(mine.state, "disabled");
+        assert_eq!(mine.enabled, Some(false));
+        assert_eq!(mine.can_disable, "yes");
+        assert!(mine.how.unwrap().contains("Skill(mine)"));
+
+        assert_eq!(skill_control("synced-one").installed_by, "sync");
+
+        let good = plugin("good");
+        assert!(good.is_installed);
+        let good_control = good.control.unwrap();
+        assert_eq!(good_control.state, "disabled");
+        let from_good = skill_control("from-good");
+        assert_eq!(from_good.installed_by, "plugin");
+        assert_eq!(from_good.installer.as_deref(), Some("good"));
+        assert_eq!(from_good.can_disable, "via-plugin");
+        assert_eq!(from_good.state, "disabled");
+
+        let stale = plugin("stale");
+        assert!(!stale.is_installed);
+        assert_eq!(stale.control.unwrap().state, "inactive");
+        assert_eq!(skill_control("from-stale").state, "inactive");
+
+        let builtin = skill_control("builtin");
+        assert_eq!(builtin.installed_by, "harness");
+        assert_eq!(builtin.installer.as_deref(), Some("codex"));
+        assert_eq!(builtin.can_remove, "no");
+
+        let personal = skill_control("personal");
+        assert_eq!(personal.installed_by, "user");
+        assert_eq!(personal.state, "disabled");
+
+        let bundled = plugin("bundled").control.unwrap();
+        assert_eq!(bundled.installed_by, "harness");
+        assert_eq!(bundled.state, "active");
+        let remote = plugin("remote");
+        assert!(!remote.is_installed);
+        assert_eq!(remote.control.unwrap().state, "inactive");
 
         let _ = fs::remove_dir_all(root);
     }

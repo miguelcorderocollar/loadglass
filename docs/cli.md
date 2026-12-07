@@ -104,6 +104,31 @@ format or location compatibility, and `runtimeAvailability` remains
 `unobserved` in a static scan. Consumers should keep this object separate from
 the physical path, origin, resolution state, and installation state.
 
+### Ownership and control
+
+Skill, MCP, and plugin records carry an additive `control` object that answers
+"who put this here, is it active, and how do I turn it off?":
+
+| Field | Values |
+| --- | --- |
+| `installedBy` | `user` (you), `skills-cli` (`npx skills` lockfile), `sync` (synced from your account, such as claude.ai), `plugin` (comes with a plugin), `harness` (ships with a client such as Codex `.system` skills or bundled plugins), `distro` (installed by the OS distribution, such as Omarchy symlinks), `unknown` |
+| `installer` | The concrete plugin, client, distro, or sync source |
+| `state` | `active`, `disabled`, `installed` (present, no enabled flag stated), `inactive` (on disk but not registered or enabled: stale plugin cache, cache-only Codex plugin) |
+| `enabled` | Only set when a client configuration states it |
+| `canDisable` / `canRemove` | `yes`, `via-plugin`, `per-client`, `via-owner`, `no`, `unknown` |
+| `how`, `configPath` | The exact place to change it |
+
+Evidence used: Claude `plugins/installed_plugins.json`, `enabledPlugins` and
+`permissions.deny` `Skill(name)` rules in `settings.json`/`settings.local.json`;
+Codex `[plugins."name@marketplace"]` and `[[skills.config]]` in `config.toml`;
+OpenCode `permission.skill`. Client tombstone folders (`.trash`, `.staging`)
+are never scanned.
+
+`query --evidence mine` lists what you installed (`user`, `skills-cli`,
+`sync`); the default `important` evidence hides `harness`, `distro`, and
+`inactive` records. `--installed-by` and `--state` filter directly, and the
+summary prints a per-owner skill count.
+
 For Codex, marketplace discovery follows local `[marketplaces.*]` entries in
 `$CODEX_HOME/config.toml` and the CLI-managed marketplace roots below
 `$CODEX_HOME/.tmp/`. The scanner reads those local manifests without fetching
