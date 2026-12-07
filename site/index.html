@@ -3,13 +3,46 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Loadglass</title>
-  <meta name="description" content="See every AI skill, MCP server and plugin on your machine: who installed it, and how to turn it off.">
-  <meta property="og:title" content="Loadglass">
-  <meta property="og:description" content="See what your AI agents actually load. Every skill, MCP server, and plugin across Claude Code, Codex, Cursor, OpenCode and more.">
-  <meta property="og:image" content="assets/shots/omarchy-skills.png">
+  <title>Loadglass: see what your AI agents actually load</title>
+  <meta name="description" content="Loadglass lists every skill, MCP server and plugin your AI coding agents load (Claude Code, Codex, Cursor, OpenCode and more): who added it, its context cost, and how to turn it off.">
+  <link rel="canonical" href="https://loadglass.miguelcorderocollar.com/">
+  <meta name="robots" content="index, follow">
+  <meta name="author" content="Miguel Cordero Collar">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Loadglass">
+  <meta property="og:url" content="https://loadglass.miguelcorderocollar.com/">
+  <meta property="og:title" content="Loadglass: see what your AI agents actually load">
+  <meta property="og:description" content="Every skill, MCP server and plugin across Claude Code, Codex, Cursor, OpenCode and more: who added it, what it costs, how to turn it off.">
+  <meta property="og:image" content="https://loadglass.miguelcorderocollar.com/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Loadglass: see what your AI agents actually load.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Loadglass: see what your AI agents actually load">
+  <meta name="twitter:description" content="Every skill, MCP server and plugin across your coding agents: who added it, what it costs, how to turn it off.">
+  <meta name="twitter:image" content="https://loadglass.miguelcorderocollar.com/assets/og.png">
   <meta name="theme-color" content="#060b1e">
+  <meta name="color-scheme" content="dark">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Loadglass",
+    "url": "https://loadglass.miguelcorderocollar.com/",
+    "description": "Lists every skill, MCP server and plugin your AI coding agents load: who added it, its context cost, and how to turn it off. Read-only and offline.",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Linux",
+    "license": "https://www.apache.org/licenses/LICENSE-2.0",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "author": { "@type": "Person", "name": "Miguel Cordero Collar" },
+    "sameAs": ["https://github.com/miguelcorderocollar/loadglass"]
+  }
+  </script>
+  <link rel="icon" href="favicon.ico" sizes="32x32">
   <link rel="icon" href="assets/loadglass.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap">
@@ -26,7 +59,7 @@
   <header class="nav">
     <div class="wrap nav-inner">
       <a class="brand" href="#top" aria-label="Loadglass, home">
-        <span class="spark" aria-hidden="true">✦</span> Loadglass
+        <img class="mark" src="assets/loadglass.svg" width="22" height="22" alt=""> Loadglass
       </a>
       <nav aria-label="Sections">
         <ul class="nav-links">
@@ -50,50 +83,53 @@
         </div>
 
         <!-- A live HTML rendition of the plugin panel, with the demo machine's data. -->
-        <div class="panel" data-panel role="img" aria-label="The Loadglass panel: skills grouped into installed by you, from plugins, and built into clients, with an inspector showing ownership and context cost.">
+        <div class="panel" data-panel role="region" aria-label="The Loadglass panel: skills grouped into installed by you, from plugins, and built into clients, with an inspector showing ownership and context cost.">
           <div class="panel-head">
-            <span class="panel-title"><span class="spark">✦</span> Loadglass</span>
+            <span class="panel-title"><img class="mark" src="assets/loadglass.svg" width="14" height="14" alt=""> Loadglass</span>
             <span class="panel-search">⌕ Search names, descriptions, paths… <kbd>/</kbd></span>
             <span class="panel-btn">Rescan</span>
           </div>
+          <!-- Static fallback, from site/demo-data.js; main.js rebuilds it as a working panel. -->
           <div class="panel-tabs">
             <span class="tab is-on">Skills <i>13</i></span>
             <span class="tab">MCP <i>10</i></span>
             <span class="tab">Plugins <i>2</i></span>
-                        <span class="tab-spacer"></span>
+            <span class="tab-spacer"></span>
             <span class="tab hide-sm">Yours <i>9</i></span>
             <span class="tab hide-sm">From plugins <i>3</i></span>
             <span class="tab hide-sm">Built-in <i>1</i></span>
+            <span class="tab hide-sm">Inactive <i>1</i></span>
+            <span class="tab hide-sm is-on">All <i>13</i></span>
           </div>
           <div class="panel-body">
             <ul class="rows" data-rows>
               <li class="group">Installed by you</li>
               <li class="row is-sel">
                 <span class="st on"></span>
-                <span class="nm">api-conventions<small>This project's REST naming, pagination, and error shapes.</small></span>
-                <span class="lg"><img src="assets/clients/claude.svg" alt=""><img src="assets/clients/codex.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><b>+3</b></span>
+                <span class="nm">api-conventions<small>This project's REST naming, pagination, and error-shape conventions.</small></span>
+                <span class="lg"><img src="assets/clients/claude.svg" alt=""><img src="assets/clients/codex.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><b>+2</b></span>
               </li>
               <li class="row">
                 <span class="st off"></span>
                 <span class="nm">old-helper<small>Legacy helper kept around but denied in settings.</small></span>
-                <span class="lg"><em>disabled</em><img src="assets/clients/claude.svg" alt=""></span>
+                <span class="lg"><em>disabled</em><img src="assets/clients/claude.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><img src="assets/clients/copilot.svg" alt=""><b>+1</b></span>
               </li>
               <li class="row">
                 <span class="st on"></span>
-                <span class="nm">pdf-tools<small>~/.agents/skills — Read, merge, split, and fill PDFs.</small></span>
-                <span class="lg"><em class="warn">2 copies ≠</em><img src="assets/clients/claude.svg" alt=""></span>
+                <span class="nm">pdf-tools<small>~/.agents/skills — Read, merge, split, and fill PDF files from the command line.</small></span>
+                <span class="lg"><em class="warn">×2 ≠</em><img src="assets/clients/claude.svg" alt=""><img src="assets/clients/codex.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><b>+2</b></span>
               </li>
               <li class="group">From plugins</li>
               <li class="row">
                 <span class="st on"></span>
                 <span class="nm">brand-voice<small>Rewrite copy in the product's brand voice.</small></span>
-                <span class="lg"><img src="assets/clients/claude.svg" alt=""></span>
+                <span class="lg"><img src="assets/clients/claude.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><img src="assets/clients/copilot.svg" alt=""><b>+1</b></span>
               </li>
               <li class="group">Built into clients</li>
               <li class="row">
                 <span class="st on"></span>
-                <span class="nm">skill-creator<small>Guide for creating effective skills.</small></span>
-                <span class="lg"><img src="assets/clients/codex.svg" alt=""></span>
+                <span class="nm">skill-creator<small>Guide for creating effective skills (ships with Codex).</small></span>
+                <span class="lg"><img src="assets/clients/codex.svg" alt=""><img src="assets/clients/cursor.svg" alt=""><img src="assets/clients/copilot.svg" alt=""><b>+1</b></span>
               </li>
             </ul>
             <div class="inspector" data-inspector>
@@ -105,15 +141,15 @@
                 <dt>Can disable</dt><dd>Per client</dd>
                 <dt>Can remove</dt><dd>Yes</dd>
               </dl>
-              <p class="in-h">Cost</p>
+              <p class="in-h">Clients</p>
               <dl>
-                <dt>Context</dt><dd>~21 tokens always · ~46 when used</dd>
+                <dt>Context</dt><dd>~21 tokens always loaded · ~46 when used</dd>
               </dl>
             </div>
           </div>
           <div class="panel-foot">
-            <span>Scanned 10:56 · 13 shown · ~1.3k tokens always loaded</span>
-            <span class="keys hide-sm"><kbd>↑↓</kbd> move <kbd>o</kbd> owner <kbd>/</kbd> search</span>
+            <span>13 shown · ~242 tokens always loaded</span>
+            <span class="keys hide-sm"><kbd>↑↓</kbd> move <kbd>/</kbd> search <kbd>←→</kbd> type <kbd>o</kbd> owner</span>
           </div>
         </div>
       </div>
@@ -161,10 +197,10 @@
   <span class="mut">○</span> old-helper      <span class="mut">disabled in ~/.claude/settings.json</span>
 
 <span class="h">Shadowed by another copy (2)</span>
-  <span class="warn">◌</span> pdf-tools       <span class="mut">shadowed by the global copy</span>
-  <span class="warn">◌</span> release-notes   <span class="mut">shadowed by the workspace copy</span>
+  <span class="warn">◌</span> pdf-tools       <span class="mut">shadowed by the global copy at ~/.claude/skills/pdf-tools/SKILL.md</span>
+  <span class="warn">◌</span> release-notes   <span class="mut">shadowed by the workspace copy at acme-web/.claude/skills/release-notes/SKILL.md</span>
 
-<span class="acc">Always-on context for claude: ~139 tokens across 7 skills</span></code></pre>
+<span class="acc">Always-on context for claude: ~139 tokens across 7 skills (estimate)</span></code></pre>
         </figure>
       </div>
     </section>
@@ -205,10 +241,11 @@
 
   <footer class="foot">
     <div class="wrap foot-inner">
-      <span><span class="spark">✦</span> Loadglass · Apache-2.0 · Not affiliated with Omarchy</span>
+      <span><img class="mark mark-sm" src="assets/loadglass.svg" width="16" height="16" alt=""> Loadglass · Apache-2.0 · Not affiliated with Omarchy</span>
     </div>
   </footer>
 
+  <script src="demo-data.js" defer></script>
   <script src="main.js" defer></script>
 </body>
 </html>
