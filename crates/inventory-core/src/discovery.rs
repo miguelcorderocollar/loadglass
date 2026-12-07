@@ -163,7 +163,14 @@ fn resolve_entry(
         }
         Base::MacApplicationSupport => return None,
     };
-    Some(base.join(entry.path))
+    // Defaults such as GEMINI_CLI_HOME="." must not leave `/./` in paths
+    // (they leak into ids and every surface's display).
+    Some(
+        base.join(entry.path)
+            .components()
+            .filter(|part| !matches!(part, std::path::Component::CurDir))
+            .collect(),
+    )
 }
 
 fn add_vscode_profiles(

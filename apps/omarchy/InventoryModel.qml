@@ -296,9 +296,26 @@ QtObject {
 
   function shortPath(path) {
     var value = String(path || "")
-    var home = String(root.homePath || "")
+    // The home the scan resolved against (`--home` scans), else the shell's.
+    var scanHome = root.snapshot && root.snapshot.scan ? String(root.snapshot.scan.home || "") : ""
+    var home = (scanHome !== "" ? scanHome : String(root.homePath || "")).replace(/\/+$/, "")
     if (home !== "" && value.indexOf(home + "/") === 0) return "~" + value.slice(home.length)
+    // Scanned projects outside the home read as <project>/rest.
+    var workspaces = root.snapshot && root.snapshot.scan ? (root.snapshot.scan.workspaces || []) : []
+    for (var i = 0; i < workspaces.length; i++) {
+      var workspace = String(workspaces[i] || "").replace(/\/+$/, "")
+      if (workspace !== "" && value.indexOf(workspace + "/") === 0)
+        return workspace.slice(workspace.lastIndexOf("/") + 1) + value.slice(workspace.length)
+    }
     return value
+  }
+
+  // The folder a skill copy lives in, e.g. "~/.claude/skills" or
+  // "acme-web/.agents/skills", to tell drifted copies apart in the list.
+  function copyRoot(path) {
+    var value = shortPath(path)
+    var marker = value.lastIndexOf("/skills/")
+    return marker > 0 ? value.slice(0, marker + "/skills".length) : value
   }
 
   property string homePath: ""

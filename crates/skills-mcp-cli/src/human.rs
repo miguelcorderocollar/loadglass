@@ -236,7 +236,7 @@ fn ls_effective(
             workspaces.len()
         ));
     }
-    let home = scan_home(&args.common);
+    let home = scan_home(&args.common, snapshot);
     let wanted = match args.kind {
         LsKind::Skills => "skill",
         LsKind::Mcps => "mcp",
@@ -343,13 +343,15 @@ fn always_on_total(rows: &[effective::EffectiveRow], client: &str) -> String {
     )
 }
 
-/// The home the scan used (`--home`, else `$HOME`), for `~` shortening.
-fn scan_home(common: &crate::args::CommonArgs) -> String {
+/// The home the scan used, for `~` shortening: `--home`, else the one the
+/// snapshot recorded (matters for `--input`), else `$HOME`.
+fn scan_home(common: &crate::args::CommonArgs, snapshot: &InventorySnapshot) -> String {
     common
         .home
-        .clone()
-        .or_else(|| std::env::var_os("HOME").map(std::path::PathBuf::from))
+        .as_ref()
         .map(|home| home.display().to_string())
+        .or_else(|| snapshot.scan.home.clone())
+        .or_else(|| std::env::var("HOME").ok())
         .unwrap_or_default()
 }
 
@@ -907,7 +909,7 @@ pub(crate) fn run_doctor(args: DoctorArgs) -> Result<(), String> {
         args.progress,
     )?;
     let style = Style::detect();
-    let home = scan_home(&args.common);
+    let home = scan_home(&args.common, &snapshot);
     let tilde = |path: &str| short_path(path, &home, &snapshot.scan.workspaces);
     let mut errors = 0;
     let mut warnings = 0;

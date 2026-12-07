@@ -218,6 +218,7 @@ mod tests {
                 started_at: "2026-01-01T00:00:00Z".into(),
                 completed_at: "2026-01-01T00:00:01Z".into(),
                 cwd: "/tmp".into(),
+                home: None,
                 workspaces: Vec::new(),
                 limits: ScanLimits {
                     max_file_bytes: 1,

@@ -37,6 +37,7 @@
         "startedAt": { "type": "string", "format": "date-time" },
         "completedAt": { "type": "string", "format": "date-time" },
         "cwd": { "type": "string", "minLength": 1 },
+        "home": { "type": "string", "description": "Home directory user locations were resolved against (--home or the real home)." },
         "workspaces": { "type": "array", "items": { "type": "string" } },
         "limits": { "$ref": "#/$defs/limits" },
         "scannedSources": { "type": "integer", "minimum": 0 }

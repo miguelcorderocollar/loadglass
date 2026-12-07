@@ -101,6 +101,9 @@ Item {
     if (record.kind === "mcp")
       return record.transport + " · " + (record.endpoint !== "" ? record.endpoint : record.summary)
     var text = String(record.summary || "").replace(/\s+/g, " ").trim()
+    // Copies with different content share a name; lead with where each lives.
+    if (record.kind === "skill" && record.drift !== "none" && record.copyCount > 1)
+      return inventoryList.modelRoot.copyRoot(record.path) + (text !== "" ? " — " + text : "")
     return text !== "" ? text : inventoryList.modelRoot.shortPath(record.path)
   }
 

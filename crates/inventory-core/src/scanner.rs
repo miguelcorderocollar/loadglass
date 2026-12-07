@@ -138,6 +138,7 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
             started_at: start_time,
             completed_at: now_rfc3339(),
             cwd: cwd.display().to_string(),
+            home: Some(walk.options.context.home.display().to_string()),
             workspaces: workspace_paths,
             limits: walk.options.limits.clone(),
             scanned_sources: walk.sources.len(),

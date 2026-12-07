@@ -47,6 +47,11 @@ pub struct ScanMetadata {
     #[serde(rename = "completedAt")]
     pub completed_at: String,
     pub cwd: String,
+    /// Home directory the scan resolved user locations against (`--home`
+    /// or the real home), so surfaces can print `~/…`. Absent in older
+    /// snapshots.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<String>,
     pub workspaces: Vec<String>,
     pub limits: ScanLimits,
     #[serde(rename = "scannedSources")]

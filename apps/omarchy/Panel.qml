@@ -173,6 +173,7 @@ Panel {
   function removeSentence(record) { return inventoryModel.removeSentence(record) }
   function kindLabel(kind) { return inventoryModel.kindLabel(kind) }
   function shortPath(path) { return inventoryModel.shortPath(path) }
+  function copyRoot(path) { return inventoryModel.copyRoot(path) }
   function setKind(kind) {
     root.kindFilter = kind
     inventoryModel.rebuildVisibleRecords()
