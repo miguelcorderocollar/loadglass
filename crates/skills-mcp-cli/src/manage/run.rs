@@ -66,7 +66,9 @@ struct RunResult {
 fn needs_snapshot(action: &ManageAction) -> bool {
     matches!(
         action,
-        ManageAction::Link { .. } | ManageAction::Skills(crate::args::ManageSkills::Remove { .. })
+        ManageAction::Link { .. }
+            | ManageAction::Skills(crate::args::ManageSkills::Remove { .. })
+            | ManageAction::Skills(crate::args::ManageSkills::Update { name: Some(_), .. })
     )
 }
 

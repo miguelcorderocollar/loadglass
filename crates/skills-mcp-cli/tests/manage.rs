@@ -281,3 +281,29 @@ fn link_creates_a_symlink_only_with_yes() {
     assert!(!again.status.success());
     assert!(text(&again.stderr).contains("already exists"));
 }
+
+#[test]
+fn update_and_remove_by_name_refuse_unknown_or_unowned_skills_before_npx() {
+    let sandbox = Sandbox::new("owned");
+    let skill = sandbox.root.join("home/.claude/skills/hand-made");
+    fs::create_dir_all(&skill).unwrap();
+    fs::write(
+        skill.join("SKILL.md"),
+        "---\nname: hand-made\ndescription: Not from the skills CLI.\n---\n",
+    )
+    .unwrap();
+    for args in [
+        ["skills", "update", "nope", "--yes"],
+        ["skills", "update", "hand-made", "--yes"],
+        ["skills", "remove", "hand-made", "--yes"],
+    ] {
+        let output = sandbox.run("ok", &args);
+        let stderr = text(&output.stderr);
+        assert!(!output.status.success(), "{args:?} must be refused");
+        assert!(
+            stderr.contains("no skill named") || stderr.contains("not installed by the skills CLI"),
+            "{args:?}: {stderr}"
+        );
+        assert!(!sandbox.log().exists(), "{args:?} must not run npx");
+    }
+}

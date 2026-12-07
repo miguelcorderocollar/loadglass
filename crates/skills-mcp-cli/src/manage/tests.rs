@@ -201,9 +201,32 @@ fn plans_carry_the_exact_argv_and_telemetry_env() {
         argv(&plan(&["skills", "update"])),
         ["--yes", "skills@1", "update", "--yes"]
     );
+    // Updating by name needs a skill the skills CLI owns.
+    let owned = snapshot(serde_json::json!([skill(
+        "web",
+        "/h/.agents/skills/web/SKILL.md",
+        serde_json::json!({"installedBy":"skills-cli","installer":"skills","state":"active","canDisable":"yes","canRemove":"yes"}),
+        Some("global"),
+    )]));
+    let update = build_plan(
+        &action(&["skills", "update", "web", "--global"]),
+        &registry,
+        Some(&owned),
+        &root,
+    )
+    .unwrap();
     assert_eq!(
-        argv(&plan(&["skills", "update", "web", "--global"])),
+        argv(&update),
         ["--yes", "skills@1", "update", "web", "--global", "--yes"]
+    );
+    assert!(
+        build_plan(
+            &action(&["skills", "update", "web"]),
+            &registry,
+            Some(&empty),
+            &root
+        )
+        .is_err()
     );
     assert_eq!(
         argv(&plan(&[

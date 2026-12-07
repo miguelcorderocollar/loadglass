@@ -414,7 +414,20 @@ pub(crate) fn build_plan(
         ManageAction::Skills(ManageSkills::Update { name, global }) => {
             let mut args = vec![s("update")];
             if let Some(name) = name {
-                args.push(validate_name("skill name", name)?.to_owned());
+                let name = validate_name("skill name", name)?;
+                // Same guard as `remove`: only names the skills CLI owns.
+                let records = skills_named(scanned()?, name);
+                if records.is_empty() {
+                    return Err(format!(
+                        "no skill named `{name}` in the current scan; check `skills-mcp-visualizer ls`"
+                    ));
+                }
+                if !records.iter().any(|r| owned_by_skills_cli(r)) {
+                    return Err(ownership_refusal(name, records[0].control.as_ref())
+                        .replacen("refusing to remove", "refusing to update", 1)
+                        .replace("`npx skills remove`", "`npx skills update`"));
+                }
+                args.push(name.to_owned());
             }
             if *global {
                 args.push(s("--global"));
