@@ -289,6 +289,9 @@
       "version": "<volatile>"
     },
     "scan": {
+      "clientSkillDirs": {
+        "codex": "<FIXTURE>/home/.codex/skills"
+      },
       "completedAt": "<volatile>",
       "cwd": "<FIXTURE>/workspace",
       "detectedClients": [

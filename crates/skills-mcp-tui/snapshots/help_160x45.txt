@@ -7,33 +7,33 @@
                                                                                           │  Skill  ·  Installed by you
   INSTALLED BY YOU                                                                        │
 ▌ ● deploy                                                                 ×2   CL   CX   │  deploy summary
-▌   deploy summary                                                                        │
-                                        ╭──────────────────────────────────────────────────────────────────────────────╮
-  BUILT INTO CLIENTS                    │ Keys · any key closes                                                        │
-  ● imagegen  ~/.codex/skills           │                                                                              │
-                                        │ BROWSE                                                                       │
+▌   deploy summary                      ╭──────────────────────────────────────────────────────────────────────────────╮
+                                        │ Keys · any key closes                                                        │
+  BUILT INTO CLIENTS                    │                                                                              │
+  ● imagegen  ~/.codex/skills           │ BROWSE                                                                       │
                                         │ ↑ ↓  j k    Move; PgUp PgDn by ten, Home End to the ends                     │
                                         │ ← →  Tab    Switch kind: Skills, MCP, Plugins, Catalogs, Issues              │
                                         │ 1 – 5       Jump to a kind                                                   │
-                                        │ o  I        Next / previous owner group (Yours, Plugins, Built-in…)          │, Codex
-                                        │ Enter       Open the inspector (narrow terminals)                            │always loaded · ~910 when used
-                                        │ p           Jump from a skill or MCP server to its plugin                    │hub.com/acme/skills
-                                        │ g           Other views: Overview, All, Sources, Clients, Workspaces         │skill-lock.json · matches the lock
-                                        │                                                                              │
+                                        │ o  I        Next / previous owner group (Yours, Plugins, Built-in…)          │
+                                        │ Enter       Open the inspector (narrow terminals)                            │, Codex
+                                        │ p           Jump from a skill or MCP server to its plugin                    │always loaded · ~910 when used
+                                        │ g           Other views: Overview, All, Sources, Clients, Workspaces         │hub.com/acme/skills
+                                        │                                                                              │skill-lock.json · matches the lock
                                         │ FILTER                                                                       │
-                                        │ /           Search names, descriptions, paths; Esc clears                    │E FILE
-                                        │ c           Client facet: shows what that client actually loads              │LL.md
-                                        │ s  O  v  t  Scope, origin, status, transport facets; x clears                │LL.md  link
-                                        │                                                                              │kills/deploy/SKILL.md
-                                        │ ACT                                                                          │
-                                        │ u  D        Update / remove a skill the skills CLI installed (asks first)    │ redacted
+                                        │ /           Search names, descriptions, paths; Esc clears                    │
+                                        │ c           Client facet: shows what that client actually loads              │E FILE
+                                        │ s  O  v  t  Scope, origin, status, transport facets; x clears                │LL.md
+                                        │                                                                              │LL.md  link
+                                        │ ACT                                                                          │kills/deploy/SKILL.md
+                                        │ u  D        Update / remove a skills-CLI skill; D removes an MCP you added   │
+                                        │ L U a M     Link / unlink a skill; install a skill; add an MCP server        │ redacted
+                                        │ K  A        Check skills for updates / update all global skills              │
                                         │ y  e        Copy / open the selected source path                             │
                                         │ r           Rescan; Esc cancels a running scan                               │
                                         │ ?  q        This help; quit                                                  │
                                         │                                                                              │
-                                        │ Read-only: never runs MCP commands or contacts endpoints.                    │
+                                        │ Changes show the CLI's plan and ask first; MCP servers are never run.        │
                                         ╰──────────────────────────────────────────────────────────────────────────────╯
-                                                                                          │
                                                                                           │
                                                                                           │
                                                                                           │

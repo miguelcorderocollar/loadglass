@@ -66,6 +66,14 @@ pub struct ScanMetadata {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub detected_clients: Vec<String>,
+    /// Global skills directory of each detected client that has one: where
+    /// `manage link` would put a skill for it. Absent in older snapshots.
+    #[serde(
+        rename = "clientSkillDirs",
+        default,
+        skip_serializing_if = "std::collections::BTreeMap::is_empty"
+    )]
+    pub client_skill_dirs: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

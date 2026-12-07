@@ -214,6 +214,9 @@
       "version": "<volatile>"
     },
     "scan": {
+      "clientSkillDirs": {
+        "kiro-cli": "<FIXTURE>/home/.kiro/skills"
+      },
       "completedAt": "<volatile>",
       "cwd": "<FIXTURE>/workspace",
       "detectedClients": [

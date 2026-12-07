@@ -121,9 +121,12 @@ QtObject {
   }
 
   function rebuildRecords() {
+    // Readers are filtered by installed clients, so resolve those first.
+    root.availableClientIds = detectedClientIds(root.snapshot, [])
     var nextRecords = buildRecords(root.snapshot)
+    if (Object.keys(root.availableClientIds).length === 0)
+      root.availableClientIds = observedClientIds(nextRecords)
     root.records = nextRecords
-    root.availableClientIds = detectedClientIds(root.snapshot, nextRecords)
     var mine = 0
     var secondary = 0
     for (var i = 0; i < nextRecords.length; i++) {
@@ -491,7 +494,8 @@ QtObject {
       scope: String(skill.scope || ""),
       origin: String(skill.origin || ""),
       workspace: String(skill.workspaceName || ""),
-      isSymlink: skill.isSymlink === true
+      isSymlink: skill.isSymlink === true,
+      installedBy: String(skill.control && skill.control.installedBy || "")
     }
   }
 
@@ -530,7 +534,38 @@ QtObject {
       var normalized = normalizedClient(listed[i])
       if (normalized !== "") result[normalized] = true
     }
-    return Object.keys(result).length > 0 ? result : observedClientIds(records)
+    return Object.keys(result).length > 0 ? result : observedClientIds(records || [])
+  }
+
+  // Installed clients that read any copy of a skill: native owners plus
+  // the clients each copy's location is compatible with (shared ~/.agents
+  // readers). Sorted by label.
+  function skillReaders(occurrences) {
+    var seen = {}
+    for (var i = 0; i < occurrences.length; i++) {
+      var listed = [occurrences[i].primaryClient].concat(occurrences[i].compatibleClients || [])
+      for (var c = 0; c < listed.length; c++) {
+        var normalized = normalizedClient(listed[c])
+        if (normalized !== "" && root.availableClientIds[normalized]) seen[normalized] = true
+      }
+    }
+    var result = Object.keys(seen)
+    result.sort(function(left, right) { return root.clientLabel(left).localeCompare(root.clientLabel(right)) })
+    return result
+  }
+
+  // Where `manage link` can put a skill: installed clients with a global
+  // skills directory that do not already read it.
+  function linkTargets(record) {
+    if (!record || record.kind !== "skill" || record.owner === "inactive") return []
+    var dirs = root.snapshot && root.snapshot.scan && root.snapshot.scan.clientSkillDirs
+      ? root.snapshot.scan.clientSkillDirs : {}
+    var readers = record.readers || []
+    var result = Object.keys(dirs).filter(function(client) {
+      return root.availableClientIds[client] && readers.indexOf(client) < 0
+    })
+    result.sort(function(left, right) { return root.clientLabel(left).localeCompare(root.clientLabel(right)) })
+    return result
   }
 
   // A record's clients that are installed here, in record order.
@@ -614,6 +649,7 @@ QtObject {
         primary.scope, primary.status, primary.origin, primary.workspaceName,
         "", primary.path, primary.summary, clients)
       root.decorateSkillRecord(result[result.length - 1], skillGroup.records.map(root.skillLocation))
+      result[result.length - 1].readers = root.skillReaders(skillGroup.records)
       result[result.length - 1].occurrenceIds = skillGroup.records.map(function(skill) { return String(skill.id || "") })
     }
     for (var m = 0; m < (value.mcps || []).length; m++) {

@@ -170,6 +170,9 @@
       "version": "<volatile>"
     },
     "scan": {
+      "clientSkillDirs": {
+        "junie": "<FIXTURE>/home/.junie/skills"
+      },
       "completedAt": "<volatile>",
       "cwd": "<FIXTURE>/workspace",
       "detectedClients": [

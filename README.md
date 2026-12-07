@@ -119,7 +119,13 @@ delegates to them instead of reimplementing them
 - **Verified result.** After a run the CLI rescans and prints a diff of what
   actually changed.
 - **Native and reversible.** `manage link SKILL --to CLIENT` symlinks an
-  existing skill into another client and prints the undo command.
+  existing skill into another client and prints the undo command;
+  `manage unlink SKILL --from CLIENT` removes only such a symlink.
+- **Same actions everywhere.** The Omarchy plugin (`+ Add`, the inspector's
+  Manage row) and the TUI (`a`, `M`, `L`, `U`, `u`, `D`, `K`, `A`) offer
+  install, add MCP server, link to another installed client, unlink, update,
+  remove, check, and update all. Each opens the CLI's dry-run plan and runs
+  only after you answer `y`.
 
 ## Install (Linux / Omarchy)
 

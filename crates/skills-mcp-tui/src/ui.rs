@@ -10,6 +10,7 @@
 
 use crate::app::{App, AppStatus};
 use crate::effective::Effective;
+use crate::forms::{Form, FormKind, Picker};
 use crate::manage;
 use crate::model::{
     Owner, Page, PathContext, Row, client_label, disable_sentence, has_owner, kind_label,
@@ -248,6 +249,12 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     }
     if app.help_open {
         draw_help(frame, area, p);
+    }
+    if let Some(picker) = &app.picker {
+        draw_picker(frame, area, picker, p);
+    }
+    if let Some(form) = &app.form {
+        draw_form(frame, area, form, p);
     }
 }
 
@@ -1007,6 +1014,7 @@ fn draw_detail(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette, full: b
         let related = Related {
             plugin: app.plugin_of(row),
             children: app.plugin_children(row),
+            keys: app.snapshot_keys(row),
         };
         detail_lines(row, &app.paths, effective, &related, p, width)
     } else if app.status == AppStatus::Scanning {
@@ -1112,6 +1120,8 @@ fn push_wrapped(lines: &mut Vec<Line<'static>>, text: &str, style: Style, width:
 pub(crate) struct Related<'a> {
     pub plugin: Option<&'a Row>,
     pub children: Vec<&'a Row>,
+    /// Manage keys that depend on the snapshot (`L` link, `U` unlink).
+    pub keys: Vec<(&'static str, &'static str)>,
 }
 
 /// Inspector. `effective` is the client facet and what that client does with
@@ -1271,15 +1281,23 @@ fn owned_detail_lines(
                 Span::styled(" jumps there", p.muted()),
             ]));
         }
-        if manage::can_manage(row) {
-            lines.push(Line::from(vec![
-                Span::styled(format!("{:<LABEL_WIDTH$}", "Manage"), p.muted()),
-                Span::styled("u", p.accent().add_modifier(Modifier::BOLD)),
-                Span::styled(" update", p.text()),
-                Span::styled("  ·  ", p.muted()),
-                Span::styled("D", p.accent().add_modifier(Modifier::BOLD)),
-                Span::styled(" remove", p.text()),
-            ]));
+        let keys = manage::row_keys(row)
+            .into_iter()
+            .chain(related.keys.iter().copied())
+            .collect::<Vec<_>>();
+        if !keys.is_empty() {
+            let mut spans = vec![Span::styled(
+                format!("{:<LABEL_WIDTH$}", "Manage"),
+                p.muted(),
+            )];
+            for (index, (key, label)) in keys.iter().enumerate() {
+                if index > 0 {
+                    spans.push(Span::styled("  ·  ", p.muted()));
+                }
+                spans.push(Span::styled(*key, p.accent().add_modifier(Modifier::BOLD)));
+                spans.push(Span::styled(format!(" {label}"), p.text()));
+            }
+            lines.push(Line::from(spans));
         }
         if let Some(how) = control.how.as_deref() {
             lines.push(Line::from(""));
@@ -1675,8 +1693,20 @@ fn draw_overview(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
 
 fn footer_line(app: &App, p: Palette, width: usize) -> Line<'static> {
     let narrow = width + (PAD as usize * 2) < SPLIT_WIDTH as usize;
+    let mut manage_keys: Vec<&str>;
+    let manage_hint: String;
     let mut hints: Vec<(&str, &str)> = Vec::new();
-    if app.help_open {
+    if app.form.is_some() {
+        hints.push(("Enter", "show plan"));
+        hints.push(("Tab ↑↓", "next field"));
+        hints.push(("Space", "toggle client"));
+        hints.push(("a", "all clients"));
+        hints.push(("Esc", "cancel"));
+    } else if app.picker.is_some() {
+        hints.push(("↑↓", "choose"));
+        hints.push(("Enter", "show plan"));
+        hints.push(("Esc", "cancel"));
+    } else if app.help_open {
         hints.push(("Esc", "close help"));
     } else if app.views_open {
         hints.push(("o a s c w", "open view"));
@@ -1713,6 +1743,21 @@ fn footer_line(app: &App, p: Palette, width: usize) -> Line<'static> {
                 hints.push(("p", "plugin"));
             }
             hints.push(("g", "views"));
+            // One hint for every manage key the selection offers, plus `a`
+            // install; `?` lists the rest (M, K, A).
+            manage_keys = app
+                .selected_row()
+                .map(|row| {
+                    manage::row_keys(row)
+                        .into_iter()
+                        .chain(app.snapshot_keys(row))
+                        .map(|(key, _)| key)
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            manage_keys.push("a");
+            manage_hint = manage_keys.join(" ");
+            hints.push((manage_hint.as_str(), "manage"));
         }
         hints.push(("?", "help"));
         hints.push(("q", "quit"));
@@ -1777,7 +1822,15 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
         &[
             (
                 "u  D",
-                "Update / remove a skill the skills CLI installed (asks first)",
+                "Update / remove a skills-CLI skill; D removes an MCP you added",
+            ),
+            (
+                "L U a M",
+                "Link / unlink a skill; install a skill; add an MCP server",
+            ),
+            (
+                "K  A",
+                "Check skills for updates / update all global skills",
             ),
             ("y  e", "Copy / open the selected source path"),
             ("r", "Rescan; Esc cancels a running scan"),
@@ -1814,7 +1867,7 @@ fn draw_help(frame: &mut Frame<'_>, area: Rect, p: Palette) {
         lines.push(Line::from(""));
     }
     lines.push(Line::from(Span::styled(
-        "Read-only: never runs MCP commands or contacts endpoints.",
+        "Changes show the CLI's plan and ask first; MCP servers are never run.",
         p.muted(),
     )));
     let height = lines.len() as u16 + chrome;
@@ -1826,6 +1879,167 @@ fn draw_help(frame: &mut Frame<'_>, area: Rect, p: Palette) {
             .wrap(Wrap { trim: false }),
         target,
     );
+}
+
+/// Bold title, muted subtitle, blank line: the head of every manage overlay.
+fn overlay_head(title: &str, hint: &str, p: Palette, width: usize) -> Vec<Line<'static>> {
+    let mut lines = vec![Line::from(Span::styled(
+        truncate(title, width),
+        p.text().add_modifier(Modifier::BOLD),
+    ))];
+    for chunk in wrap(hint, width) {
+        lines.push(Line::from(Span::styled(chunk, p.muted())));
+    }
+    lines.push(Line::from(""));
+    lines
+}
+
+/// Inner text width of an overlay of `width` columns.
+fn overlay_inner(width: u16, p: Palette) -> usize {
+    let chrome = if p.filled() { PAD * 2 } else { 4 };
+    usize::from(width.saturating_sub(chrome)).max(10)
+}
+
+fn choice_line(label: String, focused: bool, p: Palette) -> Line<'static> {
+    let (marker, style) = if focused {
+        ("› ", p.accent().add_modifier(Modifier::BOLD))
+    } else {
+        ("  ", p.text())
+    };
+    Line::from(vec![
+        Span::styled(marker, p.accent()),
+        Span::styled(label, style),
+    ])
+}
+
+fn draw_picker(frame: &mut Frame<'_>, area: Rect, picker: &Picker, p: Palette) {
+    let width = 56;
+    let inner = overlay_inner(width, p);
+    let mut lines = overlay_head(&picker.title, &picker.hint, p, inner);
+    for (index, client) in picker.options.iter().enumerate() {
+        let label = format!("{}  {}", client_label(client), client);
+        lines.push(choice_line(
+            truncate(&label, inner - 2),
+            index == picker.selected,
+            p,
+        ));
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled(
+        "Enter shows the plan; nothing changes until you confirm.",
+        p.muted(),
+    )));
+    let target = centered(area, width, lines.len() as u16 + 2);
+    frame.render_widget(Clear, target);
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(overlay(p))
+            .wrap(Wrap { trim: false }),
+        target,
+    );
+}
+
+fn draw_form(frame: &mut Frame<'_>, area: Rect, form: &Form, p: Palette) {
+    let width = 64;
+    let inner = overlay_inner(width, p);
+    let hint = match form.kind {
+        FormKind::InstallSkill => {
+            "Runs `manage skills add … --global` for the clients below; you see the plan first."
+        }
+        FormKind::AddMcp => {
+            "Runs `manage mcp add … --global` for the clients below; you see the plan first. Secrets are never passed."
+        }
+    };
+    let mut lines = overlay_head(form.title(), hint, p, inner);
+    let input = if p.filled() {
+        p.text().patch(p.bg(p.base_bg))
+    } else {
+        p.text().add_modifier(Modifier::UNDERLINED)
+    };
+    for (index, field) in form.fields.iter().enumerate() {
+        let focused = form.focus == index;
+        let label_style = if focused {
+            p.accent().add_modifier(Modifier::BOLD)
+        } else {
+            p.muted()
+        };
+        lines.push(Line::from(Span::styled(field.label, label_style)));
+        let room = inner.saturating_sub(2);
+        let mut spans = vec![Span::styled(" ", input)];
+        if field.value.is_empty() && !focused {
+            spans.push(Span::styled(
+                truncate(field.placeholder, room),
+                p.muted().patch(p.bg(p.base_bg)),
+            ));
+        } else {
+            // Keep the end of long values (and the cursor) in view.
+            let count = field.value.chars().count();
+            let shown: String = field
+                .value
+                .chars()
+                .skip(count.saturating_sub(room.saturating_sub(1)))
+                .collect();
+            spans.push(Span::styled(shown, input));
+            if focused {
+                spans.push(Span::styled("█", p.accent().patch(p.bg(p.base_bg))));
+            }
+        }
+        let used = width_of(&spans);
+        if used < inner {
+            spans.push(Span::styled(" ".repeat(inner - used), input));
+        }
+        lines.push(Line::from(spans));
+        if focused && field.value.is_empty() {
+            lines.push(Line::from(Span::styled(
+                truncate(field.placeholder, inner),
+                p.muted(),
+            )));
+        }
+        lines.push(Line::from(""));
+    }
+    lines.push(Line::from(vec![
+        Span::styled(
+            "Clients",
+            if form.client_focus().is_some() {
+                p.accent().add_modifier(Modifier::BOLD)
+            } else {
+                p.muted()
+            },
+        ),
+        Span::styled("  ·  Space toggles, a all", p.muted()),
+    ]));
+    if form.clients.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "No installed client is supported; the tool picks its default.",
+            p.warn(),
+        )));
+    }
+    for (index, (client, on)) in form.clients.iter().enumerate() {
+        let focused = form.client_focus() == Some(index);
+        let label = format!("[{}] {}", if *on { "x" } else { " " }, client_label(client));
+        let mut line = choice_line(label, focused, p);
+        if !focused {
+            if let Some(span) = line.spans.get_mut(1) {
+                span.style = if *on { p.text() } else { p.muted() };
+            }
+        }
+        lines.push(line);
+    }
+    lines.push(Line::from(""));
+    match &form.error {
+        Some(error) => {
+            for chunk in wrap(error, inner) {
+                lines.push(Line::from(Span::styled(chunk, p.error())));
+            }
+        }
+        None => lines.push(Line::from(Span::styled(
+            "Enter shows the plan · Esc cancels",
+            p.muted(),
+        ))),
+    }
+    let target = centered(area, width, lines.len() as u16 + 2);
+    frame.render_widget(Clear, target);
+    frame.render_widget(Paragraph::new(lines).block(overlay(p)), target);
 }
 
 fn draw_views_menu(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {

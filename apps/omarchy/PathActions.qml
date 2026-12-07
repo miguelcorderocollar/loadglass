@@ -128,9 +128,16 @@ Item {
   // Callers pass only validated names and fixed flags.
   function manageInTerminal(args, label) {
     if (root.manageRunning) return
-    var safe = (args || []).every(function(arg) { return /^[A-Za-z0-9._-]{1,100}$/.test(String(arg)) })
+    // Flags come from a fixed list; values never start with `-` and carry
+    // no control characters. argv reaches the CLI as "$@", never as code.
+    var flags = ["--global", "--agent", "--name", "--to", "--from", "--skill"]
+    var safe = (args || []).every(function(arg) {
+      var value = String(arg)
+      if (value.indexOf("-") === 0) return flags.indexOf(value) >= 0
+      return /^[^\u0000-\u001f\u007f]{1,1000}$/.test(value)
+    })
     if (!safe || args.length === 0) {
-      root.showError("This item has a name the manage command cannot take safely")
+      root.showError("This command has an argument the manage command cannot take safely")
       return
     }
     root.clearStatus()

@@ -271,6 +271,9 @@
       "version": "<volatile>"
     },
     "scan": {
+      "clientSkillDirs": {
+        "cursor": "<FIXTURE>/home/.cursor/skills"
+      },
       "completedAt": "<volatile>",
       "cwd": "<FIXTURE>/workspace",
       "detectedClients": [

@@ -173,11 +173,14 @@ previous snapshot and say so.
 | `/`, `C`, `Esc` | Search; clear search; Esc closes an overlay, cancels a scan, or clears the search |
 | `c` `s` `O` `v` `t`, `x` | Client, scope, origin, status, transport facets; clear facets |
 | `y`, `e` | Copy / open the selected source path (argv/stdin only) |
-| `u`, `D` | Update / remove a skill the skills CLI installed (dry run, then asks) |
+| `u`, `D` | Update / remove a skill the skills CLI installed; `D` also removes an MCP server you added (dry run, then asks) |
+| `L`, `U` | Link the skill into another installed client; unlink a skill you linked |
+| `a`, `M` | Install skills from a source; add an MCP server (form with client checkboxes) |
+| `K`, `A` | Check skills for updates; update all global skills |
 | `r` | Rescan |
 | `g`, `?`, `q` | Other views, help, quit |
 
-Apart from the confirmed `u`/`D` actions, the TUI is read-only; it never
+Apart from the confirmed manage actions, the TUI is read-only; it never
 executes discovered MCP commands or contacts endpoints. The default CLI name is resolved through `PATH`; pass `--cli` for
 a nonstandard install such as `$HOME/.local/bin/skills-mcp-visualizer`.
 Ratatui 0.29 is used because it supports the repository's Rust 1.85 minimum.

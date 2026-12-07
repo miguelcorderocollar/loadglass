@@ -42,4 +42,4 @@
                                                                                           │
                                                                                           │
                                                                                           │
-  ↑↓ move   ←→ kind   o owner   / search   c client   g views   ? help   q quit
+  ↑↓ move   ←→ kind   o owner   / search   c client   g views   a manage   ? help   q quit

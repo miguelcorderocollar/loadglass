@@ -214,6 +214,9 @@
       "version": "<volatile>"
     },
     "scan": {
+      "clientSkillDirs": {
+        "factory-droid": "<FIXTURE>/home/.factory/skills"
+      },
       "completedAt": "<volatile>",
       "cwd": "<FIXTURE>/workspace",
       "detectedClients": [

@@ -489,7 +489,13 @@ skills-mcp-visualizer manage skills remove web --global        # only skills-CLI
 skills-mcp-visualizer manage mcp add https://mcp.example.test/mcp --name demo --agent cursor
 skills-mcp-visualizer manage mcp remove demo --agent cursor
 skills-mcp-visualizer manage link web --to codex               # symlink into another client
+skills-mcp-visualizer manage unlink web --from codex           # remove only that symlink
 ```
+
+`unlink` is the undo for `link` and the uninstall for a skill you linked by
+hand: it removes the entry in the client's global skills directory only when
+that entry is a symlink, and leaves the folder it points to alone. A real
+folder is refused with a message naming the tool that should remove it.
 
 Every action is a **dry run** unless `--yes` (`-y`) is given. The dry run
 prints the exact command, the environment it adds, why, and whether it uses the

@@ -1,4 +1,3 @@
-  ✦ Skills & MCP        Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ Keys · any key closes                                                        │
 │ BROWSE                                                                       │
@@ -14,11 +13,12 @@
 │ c           Client facet: shows what that client actually loads              │
 │ s  O  v  t  Scope, origin, status, transport facets; x clears                │
 │ ACT                                                                          │
-│ u  D        Update / remove a skill the skills CLI installed (asks first)    │
+│ u  D        Update / remove a skills-CLI skill; D removes an MCP you added   │
+│ L U a M     Link / unlink a skill; install a skill; add an MCP server        │
+│ K  A        Check skills for updates / update all global skills              │
 │ y  e        Copy / open the selected source path                             │
 │ r           Rescan; Esc cancels a running scan                               │
 │ ?  q        This help; quit                                                  │
-│ Read-only: never runs MCP commands or contacts endpoints.                    │
+│ Changes show the CLI's plan and ask first; MCP servers are never run.        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
   Esc close help

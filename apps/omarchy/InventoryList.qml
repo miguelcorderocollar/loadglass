@@ -69,7 +69,10 @@ Item {
     var hasAvailable = Object.keys(available).length > 0
     // Model data arrives as a QML sequence, not a JS Array, so copy by index.
     var candidates = []
-    var listed = record && record.clients ? record.clients : []
+    // Skills know their real readers (native owners plus the clients that
+    // read a shared copy); everything else lists its clients.
+    var readers = record && record.readers ? record.readers : []
+    var listed = (readers.length || 0) > 0 ? readers : record && record.clients ? record.clients : []
     for (var l = 0; l < (listed.length || 0); l++) candidates.push(String(listed[l]))
     if (candidates.length === 0 && record && record.client) candidates.push(record.client)
     var shared = false

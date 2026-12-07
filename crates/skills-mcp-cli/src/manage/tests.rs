@@ -446,3 +446,50 @@ fn display_quotes_words_for_copy_paste() {
         "npx --yes 'a b' 'it'\\''s'"
     );
 }
+
+#[test]
+fn unlink_removes_only_a_symlink() {
+    let root = temp_dir("unlink");
+    let registry = registry(&root);
+    let source = root.join("codex/skills/web");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("SKILL.md"), "---\nname: web\n---\n").unwrap();
+    fs::create_dir_all(root.join("claude/skills")).unwrap();
+    let target = root.join("claude/skills/web");
+    std::os::unix::fs::symlink(&source, &target).unwrap();
+    let linked_md = target.join("SKILL.md").display().to_string();
+    let real_md = source.join("SKILL.md").display().to_string();
+    let snap = snapshot(serde_json::json!([
+        skill("web", &linked_md, control("user", None, None), None),
+        skill("web", &real_md, control("user", None, None), None),
+    ]));
+
+    let plan = build_plan(
+        &action(&["unlink", "web", "--from", "claude"]),
+        &registry,
+        Some(&snap),
+        &root,
+    )
+    .unwrap();
+    let link = plan.link.clone().unwrap();
+    assert_eq!(link.operation, "remove");
+    assert_eq!(link.target, target.display().to_string());
+    assert_eq!(link.source, source.display().to_string());
+    assert!(link.undo.starts_with("ln -s "));
+    // Planning never touches the filesystem.
+    assert!(fs::symlink_metadata(&target).is_ok());
+
+    link::remove(&link).unwrap();
+    assert!(fs::symlink_metadata(&target).is_err());
+    assert!(source.join("SKILL.md").exists());
+
+    // The real folder is never removed through unlink.
+    let real = build_plan(
+        &action(&["unlink", "web", "--from", "codex"]),
+        &registry,
+        Some(&snap),
+        &root,
+    );
+    assert!(real.unwrap_err().contains("real folder"));
+    assert!(source.join("SKILL.md").exists());
+}

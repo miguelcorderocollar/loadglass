@@ -570,6 +570,9 @@ pub(crate) fn build_plan(
         ManageAction::Link { skill, to, from } => {
             link::plan(skill, to, from.as_deref(), registry, scanned()?)
         }
+        ManageAction::Unlink { skill, from } => {
+            link::plan_unlink(skill, from, registry, scanned()?)
+        }
     }
 }
 

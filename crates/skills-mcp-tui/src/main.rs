@@ -3,6 +3,7 @@ mod args;
 mod effective;
 #[cfg(test)]
 mod fixture;
+mod forms;
 mod manage;
 mod model;
 mod runner;
@@ -130,6 +131,14 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         }
         return;
     }
+    if app.form.is_some() {
+        handle_form_key(app, key);
+        return;
+    }
+    if app.picker.is_some() {
+        handle_picker_key(app, key);
+        return;
+    }
     if app.help_open {
         match key.code {
             KeyCode::Char('q') | KeyCode::Char('Q') => app.quit(),
@@ -177,6 +186,12 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Char('y') => app.copy_selected_path(),
         KeyCode::Char('u') => app.request_manage(manage::ManageAction::Update),
         KeyCode::Char('D') => app.request_manage(manage::ManageAction::Remove),
+        KeyCode::Char('L') => app.open_link_picker(),
+        KeyCode::Char('U') => app.open_unlink(),
+        KeyCode::Char('a') => app.open_form(forms::FormKind::InstallSkill),
+        KeyCode::Char('M') => app.open_form(forms::FormKind::AddMcp),
+        KeyCode::Char('K') => app.request_global(manage::check_request()),
+        KeyCode::Char('A') => app.request_global(manage::update_all_request()),
         KeyCode::Char('e') => app.open_selected_path(),
         KeyCode::Char('c') => app.cycle_facet(Facet::Client),
         KeyCode::Char('s') => app.cycle_facet(Facet::Scope),
@@ -204,6 +219,39 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::PageDown => app.move_selection(10),
         KeyCode::Home => app.move_to_start(),
         KeyCode::End | KeyCode::Char('G') => app.move_to_end(),
+        _ => {}
+    }
+}
+
+/// Form keys: Tab / ↑↓ move between fields and clients, typing edits the
+/// focused field, Space toggles a client, `a` toggles all clients, Enter
+/// submits, Esc cancels.
+fn handle_form_key(app: &mut App, key: KeyEvent) {
+    let Some(form) = app.form.as_mut() else {
+        return;
+    };
+    match key.code {
+        KeyCode::Esc => app.form = None,
+        KeyCode::Enter => app.submit_form(),
+        KeyCode::Tab | KeyCode::Down => form.focus_by(1),
+        KeyCode::BackTab | KeyCode::Up => form.focus_by(-1),
+        KeyCode::Backspace => form.backspace(),
+        KeyCode::Char(value) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            form.type_char(value)
+        }
+        _ => {}
+    }
+}
+
+fn handle_picker_key(app: &mut App, key: KeyEvent) {
+    let Some(picker) = app.picker.as_mut() else {
+        return;
+    };
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('q') => app.picker = None,
+        KeyCode::Enter => app.confirm_picker(),
+        KeyCode::Up | KeyCode::Char('k') => picker.move_by(-1),
+        KeyCode::Down | KeyCode::Char('j') => picker.move_by(1),
         _ => {}
     }
 }
@@ -290,5 +338,50 @@ mod tests {
         assert!(!app.views_open);
         press(&mut app, KeyCode::Right);
         assert_eq!(app.page, Page::Skills, "arrows return to the kind tabs");
+    }
+
+    #[test]
+    fn manage_keys_open_overlays_that_capture_input() {
+        let mut app = App::new("definitely-not-installed-skills-cli".into(), None);
+        app.apply_test_result(runner::ScanResult {
+            snapshot: Some(fixture::snapshot("complete")),
+            warning: None,
+            error: None,
+        });
+        let press =
+            |app: &mut App, code: KeyCode| handle_key(app, KeyEvent::new(code, KeyModifiers::NONE));
+        press(&mut app, KeyCode::Char('M'));
+        assert_eq!(
+            app.form.as_ref().map(|form| form.kind),
+            Some(forms::FormKind::AddMcp)
+        );
+        for c in "q2/".chars() {
+            press(&mut app, KeyCode::Char(c));
+        }
+        assert!(!app.should_quit, "typing in the form does not quit");
+        assert_eq!(app.page, Page::Skills, "typing does not switch pages");
+        assert_eq!(app.form.as_ref().expect("form").fields[0].value, "q2/");
+        press(&mut app, KeyCode::Enter);
+        assert!(app.form.as_ref().expect("form").error.is_some());
+        press(&mut app, KeyCode::Esc);
+        assert!(app.form.is_none() && app.pending_manage.is_none());
+
+        press(&mut app, KeyCode::Char('a'));
+        assert_eq!(
+            app.form.as_ref().map(|form| form.kind),
+            Some(forms::FormKind::InstallSkill)
+        );
+        press(&mut app, KeyCode::Esc);
+
+        press(&mut app, KeyCode::Char('A'));
+        assert_eq!(
+            app.pending_manage.take().map(|request| request.args),
+            Some(vec!["skills".into(), "update".into(), "--global".into()])
+        );
+        press(&mut app, KeyCode::Char('K'));
+        assert_eq!(
+            app.pending_manage.take().map(|request| request.label),
+            Some("check skills for updates".into())
+        );
     }
 }

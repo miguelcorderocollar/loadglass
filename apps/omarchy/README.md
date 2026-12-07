@@ -67,7 +67,18 @@ snapshot's `detectedClients`) plus a scope toggle when records come from more
 than one scope; picking a client asks the CLI what that client reads
 (`ls --for`), shared-root copies included, and shows a spinner while it
 resolves. Clients that are only compatible, such as Amp on a machine without
-Amp, get neither a chip nor a mark on rows. Records with a source
+Amp, get neither a chip nor a mark on rows.
+
+**Manage.** `+ Add` (or `a`) opens a sheet to install skills from
+`owner/repo`, an https URL, or a local folder, or to add an MCP server from an
+https URL or npm package, for the installed clients you tick; it also has
+Check for updates and Update all. The inspector's Manage row offers what
+applies to the selected item: Update and Remove for skills the skills CLI
+installed, Unlink for a skill you linked into a client, Remove for an MCP
+server you added, and "Add to" chips that link a skill into installed clients
+that do not read it yet. Every action opens a terminal running
+`skills-mcp-visualizer manage …`, which prints the exact plan and asks before
+running it; the panel rescans when the terminal closes. Records with a source
 path expose copy/open actions; these pass the path as a direct argument and
 never evaluate it as shell code. Keys: `↑↓`/`j k` move, `←→`/`f`/`Tab` switch
 type, `o`/`i` switch owner, `c`/`s` cycle client/scope facets, `x` clear,

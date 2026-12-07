@@ -134,7 +134,7 @@ Column {
       id: searchBox
       anchors.left: titleRow.right
       anchors.leftMargin: Style.space(16)
-      anchors.right: refreshButton.left
+      anchors.right: addButton.left
       anchors.rightMargin: Style.space(8)
       anchors.verticalCenter: parent.verticalCenter
       height: Style.space(32)
@@ -220,6 +220,20 @@ Column {
           onClicked: modelRoot.clearSearch()
         }
       }
+    }
+
+    Button {
+      id: addButton
+      anchors.right: refreshButton.left
+      anchors.rightMargin: Style.space(6)
+      anchors.verticalCenter: parent.verticalCenter
+      text: "+ Add"
+      bordered: true
+      foreground: Color.accent
+      fontFamily: header.fontFamily
+      fontSize: Style.font.caption
+      tooltipText: "Install a skill or add an MCP server (a)"
+      onClicked: modelRoot.openAddSheet("")
     }
 
     Button {

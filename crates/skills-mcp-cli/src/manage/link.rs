@@ -17,6 +17,8 @@ pub(crate) struct LinkPlan {
     pub(crate) target: String,
     /// Whether the client's skills directory must be created first.
     pub(crate) creates_parent: bool,
+    /// `create` for `link`, `remove` for `unlink`.
+    pub(crate) operation: &'static str,
     pub(crate) undo: String,
 }
 
@@ -84,9 +86,78 @@ pub(super) fn plan(
             undo: format!("rm {}", quote(&target_text)),
             target: target_text,
             creates_parent: !dir.exists(),
+            operation: "create",
         }),
         notes: Vec::new(),
     })
+}
+
+/// Plan removing the symlink `skill` occupies in `from`'s global skills
+/// directory. Refuses anything that is not a symlink, so a real skill folder
+/// can never be deleted through this path.
+pub(super) fn plan_unlink(
+    skill: &str,
+    from: &str,
+    registry: &Registry,
+    snapshot: &InventorySnapshot,
+) -> Result<Plan, String> {
+    let skill = validate_name("skill name", skill)?;
+    let client = validate_client(registry, from)?;
+    let Some(dir) = registry.skill_dir(client) else {
+        return Err(format!(
+            "client `{client}` has no global skills directory in the registry; nothing to unlink"
+        ));
+    };
+    let entries: BTreeSet<PathBuf> = skills_named(snapshot, skill)
+        .into_iter()
+        .filter_map(|r| Path::new(&r.path).parent().map(Path::to_path_buf))
+        .filter(|folder| folder.parent() == Some(dir))
+        .collect();
+    let Some(target) = entries.into_iter().next() else {
+        return Err(format!(
+            "no skill named `{skill}` in {client}'s global skills directory ({})",
+            dir.display()
+        ));
+    };
+    let source = linked_source(&target)?;
+    let target_text = target.display().to_string();
+    let source_text = source.display().to_string();
+    Ok(Plan {
+        action: "unlink".into(),
+        explanation: format!(
+            "Remove the `{skill}` link from {client}'s global skills directory; the folder it points to is not touched."
+        ),
+        command: None,
+        link: Some(LinkPlan {
+            undo: format!("ln -s {} {}", quote(&source_text), quote(&target_text)),
+            source: source_text,
+            target: target_text,
+            creates_parent: false,
+            operation: "remove",
+        }),
+        notes: Vec::new(),
+    })
+}
+
+fn linked_source(target: &Path) -> Result<PathBuf, String> {
+    let is_link = std::fs::symlink_metadata(target)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false);
+    if !is_link {
+        return Err(format!(
+            "refusing to unlink: {} is a real folder, not a link; it was not linked here, so remove it with the tool that installed it",
+            target.display()
+        ));
+    }
+    std::fs::read_link(target).map_err(|e| format!("could not read link {}: {e}", target.display()))
+}
+
+/// Remove the planned link. Re-checks that it is still a symlink.
+pub(crate) fn remove(plan: &LinkPlan) -> Result<(), String> {
+    let target = Path::new(&plan.target);
+    linked_source(target)?;
+    std::fs::remove_file(target)
+        .map_err(|e| format!("could not remove link {}: {e}", target.display()))
 }
 
 fn refuse_existing(target: &Path) -> Result<(), String> {

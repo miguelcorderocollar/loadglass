@@ -1,5 +1,6 @@
 use crate::args::Launch;
 use crate::effective::{self, Effective};
+use crate::forms::{Form, FormKind, Picker, PickerAction};
 use crate::manage::{self, ManageAction, ManageRequest};
 use crate::model::{
     Facet, Filters, KindFilter, Owner, Page, PathContext, Row, active_count, context_summary,
@@ -66,8 +67,12 @@ pub struct App {
     pub palette: Palette,
     /// First visible list line; kept between frames so scrolling is smooth.
     pub list_offset: Cell<usize>,
-    /// `u`/`D` request, run by the event loop on the normal screen.
+    /// Manage request, run by the event loop on the normal screen.
     pub pending_manage: Option<ManageRequest>,
+    /// `L` / `U` client picker.
+    pub picker: Option<Picker>,
+    /// `a` / `M` input form.
+    pub form: Option<Form>,
     /// Outcome of the last manage action, kept through the rescan it starts.
     pub manage_outcome: Option<String>,
     /// `--select` value waiting for the first snapshot.
@@ -102,6 +107,8 @@ impl App {
             palette: Palette::ansi(),
             list_offset: Cell::new(0),
             pending_manage: None,
+            picker: None,
+            form: None,
             manage_outcome: None,
             all_rows: Vec::new(),
             visible_rows: Vec::new(),
@@ -452,16 +459,36 @@ impl App {
         }
     }
 
-    /// `u` / `D`: queue an update or removal through the skills CLI.
-    pub fn request_manage(&mut self, action: ManageAction) {
-        let Some(row) = self.selected_row() else {
-            return;
-        };
+    /// Manage actions wait for a running scan: the CLI rescans afterwards
+    /// and plans against the current snapshot.
+    fn manage_blocked(&mut self) -> bool {
         if self.scan_handle.is_some() {
             self.message = Some("Wait for the scan to finish, or press Esc to cancel it".into());
+            return true;
+        }
+        false
+    }
+
+    /// `u` / `D`: update or remove a skill the skills CLI installed; `D` on
+    /// an MCP server you added removes it through add-mcp.
+    pub fn request_manage(&mut self, action: ManageAction) {
+        let Some(row) = self.selected_row().cloned() else {
+            return;
+        };
+        if self.manage_blocked() {
             return;
         }
-        match manage::request(row, action) {
+        if row.kind == "mcp" && action == ManageAction::Remove {
+            let cwd = std::env::current_dir()
+                .map(|dir| dir.display().to_string())
+                .unwrap_or_default();
+            match manage::mcp_remove_request(&row, &cwd) {
+                Ok(request) => self.pending_manage = Some(request),
+                Err(reason) => self.message = Some(reason),
+            }
+            return;
+        }
+        match manage::request(&row, action) {
             Some(request) => self.pending_manage = Some(request),
             None => {
                 self.message = Some(format!(
@@ -469,6 +496,149 @@ impl App {
                     action.verb()
                 ))
             }
+        }
+    }
+
+    /// Inspector keys that need the snapshot: `L` link, `U` unlink.
+    pub fn snapshot_keys(&self, row: &Row) -> Vec<(&'static str, &'static str)> {
+        let Some(snapshot) = self.snapshot.as_ref() else {
+            return Vec::new();
+        };
+        let mut keys = Vec::new();
+        if !manage::link_targets(row, snapshot).is_empty() {
+            keys.push(("L", "link to client"));
+        }
+        if !manage::unlink_sources(row, snapshot).is_empty() {
+            keys.push(("U", "unlink"));
+        }
+        keys
+    }
+
+    /// `L`: pick an installed client to link the selected skill into.
+    pub fn open_link_picker(&mut self) {
+        let Some(row) = self.selected_row().cloned() else {
+            return;
+        };
+        if self.manage_blocked() {
+            return;
+        }
+        if row.kind != "skill" || row.owner == "inactive" {
+            self.message = Some("Only active skills can be linked to another client".into());
+            return;
+        }
+        let Some(snapshot) = self.snapshot.as_ref() else {
+            return;
+        };
+        let options = manage::link_targets(&row, snapshot);
+        if options.is_empty() {
+            self.message = Some(format!(
+                "Every installed client with a skills folder already reads {}",
+                row.name
+            ));
+            return;
+        }
+        self.picker = Some(Picker {
+            action: PickerAction::Link,
+            title: format!("Link {} to client", row.name),
+            hint: "Symlinks the folder into that client's global skills directory".into(),
+            options,
+            selected: 0,
+            row_id: row.id.clone(),
+        });
+    }
+
+    /// `U`: remove a link you made from a client's skills directory; asks
+    /// which client when there are several.
+    pub fn open_unlink(&mut self) {
+        let Some(row) = self.selected_row().cloned() else {
+            return;
+        };
+        if self.manage_blocked() {
+            return;
+        }
+        let Some(snapshot) = self.snapshot.as_ref() else {
+            return;
+        };
+        let options = manage::unlink_sources(&row, snapshot);
+        match options.as_slice() {
+            [] => {
+                self.message = Some(
+                    "Only links you made in a client's global skills folder can be unlinked".into(),
+                )
+            }
+            [only] => {
+                self.pending_manage = manage::unlink_request(&row, snapshot, only);
+            }
+            _ => {
+                self.picker = Some(Picker {
+                    action: PickerAction::Unlink,
+                    title: format!("Unlink {} from client", row.name),
+                    hint: "Removes only the link; the folder it points to stays".into(),
+                    options,
+                    selected: 0,
+                    row_id: row.id.clone(),
+                })
+            }
+        }
+    }
+
+    /// Enter in the picker.
+    pub fn confirm_picker(&mut self) {
+        let Some(picker) = self.picker.take() else {
+            return;
+        };
+        let row = self
+            .records
+            .iter()
+            .find(|row| row.id == picker.row_id)
+            .cloned();
+        let (Some(row), Some(snapshot), Some(choice)) =
+            (row, self.snapshot.as_ref(), picker.choice())
+        else {
+            self.message = Some("The selected skill is no longer in the scan".into());
+            return;
+        };
+        let request = match picker.action {
+            PickerAction::Link => manage::link_request(&row, snapshot, choice),
+            PickerAction::Unlink => manage::unlink_request(&row, snapshot, choice),
+        };
+        match request {
+            Some(request) => self.pending_manage = Some(request),
+            None => self.message = Some(format!("{choice} is no longer a valid choice")),
+        }
+    }
+
+    /// `a` / `M`: open the install form for installed, supported clients.
+    pub fn open_form(&mut self, kind: FormKind) {
+        if self.manage_blocked() {
+            return;
+        }
+        let supported = match kind {
+            FormKind::InstallSkill => manage::SKILLS_CLIENTS,
+            FormKind::AddMcp => manage::ADD_MCP_CLIENTS,
+        };
+        let clients = manage::client_choices(self.snapshot.as_ref(), supported);
+        self.form = Some(Form::new(kind, clients));
+    }
+
+    /// Enter in the form: queue the request, or show why the input is refused.
+    pub fn submit_form(&mut self) {
+        let Some(form) = self.form.as_mut() else {
+            return;
+        };
+        match form.submit(&self.home) {
+            Ok(request) => {
+                self.form = None;
+                self.pending_manage = Some(request);
+            }
+            Err(reason) => form.error = Some(reason),
+        }
+    }
+
+    /// `K` check for updates, `A` update all.
+    pub fn request_global(&mut self, request: ManageRequest) {
+        if !self.manage_blocked() {
+            self.pending_manage = Some(request);
         }
     }
 

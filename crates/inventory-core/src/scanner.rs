@@ -126,6 +126,13 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
         },
     );
     let detected_clients = detect_clients(&walk);
+    let client_skill_dirs = detected_clients
+        .iter()
+        .filter_map(|client| {
+            crate::discovery::global_skill_dir(&walk.options.context, client)
+                .map(|dir| (client.clone(), dir.display().to_string()))
+        })
+        .collect();
     Ok(InventorySnapshot {
         schema_version: SCHEMA_VERSION,
         producer: Producer {
@@ -144,6 +151,7 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
             limits: walk.options.limits.clone(),
             scanned_sources: walk.sources.len(),
             detected_clients,
+            client_skill_dirs,
         },
         sources: walk.sources,
         skills: walk.skills,

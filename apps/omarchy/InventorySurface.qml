@@ -26,7 +26,7 @@ Item {
   PanelKeyCatcher {
     id: keyCatcher
     anchors.fill: parent
-    blocked: header.searchInput.activeFocus
+    blocked: header.searchInput.activeFocus || modelRoot.addSheetOpen
 
     onMoveRequested: function(dx, dy) {
       if (dy !== 0) modelRoot.moveSelection(dy)
@@ -59,6 +59,8 @@ Item {
         modelRoot.openInTerminal()
       } else if (text === "p" || text === "P") {
         modelRoot.reveal(modelRoot.pluginOf(modelRoot.selectedRecord))
+      } else if (text === "a" || text === "A") {
+        modelRoot.openAddSheet("")
       } else if (text === "j") {
         modelRoot.moveSelection(1)
       } else if (text === "k") {
@@ -125,6 +127,7 @@ Item {
           foreground: surface.foreground
           background: surface.background
           fontFamily: surface.fontFamily
+          iconForClient: list.clientIcon
         }
       }
 
@@ -175,13 +178,27 @@ Item {
             + (surface.modelRoot.selectedRecord && surface.modelRoot.selectedRecord.path !== ""
               ? "y copy   e open   t terminal   " : "")
             + (surface.modelRoot.pluginOf(surface.modelRoot.selectedRecord) ? "p plugin   " : "")
-            + "r rescan   esc close"
+            + (surface.modelRoot.manageActions(surface.modelRoot.selectedRecord).length > 0
+              || surface.modelRoot.linkTargets(surface.modelRoot.selectedRecord).length > 0 ? "manage in inspector   " : "")
+            + "a add   r rescan   esc close"
           color: surface.foreground
           opacity: 0.45
           font.family: surface.fontFamily
           font.pixelSize: Style.font.caption
         }
       }
+    }
+
+    AddSheet {
+      id: addSheet
+      z: 15
+      anchors.fill: parent
+      modelRoot: surface.modelRoot
+      foreground: surface.foreground
+      background: surface.background
+      fontFamily: surface.fontFamily
+      iconForClient: list.clientIcon
+      keyCatcher: keyCatcher
     }
 
     BorderSurface {

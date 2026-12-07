@@ -67,6 +67,7 @@ fn needs_snapshot(action: &ManageAction) -> bool {
     matches!(
         action,
         ManageAction::Link { .. }
+            | ManageAction::Unlink { .. }
             | ManageAction::Skills(crate::args::ManageSkills::Remove { .. })
             | ManageAction::Skills(crate::args::ManageSkills::Update { name: Some(_), .. })
     )
@@ -161,9 +162,14 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                 "started",
                 Some(&format!("{} → {}", link.source, link.target)),
             );
-            match link::create(link) {
+            let (result, done) = if link.operation == "remove" {
+                (link::remove(link), "link removed")
+            } else {
+                (link::create(link), "link created")
+            };
+            match result {
                 Ok(()) => {
-                    progress.emit("run", "completed", Some("link created"));
+                    progress.emit("run", "completed", Some(done));
                     Ok(Some(0))
                 }
                 Err(message) => {
@@ -296,7 +302,16 @@ fn print_plan(plan: &Plan, dry_run: bool) {
         out!("  {}{}", label("Env:"), env.join(" "));
     }
     if let Some(link) = &plan.link {
-        out!("  {}{} → {}", label("Link:"), link.source, link.target);
+        if link.operation == "remove" {
+            out!(
+                "  {}{} → {}",
+                label("Remove link:"),
+                link.target,
+                link.source
+            );
+        } else {
+            out!("  {}{} → {}", label("Link:"), link.source, link.target);
+        }
         if link.creates_parent {
             out!("  {}creates the missing skills directory first", label(""));
         }

@@ -16,7 +16,7 @@ the TUI alongside. Live checklist: GitHub tracker issue #56.
 | M0 Consolidate | Merge v2, issue reorg, docs refresh, golden fixtures (#42) | Done |
 | M1 CLI inventory | Ownership/control (#43), agent registry (#44), `ls`/`show`/`doctor` (#45), effective view `ls --for` (#46), mounts/copies/drift (#47), skills CLI lock provenance + offline hash check (#48), baseline/diff (#49), context cost (#50), diagnostics gaps (#21) | Done except #21 (open diagnostics gaps) |
 | M2 Omarchy v1 + TUI | Panel redesign around ownership (#51), control/effective/drift in the plugin (#52), TUI parity + terminal handoff (#53), one-command install (#54) | Done; publishing the first tagged release waits on CI billing |
-| M3 Manage (opt-in) | ADR-018 + delegated management via skills/add-mcp, native `manage link`, ownership guards, update/remove from the plugin (#55) | CLI and plugin done; TUI manage keys in progress |
+| M3 Manage (opt-in) | ADR-018 + delegated management via skills/add-mcp, native `manage link`, ownership guards, update/remove from the plugin (#55) | Done: install, add MCP, link/unlink, update, remove, check, update all in CLI, plugin, and TUI |
 | M4 Parked | Raycast (#14), host capabilities (#24), macOS parity, MCP runtime probe | Parked on Linux |
 | M5 Desktop app | One cross-platform GPUI app (macOS, Windows, Linux) that links `inventory-core` and reaches parity with the Omarchy plugin (#68) | Proposed; spike first |
 

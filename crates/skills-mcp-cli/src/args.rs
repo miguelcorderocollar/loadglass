@@ -371,6 +371,15 @@ pub(crate) enum ManageAction {
         #[arg(long, value_name = "CLIENT")]
         from: Option<String>,
     },
+    /// Remove a symlink from a client's global skills directory (undo
+    /// `link`). Only ever removes a symlink; a real folder is left alone.
+    Unlink {
+        /// Skill name as shown by `ls`.
+        skill: String,
+        /// Client whose skills directory holds the link (for example `codex`).
+        #[arg(long, value_name = "CLIENT")]
+        from: String,
+    },
 }
 
 #[derive(Debug, Subcommand, Clone)]

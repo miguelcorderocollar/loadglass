@@ -278,7 +278,7 @@ fn help_overlay_at_both_sizes() {
     let text = screen(&narrow);
     assert!(text.contains("Keys · any key closes"));
     assert!(
-        text.contains("Read-only: never runs MCP commands"),
+        text.contains("ask first; MCP servers are never run"),
         "{text}"
     );
 }
@@ -354,8 +354,9 @@ fn footer_keeps_a_few_contextual_hints() {
     let app = loaded();
     let wide = plain(&footer_line(&app, Palette::ansi(), 160));
     let hints = wide.trim().split("   ").count();
-    assert!((6..=8).contains(&hints), "{hints} hints: {wide}");
+    assert!((6..=9).contains(&hints), "{hints} hints: {wide}");
     assert!(wide.contains("? help"));
+    assert!(wide.contains("a manage"), "{wide}");
     let narrow = plain(&footer_line(&app, Palette::ansi(), 80));
     assert!(narrow.chars().count() <= 80, "{narrow}");
     assert!(
@@ -528,6 +529,7 @@ fn inspector(app: &App) -> String {
     let related = Related {
         plugin: app.plugin_of(row),
         children: app.plugin_children(row),
+        keys: app.snapshot_keys(row),
     };
     text_of(&detail_lines(
         row,
@@ -591,5 +593,148 @@ fn p_jumps_to_the_plugin_and_the_footer_offers_it_only_then() {
     assert_eq!(
         (row.kind.as_str(), row.id.as_str()),
         ("plugin", "plugin:github")
+    );
+}
+
+/// The fixture with installed clients and their global skills folders, so
+/// the manage overlays have targets.
+fn manage_app() -> App {
+    let mut value = fixture::snapshot_json("complete");
+    value["scan"]["detectedClients"] = serde_json::json!(["claude", "codex", "cursor"]);
+    value["scan"]["clientSkillDirs"] = serde_json::json!({
+        "claude": format!("{}/.claude/skills", fixture::HOME),
+        "cursor": format!("{}/.cursor/skills", fixture::HOME),
+    });
+    let mut app = App::with_launch(
+        "definitely-not-installed-skills-cli".into(),
+        None,
+        Launch {
+            owner: Owner::All,
+            ..Launch::default()
+        },
+    );
+    app.home = fixture::HOME.into();
+    app.apply_test_result(ScanResult {
+        snapshot: Some(serde_json::from_value(value).expect("snapshot decodes")),
+        warning: None,
+        error: None,
+    });
+    app
+}
+
+#[test]
+fn install_overlay_renders_fields_clients_and_errors() {
+    let mut app = manage_app();
+    app.open_form(crate::forms::FormKind::InstallSkill);
+    for c in "acme/skills".chars() {
+        app.form.as_mut().expect("form").type_char(c);
+    }
+    let wide = render(&app, WIDE);
+    assert_snapshot("install_160x45", &wide);
+    let text = screen(&wide);
+    for expected in [
+        "Install skill",
+        "Source",
+        "acme/skills█",
+        "[x] Claude Code",
+        "[x] Codex",
+        "[x] Cursor",
+        "Enter shows the plan · Esc cancels",
+        "Enter show plan",
+    ] {
+        assert!(text.contains(expected), "{expected}\n{text}");
+    }
+    let narrow = render(&app, NARROW);
+    assert_snapshot("install_80x24", &narrow);
+    assert!(screen(&narrow).contains("[x] Cursor"));
+
+    // A refused value stays in the form with the reason.
+    let form = app.form.as_mut().expect("form");
+    form.fields[0].value = "https://u:p@example.test/x".into();
+    app.submit_form();
+    assert!(app.pending_manage.is_none());
+    let text = screen(&render(&app, WIDE));
+    assert!(text.contains("URLs with credentials are refused"), "{text}");
+
+    app.form.as_mut().expect("form").fields[0].value = "acme/skills".into();
+    app.submit_form();
+    assert!(app.form.is_none());
+    assert_eq!(
+        app.pending_manage.take().map(|request| request.args),
+        Some(
+            [
+                "skills",
+                "add",
+                "acme/skills",
+                "--global",
+                "--agent",
+                "claude",
+                "--agent",
+                "codex",
+                "--agent",
+                "cursor"
+            ]
+            .map(String::from)
+            .to_vec()
+        )
+    );
+}
+
+#[test]
+fn link_picker_lists_only_installed_clients_that_do_not_read_the_skill() {
+    let mut app = manage_app();
+    select(&mut app, Page::Skills, "deploy");
+    assert!(
+        inspector(&app).contains("L link to client"),
+        "{}",
+        inspector(&app)
+    );
+    app.open_link_picker();
+    let picker = app.picker.as_ref().expect("picker");
+    assert_eq!(picker.options, vec!["cursor".to_owned()]);
+    let text = screen(&render(&app, WIDE));
+    assert!(text.contains("Link deploy to client"), "{text}");
+    assert!(
+        text.contains("› Cursor") && text.contains("  cursor"),
+        "{text}"
+    );
+    app.confirm_picker();
+    assert_eq!(
+        app.pending_manage.take().map(|request| request.args),
+        Some(
+            ["link", "deploy", "--to", "cursor"]
+                .map(String::from)
+                .to_vec()
+        )
+    );
+}
+
+#[test]
+fn manage_keys_explain_when_the_row_offers_nothing() {
+    let mut app = manage_app();
+    select(&mut app, Page::Skills, "deploy");
+    app.open_unlink();
+    assert!(app.pending_manage.is_none() && app.picker.is_none());
+    assert!(
+        app.message
+            .as_deref()
+            .is_some_and(|message| message.contains("Only links you made")),
+        "{:?}",
+        app.message
+    );
+    select(&mut app, Page::Mcps, "github");
+    app.request_manage(crate::manage::ManageAction::Remove);
+    assert!(app.pending_manage.is_none());
+    assert!(
+        app.message
+            .as_deref()
+            .is_some_and(|message| message.contains("Only MCP servers you added")),
+        "{:?}",
+        app.message
+    );
+    app.request_global(crate::manage::check_request());
+    assert_eq!(
+        app.pending_manage.take().map(|request| request.args),
+        Some(["skills", "check"].map(String::from).to_vec())
     );
 }

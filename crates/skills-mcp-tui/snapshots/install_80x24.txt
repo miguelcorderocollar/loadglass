@@ -1,0 +1,24 @@
+  ✦ Skills & MCP        Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded
+  Skills 2    MCP 1    Plugins 1    Catalogs 0    Issues 1
+  Yours 1   Built-in 1   Inactive 1   All 2
+  ⌕ Search names, descriptions, paths…   /
+────────╭──────────────────────────────────────────────────────────────╮────────
+        │ Install skill                                                │
+  EVERYT│ Runs `manage skills add … --global` for the clients below;   │
+        │ you see the plan first.                                      │
+  INSTAL│                                                              │
+▌ ● depl│ Source                                                       │   CX
+▌   depl│  acme/skills█                                                │
+        │                                                              │
+  BUILT │ Clients  ·  Space toggles, a all                             │
+  ● imag│   [x] Claude Code                                            │
+        │   [x] Codex                                                  │
+        │   [x] Cursor / Grok Build                                    │
+        │                                                              │
+        │ Enter shows the plan · Esc cancels                           │
+        ╰──────────────────────────────────────────────────────────────╯
+
+
+
+
+  Enter show plan   Tab ↑↓ next field   a all clients   Esc cancel

@@ -13,6 +13,8 @@ Item {
   required property color foreground
   required property color background
   required property string fontFamily
+  // Logo URL for a client id; the list owns the table.
+  property var iconForClient: function() { return "" }
 
   readonly property var record: modelRoot.selectedRecord
   readonly property color warnColor: Color.flatColor("yellow", "#d6b25e")
@@ -367,16 +369,33 @@ Item {
           }
         }
 
-        // Skills the skills CLI installed can be updated or removed through
-        // it. The terminal shows the exact command and asks before running.
+        // What can be done to it. Every button opens a terminal running
+        // `skills-mcp-visualizer manage …`, which prints the exact plan and
+        // asks before running; the panel rescans when it closes.
         Item {
+          id: manageBlock
+          readonly property var actions: {
+            detail.modelRoot.recordsRevision
+            return detail.modelRoot.manageActions(detail.record)
+          }
+          readonly property var targets: {
+            detail.modelRoot.recordsRevision
+            return detail.modelRoot.linkTargets(detail.record)
+          }
           width: parent.width
-          visible: detail.modelRoot.canManage(detail.record)
-          height: visible ? manageRow.implicitHeight + Style.space(4) : 0
+          // Computed directly rather than from `actions`/`targets`: those are
+          // initialised after this binding first runs and would not notify it.
+          readonly property bool hasAny: {
+            detail.modelRoot.recordsRevision
+            return detail.modelRoot.manageActions(detail.record).length > 0
+              || detail.modelRoot.linkTargets(detail.record).length > 0
+          }
+          visible: hasAny
+          height: hasAny ? manageColumn.implicitHeight + Style.space(4) : 0
 
           Text {
             width: Style.space(96)
-            anchors.verticalCenter: manageRow.verticalCenter
+            y: Style.space(8)
             textFormat: Text.PlainText
             text: "Manage"
             color: detail.foreground
@@ -385,34 +404,131 @@ Item {
             font.pixelSize: Style.font.caption
           }
 
-          Row {
-            id: manageRow
+          Column {
+            id: manageColumn
             x: Style.space(106)
             y: Style.space(2)
-            spacing: Style.space(8)
+            width: parent.width - x
+            spacing: Style.space(6)
 
-            Button {
-              text: detail.modelRoot.manageRunning ? detail.modelRoot.actionSpinner + " Waiting…" : "Update"
-              tooltipText: "Opens a terminal with `skills-mcp-visualizer manage skills update`; it shows the command and asks before running"
-              bordered: true
-              foreground: detail.foreground
-              fontFamily: detail.fontFamily
-              fontSize: Style.font.caption
-              enabled: !detail.modelRoot.manageRunning
-              Accessible.name: "Update with the skills CLI"
-              onClicked: detail.modelRoot.manageSkill("update")
+            Flow {
+              width: parent.width
+              spacing: Style.space(8)
+              visible: manageBlock.actions.length > 0 || detail.modelRoot.manageRunning
+
+              Text {
+                visible: detail.modelRoot.manageRunning
+                height: Style.space(28)
+                verticalAlignment: Text.AlignVCenter
+                textFormat: Text.PlainText
+                text: detail.modelRoot.actionSpinner + "  Waiting for the terminal…"
+                color: Color.accent
+                font.family: detail.fontFamily
+                font.pixelSize: Style.font.caption
+              }
+
+              Repeater {
+                model: detail.modelRoot.manageRunning ? [] : manageBlock.actions
+                delegate: Button {
+                  required property var modelData
+                  text: modelData.label
+                  tooltipText: modelData.tooltip + " · shows the command and asks first"
+                  bordered: true
+                  foreground: modelData.danger ? Color.urgent : detail.foreground
+                  fontFamily: detail.fontFamily
+                  fontSize: Style.font.caption
+                  Accessible.name: modelData.label
+                  onClicked: detail.modelRoot.runManage(modelData.args, modelData.label.replace(/…$/, "")
+                    + " " + detail.record.name)
+                }
+              }
             }
 
-            Button {
-              text: "Remove…"
-              tooltipText: "Opens a terminal with `skills-mcp-visualizer manage skills remove`; it shows the command and asks before running"
-              bordered: true
-              foreground: detail.foreground
-              fontFamily: detail.fontFamily
-              fontSize: Style.font.caption
-              visible: !detail.modelRoot.manageRunning
-              Accessible.name: "Remove with the skills CLI"
-              onClicked: detail.modelRoot.manageSkill("remove")
+            // Link the skill folder into clients that do not read it yet.
+            Flow {
+              width: parent.width
+              spacing: Style.space(6)
+              visible: manageBlock.targets.length > 0 && !detail.modelRoot.manageRunning
+
+              Text {
+                height: Style.space(26)
+                verticalAlignment: Text.AlignVCenter
+                textFormat: Text.PlainText
+                text: "Add to"
+                color: detail.foreground
+                opacity: 0.6
+                font.family: detail.fontFamily
+                font.pixelSize: Style.font.caption
+              }
+
+              Repeater {
+                model: manageBlock.targets
+                delegate: Item {
+                  id: targetChip
+                  required property var modelData
+                  readonly property string clientId: String(modelData)
+                  implicitWidth: targetRow.implicitWidth + Style.space(14)
+                  implicitHeight: Style.space(26)
+
+                  Rectangle {
+                    anchors.fill: parent
+                    radius: Style.cornerRadius
+                    color: "transparent"
+                    border.width: 1
+                    border.color: Qt.rgba(detail.foreground.r, detail.foreground.g, detail.foreground.b,
+                      targetMouse.containsMouse ? 0.6 : 0.22)
+                    Behavior on border.color { ColorAnimation { duration: Style.duration(120) } }
+                  }
+
+                  Row {
+                    id: targetRow
+                    anchors.centerIn: parent
+                    spacing: Style.space(5)
+
+                    Text {
+                      anchors.verticalCenter: parent.verticalCenter
+                      textFormat: Text.PlainText
+                      text: "+"
+                      color: Color.accent
+                      font.family: detail.fontFamily
+                      font.pixelSize: Style.font.caption
+                      font.bold: true
+                    }
+
+                    ClientLogoStack {
+                      anchors.verticalCenter: parent.verticalCenter
+                      identities: [targetChip.clientId]
+                      iconForClient: detail.iconForClient
+                      foreground: detail.foreground
+                      fontFamily: detail.fontFamily
+                      markSize: Style.space(15)
+                    }
+
+                    Text {
+                      anchors.verticalCenter: parent.verticalCenter
+                      textFormat: Text.PlainText
+                      text: detail.modelRoot.clientLabel(targetChip.clientId)
+                      color: detail.foreground
+                      font.family: detail.fontFamily
+                      font.pixelSize: Style.font.caption
+                    }
+                  }
+
+                  MouseArea {
+                    id: targetMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: detail.modelRoot.linkSkill(detail.record, targetChip.clientId)
+                  }
+
+                  PanelToolTip {
+                    visible: targetMouse.containsMouse
+                    text: "Symlink this skill into " + detail.modelRoot.skillDirOf(targetChip.clientId)
+                      + " (manage link). Nothing is copied or overwritten; Unlink undoes it."
+                  }
+                }
+              }
             }
           }
         }
@@ -471,7 +587,10 @@ Item {
             || (detail.record.clients || []).length > 1) ? "Read by" : "Client"
           value: detail.record
             ? (detail.record.client === "shared"
-              ? "Every client that reads the shared ~/.agents folder"
+              ? ((detail.record.readers || []).length > 0
+                ? detail.record.readers.map(function(client) { return detail.modelRoot.clientLabel(client) }).join(", ")
+                  + " (from the shared ~/.agents folder)"
+                : "Every client that reads the shared ~/.agents folder")
               : detail.modelRoot.supportedClients(detail.record))
             : ""
         }

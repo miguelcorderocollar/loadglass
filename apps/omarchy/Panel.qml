@@ -450,17 +450,132 @@ Panel {
     return /^[A-Za-z0-9._-]{1,100}$/.test(folder) ? folder : ""
   }
 
-  function canManage(record) {
-    return !!record && record.kind === "skill" && record.installer === "skills"
-      && record.owner !== "inactive" && manageName(record) !== ""
+  // ---- Manage: every action runs `skills-mcp-visualizer manage …` in a
+  // terminal that prints the exact plan and asks before `--yes`. The CLI is
+  // the only thing that changes disk; these helpers only build argv.
+
+  readonly property var clientSkillDirs: root.snapshot && root.snapshot.scan
+    && root.snapshot.scan.clientSkillDirs ? root.snapshot.scan.clientSkillDirs : ({})
+  readonly property string homeDir: Quickshell.env("HOME") || ""
+  property bool addSheetOpen: false
+  property string addSheetMode: "skill"
+
+  function linkTargets(record) { return inventoryModel.linkTargets(record) }
+
+  function displayPath(path) {
+    var value = String(path || "")
+    return root.homeDir !== "" && value.indexOf(root.homeDir + "/") === 0
+      ? "~" + value.slice(root.homeDir.length) : value
   }
 
-  function manageSkill(action) {
-    var record = root.selectedRecord
-    if (!canManage(record) || (action !== "update" && action !== "remove")) return
-    var args = ["skills", action, manageName(record)]
-    if (record.lockScope === "global") args.push("--global")
-    pathActions.manageInTerminal(args, (action === "update" ? "Update " : "Remove ") + manageName(record))
+  function skillDirOf(client) { return root.displayPath(root.clientSkillDirs[client] || "") }
+
+  // Buttons for the selected record, in order: [{label, tooltip, args, danger}].
+  function manageActions(record) {
+    var actions = []
+    if (!record || record.owner === "inactive") return actions
+    var name = manageName(record)
+    if (record.kind === "skill" && name !== "") {
+      if (record.installer === "skills") {
+        var scoped = record.lockScope === "global" ? ["--global"] : []
+        actions.push({ label: "Update", danger: false, args: ["skills", "update", name].concat(scoped),
+          tooltip: "Update with the skills CLI (manage skills update)" })
+        actions.push({ label: "Remove…", danger: true, args: ["skills", "remove", name].concat(scoped),
+          tooltip: "Remove with the skills CLI from every client it linked it to (manage skills remove)" })
+      }
+      var locations = record.locations || []
+      var unlinked = {}
+      for (var i = 0; i < locations.length; i++) {
+        var location = locations[i]
+        var dir = root.clientSkillDirs[location.client]
+        if (!location.isSymlink || location.scope !== "global" || !dir) continue
+        if (location.installedBy !== "user" || unlinked[location.client]) continue
+        if (String(location.path).indexOf(dir + "/") !== 0) continue
+        unlinked[location.client] = true
+        actions.push({ label: "Unlink from " + root.clientLabel(location.client) + "…", danger: true,
+          args: ["unlink", name, "--from", location.client],
+          tooltip: "Remove only the link in " + root.skillDirOf(location.client)
+            + "; the folder it points to stays (manage unlink)" })
+      }
+    } else if (record.kind === "mcp" && record.installedBy === "user"
+               && /^[A-Za-z0-9._-]{1,100}$/.test(record.name) && root.availableClientIds[record.client]) {
+      var mcpArgs = ["mcp", "remove", record.name, "--agent", record.client]
+      if (record.scope === "global") mcpArgs.push("--global")
+      actions.push({ label: "Remove…", danger: true, args: mcpArgs,
+        tooltip: "Remove this server from " + root.clientLabel(record.client) + "'s config with add-mcp (manage mcp remove)" })
+    }
+    return actions
+  }
+
+  function runManage(args, label) {
+    pathActions.manageInTerminal(args, label)
+  }
+
+  function linkSkill(record, client) {
+    var name = manageName(record)
+    if (name === "" || root.linkTargets(record).indexOf(client) < 0) return
+    var args = ["link", name, "--to", client]
+    // Different copies exist: link the one this row shows.
+    if (record.duplicateKind === "copy" && /^[a-z0-9-]{1,40}$/.test(record.client))
+      args.push("--from", record.client)
+    root.runManage(args, "Link " + name + " to " + root.clientLabel(client))
+  }
+
+  // Clients the add sheet offers: skill installs go to clients with a skills
+  // folder; MCP servers to any installed client add-mcp can configure.
+  function addTargets(mode) {
+    var result = mode === "mcp"
+      ? Object.keys(root.availableClientIds).filter(function(client) {
+          // Grok Bot is not a manage client; it reads ~/.cursor, so Cursor covers it.
+          return client !== "grok-bot"
+        })
+      : Object.keys(root.clientSkillDirs).filter(function(client) { return root.availableClientIds[client] })
+    result.sort(function(left, right) { return root.clientLabel(left).localeCompare(root.clientLabel(right)) })
+    return result
+  }
+
+  // Returns "" on success or the reason the input was refused.
+  function installSkill(source, clients) {
+    var value = String(source || "").trim()
+    if (value.indexOf("~/") === 0 && root.homeDir !== "") value = root.homeDir + value.slice(1)
+    var repo = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}(\/[A-Za-z0-9_.\/-]{1,200})?$/
+    var url = /^https:\/\/[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?(\/[A-Za-z0-9._~%\/+-]*)?$/
+    var local = /^\/[^\u0000-\u001f]{1,1000}$/
+    if (value === "") return "Enter a source: owner/repo, an https URL, or a local folder"
+    if (!(repo.test(value) || url.test(value) || local.test(value)))
+      return "Use owner/repo, an https URL without credentials or ?query, or an absolute folder path"
+    if (!clients || clients.length === 0) return "Choose at least one client"
+    var args = ["skills", "add", value, "--global"]
+    for (var i = 0; i < clients.length; i++) args.push("--agent", clients[i])
+    root.runManage(args, "Install skills from " + value)
+    return ""
+  }
+
+  function addMcpServer(target, name, clients) {
+    var value = String(target || "").trim()
+    var serverName = String(name || "").trim()
+    var url = /^https:\/\/[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?(\/[A-Za-z0-9._~%\/+-]*)?$/
+    var npm = /^(@[a-z0-9][a-z0-9._-]{0,99}\/)?[a-z0-9][a-z0-9._-]{0,99}(@[A-Za-z0-9._-]{1,50})?$/
+    if (value === "") return "Enter an https URL or an npm package"
+    if (!(url.test(value) || npm.test(value)))
+      return "Use an https URL without credentials or ?query, or an npm package name"
+    if (serverName !== "" && !/^[A-Za-z0-9._-]{1,100}$/.test(serverName))
+      return "A name may use letters, digits, dot, dash, and underscore"
+    if (!clients || clients.length === 0) return "Choose at least one client"
+    var args = ["mcp", "add", value]
+    if (serverName !== "") args.push("--name", serverName)
+    args.push("--global")
+    for (var i = 0; i < clients.length; i++) args.push("--agent", clients[i])
+    root.runManage(args, "Add MCP server " + (serverName || value))
+    return ""
+  }
+
+  function checkSkillUpdates() { root.runManage(["skills", "check"], "Check skills for updates") }
+  function updateAllSkills() { root.runManage(["skills", "update", "--global"], "Update all skills") }
+
+  function openAddSheet(mode) {
+    root.addSheetMode = mode === "mcp" ? "mcp" : root.effectiveKindFilter === "mcp" ? "mcp" : "skill"
+    root.addSheetOpen = true
   }
 
   function openInTerminal() {

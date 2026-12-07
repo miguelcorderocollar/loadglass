@@ -247,6 +247,9 @@ Decision:
 - The one native write is `manage link SKILL --to CLIENT`: a single symlink
   from an existing skill folder into the client's registry skills directory.
   It refuses an existing target, never overwrites, and prints the `rm` undo.
+  `manage unlink SKILL --from CLIENT` is its inverse: it removes that entry
+  only when it is a symlink, so a real skill folder can never be deleted
+  through the native path.
 
 Why: upstream tools already solve installation across many agents and keep
 their own lockfiles; duplicating them would diverge. Dry-run-first with an
