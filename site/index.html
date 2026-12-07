@@ -183,13 +183,20 @@
     <section class="install" id="install" aria-labelledby="install-h">
       <div class="wrap">
         <h2 id="install-h">Install</h2>
-        <div class="code-block">
-          <button class="copy" type="button" data-copy="install-cmd" aria-label="Copy install commands">Copy</button>
-<pre id="install-cmd"><code>curl -fsSL https://raw.githubusercontent.com/miguelcorderocollar/skills-mcp-visualizer/main/install.sh -o install.sh
-less install.sh
-sh install.sh</code></pre>
+        <div class="installer">
+          <div class="installer-bar">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="installer-title">~ install</span>
+            <button class="copy" type="button" data-copy="install-cmd" aria-label="Copy install commands">Copy</button>
+          </div>
+<pre id="install-cmd"><code><span class="ln" data-hint="fetch">curl -fsSL <span class="url">https://raw.githubusercontent.com/miguelcorderocollar/skills-mcp-visualizer/main/install.sh</span> <span class="flag">-o</span> install.sh</span>
+<span class="ln" data-hint="read it">less install.sh</span>
+<span class="ln" data-hint="run">sh install.sh</span>
+<span class="ln ln-idle" aria-hidden="true"><span class="caret"></span></span></code></pre>
+          <div class="installer-status" aria-label="Installer guarantees">
+            <span>✓ no sudo</span><span>✓ checksums verified</span><span>✓ CLI + plugin</span>
+          </div>
         </div>
-        <p class="after">No sudo · checksums verified</p>
         <!-- PLACEHOLDER: swap in the marketplace entry and `omarchy plugin add` URL when they exist. -->
         <p class="after soon-line"><span class="badge badge-soon">Soon</span> <span data-placeholder="omarchy-marketplace">Omarchy marketplace</span> · <span data-placeholder="omarchy-plugin-add"><code>omarchy plugin add</code></span></p>
       </div>
