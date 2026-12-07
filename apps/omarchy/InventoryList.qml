@@ -25,6 +25,21 @@ Item {
     case "cursor": return Qt.resolvedUrl("assets/clients/cursor.svg")
     case "opencode": return Qt.resolvedUrl("assets/clients/opencode.svg")
     case "vscode": return Qt.resolvedUrl("assets/clients/vscode.svg")
+    case "gemini-cli": return Qt.resolvedUrl("assets/clients/gemini.svg")
+    case "pi": return Qt.resolvedUrl("assets/clients/pi.svg")
+    case "windsurf": return Qt.resolvedUrl("assets/clients/windsurf.svg")
+    // Grok Bot shows the Grok mark; the Grok Build CLI the xAI mark, so the
+    // two stay apart in a stack.
+    case "grok-bot": return Qt.resolvedUrl("assets/clients/grok.svg")
+    case "grok-build": return Qt.resolvedUrl("assets/clients/xai.svg")
+    case "kiro-cli": return Qt.resolvedUrl("assets/clients/kiro.svg")
+    case "zed": return Qt.resolvedUrl("assets/clients/zed.svg")
+    case "cline-cli": return Qt.resolvedUrl("assets/clients/cline.svg")
+    case "factory-droid": return Qt.resolvedUrl("assets/clients/factory.svg")
+    case "qwen-code": return Qt.resolvedUrl("assets/clients/qwen.svg")
+    case "junie": return Qt.resolvedUrl("assets/clients/junie.svg")
+    case "kilo-code": return Qt.resolvedUrl("assets/clients/kilo-code.svg")
+    case "antigravity": return Qt.resolvedUrl("assets/clients/antigravity.svg")
     }
     return ""
   }
