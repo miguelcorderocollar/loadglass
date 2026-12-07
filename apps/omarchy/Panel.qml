@@ -30,6 +30,7 @@ Panel {
   readonly property string actionStatus: pathActions.status
   readonly property bool actionStatusError: pathActions.statusError
   readonly property bool pathActionRunning: pathActions.running
+  readonly property bool manageRunning: pathActions.manageRunning
   readonly property string actionSpinner: pathActions.spinner
 
   readonly property string presentation: {
@@ -153,6 +154,8 @@ Panel {
     id: pathActions
     selectedRecord: root.selectedRecord
     cliExecutable: String(root.scanner && root.scanner.cliExecutable || "skills-mcp-visualizer")
+    // A manage run may have added, removed, or updated skills.
+    onManageFinished: root.refresh()
   }
 
   readonly property int recordsRevision: inventoryModel.recordsRevision
@@ -402,6 +405,29 @@ Panel {
   function copySelectedPath() { pathActions.copySelectedPath() }
   function openSelectedPath() { pathActions.openSelectedPath() }
   function copyText(value, label) { pathActions.copyText(value, label) }
+  // The skills-CLI name of a record: its display name, else its folder.
+  function manageName(record) {
+    if (!record) return ""
+    var name = String(record.name || "")
+    if (/^[A-Za-z0-9._-]{1,100}$/.test(name)) return name
+    var parts = String(record.path || "").split("/")
+    var folder = parts.length >= 2 ? parts[parts.length - 2] : ""
+    return /^[A-Za-z0-9._-]{1,100}$/.test(folder) ? folder : ""
+  }
+
+  function canManage(record) {
+    return !!record && record.kind === "skill" && record.installer === "skills"
+      && record.owner !== "inactive" && manageName(record) !== ""
+  }
+
+  function manageSkill(action) {
+    var record = root.selectedRecord
+    if (!canManage(record) || (action !== "update" && action !== "remove")) return
+    var args = ["skills", action, manageName(record)]
+    if (record.lockScope === "global") args.push("--global")
+    pathActions.manageInTerminal(args, (action === "update" ? "Update " : "Remove ") + manageName(record))
+  }
+
   function openInTerminal() {
     var record = root.selectedRecord
     var owner = record && record.owner ? record.owner : root.effectiveEvidenceMode

@@ -17,6 +17,11 @@ Item {
     return slash >= 0 ? cli.slice(0, slash + 1) + "skills-mcp-visualizer-tui" : "skills-mcp-visualizer-tui"
   }
   property var pendingTerminalArgs: []
+  // A `manage` run in a terminal: the window stays open until the person
+  // closes it, so the panel waits (with a spinner) and rescans afterwards.
+  property bool manageRunning: false
+  property string manageLabel: ""
+  signal manageFinished()
   property string status: ""
   property bool statusError: false
   property string pendingPath: ""
@@ -30,7 +35,7 @@ Item {
     id: spinnerTimer
     interval: 80
     repeat: true
-    running: root.running
+    running: root.running || root.manageRunning
     onTriggered: root.spinnerIndex = (root.spinnerIndex + 1)
       % root.spinnerFrames.length
   }
@@ -93,6 +98,49 @@ Item {
       root.running = false
       root.showSuccess("Opened in a terminal")
     }
+  }
+
+  // Shows the dry-run plan, asks before running it, then executes and prints
+  // the rescan diff. "$@" carries argv; nothing from the snapshot is parsed
+  // by the shell.
+  readonly property string manageScript: [
+    'cli=$1; shift',
+    'printf "\\033]0;Skills & MCP · manage\\007"',
+    '"$cli" manage "$@" || { printf "\\nPress Enter to close. "; read -r _; exit 1; }',
+    'printf "\\nRun it now? [y/N] "; read -r answer',
+    'case $answer in [yY]*) "$cli" manage "$@" --yes; status=$?;; *) echo "Nothing was run."; status=0;; esac',
+    'printf "\\nPress Enter to close. "; read -r _',
+    'exit $status'
+  ].join("\n")
+
+  Process {
+    id: manageProcess
+    command: []
+    onExited: function(exitCode) {
+      root.manageRunning = false
+      if (exitCode === 0) root.showSuccess(root.manageLabel + " finished · rescanning")
+      else root.showError(root.manageLabel + " did not complete (exit " + exitCode + "). The terminal showed why.")
+      root.manageFinished()
+    }
+  }
+
+  // `args` after `manage`, e.g. ["skills", "update", "pdf-tools", "--global"].
+  // Callers pass only validated names and fixed flags.
+  function manageInTerminal(args, label) {
+    if (root.manageRunning) return
+    var safe = (args || []).every(function(arg) { return /^[A-Za-z0-9._-]{1,100}$/.test(String(arg)) })
+    if (!safe || args.length === 0) {
+      root.showError("This item has a name the manage command cannot take safely")
+      return
+    }
+    root.clearStatus()
+    root.manageLabel = String(label || "Manage")
+    root.manageRunning = true
+    root.spinnerIndex = 0
+    root.status = root.manageLabel + " · waiting for the terminal…"
+    manageProcess.command = ["uwsm-app", "--", "xdg-terminal-exec", "sh", "-c", root.manageScript,
+      "smv-manage", root.cliExecutable].concat(args)
+    manageProcess.running = true
   }
 
   // Open the terminal UI focused on the selected record.

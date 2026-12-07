@@ -393,6 +393,7 @@ QtObject {
       recovery: String(record.recovery || ""),
       lockSource: record.lockfileProvenance
         ? String(record.lockfileProvenance.sourceURL || record.lockfileProvenance.source || "") : "",
+      lockScope: record.lockfileProvenance ? String(record.lockfileProvenance.lockScope || "") : "",
       clients: clients || (client ? [client] : []),
       canonicalPath: String(record.canonicalPath || ""),
       isSymlink: record.isSymlink === true,

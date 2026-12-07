@@ -305,6 +305,56 @@ Item {
           value: detail.record ? detail.modelRoot.shortPath(detail.record.configPath) : ""
           wrap: false
         }
+
+        // Skills the skills CLI installed can be updated or removed through
+        // it. The terminal shows the exact command and asks before running.
+        Item {
+          width: parent.width
+          visible: detail.modelRoot.canManage(detail.record)
+          height: visible ? manageRow.implicitHeight + Style.space(4) : 0
+
+          Text {
+            width: Style.space(96)
+            anchors.verticalCenter: manageRow.verticalCenter
+            textFormat: Text.PlainText
+            text: "Manage"
+            color: detail.foreground
+            opacity: 0.5
+            font.family: detail.fontFamily
+            font.pixelSize: Style.font.caption
+          }
+
+          Row {
+            id: manageRow
+            x: Style.space(106)
+            y: Style.space(2)
+            spacing: Style.space(8)
+
+            Button {
+              text: detail.modelRoot.manageRunning ? detail.modelRoot.actionSpinner + " Waiting…" : "Update"
+              tooltipText: "Opens a terminal with `skills-mcp-visualizer manage skills update`; it shows the command and asks before running"
+              bordered: true
+              foreground: detail.foreground
+              fontFamily: detail.fontFamily
+              fontSize: Style.font.caption
+              enabled: !detail.modelRoot.manageRunning
+              Accessible.name: "Update with the skills CLI"
+              onClicked: detail.modelRoot.manageSkill("update")
+            }
+
+            Button {
+              text: "Remove…"
+              tooltipText: "Opens a terminal with `skills-mcp-visualizer manage skills remove`; it shows the command and asks before running"
+              bordered: true
+              foreground: detail.foreground
+              fontFamily: detail.fontFamily
+              fontSize: Style.font.caption
+              visible: !detail.modelRoot.manageRunning
+              Accessible.name: "Remove with the skills CLI"
+              onClicked: detail.modelRoot.manageSkill("remove")
+            }
+          }
+        }
       }
 
       // MCP connection evidence.

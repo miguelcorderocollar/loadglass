@@ -14,6 +14,6 @@ case " $* " in
     *" --input "* | *" --help "* | *" -h "* | *" --version "* | " schema "*) exec "$cli" "$@" ;;
 esac
 case ${1:-} in
-    scan | ls | show | doctor | query | diff) exec "$cli" "$@" --home "$dir/home" --workspace "$dir/acme-web" ;;
+    scan | ls | show | doctor | query | diff | manage) exec "$cli" "$@" --home "$dir/home" --workspace "$dir/acme-web" ;;
     *) exec "$cli" "$@" ;;
 esac
