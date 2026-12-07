@@ -21,7 +21,11 @@ Item {
   readonly property bool current: active && resolvedKey !== "" && resolvedKey === requestKey
   property int loadedCount: 0
   property bool running: false
+  // The CLI's own error line, or a catalog key (with detail) for the
+  // plugin's own messages; Panel.qml renders whichever is set.
   property string error: ""
+  property string errorKey: ""
+  property string errorDetail: ""
   property string resolvedKey: ""
   property int spinnerIndex: 0
   readonly property var spinnerFrames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
@@ -45,6 +49,7 @@ Item {
       root.rowsById = ({})
       root.loadedCount = 0
       root.error = ""
+      root.errorKey = ""
       root.resolvedKey = ""
       return
     }
@@ -55,6 +60,7 @@ Item {
       return
     }
     root.error = ""
+    root.errorKey = ""
     root.running = true
     process.key = root.requestKey
     process.payload = JSON.stringify(root.snapshot)
@@ -95,7 +101,11 @@ Item {
       root.running = false
       if (exitCode !== 0) {
         var message = String(errors.text || "").trim().split("\n").pop()
-        root.error = message !== "" ? message : "Could not resolve the effective view (CLI exited " + exitCode + ")"
+        root.error = message.slice(0, 300)
+        if (message === "") {
+          root.errorKey = "effective.errorExit"
+          root.errorDetail = String(exitCode)
+        }
         root.rowsById = ({})
         root.loadedCount = 0
       } else {
@@ -111,7 +121,7 @@ Item {
           root.loadedCount = loaded
           root.resolvedKey = process.key
         } catch (parseError) {
-          root.error = "The CLI returned an unreadable effective view; update skills-mcp-visualizer"
+          root.errorKey = "effective.errorParse"
           root.rowsById = ({})
           root.loadedCount = 0
         }

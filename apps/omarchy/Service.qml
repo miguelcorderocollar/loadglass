@@ -1,6 +1,8 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.Commons
+import qs.Commons as Commons
 import "Settings.js" as SettingsLib
 
 // Shared scanner/cache owner. The shell keeps this service independent from
@@ -18,10 +20,40 @@ Item {
   property bool scanning: false
   property bool queuedRefresh: false
   property bool cancelingScan: false
-  property string lastError: ""
+  // Progress and errors are kept as parts and rendered through the plugin's
+  // catalogs, so the text follows a language switch mid-scan. CLI detail
+  // (stderr, paths, status words) is shown as the CLI wrote it.
+  property string errorKey: ""
+  property string errorDetail: ""
+  readonly property string lastError: errorKey === "" ? ""
+    : errorKey === "cli" ? errorDetail
+    : errorKey === "scan.errorExit" ? strings.t(errorKey).arg(errorDetail)
+    : strings.t(errorKey)
   property string progressPhase: "idle"
-  property string progressMessage: ""
+  property string progressStep: ""
+  property string progressCount: ""
+  property string progressPath: ""
+  property string progressStatus: ""
+  readonly property string progressMessage: {
+    if (progressStep === "") return ""
+    var text
+    if (progressStep === "start") text = strings.t("scan.starting")
+    else if (progressStep === "discover")
+      text = progressCount !== "" ? strings.t("scan.findingDetail").arg(progressCount) : strings.t("scan.finding")
+    else if (progressStep === "scan")
+      text = progressCount !== "" ? strings.t("scan.readingCount").arg(progressCount) : strings.t("scan.reading")
+    else if (progressStep === "complete") text = strings.t("scan.building")
+    else text = progressPhase
+    if (progressPath !== "") text += " · " + progressPath
+    if (progressStatus !== "") text += " (" + progressStatus + ")"
+    return text
+  }
   property string stderrText: ""
+
+  Commons.Translations {
+    id: strings
+    directory: Qt.resolvedUrl("i18n")
+  }
   property int spinnerIndex: 0
 
   // Injected settings win; otherwise the plugin's bar entry in shell.json,
@@ -147,10 +179,14 @@ Item {
       queuedRefresh = true
       return
     }
-    lastError = ""
+    errorKey = ""
+    errorDetail = ""
     stderrText = ""
     progressPhase = "discover"
-    progressMessage = "Starting inventory scan"
+    progressStep = "start"
+    progressCount = ""
+    progressPath = ""
+    progressStatus = ""
     scanning = true
     spinnerTimer.start()
     scanProcess.command = [root.cliExecutable, "scan", "--include-system", "--timeout", root.timeoutSec + "s",
@@ -176,17 +212,22 @@ Item {
     var message = String(value.message || "")
     var home = String(Quickshell.env("HOME") || "")
     var shortPath = home !== "" && path.indexOf(home) === 0 ? "~" + path.slice(home.length) : path
+    // The CLI's message is a step count such as "3/19"; anything else is
+    // shown as written.
+    progressCount = message.slice(0, 80)
+    progressPath = ""
+    progressStatus = ""
     if (progressPhase === "discover") {
-      progressMessage = "Finding sources" + (message !== "" ? " · " + message : "")
+      progressStep = "discover"
     } else if (progressPhase === "scan") {
-      var problem = status !== "" && status !== "present" && status !== "missing" ? " (" + status + ")" : ""
-      progressMessage = "Reading sources" + (message !== "" ? " " + message : "")
-        + (shortPath !== "" ? " · " + shortPath : "") + problem
+      progressStep = "scan"
+      progressPath = shortPath
+      progressStatus = status !== "" && status !== "present" && status !== "missing" ? status : ""
     } else if (progressPhase === "complete") {
-      progressMessage = "Building inventory…"
+      progressStep = "complete"
     } else {
-      progressMessage = progressPhase + (status !== "" ? ": " + status : "")
-        + (message !== "" ? " (" + message + ")" : "")
+      progressStep = "other"
+      progressStatus = [status, message].filter(function(part) { return part !== "" }).join(", ")
     }
   }
 
@@ -194,6 +235,7 @@ Item {
     if (cancelingScan) {
       cancelingScan = false
       scanning = false
+      progressStep = ""
       spinnerTimer.stop()
       return
     }
@@ -209,15 +251,22 @@ Item {
         lastCompleteSnapshot = parsed
         root.processCompletedSnapshot(parsed)
       }
-      if (exitCode === 3) lastError = "Partial scan; showing the last complete inventory"
+      if (exitCode === 3) errorKey = "scan.errorPartial"
     } else if (exitCode === 4) {
-      lastError = "Scan timed out; last complete inventory retained"
+      errorKey = "scan.errorTimeout"
     } else {
       var detail = stderrText.trim()
-      lastError = detail !== "" ? detail.split("\n").slice(-1)[0]
-        : "CLI scan failed (exit " + exitCode + ")"
+      if (detail !== "") {
+        // The CLI's own words, one line, bounded.
+        errorDetail = detail.split("\n").slice(-1)[0].slice(0, 300)
+        errorKey = "cli"
+      } else {
+        errorDetail = String(exitCode)
+        errorKey = "scan.errorExit"
+      }
     }
     scanning = false
+    progressStep = ""
     spinnerTimer.stop()
     if (queuedRefresh) {
       queuedRefresh = false
@@ -285,7 +334,7 @@ Item {
   }
 
   function safeNotificationText(value) {
-    return String(value || "Unnamed").replace(/[<>]/g, "")
+    return String(value || strings.t("record.unnamed")).replace(/[<>]/g, "")
       .replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120)
   }
 
@@ -297,27 +346,100 @@ Item {
     for (var i = 0; i < itemIds.length; i++) wanted[itemIds[i]] = true
     for (var s = 0; s < skills.length; s++) {
       var skillId = "skill:" + String(skills[s].id || "")
-      if (wanted[skillId]) names.push(safeNotificationText(skills[s].name || "Unnamed skill"))
+      if (wanted[skillId]) names.push(safeNotificationText(skills[s].name))
     }
     for (var m = 0; m < mcps.length; m++) {
       var mcpId = "mcp:" + String(mcps[m].id || "")
-      if (wanted[mcpId]) names.push(safeNotificationText(mcps[m].name || "Unnamed MCP server"))
+      if (wanted[mcpId]) names.push(safeNotificationText(mcps[m].name))
     }
     var parts = []
-    if (itemIds.length > 0) parts.push(itemIds.length + " new skill/MCP item" + (itemIds.length === 1 ? "" : "s"))
-    if (diagnosticIds.length > 0) parts.push(diagnosticIds.length + " new diagnostic" + (diagnosticIds.length === 1 ? "" : "s"))
+    if (itemIds.length > 0)
+      parts.push(strings.tn("notify.newItems", itemIds.length).arg(Commons.I18n.formatNumber(itemIds.length)))
+    if (diagnosticIds.length > 0)
+      parts.push(strings.tn("notify.newIssues", diagnosticIds.length).arg(Commons.I18n.formatNumber(diagnosticIds.length)))
     if (names.length > 0) {
       var preview = names.slice(0, 3)
-      parts.push(preview.join(", ") + (names.length > preview.length ? " and more" : ""))
+      parts.push(names.length > preview.length
+        ? strings.t("notify.namesAndMore").arg(preview.join(", "))
+        : preview.join(", "))
     }
     var body = parts.join(" · ")
     var search = names.length > 0 ? names[0] : "diagnostic"
     var args = [root.omarchyPath + "/bin/omarchy-notification-send",
       "--app-name", "skills-mcp-visualizer", "--glyph", "✦",
-      "New Skills & MCP inventory", body, "--exec", "omarchy-shell", "shell",
+      strings.t("notify.title"), body, "--exec", "omarchy-shell", "shell",
       "summon", "miguelcorderocollar.skills-mcp-visualizer", JSON.stringify({ search: search })]
     Quickshell.execDetached(args)
   }
 
   onActiveChanged: if (!active) cancel()
+
+  // ---- IPC: `omarchy-shell miguelcorderocollar.skills-mcp-visualizer <method> [arg]`.
+  // It lives here because the service is loaded once and kept loaded; the
+  // panel exists per bar and on demand. Every method goes through the shell's
+  // own summon/hide/toggle, so it reaches the one shell-owned panel window
+  // (never a second instance). Output is for scripts, so it stays English.
+  readonly property string pluginId: "miguelcorderocollar.skills-mcp-visualizer"
+  readonly property var ipcKinds: ["skill", "mcp", "plugin", "marketplace", "diagnostic"]
+  readonly property var ipcOwners: ["mine", "plugin", "harness", "distro", "unknown", "inactive", "all"]
+
+  function shellCall(method, payload) {
+    if (!root.shell || typeof root.shell[method] !== "function")
+      return "error: the shell has not handed this plugin its API yet; try again"
+    var ok = payload === undefined ? root.shell[method](root.pluginId)
+      : root.shell[method](root.pluginId, JSON.stringify(payload))
+    return ok ? "ok" : "error: the shell refused " + method + " (is the plugin enabled?)"
+  }
+
+  // "kind [owner [client]]": validated like the summon payload in Panel.qml.
+  // "-" keeps the current owner or client; "all" as the client clears it.
+  function parseView(view) {
+    var parts = String(view || "").trim().split(/[\s\/:,]+/).filter(function(part) { return part !== "" })
+    if (parts.length === 0 || parts.length > 3)
+      return { error: "error: expected \"kind [owner [client]]\", e.g. \"mcp all claude\"" }
+    var payload = {}
+    var kind = parts[0].toLowerCase()
+    if (root.ipcKinds.indexOf(kind) < 0)
+      return { error: "error: unknown kind \"" + kind.slice(0, 40) + "\"; use " + root.ipcKinds.join(", ") }
+    payload.kind = kind
+    if (parts.length > 1 && parts[1] !== "-") {
+      var owner = parts[1].toLowerCase()
+      if (root.ipcOwners.indexOf(owner) < 0)
+        return { error: "error: unknown owner \"" + owner.slice(0, 40) + "\"; use " + root.ipcOwners.join(", ") + ", or -" }
+      payload.owner = owner
+    }
+    if (parts.length > 2 && parts[2] !== "-") {
+      var client = parts[2].toLowerCase()
+      if (client === "all") client = ""
+      else if (!/^[a-z0-9-]{1,40}$/.test(client))
+        return { error: "error: a client id is lowercase letters, digits, and dashes (e.g. claude, codex), all, or -" }
+      payload.client = client
+    }
+    return { payload: payload }
+  }
+
+  ShellIpc {
+    // Only the shell's own service answers. A panel loaded outside the shell
+    // builds a fallback Service with no shell API; it must not take the
+    // target (the first handler for a target is the one that answers).
+    target: root.shell ? root.pluginId : ""
+
+    function toggle(): string { return root.shellCall("toggle", {}) }
+    function open(): string { return root.shellCall("summon", {}) }
+    function close(): string { return root.shellCall("hide") }
+    function rescan(): string {
+      if (!root.active) return "error: the scanner is not active"
+      root.refresh()
+      return "ok: scanning"
+    }
+    function search(text: string): string {
+      var query = String(text || "").replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 200)
+      return root.shellCall("summon", { search: query })
+    }
+    function show(view: string): string {
+      var parsed = root.parseView(view)
+      return parsed.error ? parsed.error : root.shellCall("summon", parsed.payload)
+    }
+    function settings(): string { return root.shellCall("summon", { settings: true }) }
+  }
 }

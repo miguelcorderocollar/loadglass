@@ -9,6 +9,9 @@ Item {
   visible: false
 
   property var selectedRecord: null
+  // The panel's Translations. Toasts are written when the action happens.
+  property var strings: null
+  function tr(key) { return root.strings ? root.strings.t(key) : key }
   // CLI path from the service; the terminal UI is looked up next to it.
   property string cliExecutable: "skills-mcp-visualizer"
   readonly property string tuiExecutable: {
@@ -52,7 +55,7 @@ Item {
     command: []
     onExited: function(exitCode) {
       if (exitCode !== 0) {
-        root.finishOpen("Source path was not found. Refresh the inventory and try again.")
+        root.finishOpen(root.tr("action.pathMissing"))
         return
       }
       pathDirectoryProcess.command = ["test", "-d", root.pendingPath]
@@ -78,7 +81,7 @@ Item {
     onExited: function(exitCode) {
       root.finishOpen(exitCode === 0
         ? ""
-        : "Could not open the source folder. Check that a file manager is available.")
+        : root.tr("action.openFailed"))
     }
   }
 
@@ -90,26 +93,28 @@ Item {
     onExited: function(exitCode) {
       if (exitCode !== 0) {
         root.running = false
-        root.showError("Terminal UI not found. Install it with install.sh, or put skills-mcp-visualizer-tui on PATH.")
+        root.showError(root.tr("action.tuiMissing"))
         return
       }
       // Detached: the terminal outlives this action, so do not wait on it.
       Util.execArgv(["uwsm-app", "--", "xdg-terminal-exec"].concat(root.pendingTerminalArgs))
       root.running = false
-      root.showSuccess("Opened in a terminal")
+      root.showSuccess(root.tr("action.openedTerminal"))
     }
   }
 
   // Shows the dry-run plan, asks before running it, then executes and prints
   // the rescan diff. "$@" carries argv; nothing from the snapshot is parsed
   // by the shell.
+  // The prompts arrive translated as $2..$4 and are printed with %s, never
+  // as a format; the answer stays y/N in every language.
   readonly property string manageScript: [
-    'cli=$1; shift',
+    'cli=$1; ask=$2; done_=$3; none=$4; shift 4',
     'printf "\\033]0;Skills & MCP · manage\\007"',
-    '"$cli" manage "$@" || { printf "\\nPress Enter to close. "; read -r _; exit 1; }',
-    'printf "\\nRun it now? [y/N] "; read -r answer',
-    'case $answer in [yY]*) "$cli" manage "$@" --yes; status=$?;; *) echo "Nothing was run."; status=0;; esac',
-    'printf "\\nPress Enter to close. "; read -r _',
+    '"$cli" manage "$@" || { printf "\\n%s " "$done_"; read -r _; exit 1; }',
+    'printf "\\n%s [y/N] " "$ask"; read -r answer',
+    'case $answer in [yY]*) "$cli" manage "$@" --yes; status=$?;; *) printf "%s\\n" "$none"; status=0;; esac',
+    'printf "\\n%s " "$done_"; read -r _',
     'exit $status'
   ].join("\n")
 
@@ -118,8 +123,8 @@ Item {
     command: []
     onExited: function(exitCode) {
       root.manageRunning = false
-      if (exitCode === 0) root.showSuccess(root.manageLabel + " finished · rescanning")
-      else root.showError(root.manageLabel + " did not complete (exit " + exitCode + "). The terminal showed why.")
+      if (exitCode === 0) root.showSuccess(root.tr("action.manageDone").arg(root.manageLabel))
+      else root.showError(root.tr("action.manageFailed").arg(exitCode).arg(root.manageLabel))
       root.manageFinished()
     }
   }
@@ -137,16 +142,17 @@ Item {
       return /^[^\u0000-\u001f\u007f]{1,1000}$/.test(value)
     })
     if (!safe || args.length === 0) {
-      root.showError("This command has an argument the manage command cannot take safely")
+      root.showError(root.tr("action.unsafeArgs"))
       return
     }
     root.clearStatus()
-    root.manageLabel = String(label || "Manage")
+    root.manageLabel = String(label || root.tr("manage.title"))
     root.manageRunning = true
     root.spinnerIndex = 0
-    root.status = root.manageLabel + " · waiting for the terminal…"
+    root.status = root.tr("action.manageWaiting").arg(root.manageLabel)
     manageProcess.command = ["uwsm-app", "--", "xdg-terminal-exec", "sh", "-c", root.manageScript,
-      "smv-manage", root.cliExecutable].concat(args)
+      "smv-manage", root.cliExecutable, root.tr("terminal.runNow"), root.tr("terminal.pressEnter"),
+      root.tr("terminal.nothingRun")].concat(args)
     manageProcess.running = true
   }
 
@@ -202,24 +208,24 @@ Item {
   function copySelectedPath() {
     var path = root.selectedPath()
     if (path === "") {
-      root.showError("Selected record has no source path")
+      root.showError(root.tr("action.noPath"))
       return
     }
     root.clearStatus()
     Util.execArgv(["wl-copy", "--trim-newline", path])
-    root.showSuccess("Copied source path")
+    root.showSuccess(root.tr("action.copiedPath"))
   }
 
   // Copy any plugin-owned text (a config path or the disable instruction).
   function copyText(value, label) {
     var text = String(value || "")
     if (text === "") {
-      root.showError("Nothing to copy")
+      root.showError(root.tr("action.nothingToCopy"))
       return
     }
     root.clearStatus()
     Util.execArgv(["wl-copy", "--trim-newline", text])
-    root.showSuccess("Copied " + String(label || "text"))
+    root.showSuccess(String(label || root.tr("action.copied")))
   }
 
   function openPath(path) {
@@ -232,7 +238,7 @@ Item {
   function openSelectedPath() {
     var path = root.selectedPath()
     if (path === "") {
-      root.showError("Selected record has no source path")
+      root.showError(root.tr("action.noPath"))
       return
     }
     if (root.running) return
@@ -246,7 +252,7 @@ Item {
 
   function finishOpen(message) {
     root.running = false
-    if (String(message || "") === "") root.showSuccess("Opened source folder")
+    if (String(message || "") === "") root.showSuccess(root.tr("action.openedFolder"))
     else root.showError(message)
   }
 }

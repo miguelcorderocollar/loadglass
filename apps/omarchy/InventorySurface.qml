@@ -26,6 +26,32 @@ Item {
     header.setSearch(value)
   }
 
+  // The footer's keys, most useful first, only those that apply now.
+  readonly property var hintItems: {
+    var m = surface.modelRoot
+    var s = m.strings
+    var record = m.selectedRecord
+    var hasPath = !!record && String(record.path || "") !== ""
+    var filtered = String(m.searchText || "") !== "" || m.clientFilter !== "" || m.scopeFilter !== ""
+    var items = []
+    if (hasPath) items.push({ keys: "↵", label: s.t("hint.open") })
+    items.push({ keys: "↑↓", label: s.t("hint.move") })
+    items.push({ keys: "/", label: s.t("hint.search") })
+    items.push({ keys: "←→", label: s.t("hint.kind") })
+    if (["skill", "mcp", "plugin"].indexOf(m.effectiveKindFilter) >= 0) items.push({ keys: "o", label: s.t("hint.owner") })
+    if (hasPath) {
+      items.push({ keys: "y", label: s.t("hint.copy") })
+      items.push({ keys: "t", label: s.t("hint.terminal") })
+    }
+    if (m.pluginOf(record)) items.push({ keys: "p", label: s.t("hint.plugin") })
+    items.push({ keys: "a", label: s.t("hint.add") })
+    items.push({ keys: "r", label: s.t("hint.rescan") })
+    items.push({ keys: ",", label: s.t("hint.settings") })
+    if (filtered) items.push({ keys: "esc", label: s.t("hint.clear") })
+    else if (m.presentation !== "app") items.push({ keys: "esc", label: s.t("hint.close") })
+    return items
+  }
+
   PanelKeyCatcher {
     id: keyCatcher
     anchors.fill: parent
@@ -35,7 +61,8 @@ Item {
       if (dy !== 0) modelRoot.moveSelection(dy)
       else if (dx !== 0) modelRoot.cycleKind(dx)
     }
-    onActivateRequested: modelRoot.refresh()
+    // Enter (and Space) act on the selected row: open its file, like e.
+    onActivateRequested: modelRoot.activateSelected()
     onCloseRequested: modelRoot.dismiss()
     onTabRequested: function(direction) { modelRoot.cycleKind(direction) }
     onDeleteRequested: modelRoot.clearFilters()
@@ -144,6 +171,7 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: Math.max(statusText.implicitHeight, hints.implicitHeight)
+        clip: true
 
         Row {
           id: statusRow
@@ -169,28 +197,71 @@ Item {
             font.family: surface.fontFamily
             font.pixelSize: Style.font.caption
             elide: Text.ElideRight
-            width: Math.min(implicitWidth, footer.width * 0.45)
+            width: Math.min(implicitWidth, footer.width * 0.5)
           }
         }
 
-        Text {
+        // Keycap legend: only the keys that apply right now, most useful
+        // first. When the footer is narrow the tail is dropped (with an
+        // ellipsis) rather than squeezing every pill.
+        Row {
           id: hints
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
-          width: Math.min(implicitWidth, footer.width - statusRow.width - Style.space(16))
-          horizontalAlignment: Text.AlignRight
-          elide: Text.ElideLeft
-          textFormat: Text.PlainText
-          text: "↑↓ move   ←→ kind   o owner   / search   "
-            + (surface.modelRoot.selectedRecord && surface.modelRoot.selectedRecord.path !== ""
-              ? "y copy   e open   t terminal   " : "")
-            + (surface.modelRoot.pluginOf(surface.modelRoot.selectedRecord) ? "p plugin   " : "")
-            + "a add   r rescan   , settings   "
-            + (surface.modelRoot.presentation === "app" ? "esc clear" : "esc close")
-          color: surface.foreground
-          opacity: 0.45
-          font.family: surface.fontFamily
-          font.pixelSize: Style.font.caption
+          spacing: Style.space(12)
+
+          property var widths: []
+          property int widthsRevision: 0
+          readonly property real available: footer.width - statusRow.width - Style.space(24)
+          readonly property int fitCount: {
+            hints.widthsRevision
+            var used = 0
+            var count = 0
+            var list = surface.hintItems
+            var more = moreHints.implicitWidth + hints.spacing
+            for (var i = 0; i < list.length; i++) {
+              var add = (hints.widths[i] || 0) + (count > 0 ? hints.spacing : 0)
+              // Keep room for the ellipsis unless this is the last pill.
+              var reserve = i < list.length - 1 ? more : 0
+              if (used + add + reserve > hints.available) break
+              used += add
+              count++
+            }
+            return count
+          }
+
+          Repeater {
+            model: surface.hintItems
+            delegate: KeyCap {
+              required property var modelData
+              required property int index
+              keys: modelData.keys
+              label: modelData.label
+              foreground: surface.foreground
+              fontFamily: surface.fontFamily
+              visible: index < hints.fitCount
+              function report() {
+                var next = hints.widths.slice()
+                next[index] = implicitWidth
+                hints.widths = next
+                hints.widthsRevision++
+              }
+              onImplicitWidthChanged: report()
+              Component.onCompleted: report()
+            }
+          }
+
+          Text {
+            id: moreHints
+            visible: hints.fitCount < surface.hintItems.length && hints.fitCount > 0
+            anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText
+            text: "…"
+            color: surface.foreground
+            opacity: 0.45
+            font.family: surface.fontFamily
+            font.pixelSize: Style.font.caption
+          }
         }
       }
     }

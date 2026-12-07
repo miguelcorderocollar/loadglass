@@ -17,6 +17,7 @@ Item {
   required property string fontFamily
   property Item keyCatcher: null
 
+  readonly property var strings: modelRoot.strings
   readonly property bool open: modelRoot.settingsSheetOpen
   property string status: ""
 
@@ -34,10 +35,20 @@ Item {
     if (sheet.keyCatcher) sheet.keyCatcher.forceActiveFocus()
   }
 
-  function save(changes, label) {
-    sheet.status = modelRoot.saveSettings(changes)
-      ? "Saved: " + label
-      : "Could not save here. Use: omarchy bar set " + modelRoot.moduleName + " <key> <value>"
+  // Status keeps parts, so it follows a language switch: the row's title
+  // and the picked option are looked up again by key.
+  property bool statusFailed: false
+  property string statusTitleKey: ""
+  property string statusValueKey: ""
+  readonly property string statusText: sheet.status === "" ? ""
+    : sheet.statusFailed ? sheet.strings.t("settings.saveFailed").arg("omarchy bar set " + modelRoot.moduleName + " <key> <value>")
+    : sheet.strings.t("settings.saved").arg(sheet.strings.t(sheet.statusTitleKey)).arg(sheet.strings.t(sheet.statusValueKey))
+
+  function save(changes, titleKey, valueKey) {
+    sheet.statusFailed = !modelRoot.saveSettings(changes)
+    sheet.statusTitleKey = titleKey
+    sheet.statusValueKey = valueKey
+    sheet.status = "saved"
   }
 
   Keys.onEscapePressed: sheet.close()
@@ -47,10 +58,10 @@ Item {
     id: row
     property string title: ""
     property string hint: ""
-    property var options: []      // [{ value, label }]
+    property var options: []      // [{ value, label, key }]
     property var current: undefined
     property bool toggle: false
-    signal picked(var value, string label)
+    signal picked(var value, string key)
 
     width: parent ? parent.width : 0
     spacing: Style.space(6)
@@ -80,7 +91,7 @@ Item {
           implicitHeight: Style.space(28)
           activeFocusOnTab: true
 
-          function pick() { row.picked(chip.modelData.value, chip.modelData.label) }
+          function pick() { row.picked(chip.modelData.value, String(chip.modelData.key || "")) }
 
           Keys.onReturnPressed: chip.pick()
           Keys.onEnterPressed: chip.pick()
@@ -177,7 +188,7 @@ Item {
       Text {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
-        text: "Settings"
+        text: sheet.strings.t("settings.title")
         color: sheet.foreground
         font.family: sheet.fontFamily
         font.pixelSize: Style.font.body
@@ -193,7 +204,7 @@ Item {
         foreground: sheet.foreground
         fontFamily: sheet.fontFamily
         fontSize: Style.font.caption
-        tooltipText: "Close (Esc)"
+        tooltipText: sheet.strings.t("sheet.close") + " (Esc)"
         activeFocusOnTab: true
         onClicked: sheet.close()
         Keys.onEscapePressed: sheet.close()
@@ -219,99 +230,99 @@ Item {
         spacing: Style.space(16)
 
         ChoiceRow {
-          title: "Open as"
-          hint: sheet.modelRoot.presentation === "app"
-            ? "A normal window: it tiles, and your window rules and close-window key apply."
-            : sheet.modelRoot.presentation === "window"
-              ? "A floating window, centered on the screen."
-              : "A panel that drops from the bar icon."
+          title: sheet.strings.t("settings.openAs")
+          hint: sheet.modelRoot.presentation === "app" ? sheet.strings.t("settings.openAsAppHint")
+            : sheet.modelRoot.presentation === "window" ? sheet.strings.t("settings.openAsWindowHint")
+            : sheet.strings.t("settings.openAsPopupHint")
           options: [
-            { value: "app", label: "App window" },
-            { value: "window", label: "Floating window" },
-            { value: "popup", label: "Bar popup" }
+            { value: "app", key: "settings.app", label: sheet.strings.t("settings.app") },
+            { value: "window", key: "settings.window", label: sheet.strings.t("settings.window") },
+            { value: "popup", key: "settings.popup", label: sheet.strings.t("settings.popup") }
           ]
           current: sheet.modelRoot.presentation
-          onPicked: function(value, label) { sheet.save({ presentation: value }, "open as " + label) }
+          onPicked: function(value, key) { sheet.save({ presentation: value }, "settings.openAs", key) }
         }
 
         ChoiceRow {
-          title: "App launcher"
+          title: sheet.strings.t("settings.launcher")
           hint: sheet.modelRoot.launcherStatus !== ""
             ? "! " + sheet.modelRoot.launcherStatus
-            : "Adds \"Skills & MCP\" to the app launcher (a .desktop file in ~/.local/share/applications that this plugin owns and removes when you turn this off)."
+            : sheet.strings.t("settings.launcherHint")
           toggle: true
-          options: [{ value: true, label: "Show in app launcher" }]
+          options: [{ value: true, label: sheet.strings.t("settings.launcherShow") }]
           current: sheet.modelRoot.launcherEntry
-          onPicked: function(value, label) {
+          onPicked: function() {
             var next = !sheet.modelRoot.launcherEntry
-            sheet.save({ launcherEntry: next }, next ? "shown in app launcher" : "removed from app launcher")
+            sheet.save({ launcherEntry: next }, "settings.launcher", next ? "settings.on" : "settings.off")
           }
         }
 
         ChoiceRow {
-          title: "Opens on"
-          options: sheet.modelRoot.kindTabs.map(function(tab) { return { value: tab.id, label: tab.label } })
+          title: sheet.strings.t("settings.opensOn")
+          options: sheet.modelRoot.kindTabs.map(function(tab) {
+            return { value: tab.id, key: "kind.tab." + tab.id, label: tab.label }
+          })
           current: sheet.modelRoot.defaultKindFilter
-          onPicked: function(value, label) { sheet.save({ defaultKind: value }, "opens on " + label) }
+          onPicked: function(value, key) { sheet.save({ defaultKind: value }, "settings.opensOn", key) }
         }
 
         ChoiceRow {
-          title: "Showing"
+          title: sheet.strings.t("settings.showing")
           options: sheet.modelRoot.ownerTabs
             .filter(function(tab) { return tab.id !== "unknown" && tab.id !== "inactive" })
-            .map(function(tab) { return { value: tab.id, label: tab.label } })
+            .map(function(tab) { return { value: tab.id, key: "owner.tab." + tab.id, label: tab.label } })
           current: sheet.modelRoot.defaultEvidenceMode
-          onPicked: function(value, label) { sheet.save({ defaultEvidence: value }, "showing " + label) }
+          onPicked: function(value, key) { sheet.save({ defaultEvidence: value }, "settings.showing", key) }
         }
 
         ChoiceRow {
-          title: "Background rescan"
-          hint: "Off still scans at startup, when the window opens, and on Rescan."
+          title: sheet.strings.t("settings.rescan")
+          hint: sheet.strings.t("settings.rescanHint")
           options: [
-            { value: 0, label: "Off" },
-            { value: 60, label: "Every minute" },
-            { value: 300, label: "5 minutes" },
-            { value: 900, label: "15 minutes" },
-            { value: 3600, label: "Hourly" }
+            { value: 0, key: "settings.off", label: sheet.strings.t("settings.off") },
+            { value: 60, key: "settings.everyMinute", label: sheet.strings.t("settings.everyMinute") },
+            { value: 300, key: "settings.minutes5", label: sheet.strings.t("settings.minutes5") },
+            { value: 900, key: "settings.minutes15", label: sheet.strings.t("settings.minutes15") },
+            { value: 3600, key: "settings.hourly", label: sheet.strings.t("settings.hourly") }
           ]
           current: sheet.modelRoot.refreshIntervalSec
-          onPicked: function(value, label) { sheet.save({ refreshIntervalSec: value }, "background rescan " + label.toLowerCase()) }
+          onPicked: function(value, key) { sheet.save({ refreshIntervalSec: value }, "settings.rescan", key) }
         }
 
         ChoiceRow {
-          title: "Notify me about"
-          hint: "One notification per scan, only for things that are new since the last one."
+          title: sheet.strings.t("settings.notify")
+          hint: sheet.strings.t("settings.notifyHint")
           toggle: true
-          options: [{ value: true, label: "New skills and MCP servers" }]
+          options: [{ value: true, label: sheet.strings.t("settings.notifyItems") }]
           current: sheet.modelRoot.notifyNewItems
           onPicked: function() {
             var next = !sheet.modelRoot.notifyNewItems
-            sheet.save({ notifyNewItems: next }, next ? "notify about new items" : "no notifications for new items")
+            sheet.save({ notifyNewItems: next }, "settings.notifyItems", next ? "settings.on" : "settings.off")
           }
         }
 
         ChoiceRow {
           title: ""
           toggle: true
-          options: [{ value: true, label: "New issues" }]
+          options: [{ value: true, label: sheet.strings.t("settings.notifyIssues") }]
           current: sheet.modelRoot.notifyDiagnostics
           onPicked: function() {
             var next = !sheet.modelRoot.notifyDiagnostics
-            sheet.save({ notifyDiagnostics: next }, next ? "notify about new issues" : "no notifications for new issues")
+            sheet.save({ notifyDiagnostics: next }, "settings.notifyIssues", next ? "settings.on" : "settings.off")
           }
         }
 
         ChoiceRow {
-          title: "Remember search and filters"
+          title: sheet.strings.t("settings.remember")
           options: [
-            { value: "never", label: "Never" },
-            { value: "1 minute", label: "1 minute" },
-            { value: "5 minutes", label: "5 minutes" },
-            { value: "15 minutes", label: "15 minutes" },
-            { value: "always", label: "Always" }
+            { value: "never", key: "settings.never", label: sheet.strings.t("settings.never") },
+            { value: "1 minute", key: "settings.minutes1", label: sheet.strings.t("settings.minutes1") },
+            { value: "5 minutes", key: "settings.minutes5", label: sheet.strings.t("settings.minutes5") },
+            { value: "15 minutes", key: "settings.minutes15", label: sheet.strings.t("settings.minutes15") },
+            { value: "always", key: "settings.always", label: sheet.strings.t("settings.always") }
           ]
           current: sheet.modelRoot.browseStateRetention
-          onPicked: function(value, label) { sheet.save({ browseStateRetention: value }, "remember for " + label.toLowerCase()) }
+          onPicked: function(value, key) { sheet.save({ browseStateRetention: value }, "settings.remember", key) }
         }
       }
     }
@@ -324,11 +335,11 @@ Item {
       width: parent.width - Style.space(36)
       wrapMode: Text.WordWrap
       textFormat: Text.PlainText
-      text: sheet.status !== "" ? sheet.status
+      text: sheet.status !== "" ? sheet.statusText
         : sheet.modelRoot.canSaveSettings
-          ? "Changes apply at once and are saved to ~/.config/omarchy/shell.json."
-          : "Read-only here: set values with omarchy bar set " + sheet.modelRoot.moduleName + " <key> <value>."
-      color: sheet.status.indexOf("Could not") === 0 ? Commons.Color.urgent : sheet.foreground
+          ? sheet.strings.t("settings.footer").arg("~/.config/omarchy/shell.json")
+          : sheet.strings.t("settings.readOnly").arg("omarchy bar set " + sheet.modelRoot.moduleName + " <key> <value>")
+      color: sheet.status !== "" && sheet.statusFailed ? Commons.Color.urgent : sheet.foreground
       opacity: sheet.status !== "" ? 0.9 : 0.5
       font.family: sheet.fontFamily
       font.pixelSize: Style.font.caption

@@ -135,21 +135,37 @@ Item {
   }
 
   // State word, only when it says something the tab does not: loaded rows
-  // carry no word, and the Inactive tab does not repeat "inactive".
+  // carry no word, and the Inactive tab does not repeat "inactive". Returns
+  // a code; badgeLabel() is what the row shows.
   function badge(record) {
     if (!record) return ""
     if (record.kind === "diagnostic") return record.status
     var effective = inventoryList.modelRoot.effectiveOf(record)
     if (effective.status === "shadowed") return "shadowed"
-    if (effective.status === "inactive") return "not loaded"
+    if (effective.status === "inactive") return "notLoaded"
     if (record.state === "disabled") return "disabled"
     if (record.state === "inactive" && inventoryList.modelRoot.effectiveEvidenceMode !== "inactive") return "inactive"
     return ""
   }
 
+  function badgeLabel(code) {
+    var strings = inventoryList.modelRoot.strings
+    switch (code) {
+    case "": return ""
+    case "shadowed": return strings.t("badge.shadowed")
+    case "notLoaded": return strings.t("badge.notLoaded")
+    case "disabled": return strings.t("badge.disabled")
+    case "inactive": return strings.t("badge.inactive")
+    case "error": return strings.t("badge.error")
+    case "warning": return strings.t("badge.warning")
+    // Other diagnostic severities come from the CLI as written.
+    default: return code
+    }
+  }
+
   // Warnings sit apart from state, with a glyph, in the warning colour.
   function warning(record) {
-    return record && record.hasSecretRisk ? "⚠ secret" : ""
+    return record && record.hasSecretRisk ? "⚠ " + inventoryList.modelRoot.strings.t("badge.secret") : ""
   }
 
   // One notation for copies: ×N locations, ≠ when their content differs.
@@ -157,7 +173,7 @@ Item {
     if (!record) return ""
     var count = Math.max(record.copyCount || 1, record.duplicateLocationCount || 1)
     if (count < 2) return ""
-    return "×" + count + (record.copyCount > 1 && record.drift !== "none" ? " ≠" : "")
+    return "×" + Commons.I18n.formatNumber(count) + (record.copyCount > 1 && record.drift !== "none" ? " ≠" : "")
   }
 
   ListView {
@@ -312,7 +328,7 @@ Item {
           visible: row.badgeText !== ""
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
-          text: row.badgeText
+          text: inventoryList.badgeLabel(row.badgeText)
           color: row.badgeText === "error" ? Commons.Color.urgent
             : row.badgeText === "warning" ? Commons.Color.flatColor("yellow", "#d6b25e")
             : inventoryList.foreground
@@ -334,6 +350,7 @@ Item {
 
         ClientLogoStack {
           anchors.verticalCenter: parent.verticalCenter
+          strings: inventoryList.modelRoot.strings
           visible: row.identities.length > 0
           identities: row.identities
           iconForClient: inventoryList.clientIcon
@@ -347,9 +364,9 @@ Item {
           HoverHandler { id: logoHover }
           PanelToolTip {
             visible: logoHover.hovered
-            text: "Read by " + row.identities.map(function(client) {
+            text: inventoryList.modelRoot.strings.t("list.readBy").arg(row.identities.map(function(client) {
               return inventoryList.modelRoot.clientLabel(client)
-            }).join(", ")
+            }).join(", "))
           }
         }
       }
@@ -368,56 +385,74 @@ Item {
 
       Accessible.role: Accessible.ListItem
       Accessible.name: row.modelData.name
-      Accessible.description: inventoryList.modelRoot.stateLabel(row.modelData.state) + ", "
-        + inventoryList.subtitle(row.modelData)
+      Accessible.description: [inventoryList.modelRoot.stateLabel(row.modelData.state),
+        inventoryList.subtitle(row.modelData)].filter(function(part) { return part !== "" }).join(", ")
       Accessible.selected: row.selected
     }
   }
 
   // Empty, loading, and error states explain what happened and what to do,
-  // naming the filter that hides things when one does.
+  // naming the filter that hides things when one does. Each way out is a
+  // button as well as a key.
   function emptyState() {
     var m = inventoryList.modelRoot
+    var strings = m.strings
     var query = m.searchText.trim()
     var kind = m.effectiveKindFilter
     var filters = []
     if (m.clientFilter !== "") filters.push(m.clientLabel(m.clientFilter))
-    if (m.scopeFilter !== "") filters.push(m.scopeFilter + " scope")
+    if (m.scopeFilter !== "") filters.push(strings.t("empty.scopeFilter").arg(m.scopeLabel(m.scopeFilter)))
     var filterText = filters.join(" · ")
+    var actions = []
     if (m.scanning && m.records.length === 0)
-      return { glyph: m.spinner, tone: "accent", title: "Scanning your skills, MCP servers, and plugins…", hint: m.progressMessage }
+      return { glyph: m.spinner, tone: "accent", title: strings.t("empty.scanning"), hint: m.progressMessage, actions: [] }
     if (m.lastError !== "" && m.records.length === 0)
-      return { glyph: "!", tone: "urgent", title: "The scan failed.",
-        hint: m.lastError + "\nCheck that skills-mcp-visualizer is installed, then press r." }
+      return { glyph: "!", tone: "urgent", title: strings.t("empty.failed"),
+        hint: m.lastError + "\n" + strings.t("empty.failedHint"),
+        actions: [{ id: "rescan", label: strings.t("header.rescan"), keys: "r" }] }
     if (kind === "diagnostic" && query === "" && filterText === "")
-      return { glyph: "✓", tone: "ok", title: "No issues.",
-        hint: "Every config the last scan read parsed cleanly." }
+      return { glyph: "✓", tone: "ok", title: strings.t("empty.noIssues"),
+        hint: strings.t("empty.noIssuesHint"), actions: [] }
     var lines = []
-    if (m.hiddenByFilters > 0)
-      lines.push(m.hiddenByFilters + " more here without the " + filterText + " filter · x clears filters")
+    if (m.hiddenByFilters > 0) {
+      lines.push(strings.tn("empty.hiddenByFilters", m.hiddenByFilters)
+        .arg(Commons.I18n.formatNumber(m.hiddenByFilters)).arg(filterText))
+      actions.push({ id: "clearFilters", label: strings.t("empty.clearFilters"), keys: "x" })
+    }
     if (query !== "" && m.searchElsewhere !== "")
-      lines.push("Matches elsewhere: " + m.searchElsewhere + " · ←→ switches kind, o owner group")
-    if (query !== "" && lines.length === 0) lines.push("Esc clears the search.")
-    if (lines.length === 0) lines.push(kind === "marketplace" || kind === "diagnostic"
-      ? "←→ switches kind." : "o switches owner group, ←→ switches kind, a adds one.")
-    var subject = query !== "" ? "Nothing matches “" + query + "”" : "Nothing here"
-    return { glyph: "∅", tone: "accent", title: subject + (filterText !== "" ? " for " + filterText : "") + ".",
-      hint: lines.join("\n") }
+      lines.push(strings.t("empty.matchesElsewhere").arg(m.searchElsewhere))
+    if (query !== "") actions.push({ id: "clearSearch", label: strings.t("empty.clearSearch"), keys: "esc" })
+    if (lines.length === 0 && query === "") lines.push(kind === "marketplace" || kind === "diagnostic"
+      ? strings.t("empty.switchKind") : strings.t("empty.switchOwner"))
+    var title = query !== ""
+      ? (filterText !== "" ? strings.t("empty.noMatchFiltered").arg(filterText).arg(query)
+        : strings.t("empty.noMatch").arg(query))
+      : (filterText !== "" ? strings.t("empty.nothingFiltered").arg(filterText) : strings.t("empty.nothing"))
+    return { glyph: "∅", tone: "accent", title: title, hint: lines.join("\n"), actions: actions }
+  }
+
+  function runEmptyAction(id) {
+    var m = inventoryList.modelRoot
+    if (id === "clearFilters") m.clearFilters()
+    else if (id === "clearSearch") m.clearSearch()
+    else if (id === "rescan") m.refresh()
+    if (inventoryList.keyCatcher) inventoryList.keyCatcher.forceActiveFocus()
   }
 
   Column {
-    readonly property var state: inventoryList.emptyState()
+    id: emptyColumn
+    readonly property var emptyInfo: inventoryList.emptyState()
     anchors.centerIn: parent
-    width: Math.min(parent.width - Style.space(40), Style.space(420))
+    width: Math.min(parent.width - Style.space(40), Style.space(460))
     spacing: Style.space(8)
     visible: recordList.count === 0
 
     Text {
       anchors.horizontalCenter: parent.horizontalCenter
       textFormat: Text.PlainText
-      text: parent.state.glyph
-      color: parent.state.tone === "urgent" ? Commons.Color.urgent
-        : parent.state.tone === "ok" ? Commons.Color.flatColor("green", "#6fba7a") : Commons.Color.accent
+      text: emptyColumn.emptyInfo.glyph
+      color: emptyColumn.emptyInfo.tone === "urgent" ? Commons.Color.urgent
+        : emptyColumn.emptyInfo.tone === "ok" ? Commons.Color.flatColor("green", "#6fba7a") : Commons.Color.accent
       font.family: inventoryList.fontFamily
       font.pixelSize: Style.font.display
     }
@@ -427,23 +462,59 @@ Item {
       horizontalAlignment: Text.AlignHCenter
       wrapMode: Text.WordWrap
       textFormat: Text.PlainText
-      text: parent.state.title
+      text: emptyColumn.emptyInfo.title
       color: inventoryList.foreground
       font.family: inventoryList.fontFamily
       font.pixelSize: Style.font.body
     }
 
     Text {
+      visible: text !== ""
       width: parent.width
       horizontalAlignment: Text.AlignHCenter
       wrapMode: Text.WordWrap
       textFormat: Text.PlainText
-      text: parent.state.hint
+      text: emptyColumn.emptyInfo.hint
       color: inventoryList.foreground
       opacity: 0.55
       font.family: inventoryList.fontFamily
       font.pixelSize: Style.font.caption
       lineHeight: 1.3
+    }
+
+    // The ways out, as buttons with their key beside them.
+    Row {
+      id: emptyActions
+      visible: emptyColumn.emptyInfo.actions.length > 0
+      anchors.horizontalCenter: parent.horizontalCenter
+      spacing: Style.space(14)
+      topPadding: Style.space(4)
+
+      Repeater {
+        model: emptyColumn.emptyInfo.actions
+        delegate: Row {
+          required property var modelData
+          spacing: Style.space(6)
+
+          Button {
+            anchors.verticalCenter: parent.verticalCenter
+            text: modelData.label
+            bordered: true
+            foreground: inventoryList.foreground
+            fontFamily: inventoryList.fontFamily
+            fontSize: Style.font.caption
+            Accessible.name: modelData.label
+            onClicked: inventoryList.runEmptyAction(modelData.id)
+          }
+
+          KeyCap {
+            anchors.verticalCenter: parent.verticalCenter
+            keys: modelData.keys
+            foreground: inventoryList.foreground
+            fontFamily: inventoryList.fontFamily
+          }
+        }
+      }
     }
   }
 }

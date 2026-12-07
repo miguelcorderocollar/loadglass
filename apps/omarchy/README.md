@@ -22,7 +22,8 @@ your close-window key (`Super+W`). Open it from:
 - the bar icon;
 - a keybinding, for example in `~/.config/hypr/bindings.lua`:
   `o.bind("SUPER + SHIFT + K", "Skills & MCP", { panel = "miguelcorderocollar.skills-mcp-visualizer" })`;
-- the command line: `omarchy-shell shell toggle miguelcorderocollar.skills-mcp-visualizer`.
+- the command line: `omarchy-shell miguelcorderocollar.skills-mcp-visualizer toggle`
+  (see [Command target](#command-target-ipc) for every method).
 
 Every route opens the same window with the same search and filters. In the app
 window, `Esc` clears the search, then the filters; it does not close the app.
@@ -127,13 +128,21 @@ that do not read it yet. Every action opens a terminal running
 `skills-mcp-visualizer manage …`, which prints the exact plan and asks before
 running it; the panel rescans when the terminal closes. Records with a source
 path expose copy/open actions; these pass the path as a direct argument and
-never evaluate it as shell code. Keys: `↑↓`/`j k` move, `←→`/`f`/`Tab` switch
-type, `o`/`i` switch owner, `c`/`s` cycle client/scope facets, `x` clear,
+never evaluate it as shell code. Keys: `↑↓`/`j k` move, `Enter` (or `Space`) opens the selected
+record's file, like any Omarchy panel acting on its selected item (same as
+`e`), `←→`/`f`/`Tab` switch
+type, `o`/`i` switch owner, `c`/`s` cycle client/scope facets, `x` clear the
+client and scope filters and the search (the type and owner tabs stay),
 `/` search, `,` settings, `y` copy, `e` open, `t` open the record in the terminal UI
 (`skills-mcp-visualizer-tui --kind … --owner … --select <id>`, found next to
 `cliPath` or on `PATH`), `p` jump to the selected item's plugin, `r` rescan, `Esc` clear search and
 filters (in the floating window and popup, then close). `Tab`/`Shift+Tab`
-switch type. The footer always shows
+switch type. The footer draws the keys that apply right now as a keycap
+legend (a small key pill and its label; `↵ open` only when the selected record
+has a file, `p plugin` only for plugin content), dropping the least useful
+ones with an ellipsis when the window is narrow. Empty states name the filter
+or search that hides results and offer it as a button (Clear filters, Clear
+search) next to its key. The footer always shows
 the scan step with a spinner while scanning (for example
 `Reading sources 3/19 · ~/.codex/skills`) and the scan time and counts after.
 Cross-surface
@@ -174,6 +183,8 @@ directory is published as its own repository, validate and stage it manually:
 omarchy plugin validate apps/omarchy
 dest="$HOME/.config/omarchy/plugins/miguelcorderocollar.skills-mcp-visualizer"
 mkdir -p "$dest/assets/clients"
+mkdir -p "$dest/i18n"
+cp apps/omarchy/i18n/*.json "$dest/i18n/"
 cp apps/omarchy/manifest.json apps/omarchy/*.qml apps/omarchy/*.js apps/omarchy/*.sh \
   apps/omarchy/README.md apps/omarchy/LICENSE "$dest/"
 cp apps/omarchy/assets/skills-mcp-visualizer.svg apps/omarchy/assets/omarchy.png "$dest/assets/"
@@ -209,7 +220,66 @@ omarchy-shell shell summon miguelcorderocollar.skills-mcp-visualizer '{}'
 # the inspector explains why.
 omarchy-shell shell summon miguelcorderocollar.skills-mcp-visualizer \
   '{"kind":"skill","owner":"all","client":"claude","search":"pdf"}'
+# {"settings": true} opens the Settings sheet; a payload that asks for a view
+# closes a sheet left open.
 ```
+
+## Command target (IPC)
+
+The plugin answers its own IPC target, `miguelcorderocollar.skills-mcp-visualizer`.
+It is served by the keep-loaded service and goes through the shell's own
+summon/hide/toggle, so every method reaches the one shell-owned window; it
+never creates a second panel. Each method prints `ok` or an `error: …` line
+saying what was wrong.
+
+| Method | What it does |
+| --- | --- |
+| `toggle` | Open the window, or close it when it is open |
+| `open` / `close` | Open (or focus) / close the window |
+| `rescan` | Scan now (the window does not need to be open) |
+| `search TEXT` | Open with that search; `""` clears it. Control characters are dropped and the text is cut at 200 characters |
+| `show "KIND [OWNER [CLIENT]]"` | Open on a view. KIND: `skill`, `mcp`, `plugin`, `marketplace`, `diagnostic`. OWNER: `mine`, `plugin`, `harness`, `distro`, `unknown`, `inactive`, `all`, or `-` to keep it. CLIENT: a client id such as `claude` or `codex`, `all` to clear it, or `-` to keep it |
+| `settings` | Open with the Settings sheet |
+
+`show` takes one argument (quote it), because the shell matches IPC methods by
+their exact argument count. Unknown kinds, owners, and malformed client ids are
+refused with an error instead of being ignored.
+
+```sh
+omarchy-shell miguelcorderocollar.skills-mcp-visualizer toggle
+omarchy-shell miguelcorderocollar.skills-mcp-visualizer search pdf
+omarchy-shell miguelcorderocollar.skills-mcp-visualizer show "mcp all claude"
+omarchy-shell miguelcorderocollar.skills-mcp-visualizer show "skill - all"
+omarchy-shell miguelcorderocollar.skills-mcp-visualizer rescan
+```
+
+Keybindings take the target and method joined by a dot, in
+`~/.config/hypr/bindings.lua`:
+
+```lua
+o.bind("SUPER + SHIFT + K", "Skills & MCP", { ipc = "miguelcorderocollar.skills-mcp-visualizer.toggle" })
+o.bind("SUPER + SHIFT + ALT + K", "Skills & MCP: rescan", { ipc = "miguelcorderocollar.skills-mcp-visualizer.rescan" })
+```
+
+## Translations
+
+The plugin follows the language picked under Setup > Region > Language, live,
+without a shell restart. Its strings live in `i18n/<code>.json` (one flat
+catalog per Omarchy language code) and are read through
+`Commons.Translations`; a missing string falls back to the base language
+(`es-MX` uses `es.json`), then to English. It ships English, Spanish, French,
+German, Brazilian Portuguese, Italian, Japanese, Simplified Chinese, and
+Korean. Brand and client names, keys, commands, and paths stay as they are,
+and text from the CLI (disable instructions, effective-view reasons, scan
+errors) is shown as the CLI wrote it. Numbers use the language's separators
+and the scan time the language's clock format. IPC replies stay English.
+
+To add a language, copy `i18n/en.json` to `i18n/<code>.json` (codes are in
+`$OMARCHY_PATH/default/i18n/locales.json`), translate the values, keep every
+`%1`, and give plural entries the CLDR categories that language uses.
+`sh tools/check_omarchy_api.sh` checks that every key the QML uses is in
+`en.json` and that every catalog only uses `en.json` keys with the same
+placeholders.
 
 ## CLI discovery
 
@@ -239,16 +309,12 @@ centered window.
 
 ## Validate QML
 
-On an Omarchy host, run both the manifest and QML checks:
+On an Omarchy host, run the manifest, QML, and plugin API/translation checks:
 
 ```sh
 omarchy plugin validate apps/omarchy
-qmllint -I "$OMARCHY_PATH/shell" apps/omarchy/BarWidget.qml apps/omarchy/Panel.qml \
-  apps/omarchy/Service.qml apps/omarchy/InventoryModel.qml \
-  apps/omarchy/BrowseState.qml apps/omarchy/PathActions.qml \
-  apps/omarchy/InventorySurface.qml \
-  apps/omarchy/InventoryHeader.qml apps/omarchy/InventoryList.qml \
-  apps/omarchy/InventoryDetail.qml apps/omarchy/InventoryField.qml
+qmllint -I "$OMARCHY_PATH/shell" apps/omarchy/*.qml
+sh tools/check_omarchy_api.sh
 ```
 
 Plugins execute unsandboxed inside the long-lived `omarchy-shell` process. Read

@@ -18,6 +18,9 @@ Item {
   property var iconForClient: function() { return "" }
 
   readonly property var record: modelRoot.selectedRecord
+  readonly property var strings: modelRoot.strings
+  // Field labels ("Installed by", "Se puede desactivar") share one column.
+  readonly property int labelWidth: Style.space(132)
   readonly property color warnColor: Commons.Color.flatColor("yellow", "#d6b25e")
 
   function stateColor(state) {
@@ -35,7 +38,8 @@ Item {
     var parts = [modelRoot.kindLabel(record.kind)]
     if (record.version !== "") parts.push("v" + record.version)
     if (record.scope !== "" && record.scope !== "global")
-      parts.push(record.workspace !== "" ? "workspace " + record.workspace : record.scope)
+      parts.push(record.workspace !== "" ? detail.strings.t("detail.workspace").arg(record.workspace)
+        : modelRoot.scopeLabel(record.scope))
     if (record.kind === "mcp" && record.transport !== "") parts.push(record.transport)
     return parts.join("  ·  ")
   }
@@ -64,7 +68,7 @@ Item {
 
     Text {
       id: labelText
-      width: Style.space(96)
+      width: detail.labelWidth
       textFormat: Text.PlainText
       text: fieldItem.label
       color: detail.foreground
@@ -100,7 +104,7 @@ Item {
     border.width: 1
     border.color: chipMouse.containsMouse ? Commons.Color.accent : Qt.alpha(detail.foreground, 0.14)
     Accessible.role: Accessible.Link
-    Accessible.name: chip.target ? "Show " + chip.target.name : ""
+    Accessible.name: chip.target ? detail.strings.t("a11y.show").arg(chip.target.name) : ""
 
     Text {
       id: chipText
@@ -127,7 +131,7 @@ Item {
     anchors.centerIn: parent
     visible: !detail.record && detail.modelRoot.visibleRecords.length > 0
     textFormat: Text.PlainText
-    text: detail.modelRoot.scanning ? "" : "Select a record to see who installed it and how to turn it off."
+    text: detail.modelRoot.scanning ? "" : detail.strings.t("detail.selectPrompt")
     color: detail.foreground
     opacity: 0.45
     width: Math.min(parent.width - Style.space(40), Style.space(300))
@@ -223,39 +227,40 @@ Item {
 
           PanelActionButton {
             iconText: "⧉"
-            tooltipText: "Copy path (y)"
+            tooltipText: detail.strings.t("detail.copyPath") + " (y)"
             foreground: detail.foreground
             hoverColor: Commons.Color.accent
             fontFamily: detail.fontFamily
             size: Style.space(26)
             focusable: true
-            Accessible.name: "Copy path"
+            Accessible.name: detail.strings.t("detail.copyPath")
             onClicked: detail.modelRoot.copySelectedPath()
           }
 
           PanelActionButton {
             iconText: ">_"
-            tooltipText: "Open in terminal UI (t)"
+            tooltipText: detail.strings.t("detail.openTui") + " (t)"
             foreground: detail.foreground
             hoverColor: Commons.Color.accent
             fontFamily: detail.fontFamily
             size: Style.space(26)
             focusable: true
             enabled: !detail.modelRoot.pathActionRunning
-            Accessible.name: "Open in terminal UI"
+            Accessible.name: detail.strings.t("detail.openTui")
             onClicked: detail.modelRoot.openInTerminal()
           }
 
           PanelActionButton {
             iconText: detail.modelRoot.pathActionRunning ? detail.modelRoot.actionSpinner : "↗"
-            tooltipText: detail.modelRoot.pathActionRunning ? "Opening folder" : "Open folder (e)"
+            tooltipText: detail.modelRoot.pathActionRunning ? detail.strings.t("detail.openingFolder")
+              : detail.strings.t("detail.openFolder") + " (↵ / e)"
             foreground: detail.foreground
             hoverColor: Commons.Color.accent
             fontFamily: detail.fontFamily
             size: Style.space(26)
             focusable: true
             enabled: !detail.modelRoot.pathActionRunning
-            Accessible.name: "Open folder"
+            Accessible.name: detail.strings.t("detail.openFolder")
             onClicked: detail.modelRoot.openSelectedPath()
           }
         }
@@ -283,18 +288,18 @@ Item {
         spacing: Style.space(6)
         visible: detail.record && ["skill", "mcp", "plugin"].indexOf(detail.record.kind) >= 0
 
-        SectionLabel { text: "OWNERSHIP" }
+        SectionLabel { text: detail.strings.t("detail.section.ownership") }
 
         Field {
-          label: "Installed by"
+          label: detail.strings.t("detail.installedBy")
           value: detail.record ? detail.modelRoot.ownerSentence(detail.record) : ""
         }
         Field {
-          label: "Can disable"
+          label: detail.strings.t("detail.canDisable")
           value: detail.record ? detail.modelRoot.disableSentence(detail.record) : ""
         }
         Field {
-          label: "Can remove"
+          label: detail.strings.t("detail.canRemove")
           value: detail.record ? detail.modelRoot.removeSentence(detail.record) : ""
         }
 
@@ -314,7 +319,7 @@ Item {
             y: Style.space(8)
             width: howText.width
             textFormat: Text.PlainText
-            text: "TO DISABLE" + (detail.record && detail.record.configPath !== ""
+            text: detail.strings.t("detail.toDisable") + (detail.record && detail.record.configPath !== ""
               ? "  ·  " + detail.modelRoot.shortPath(detail.record.configPath) : "")
             color: detail.foreground
             opacity: 0.5
@@ -345,18 +350,18 @@ Item {
             anchors.top: parent.top
             anchors.topMargin: Style.space(4)
             iconText: "⧉"
-            tooltipText: "Copy instruction"
+            tooltipText: detail.strings.t("detail.copyInstruction")
             foreground: detail.foreground
             hoverColor: Commons.Color.accent
             fontFamily: detail.fontFamily
             size: Style.space(22)
-            onClicked: detail.modelRoot.copyText(detail.record.how, "instruction")
+            onClicked: detail.modelRoot.copyText(detail.record.how, detail.strings.t("action.copiedInstruction"))
           }
         }
 
         // The disable card already names the file when it shows.
         Field {
-          label: "Controlled in"
+          label: detail.strings.t("detail.controlledIn")
           value: detail.record && detail.record.how === "" ? detail.modelRoot.shortPath(detail.record.configPath) : ""
           wrap: false
         }
@@ -371,10 +376,10 @@ Item {
           height: visible ? partOfChip.implicitHeight : 0
 
           Text {
-            width: Style.space(96)
+            width: detail.labelWidth
             anchors.verticalCenter: partOfChip.verticalCenter
             textFormat: Text.PlainText
-            text: "Part of"
+            text: detail.strings.t("detail.partOf")
             color: detail.foreground
             opacity: 0.5
             font.family: detail.fontFamily
@@ -382,7 +387,7 @@ Item {
           }
           LinkChip {
             id: partOfChip
-            x: Style.space(106)
+            x: detail.labelWidth + Style.space(10)
             target: partOf.plugin
             prefix: "\u{F0431} "
           }
@@ -413,10 +418,10 @@ Item {
           height: hasAny ? manageColumn.implicitHeight + Style.space(4) : 0
 
           Text {
-            width: Style.space(96)
+            width: detail.labelWidth
             y: Style.space(8)
             textFormat: Text.PlainText
-            text: "Manage"
+            text: detail.strings.t("manage.title")
             color: detail.foreground
             opacity: 0.5
             font.family: detail.fontFamily
@@ -425,7 +430,7 @@ Item {
 
           Column {
             id: manageColumn
-            x: Style.space(106)
+            x: detail.labelWidth + Style.space(10)
             y: Style.space(2)
             width: parent.width - x
             spacing: Style.space(6)
@@ -440,7 +445,7 @@ Item {
                 height: Style.space(26)
                 verticalAlignment: Text.AlignVCenter
                 textFormat: Text.PlainText
-                text: "Add to"
+                text: detail.strings.t("detail.addTo")
                 color: detail.foreground
                 opacity: 0.6
                 font.family: detail.fontFamily
@@ -483,6 +488,7 @@ Item {
 
                     ClientLogoStack {
                       anchors.verticalCenter: parent.verticalCenter
+                      strings: detail.strings
                       identities: [targetChip.clientId]
                       iconForClient: detail.iconForClient
                       foreground: detail.foreground
@@ -510,8 +516,7 @@ Item {
 
                   PanelToolTip {
                     visible: targetMouse.containsMouse
-                    text: "Symlink this skill into " + detail.modelRoot.skillDirOf(targetChip.clientId)
-                      + " (manage link). Nothing is copied or overwritten; Unlink undoes it."
+                    text: detail.strings.t("manage.linkTooltip").arg(detail.modelRoot.skillDirOf(targetChip.clientId))
                   }
                 }
               }
@@ -527,7 +532,7 @@ Item {
                 height: Style.space(28)
                 verticalAlignment: Text.AlignVCenter
                 textFormat: Text.PlainText
-                text: detail.modelRoot.actionSpinner + "  Waiting for the terminal…"
+                text: detail.modelRoot.actionSpinner + "  " + detail.strings.t("manage.waiting")
                 color: Commons.Color.accent
                 font.family: detail.fontFamily
                 font.pixelSize: Style.font.caption
@@ -538,15 +543,14 @@ Item {
                 delegate: Button {
                   required property var modelData
                   text: modelData.label
-                  tooltipText: modelData.tooltip + " · shows the command and asks first"
+                  tooltipText: detail.strings.t("manage.asksFirst").arg(modelData.tooltip)
                   bordered: true
                   // Neutral until the terminal asks; destructive ones come last.
                   foreground: detail.foreground
                   fontFamily: detail.fontFamily
                   fontSize: Style.font.caption
                   Accessible.name: modelData.label
-                  onClicked: detail.modelRoot.runManage(modelData.args, modelData.label.replace(/…$/, "")
-                    + " " + detail.record.name)
+                  onClicked: detail.modelRoot.runManage(modelData.args, modelData.runLabel)
                 }
               }
             }
@@ -560,17 +564,16 @@ Item {
         spacing: Style.space(6)
         visible: detail.record && detail.record.kind === "mcp"
 
-        SectionLabel { text: "CONNECTION" }
-        Field { label: "Transport"; value: detail.record ? detail.record.transport : "" }
-        Field { label: "Endpoint"; value: detail.record ? detail.modelRoot.shortPath(String(detail.record.endpoint || "")) : "" }
+        SectionLabel { text: detail.strings.t("detail.section.connection") }
+        Field { label: detail.strings.t("detail.transport"); value: detail.record ? detail.record.transport : "" }
+        Field { label: detail.strings.t("detail.endpoint"); value: detail.record ? detail.modelRoot.shortPath(String(detail.record.endpoint || "")) : "" }
         Field {
-          label: "Env keys"
+          label: detail.strings.t("detail.envKeys")
           value: detail.record && detail.record.environmentKeys ? detail.record.environmentKeys.join(", ") : ""
         }
         Field {
-          label: "Warning"
-          value: detail.record && detail.record.hasSecretRisk
-            ? "A literal secret is written in this config (value hidden). Move it to an environment variable." : ""
+          label: detail.strings.t("detail.warning")
+          value: detail.record && detail.record.hasSecretRisk ? detail.strings.t("detail.secretWarning") : ""
           valueColor: detail.warnColor
         }
       }
@@ -581,9 +584,9 @@ Item {
         spacing: Style.space(6)
         visible: detail.record && detail.record.kind === "diagnostic"
 
-        SectionLabel { text: "ISSUE" }
-        Field { label: "Severity"; value: detail.record ? detail.record.status : "" }
-        Field { label: "Fix"; value: detail.record ? detail.record.recovery : "" }
+        SectionLabel { text: detail.strings.t("detail.section.issue") }
+        Field { label: detail.strings.t("detail.severity"); value: detail.record ? detail.record.status : "" }
+        Field { label: detail.strings.t("detail.fix"); value: detail.record ? detail.record.recovery : "" }
       }
 
       // Who can load it.
@@ -592,12 +595,13 @@ Item {
         spacing: Style.space(6)
         visible: detail.record && detail.record.kind !== "diagnostic"
 
-        SectionLabel { text: "CLIENTS" }
+        SectionLabel { text: detail.strings.t("detail.section.clients") }
         Field {
-          label: "For " + detail.modelRoot.facetLabel("client")
+          label: detail.strings.t("detail.forClient").arg(detail.modelRoot.facetLabel("client"))
+          // The reason is the CLI's own sentence.
           value: detail.modelRoot.effectiveActive && detail.record
-            ? detail.modelRoot.effectiveOf(detail.record).reason.replace(/^effective/, "Loaded")
-              || "Not read by this client" : ""
+            ? detail.modelRoot.effectiveOf(detail.record).reason.replace(/^effective/, detail.strings.t("detail.loaded"))
+              || detail.strings.t("detail.notRead") : ""
           valueColor: detail.record && detail.modelRoot.effectiveOf(detail.record).status === "effective"
             ? Commons.Color.accent : detail.foreground
         }
@@ -614,10 +618,10 @@ Item {
           height: visible ? readersFlow.implicitHeight : 0
 
           Text {
-            width: Style.space(96)
+            width: detail.labelWidth
             y: Style.space(4)
             textFormat: Text.PlainText
-            text: "Read by"
+            text: detail.strings.t("detail.readBy")
             color: detail.foreground
             opacity: 0.5
             font.family: detail.fontFamily
@@ -626,7 +630,7 @@ Item {
 
           Flow {
             id: readersFlow
-            x: Style.space(106)
+            x: detail.labelWidth + Style.space(10)
             width: parent.width - x
             spacing: Style.space(6)
 
@@ -642,6 +646,7 @@ Item {
 
                 ClientLogoStack {
                   anchors.verticalCenter: parent.verticalCenter
+                  strings: detail.strings
                   identities: [String(modelData)]
                   iconForClient: detail.iconForClient
                   foreground: detail.foreground
@@ -651,7 +656,8 @@ Item {
                 Text {
                   anchors.verticalCenter: parent.verticalCenter
                   textFormat: Text.PlainText
-                  text: detail.modelRoot.clientLabel(modelData) + (parent.absent ? " · not installed" : "")
+                  text: parent.absent ? detail.strings.t("detail.clientNotInstalled").arg(detail.modelRoot.clientLabel(modelData))
+                    : detail.modelRoot.clientLabel(modelData)
                   color: detail.foreground
                   font.family: detail.fontFamily
                   font.pixelSize: Style.font.caption
@@ -661,32 +667,32 @@ Item {
           }
         }
         Field {
-          label: "Via"
-          value: detail.record && detail.record.client === "shared" ? "the shared ~/.agents folder" : ""
+          label: detail.strings.t("detail.via")
+          value: detail.record && detail.record.client === "shared" ? detail.strings.t("detail.sharedFolder") : ""
         }
         Field {
           // Estimate: name + description stay in context; the body loads on use.
-          label: "Context"
+          label: detail.strings.t("detail.context")
           value: detail.record && detail.record.kind === "skill" && detail.record.alwaysOnTokens >= 0
-            ? "~" + detail.record.alwaysOnTokens + " tokens always loaded · ~"
-              + detail.record.fullTokens + " when used"
+            ? detail.strings.t("detail.contextValue").arg(detail.modelRoot.tokenCount(detail.record.alwaysOnTokens))
+              .arg(detail.modelRoot.tokenCount(detail.record.fullTokens))
             : ""
         }
         Field {
-          label: "Source"
+          label: detail.strings.t("detail.source")
           value: detail.record ? detail.record.lockSource : ""
         }
         Field {
-          label: "Copies"
+          label: detail.strings.t("detail.copies")
           value: detail.record && detail.record.copyCount > 1
-            ? detail.record.copyCount + " separate files share this name — "
-              + (detail.record.drift === "version" ? "declared versions differ"
-                : detail.record.drift === "content" ? "their contents differ" : "identical")
+            ? detail.strings.tn(detail.record.drift === "version" ? "detail.copiesVersion"
+                : detail.record.drift === "content" ? "detail.copiesContent" : "detail.copiesIdentical",
+                detail.record.copyCount).arg(Commons.I18n.formatNumber(detail.record.copyCount))
             : ""
           valueColor: detail.record && detail.record.drift !== "none" ? detail.warnColor : detail.foreground
         }
         Field {
-          label: "Marketplace"
+          label: detail.strings.t("detail.marketplace")
           value: detail.record ? detail.record.marketplaceName : ""
         }
       }
@@ -700,14 +706,15 @@ Item {
         spacing: Style.space(6)
         visible: !!detail.record && detail.record.kind === "plugin"
 
-        SectionLabel { text: "CONTENTS" }
+        SectionLabel { text: detail.strings.t("detail.section.contents") }
         Text {
           width: parent.width
           textFormat: Text.PlainText
           text: contents.parts.length > 0
-            ? contents.parts.join(" · ") + (contents.childRecords.length > 0
-              ? ". Disabling the plugin turns all of these off." : "")
-            : "No skills, MCP servers, or other parts were found in this plugin."
+            ? (contents.childRecords.length > 0
+              ? detail.strings.t("detail.contentsAllOff").arg(contents.parts.join(" · "))
+              : contents.parts.join(" · "))
+            : detail.strings.t("detail.contentsEmpty")
           color: detail.foreground
           opacity: 0.85
           font.family: detail.fontFamily
@@ -750,9 +757,11 @@ Item {
         SectionLabel {
           text: detail.record && detail.record.locations.length > 1
             ? (detail.record.duplicateKind === "copy"
-              ? "LOCATIONS  ·  " + detail.record.locations.length + " SEPARATE COPIES"
-              : "LOCATION  ·  1 FILE, " + (detail.record.locations.length - 1) + " LINKED")
-            : "LOCATION"
+              ? detail.strings.tn("detail.section.copies", detail.record.locations.length)
+                .arg(Commons.I18n.formatNumber(detail.record.locations.length))
+              : detail.strings.tn("detail.section.linked", detail.record.locations.length - 1)
+                .arg(Commons.I18n.formatNumber(detail.record.locations.length - 1)))
+            : detail.strings.t("detail.section.location")
         }
 
         Repeater {
@@ -784,7 +793,7 @@ Item {
               x: Math.min(parent.width - implicitWidth, pathText.x + pathText.contentWidth + Style.space(8))
               visible: modelData.isSymlink === true
               textFormat: Text.PlainText
-              text: visible ? "link" : ""
+              text: visible ? detail.strings.t("detail.link") : ""
               color: detail.foreground
               opacity: 0.45
               font.family: detail.fontFamily
@@ -794,7 +803,7 @@ Item {
         }
 
         Field {
-          label: "Points to"
+          label: detail.strings.t("detail.pointsTo")
           visible: value !== ""
           value: detail.record && detail.record.canonicalPath !== ""
             && detail.record.canonicalPath !== detail.record.path

@@ -12,6 +12,10 @@ Item {
   required property color foreground
   required property string fontFamily
 
+  // The panel's Translations, for accessible names.
+  property var strings: null
+  function tr(key) { return logoStack.strings ? logoStack.strings.t(key) : key }
+
   property int maxVisible: 5
   property int markSize: Style.space(16)
   property int overlap: Style.space(7)
@@ -35,11 +39,11 @@ Item {
     id: overflowMetrics
     font.family: logoStack.fontFamily
     font.pixelSize: Style.font.caption
-    text: "+" + logoStack.overflowCount
+    text: "+" + Commons.I18n.formatNumber(logoStack.overflowCount)
   }
 
   Accessible.name: identities.join(", ")
-  Accessible.description: "Installed client identities"
+  Accessible.description: logoStack.tr("a11y.clients")
 
   Repeater {
     model: logoStack.visibleCount
@@ -75,6 +79,7 @@ Item {
       Text {
         anchors.fill: parent
         visible: clientImage.status !== Image.Ready
+        textFormat: Text.PlainText
         text: String(logoStack.identities[index]).charAt(0).toUpperCase()
         color: logoStack.foreground
         font.family: logoStack.fontFamily
@@ -85,7 +90,7 @@ Item {
       }
 
       Accessible.name: String(logoStack.identities[index])
-      Accessible.description: "Installed client"
+      Accessible.description: logoStack.tr("a11y.client")
     }
   }
 
@@ -93,13 +98,15 @@ Item {
     visible: logoStack.overflowCount > 0
     x: (logoStack.visibleCount - 1) * logoStack.overlap + logoStack.markSize + Style.space(3)
     height: logoStack.markSize
-    text: "+" + logoStack.overflowCount
+    text: "+" + Commons.I18n.formatNumber(logoStack.overflowCount)
     color: logoStack.foreground
     opacity: 0.6
     font.family: logoStack.fontFamily
     font.pixelSize: Style.font.caption
     verticalAlignment: Text.AlignVCenter
     textFormat: Text.PlainText
-    Accessible.name: logoStack.overflowCount + " more installed clients"
+    Accessible.name: logoStack.strings
+      ? logoStack.strings.tn("a11y.moreClients", logoStack.overflowCount).arg(Commons.I18n.formatNumber(logoStack.overflowCount))
+      : "+" + logoStack.overflowCount
   }
 }

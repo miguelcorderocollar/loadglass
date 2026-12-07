@@ -91,6 +91,22 @@ Panel {
     || (root.bar && root.bar.shell && typeof root.bar.shell.serviceFor === "function"
       ? root.bar.shell.serviceFor(root.moduleName) : null)
 
+  // The plugin's own strings (i18n/<code>.json), following the language
+  // picked under Setup > Region > Language. Views reach it as
+  // modelRoot.strings and call t()/tn() inside bindings, so a language
+  // switch re-renders them live.
+  Commons.Translations {
+    id: translations
+    directory: Qt.resolvedUrl("i18n")
+  }
+  readonly property var strings: translations
+  // Records carry a few labels built once per scan (section titles, copy
+  // labels); rebuild them when the language changes.
+  Connections {
+    target: translations
+    function onStringsChanged() { inventoryModel.rebuildRecords() }
+  }
+
   ConfigEntry {
     id: configFile
     moduleName: root.moduleName
@@ -123,18 +139,10 @@ Panel {
   readonly property string progressMessage: scanner.progressMessage
   readonly property string launcherStatus: String(scanner.launcherStatus || "")
   readonly property string spinner: scanner.spinner
-  readonly property string statusText: scanning
-    ? (progressMessage !== "" ? progressMessage : "Scanning inventory…")
-    : lastError !== ""
-      ? lastError
-      : snapshot
-        ? (snapshot.scan && snapshot.scan.status === "partial"
-          ? "Last scan completed with diagnostics"
-          : "Last scan completed")
-        : "No scan completed yet"
   InventoryModel {
     id: inventoryModel
     snapshot: root.snapshot
+    strings: translations
     omarchyPath: root.omarchyPath
     searchText: root.searchText
     kindFilter: root.kindFilter
@@ -159,7 +167,10 @@ Panel {
   readonly property bool effectiveActive: effectiveResolver.active
   readonly property bool effectiveRunning: effectiveResolver.running
   readonly property string effectiveSpinner: effectiveResolver.spinner
-  readonly property string effectiveError: effectiveResolver.error
+  readonly property string effectiveError: effectiveResolver.errorKey === "effective.errorExit"
+    ? translations.t("effective.errorExit").arg(effectiveResolver.errorDetail)
+    : effectiveResolver.errorKey !== "" ? translations.t(effectiveResolver.errorKey)
+    : effectiveResolver.error
   readonly property int effectiveLoadedCount: effectiveResolver.loadedCount
   readonly property var effectiveRows: effectiveResolver.rowsById
 
@@ -179,6 +190,7 @@ Panel {
   PathActions {
     id: pathActions
     selectedRecord: root.selectedRecord
+    strings: translations
     cliExecutable: String(root.scanner && root.scanner.cliExecutable || "skills-mcp-visualizer")
     // A manage run may have added, removed, or updated skills.
     onManageFinished: root.refresh()
@@ -204,6 +216,7 @@ Panel {
   function disableSentence(record) { return inventoryModel.disableSentence(record) }
   function removeSentence(record) { return inventoryModel.removeSentence(record) }
   function kindLabel(kind) { return inventoryModel.kindLabel(kind) }
+  function scopeLabel(scope) { return inventoryModel.scopeLabel(scope) }
   function shortPath(path) { return inventoryModel.shortPath(path) }
   function copyRoot(path) { return inventoryModel.copyRoot(path) }
   function pluginParts(record) { return inventoryModel.pluginParts(record) }
@@ -251,14 +264,11 @@ Panel {
     root.touchBrowseState()
   }
   readonly property int activeFilterCount: inventoryModel.activeFilterCount
-  readonly property string label: scanning
-    ? spinner + " Scan"
-    : "AI"
   readonly property string tooltip: scanning
-    ? "Scanning Skills & MCP inventory"
+    ? translations.t("bar.tooltipScanning")
     : lastError !== ""
-      ? "Skills & MCP: " + lastError
-      : "Skills & MCP Visualizer"
+      ? translations.t("bar.tooltipError").arg(lastError)
+      : translations.t("bar.tooltip")
 
   function clientLabel(value) { return inventoryModel.clientLabel(value) }
 
@@ -275,8 +285,14 @@ Panel {
       counted++
     }
     if (counted === 0) return ""
-    var text = tokens >= 1000 ? (Math.round(tokens / 100) / 10) + "k" : String(tokens)
-    return " · ~" + text + " tokens always loaded"
+    return translations.tn("footer.alwaysLoaded", tokens).arg(root.tokenCount(tokens))
+  }
+  // "2.3k" or "840", with the language's decimal separator.
+  function tokenCount(tokens) {
+    var value = Number(tokens) || 0
+    return value >= 1000
+      ? translations.t("number.thousands").arg(Commons.I18n.formatNumber(Math.round(value / 100) / 10, 1))
+      : Commons.I18n.formatNumber(value)
   }
   function identityLabel(record) { return inventoryModel.identityLabel(record) }
   function supportedClients(record) { return inventoryModel.supportedClients(record) }
@@ -396,10 +412,18 @@ Panel {
   }
 
   // Summon payload: {"search": "...", "client": "claude", "kind": "skill|mcp|plugin|marketplace|diagnostic",
-  // "owner": "mine|plugin|harness|distro|unknown|inactive|all"}. Unknown values are ignored.
+  // "owner": "mine|plugin|harness|distro|unknown|inactive|all", "settings": true}.
+  // Unknown values are ignored. The IPC target in Service.qml builds the
+  // same payload, so both routes share these checks.
   property string pendingKind: ""
   property string pendingOwner: ""
   property var pendingClient: null
+  property bool pendingSettings: false
+
+  // A search from a payload: plain text, no control characters, bounded.
+  function sanitizeSearch(value) {
+    return String(value).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 200)
+  }
 
   function open(payloadJson) {
     // A key left out of the payload keeps what the user had; an explicit
@@ -408,10 +432,11 @@ Panel {
     root.pendingKind = ""
     root.pendingOwner = ""
     root.pendingClient = null
+    root.pendingSettings = false
     if (payloadJson) {
       try {
-        var payload = JSON.parse(String(payloadJson))
-        if (payload && typeof payload.search === "string") requestedSearch = payload.search
+        var payload = JSON.parse(String(payloadJson).slice(0, 4096))
+        if (payload && typeof payload.search === "string") requestedSearch = root.sanitizeSearch(payload.search)
         if (payload && typeof payload.kind === "string"
             && root.kindTabs.some(function(tab) { return tab.id === payload.kind }))
           root.pendingKind = payload.kind
@@ -420,6 +445,7 @@ Panel {
           root.pendingOwner = payload.owner
         if (payload && typeof payload.client === "string" && /^[a-z0-9-]{0,40}$/.test(payload.client))
           root.pendingClient = payload.client
+        if (payload && payload.settings === true) root.pendingSettings = true
       } catch (error) { /* Ignore malformed summon payloads. */ }
     }
     // Only the floating window needs the session rule; the app window is
@@ -434,6 +460,7 @@ Panel {
   }
 
   function showPanel(requestedSearch) {
+    var viewRequested = root.pendingKind !== "" || root.pendingOwner !== "" || root.pendingClient !== null
     root.restoreBrowseStateIfNeeded()
     if (root.pendingKind !== "") root.setKind(root.pendingKind)
     if (root.pendingOwner !== "") root.setOwner(root.pendingOwner)
@@ -444,6 +471,16 @@ Panel {
     root.pendingClient = null
     root.pendingKind = ""
     root.pendingOwner = ""
+    // A payload that asks for a view (search, kind, owner, client) shows
+    // the list, so it closes a sheet left open; {"settings": true} opens one.
+    if (root.pendingSettings) {
+      root.addSheetOpen = false
+      root.settingsSheetOpen = true
+    } else if (requestedSearch !== null || viewRequested) {
+      root.addSheetOpen = false
+      root.settingsSheetOpen = false
+    }
+    root.pendingSettings = false
     if (requestedSearch !== null && requestedSearch !== undefined) {
       root.searchText = requestedSearch
       root.touchBrowseState()
@@ -536,10 +573,14 @@ Panel {
     if (record.kind === "skill" && name !== "") {
       if (record.installer === "skills") {
         var scoped = record.lockScope === "global" ? ["--global"] : []
-        actions.push({ label: "Update", danger: false, args: ["skills", "update", name].concat(scoped),
-          tooltip: "Update with the skills CLI (manage skills update)" })
-        actions.push({ label: "Remove…", danger: true, args: ["skills", "remove", name].concat(scoped),
-          tooltip: "Remove with the skills CLI from every client it linked it to (manage skills remove)" })
+        actions.push({ label: translations.t("manage.update"), danger: false,
+          args: ["skills", "update", name].concat(scoped),
+          runLabel: translations.t("manage.updateRun").arg(name),
+          tooltip: translations.t("manage.updateTooltip") })
+        actions.push({ label: translations.t("manage.remove"), danger: true,
+          args: ["skills", "remove", name].concat(scoped),
+          runLabel: translations.t("manage.removeRun").arg(name),
+          tooltip: translations.t("manage.removeSkillTooltip") })
       }
       var locations = record.locations || []
       var unlinked = {}
@@ -550,17 +591,19 @@ Panel {
         if (location.installedBy !== "user" || unlinked[location.client]) continue
         if (String(location.path).indexOf(dir + "/") !== 0) continue
         unlinked[location.client] = true
-        actions.push({ label: "Unlink from " + root.clientLabel(location.client) + "…", danger: true,
+        actions.push({ label: translations.t("manage.unlinkFrom").arg(root.clientLabel(location.client)),
+          danger: true,
           args: ["unlink", name, "--from", location.client],
-          tooltip: "Remove only the link in " + root.skillDirOf(location.client)
-            + "; the folder it points to stays (manage unlink)" })
+          runLabel: translations.t("manage.unlinkRun").arg(name).arg(root.clientLabel(location.client)),
+          tooltip: translations.t("manage.unlinkTooltip").arg(root.skillDirOf(location.client)) })
       }
     } else if (record.kind === "mcp" && record.installedBy === "user"
                && /^[A-Za-z0-9._-]{1,100}$/.test(record.name) && root.availableClientIds[record.client]) {
       var mcpArgs = ["mcp", "remove", record.name, "--agent", record.client]
       if (record.scope === "global") mcpArgs.push("--global")
-      actions.push({ label: "Remove…", danger: true, args: mcpArgs,
-        tooltip: "Remove this server from " + root.clientLabel(record.client) + "'s config with add-mcp (manage mcp remove)" })
+      actions.push({ label: translations.t("manage.remove"), danger: true, args: mcpArgs,
+        runLabel: translations.t("manage.removeRun").arg(record.name),
+        tooltip: translations.t("manage.removeMcpTooltip").arg(root.clientLabel(record.client)) })
     }
     return actions
   }
@@ -576,7 +619,7 @@ Panel {
     // Different copies exist: link the one this row shows.
     if (record.duplicateKind === "copy" && /^[a-z0-9-]{1,40}$/.test(record.client))
       args.push("--from", record.client)
-    root.runManage(args, "Link " + name + " to " + root.clientLabel(client))
+    root.runManage(args, translations.t("manage.linkRun").arg(name).arg(root.clientLabel(client)))
   }
 
   // Clients the add sheet offers: skill installs go to clients with a skills
@@ -599,13 +642,13 @@ Panel {
     var repo = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}(\/[A-Za-z0-9_.\/-]{1,200})?$/
     var url = /^https:\/\/[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?(\/[A-Za-z0-9._~%\/+-]*)?$/
     var local = /^\/[^\u0000-\u001f]{1,1000}$/
-    if (value === "") return "Enter a source: owner/repo, an https URL, or a local folder"
+    if (value === "") return translations.t("add.errorSourceEmpty")
     if (!(repo.test(value) || url.test(value) || local.test(value)))
-      return "Use owner/repo, an https URL without credentials or ?query, or an absolute folder path"
-    if (!clients || clients.length === 0) return "Choose at least one client"
+      return translations.t("add.errorSourceInvalid")
+    if (!clients || clients.length === 0) return translations.t("add.errorNoClient")
     var args = ["skills", "add", value, "--global"]
     for (var i = 0; i < clients.length; i++) args.push("--agent", clients[i])
-    root.runManage(args, "Install skills from " + value)
+    root.runManage(args, translations.t("manage.installRun").arg(value))
     return ""
   }
 
@@ -614,22 +657,22 @@ Panel {
     var serverName = String(name || "").trim()
     var url = /^https:\/\/[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?(\/[A-Za-z0-9._~%\/+-]*)?$/
     var npm = /^(@[a-z0-9][a-z0-9._-]{0,99}\/)?[a-z0-9][a-z0-9._-]{0,99}(@[A-Za-z0-9._-]{1,50})?$/
-    if (value === "") return "Enter an https URL or an npm package"
+    if (value === "") return translations.t("add.errorTargetEmpty")
     if (!(url.test(value) || npm.test(value)))
-      return "Use an https URL without credentials or ?query, or an npm package name"
+      return translations.t("add.errorTargetInvalid")
     if (serverName !== "" && !/^[A-Za-z0-9._-]{1,100}$/.test(serverName))
-      return "A name may use letters, digits, dot, dash, and underscore"
-    if (!clients || clients.length === 0) return "Choose at least one client"
+      return translations.t("add.errorName")
+    if (!clients || clients.length === 0) return translations.t("add.errorNoClient")
     var args = ["mcp", "add", value]
     if (serverName !== "") args.push("--name", serverName)
     args.push("--global")
     for (var i = 0; i < clients.length; i++) args.push("--agent", clients[i])
-    root.runManage(args, "Add MCP server " + (serverName || value))
+    root.runManage(args, translations.t("manage.addMcpRun").arg(serverName || value))
     return ""
   }
 
-  function checkSkillUpdates() { root.runManage(["skills", "check"], "Check skills for updates") }
-  function updateAllSkills() { root.runManage(["skills", "update", "--global"], "Update all skills") }
+  function checkSkillUpdates() { root.runManage(["skills", "check"], translations.t("manage.checkRun")) }
+  function updateAllSkills() { root.runManage(["skills", "update", "--global"], translations.t("manage.updateAllRun")) }
 
   function openAddSheet(mode) {
     root.addSheetMode = mode === "mcp" ? "mcp" : root.effectiveKindFilter === "mcp" ? "mcp" : "skill"
@@ -643,16 +686,19 @@ Panel {
   }
   function openPath(path) { pathActions.openPath(path) }
   readonly property string footerStatus: {
-    if (scanning) return progressMessage !== "" ? progressMessage : "Scanning…"
+    if (scanning) return progressMessage !== "" ? progressMessage : translations.t("footer.scanning")
     if (lastError !== "") return lastError
-    if (!snapshot) return "No scan yet"
+    if (!snapshot) return translations.t("footer.noScan")
     var completed = snapshot.scan ? new Date(String(snapshot.scan.completedAt || "")) : null
     var time = completed && !isNaN(completed.getTime())
-      ? completed.toLocaleTimeString(Qt.locale(), "HH:mm") : ""
+      ? completed.toLocaleTimeString(Qt.locale(Commons.I18n.formatLocale), Locale.ShortFormat) : ""
     var partial = snapshot.scan && snapshot.scan.status === "partial"
-    return (time !== "" ? "Scanned " + time : "Scanned")
-      + " · " + visibleRecords.length + " shown" + contextSummary(visibleRecords)
-      + (partial ? " · some sources had issues" : "")
+    var parts = [time !== "" ? translations.t("footer.scannedAt").arg(time) : translations.t("footer.scanned"),
+      translations.tn("footer.shown", visibleRecords.length).arg(Commons.I18n.formatNumber(visibleRecords.length))]
+    var context = contextSummary(visibleRecords)
+    if (context !== "") parts.push(context)
+    if (partial) parts.push(translations.t("footer.partial"))
+    return parts.join(" · ")
   }
 
   function switchPanel(direction) {
@@ -741,13 +787,18 @@ Panel {
     root.touchBrowseState()
   }
 
+  // x: clear the client and scope filters and the search. The kind and
+  // owner tabs stay, so "N more here without the filter" lands here.
   function clearFilters() {
-    kindFilter = root.defaultKindFilter
     clientFilter = ""
     scopeFilter = ""
     originFilter = ""
-    evidenceModeOverride = ""
     clearSearch()
+  }
+
+  // Enter (and Space): act on the selected row, like any Omarchy panel.
+  function activateSelected() {
+    if (root.selectedRecord && String(root.selectedRecord.path || "") !== "") root.openSelectedPath()
   }
 
   onVisibleRecordsChanged: {

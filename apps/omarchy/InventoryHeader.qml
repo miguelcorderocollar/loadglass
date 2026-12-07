@@ -67,7 +67,7 @@ Column {
       Text {
         visible: chip.count >= 0
         textFormat: Text.PlainText
-        text: String(chip.count)
+        text: Commons.I18n.formatNumber(chip.count)
         color: chip.selected ? Commons.Color.accent : header.foreground
         opacity: chip.selected ? 1 : 0.45
         font.family: header.fontFamily
@@ -97,7 +97,9 @@ Column {
     }
 
     Accessible.role: Accessible.PageTab
-    Accessible.name: chip.label + (chip.count >= 0 ? ", " + chip.count : "")
+    Accessible.name: chip.count >= 0
+      ? header.modelRoot.strings.t("a11y.tabCount").arg(Commons.I18n.formatNumber(chip.count)).arg(chip.label)
+      : chip.label
     Accessible.selected: chip.selected
   }
 
@@ -166,7 +168,7 @@ Column {
         anchors.leftMargin: Style.space(8)
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
-        text: "Search names, descriptions, paths…   /"
+        text: header.modelRoot.strings.t("header.searchPlaceholder") + "   /"
         color: header.foreground
         opacity: 0.4
         font.family: header.fontFamily
@@ -229,12 +231,12 @@ Column {
       anchors.right: refreshButton.left
       anchors.rightMargin: Style.space(6)
       anchors.verticalCenter: parent.verticalCenter
-      text: "+ Add"
+      text: "+ " + header.modelRoot.strings.t("header.add")
       bordered: true
       foreground: header.foreground
       fontFamily: header.fontFamily
       fontSize: Style.font.caption
-      tooltipText: "Install a skill or add an MCP server (a)"
+      tooltipText: header.modelRoot.strings.t("header.addTooltip") + " (a)"
       onClicked: modelRoot.openAddSheet("")
     }
 
@@ -248,8 +250,8 @@ Column {
       foreground: header.foreground
       fontFamily: header.fontFamily
       fontSize: Style.font.caption
-      tooltipText: "Settings (,)"
-      Accessible.name: "Settings"
+      tooltipText: header.modelRoot.strings.t("settings.title") + " (,)"
+      Accessible.name: header.modelRoot.strings.t("settings.title")
       onClicked: modelRoot.settingsSheetOpen = true
     }
 
@@ -258,12 +260,14 @@ Column {
       anchors.right: settingsButton.left
       anchors.rightMargin: Style.space(6)
       anchors.verticalCenter: parent.verticalCenter
-      text: modelRoot.scanning ? modelRoot.spinner + "  Cancel" : "Rescan"
+      text: modelRoot.scanning ? modelRoot.spinner + "  " + modelRoot.strings.t("header.cancel")
+        : modelRoot.strings.t("header.rescan")
       bordered: true
       foreground: header.foreground
       fontFamily: header.fontFamily
       fontSize: Style.font.caption
-      tooltipText: modelRoot.scanning ? "Stop the running scan" : "Scan again (r)"
+      tooltipText: modelRoot.scanning ? modelRoot.strings.t("header.cancelTooltip")
+        : modelRoot.strings.t("header.rescanTooltip") + " (r)"
       onClicked: modelRoot.scanning ? modelRoot.cancelScan() : modelRoot.refresh()
     }
   }
@@ -347,7 +351,7 @@ Column {
       spacing: Style.space(4)
 
       TabChip {
-        label: "All clients"
+        label: header.modelRoot.strings.t("filter.allClients")
         selected: header.modelRoot.clientFilter === ""
         onActivated: filterBar.setFacet("client", "")
       }
@@ -388,6 +392,7 @@ Column {
 
             ClientLogoStack {
               anchors.verticalCenter: parent.verticalCenter
+              strings: header.modelRoot.strings
               identities: [clientChip.clientId]
               iconForClient: header.iconForClient
               foreground: header.foreground
@@ -421,11 +426,11 @@ Column {
 
           PanelToolTip {
             visible: clientMouse.containsMouse && !clientChip.selected
-            text: "Show what " + clientChip.label + " reads (c cycles)"
+            text: header.modelRoot.strings.t("filter.clientTooltip").arg(clientChip.label) + " (c)"
           }
 
           Accessible.role: Accessible.Button
-          Accessible.name: "Filter by " + clientChip.label
+          Accessible.name: header.modelRoot.strings.t("a11y.filterBy").arg(clientChip.label)
           Accessible.checkable: true
           Accessible.checked: clientChip.selected
         }
@@ -440,7 +445,7 @@ Column {
       visible: filterBar.scopes.length > 1 || header.modelRoot.scopeFilter !== ""
 
       TabChip {
-        label: "Any scope"
+        label: header.modelRoot.strings.t("filter.anyScope")
         selected: header.modelRoot.scopeFilter === ""
         onActivated: filterBar.setFacet("scope", "")
       }
@@ -449,7 +454,7 @@ Column {
         model: filterBar.scopes
         delegate: TabChip {
           required property var modelData
-          label: String(modelData).charAt(0).toUpperCase() + String(modelData).slice(1)
+          label: header.modelRoot.scopeLabel(String(modelData))
           selected: header.modelRoot.scopeFilter === String(modelData)
           onActivated: filterBar.setFacet("scope", String(modelData))
         }
@@ -465,11 +470,13 @@ Column {
     wrapMode: Text.WordWrap
     textFormat: Text.PlainText
     text: header.modelRoot.effectiveRunning
-      ? header.modelRoot.effectiveSpinner + "  Resolving what " + header.modelRoot.facetLabel("client") + " loads…"
+      ? header.modelRoot.effectiveSpinner + "  "
+        + header.modelRoot.strings.t("filter.resolving").arg(header.modelRoot.facetLabel("client"))
       : header.modelRoot.effectiveError !== ""
         ? "! " + header.modelRoot.effectiveError
-        : header.modelRoot.facetLabel("client") + " loads " + header.modelRoot.effectiveLoadedCount
-          + " of these; dimmed rows are disabled, shadowed, or not loaded by it"
+        : header.modelRoot.strings.tn("filter.loads", header.modelRoot.effectiveLoadedCount)
+          .arg(Commons.I18n.formatNumber(header.modelRoot.effectiveLoadedCount))
+          .arg(header.modelRoot.facetLabel("client"))
     color: header.modelRoot.effectiveError !== "" ? Commons.Color.urgent
       : header.modelRoot.effectiveRunning ? Commons.Color.accent : header.foreground
     opacity: header.modelRoot.effectiveError !== "" || header.modelRoot.effectiveRunning ? 1 : 0.6

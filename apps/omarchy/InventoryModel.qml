@@ -1,4 +1,5 @@
 import QtQuick
+import qs.Commons as Commons
 
 // Converts the shared snapshot into the records consumed by the panel. All
 // list updates are explicit assignments so ListView sees the first completed
@@ -11,6 +12,13 @@ QtObject {
   id: root
 
   property var snapshot: null
+  // The panel's Translations (i18n/<code>.json). Labels go through tr()/trn()
+  // inside bindings; labels stored on records are rebuilt on a language switch.
+  property var strings: null
+  function tr(key) { return root.strings ? root.strings.t(key) : key }
+  function trn(key, count) {
+    return root.strings ? root.strings.tn(key, count).arg(Commons.I18n.formatNumber(count)) : String(count)
+  }
   property string omarchyPath: ""
   property string searchText: ""
   property string kindFilter: "skill"
@@ -26,20 +34,20 @@ QtObject {
 
   readonly property var supportedKindFilters: ["skill", "mcp", "plugin", "marketplace", "diagnostic"]
   readonly property var kindTabs: [
-    { id: "skill", label: "Skills" },
-    { id: "mcp", label: "MCP" },
-    { id: "plugin", label: "Plugins" },
-    { id: "marketplace", label: "Catalogs" },
-    { id: "diagnostic", label: "Issues" }
+    { id: "skill", label: root.tr("kind.tab.skill") },
+    { id: "mcp", label: root.tr("kind.tab.mcp") },
+    { id: "plugin", label: root.tr("kind.tab.plugin") },
+    { id: "marketplace", label: root.tr("kind.tab.marketplace") },
+    { id: "diagnostic", label: root.tr("kind.tab.diagnostic") }
   ]
   readonly property var ownerTabs: [
-    { id: "mine", label: "Yours", title: "Installed by you" },
-    { id: "plugin", label: "From plugins", title: "From plugins" },
-    { id: "harness", label: "Built-in", title: "Built into clients" },
-    { id: "distro", label: "Distro", title: "From your distro" },
-    { id: "unknown", label: "Other", title: "Unknown origin" },
-    { id: "inactive", label: "Inactive", title: "Inactive: not loaded by any client" },
-    { id: "all", label: "All", title: "Everything" }
+    { id: "mine", label: root.tr("owner.tab.mine"), title: root.tr("owner.title.mine") },
+    { id: "plugin", label: root.tr("owner.tab.plugin"), title: root.tr("owner.title.plugin") },
+    { id: "harness", label: root.tr("owner.tab.harness"), title: root.tr("owner.title.harness") },
+    { id: "distro", label: root.tr("owner.tab.distro"), title: root.tr("owner.title.distro") },
+    { id: "unknown", label: root.tr("owner.tab.unknown"), title: root.tr("owner.title.unknown") },
+    { id: "inactive", label: root.tr("owner.tab.inactive"), title: root.tr("owner.title.inactive") },
+    { id: "all", label: root.tr("owner.tab.all"), title: root.tr("owner.title.all") }
   ]
   readonly property var supportedEvidenceModes: ["mine", "plugin", "harness", "distro", "unknown", "inactive", "all"]
   readonly property string effectiveKindFilter: root.currentKindFilter()
@@ -174,8 +182,8 @@ QtObject {
   function pluginParts(record) {
     if (!record || record.kind !== "plugin") return []
     var parts = []
-    if (record.childSkills > 0) parts.push(record.childSkills + (record.childSkills === 1 ? " skill" : " skills"))
-    if (record.childMcps > 0) parts.push(record.childMcps + (record.childMcps === 1 ? " MCP server" : " MCP servers"))
+    if (record.childSkills > 0) parts.push(root.trn("count.skill", record.childSkills))
+    if (record.childMcps > 0) parts.push(root.trn("count.mcp", record.childMcps))
     var capabilities = record.capabilities || []
     for (var i = 0; i < capabilities.length; i++) {
       var capability = String(capabilities[i])
@@ -229,12 +237,13 @@ QtObject {
     }
     var parts = []
     var order = ["skill", "mcp", "plugin", "marketplace", "diagnostic"]
-    var nouns = { skill: "skill", mcp: "MCP server", plugin: "plugin", marketplace: "catalog", diagnostic: "issue" }
+    var nouns = { skill: "count.skill", mcp: "count.mcp", plugin: "count.plugin",
+      marketplace: "count.marketplace", diagnostic: "count.diagnostic" }
     for (var k = 0; k < order.length; k++) {
       var count = byKind[order[k]] || 0
-      if (count > 0) parts.push(count + " " + nouns[order[k]] + (count === 1 ? "" : "s"))
+      if (count > 0) parts.push(root.trn(nouns[order[k]], count))
     }
-    if (otherOwners > 0) parts.push(otherOwners + " in other owner groups")
+    if (otherOwners > 0) parts.push(root.trn("count.otherOwners", otherOwners))
     return parts.join(" · ")
   }
 
@@ -243,7 +252,7 @@ QtObject {
   function clientLabel(value) {
     switch (String(value || "").toLowerCase()) {
     case "shared":
-    case "omarchy": return "Shared"
+    case "omarchy": return root.tr("client.shared")
     case "copilot": return "GitHub Copilot"
     case "claude": return "Claude Code"
     case "codex": return "Codex"
@@ -272,13 +281,24 @@ QtObject {
     }
   }
 
+  // Scope words the CLI uses; anything else is shown as written.
+  function scopeLabel(scope) {
+    switch (String(scope || "")) {
+    case "global": return root.tr("scope.global")
+    case "workspace": return root.tr("scope.workspace")
+    case "project": return root.tr("scope.project")
+    case "user": return root.tr("scope.user")
+    default: return String(scope || "")
+    }
+  }
+
   function kindLabel(kind) {
     switch (String(kind || "")) {
-    case "skill": return "Skill"
-    case "mcp": return "MCP server"
-    case "plugin": return "Plugin"
-    case "marketplace": return "Catalog"
-    case "diagnostic": return "Issue"
+    case "skill": return root.tr("kind.skill")
+    case "mcp": return root.tr("kind.mcp")
+    case "plugin": return root.tr("kind.plugin")
+    case "marketplace": return root.tr("kind.marketplace")
+    case "diagnostic": return root.tr("kind.diagnostic")
     default: return String(kind || "")
     }
   }
@@ -287,7 +307,7 @@ QtObject {
     if (!record) return ""
     var client = String(record.client || "").toLowerCase()
     return client === "shared" || client === "omarchy" || client === ""
-      ? "Shared" : clientLabel(client)
+      ? root.tr("client.shared") : clientLabel(client)
   }
 
   function supportedClients(record) {
@@ -303,7 +323,7 @@ QtObject {
       // ~/.pi/agent/skills either way) says so instead of implying use.
       var normalized = normalizedClient(value)
       if (Object.keys(root.availableClientIds).length > 0 && normalized !== ""
-          && !root.availableClientIds[normalized]) label += " (not installed)"
+          && !root.availableClientIds[normalized]) label = root.tr("client.notInstalled").arg(label)
       if (label !== "" && !seen[label]) {
         seen[label] = true
         labels.push(label)
@@ -319,25 +339,25 @@ QtObject {
     if (!record) return ""
     var installer = String(record.installer || "")
     switch (record.installedBy) {
-    case "user": return "You"
-    case "skills-cli": return "You, with the skills CLI"
-    case "sync": return "Synced from " + (installer !== "" ? installer : "your account")
-    case "plugin": return "The " + installer + " plugin"
+    case "user": return root.tr("owner.by.user")
+    case "skills-cli": return root.tr("owner.by.skillsCli")
+    case "sync": return installer !== "" ? root.tr("owner.by.syncFrom").arg(installer) : root.tr("owner.by.syncAccount")
+    case "plugin": return root.tr("owner.by.plugin").arg(installer)
     case "harness":
       return record.pluginId !== ""
-        ? clientLabel(record.client) + ", built-in " + installer + " plugin"
-        : (installer !== "" ? clientLabel(installer) : "The client") + ", built in"
-    case "distro": return (installer === "omarchy" ? "Omarchy" : installer !== "" ? installer : "Your distro")
-    default: return "Unknown"
+        ? root.tr("owner.by.harnessPlugin").arg(clientLabel(record.client)).arg(installer)
+        : installer !== "" ? root.tr("owner.by.harness").arg(clientLabel(installer)) : root.tr("owner.by.harnessClient")
+    case "distro": return installer === "omarchy" ? "Omarchy" : installer !== "" ? installer : root.tr("owner.by.distro")
+    default: return root.tr("owner.by.unknown")
     }
   }
 
   function stateLabel(state) {
     switch (String(state || "")) {
-    case "active": return "Active"
-    case "disabled": return "Disabled"
-    case "inactive": return "Inactive"
-    case "installed": return "Installed"
+    case "active": return root.tr("state.active")
+    case "disabled": return root.tr("state.disabled")
+    case "inactive": return root.tr("state.inactive")
+    case "installed": return root.tr("state.installed")
     default: return ""
     }
   }
@@ -345,21 +365,22 @@ QtObject {
   function disableSentence(record) {
     if (!record) return ""
     switch (record.canDisable) {
-    case "yes": return "Yes"
-    case "via-plugin": return "Only by disabling its plugin"
-    case "per-client": return "Per client"
-    case "no": return "No"
-    default: return "Unknown: this client does not record an on/off switch"
+    case "yes": return root.tr("control.yes")
+    case "via-plugin": return root.tr("control.disableViaPlugin")
+    case "per-client": return root.tr("control.perClient")
+    case "no": return root.tr("control.no")
+    default: return root.tr("control.disableUnknown")
     }
   }
 
   function removeSentence(record) {
     if (!record) return ""
     switch (record.canRemove) {
-    case "yes": return "Yes"
-    case "via-plugin": return "Only by uninstalling its plugin"
-    case "via-owner": return "Comes back when " + (record.installer === "omarchy" ? "Omarchy" : "its owner") + " updates"
-    default: return "No"
+    case "yes": return root.tr("control.yes")
+    case "via-plugin": return root.tr("control.removeViaPlugin")
+    case "via-owner": return record.installer === "omarchy"
+      ? root.tr("control.returnsWithOwner").arg("Omarchy") : root.tr("control.returnsWithItsOwner")
+    default: return root.tr("control.no")
     }
   }
 
@@ -431,7 +452,7 @@ QtObject {
     target.push({
       kind: kind,
       id: String(record.id || ""),
-      name: String(name || "Unnamed"),
+      name: String(name || root.tr("record.unnamed")),
       client: String(client || ""),
       scope: String(scope || ""),
       status: String(status || ""),
@@ -701,7 +722,7 @@ QtObject {
         marketplace.client, marketplace.scope, marketplace.status,
         marketplace.origin, "", "", marketplace.path,
         (marketplace.pluginNames || []).length > 0
-          ? (marketplace.pluginNames || []).length + " plugins listed" : "")
+          ? root.trn("record.pluginsListed", (marketplace.pluginNames || []).length) : "")
     }
     for (var d = 0; d < (value.diagnostics || []).length; d++) {
       var diagnostic = value.diagnostics[d]
@@ -736,7 +757,7 @@ QtObject {
       var differing = root.differingSegments(group.map(function(entry) { return String(entry.path) }))
       for (var r = 0; r < group.length; r++) {
         var item = group[r]
-        if (item.pluginId !== "" && item.installer !== "") item.disambiguator = item.installer + " plugin"
+        if (item.pluginId !== "" && item.installer !== "") item.disambiguator = root.tr("record.pluginNamed").arg(item.installer)
         else if (byClient) item.disambiguator = root.clientLabel(item.client)
         else item.disambiguator = root.folderLabel(differing[r], item.name)
       }
@@ -759,7 +780,7 @@ QtObject {
   // the record's own name is the canonical copy and needs no label.
   function folderLabel(segment, name) {
     var staging = /^(.*)[.-](staging|tmp|bak|old)[-.]?([0-9a-f]{8})[0-9a-f-]*$/i.exec(segment)
-    if (staging) return "leftover " + staging[2].toLowerCase() + " copy · " + staging[3]
+    if (staging) return root.tr("record.leftoverCopy").arg(staging[2].toLowerCase()).arg(staging[3])
     if (segment === name) return ""
     return segment.replace(/([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/ig, "$1")
   }
@@ -809,7 +830,7 @@ QtObject {
                && record.kind !== "plugin" && record.installer !== "")
       {
         var clientName = root.clientLabel(record.client)
-        var source = record.pluginId !== "" ? record.installer + " plugin" : root.clientLabel(record.installer)
+        var source = record.pluginId !== "" ? root.tr("record.pluginNamed").arg(record.installer) : root.clientLabel(record.installer)
         record.section = source === clientName ? clientName : source + " · " + clientName
       }
       else record.section = ""
@@ -857,16 +878,16 @@ QtObject {
 
   function facetLabel(facet) {
     var value = root[facet + "Filter"]
-    if (value === "") return "all"
+    if (value === "") return root.tr("facet.all")
     if (facet === "client") return root.clientLabel(value)
     return value
   }
 
   function facetHelp(facet) {
     if (facet === "scope")
-      return "Where the record was found: global or a selected workspace."
+      return root.tr("facet.scopeHelp")
     if (facet === "client")
-      return "Only records a client can load."
+      return root.tr("facet.clientHelp")
     return ""
   }
 

@@ -17,6 +17,7 @@ Item {
   property var iconForClient: function() { return "" }
   property Item keyCatcher: null
 
+  readonly property var strings: modelRoot.strings
   readonly property bool open: modelRoot.addSheetOpen
   readonly property string mode: modelRoot.addSheetMode
   readonly property var targets: modelRoot.addTargets(mode)
@@ -105,7 +106,7 @@ Item {
           spacing: Style.space(6)
 
           Repeater {
-            model: [{ id: "skill", label: "Install skill" }, { id: "mcp", label: "Add MCP server" }]
+            model: [{ id: "skill", label: sheet.strings.t("add.tabSkill") }, { id: "mcp", label: sheet.strings.t("add.tabMcp") }]
             // Tabs, styled like the kind tabs: text with an accent underline.
             delegate: Item {
               id: modeTab
@@ -155,7 +156,7 @@ Item {
           foreground: sheet.foreground
           fontFamily: sheet.fontFamily
           fontSize: Style.font.caption
-          tooltipText: "Close (Esc)"
+          tooltipText: sheet.strings.t("sheet.close") + " (Esc)"
           onClicked: sheet.close()
         }
       }
@@ -164,9 +165,7 @@ Item {
         width: parent.width
         wrapMode: Text.WordWrap
         textFormat: Text.PlainText
-        text: sheet.mode === "mcp"
-          ? "Adds the server to each chosen client's global config with add-mcp (npx, needs network)."
-          : "Installs globally with the skills CLI (npx skills, needs network) and links the skills into each chosen client."
+        text: sheet.mode === "mcp" ? sheet.strings.t("add.mcpIntro") : sheet.strings.t("add.skillIntro")
         color: sheet.foreground
         opacity: 0.6
         font.family: sheet.fontFamily
@@ -180,8 +179,8 @@ Item {
         font.family: sheet.fontFamily
         font.pixelSize: Style.font.bodySmall
         placeholderText: sheet.mode === "mcp"
-          ? "https://mcp.example.com/mcp  or  @scope/package"
-          : "owner/repo, https URL, or ~/path/to/skills"
+          ? sheet.strings.t("add.mcpPlaceholder")
+          : sheet.strings.t("add.skillPlaceholder")
         onTextChanged: sheet.error = ""
         onAccepted: sheet.submit()
         Keys.onEscapePressed: sheet.close()
@@ -194,7 +193,7 @@ Item {
         foreground: sheet.foreground
         font.family: sheet.fontFamily
         font.pixelSize: Style.font.bodySmall
-        placeholderText: "Server name (optional; add-mcp infers one)"
+        placeholderText: sheet.strings.t("add.namePlaceholder")
         onTextChanged: sheet.error = ""
         onAccepted: sheet.submit()
         Keys.onEscapePressed: sheet.close()
@@ -202,7 +201,7 @@ Item {
 
       Text {
         textFormat: Text.PlainText
-        text: sheet.mode === "mcp" ? "Add to" : "Install for"
+        text: sheet.mode === "mcp" ? sheet.strings.t("detail.addTo") : sheet.strings.t("add.installFor")
         color: sheet.foreground
         opacity: 0.6
         font.family: sheet.fontFamily
@@ -255,6 +254,7 @@ Item {
               }
               ClientLogoStack {
                 anchors.verticalCenter: parent.verticalCenter
+                strings: sheet.strings
                 identities: [pick.clientId]
                 iconForClient: sheet.iconForClient
                 foreground: sheet.foreground
@@ -286,7 +286,7 @@ Item {
         Text {
           visible: sheet.targets.length === 0
           textFormat: Text.PlainText
-          text: "No installed client can take this yet."
+          text: sheet.strings.t("add.noTargets")
           color: Commons.Color.urgent
           font.family: sheet.fontFamily
           font.pixelSize: Style.font.caption
@@ -314,21 +314,21 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
 
           Button {
-            text: "Check for updates"
+            text: sheet.strings.t("add.checkUpdates")
             bordered: true
             foreground: sheet.foreground
             fontFamily: sheet.fontFamily
             fontSize: Style.font.caption
-            tooltipText: "manage skills check: lists skills the skills CLI can update"
+            tooltipText: "manage skills check: " + sheet.strings.t("add.checkUpdatesTooltip")
             onClicked: { sheet.modelRoot.checkSkillUpdates(); sheet.close() }
           }
           Button {
-            text: "Update all"
+            text: sheet.strings.t("add.updateAll")
             bordered: true
             foreground: sheet.foreground
             fontFamily: sheet.fontFamily
             fontSize: Style.font.caption
-            tooltipText: "manage skills update --global: updates every global skill the skills CLI installed"
+            tooltipText: "manage skills update --global: " + sheet.strings.t("add.updateAllTooltip")
             onClicked: { sheet.modelRoot.updateAllSkills(); sheet.close() }
           }
         }
@@ -336,13 +336,13 @@ Item {
         Button {
           id: submitButton
           anchors.right: parent.right
-          text: (sheet.mode === "mcp" ? "Add server" : "Install") + " · review in terminal  ↵"
+          text: (sheet.mode === "mcp" ? sheet.strings.t("add.submitMcp") : sheet.strings.t("add.submitSkill")) + "  ↵"
           bordered: true
           foreground: Commons.Color.accent
           fontFamily: sheet.fontFamily
           fontSize: Style.font.bodySmall
           enabled: !sheet.modelRoot.manageRunning
-          tooltipText: "Opens a terminal with the exact command; nothing runs until you answer y"
+          tooltipText: sheet.strings.t("add.submitTooltip")
           onClicked: sheet.submit()
         }
       }

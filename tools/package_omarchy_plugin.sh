@@ -15,9 +15,9 @@ rm -f "$archive" "$archive.sha256"
 
 (
     cd "$repo_root/apps/omarchy"
-    # Every QML view, the shared JS, and the launcher-entry helper: globs, so
-    # a new file cannot be left out of the archive.
-    tar -czf "$archive" manifest.json ./*.qml ./*.js ./*.sh \
+    # Every QML view, the shared JS, the launcher-entry helper, and every
+    # translation catalog: globs, so a new file cannot be left out.
+    tar -czf "$archive" manifest.json ./*.qml ./*.js ./*.sh i18n/*.json \
         README.md LICENSE assets/skills-mcp-visualizer.svg assets/omarchy.png \
         assets/clients/*.svg \
         assets/clients/README.md

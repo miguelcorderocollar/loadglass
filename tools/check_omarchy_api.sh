@@ -1,7 +1,8 @@
 #!/bin/sh
 # Catches two plugin mistakes qmllint does not: a view calling
 # `modelRoot.name` that Panel.qml does not define (a runtime TypeError), and
-# a file using a qs.Ui type without importing qs.Ui (the panel fails to load).
+# a file using a qs.Ui type without importing qs.Ui (the panel fails to load),
+# and translation catalogs that drift from the keys the QML uses.
 set -eu
 dir=${1:-apps/omarchy}
 status=0
@@ -20,5 +21,90 @@ for file in "$dir"/*.qml; do
     status=1
   fi
 done
-[ "$status" -eq 0 ] && echo "omarchy plugin API: ok"
+
+# Translations: every catalog key the QML uses exists in i18n/en.json, and
+# every other catalog is a subset of en.json with the same %N placeholders
+# and the same plain/plural shape. A missing key shows the raw key on
+# screen; a dropped %1 silently loses a name or a count.
+if ! python3 -I - "$dir" <<'PY'
+import glob, json, os, re, sys
+
+directory = sys.argv[1]
+failures = []
+try:
+    with open(os.path.join(directory, "i18n", "en.json"), encoding="utf-8") as handle:
+        english = json.load(handle)
+except (OSError, ValueError) as error:
+    print(f"i18n/en.json: {error}", file=sys.stderr)
+    sys.exit(1)
+
+namespaces = {key.split(".")[0] for key in english}
+CATEGORIES = {"zero", "one", "two", "few", "many", "other"}
+
+def placeholders(text):
+    return sorted(set(re.findall(r"%[0-9]", text)))
+
+def forms(value):
+    return value.values() if isinstance(value, dict) else [value]
+
+for key, value in english.items():
+    if isinstance(value, dict):
+        if "other" not in value or not set(value) <= CATEGORIES:
+            failures.append(f"en.json: {key} needs CLDR plural forms with 'other'")
+    elif not isinstance(value, str) or value == "":
+        failures.append(f"en.json: {key} is empty or not a string")
+
+# Keys the QML names: arguments of t/tn/tr/trn, plus any other literal that
+# looks like a catalog key (keys passed around before lookup).
+used = set()
+for path in sorted(glob.glob(os.path.join(directory, "*.qml"))):
+    source = open(path, encoding="utf-8").read()
+    for match in re.finditer(r'\b(?:t|tn|tr|trn)\("([A-Za-z0-9_.]+)"', source):
+        used.add((os.path.basename(path), match.group(1)))
+    for match in re.finditer(r'"([a-z0-9]+(?:\.[A-Za-z0-9_]+)+)"', source):
+        if match.group(1).split(".")[0] in namespaces:
+            used.add((os.path.basename(path), match.group(1)))
+for name, key in sorted(used):
+    if key not in english:
+        failures.append(f"{name}: uses {key}, which i18n/en.json does not define")
+
+for path in sorted(glob.glob(os.path.join(directory, "i18n", "*.json"))):
+    name = os.path.basename(path)
+    if name == "en.json":
+        continue
+    try:
+        catalog = json.load(open(path, encoding="utf-8"))
+    except ValueError as error:
+        failures.append(f"{name}: {error}")
+        continue
+    if not isinstance(catalog, dict):
+        failures.append(f"{name}: not a JSON object")
+        continue
+    for key, value in catalog.items():
+        if key not in english:
+            failures.append(f"{name}: {key} is not in en.json")
+            continue
+        reference = english[key]
+        if isinstance(reference, dict) != isinstance(value, dict):
+            failures.append(f"{name}: {key} must be {'a plural object' if isinstance(reference, dict) else 'a string'}")
+            continue
+        if isinstance(value, dict) and ("other" not in value or not set(value) <= CATEGORIES):
+            failures.append(f"{name}: {key} needs CLDR plural forms with 'other'")
+            continue
+        expected = placeholders(reference["other"] if isinstance(reference, dict) else reference)
+        for form in forms(value):
+            if not isinstance(form, str) or form == "":
+                failures.append(f"{name}: {key} has an empty form")
+            elif placeholders(form) != expected:
+                failures.append(f"{name}: {key} has placeholders {placeholders(form)}, en.json has {expected}")
+
+for failure in failures:
+    print(failure, file=sys.stderr)
+sys.exit(1 if failures else 0)
+PY
+then
+  status=1
+fi
+
+[ "$status" -eq 0 ] && echo "omarchy plugin API and translations: ok"
 exit "$status"
