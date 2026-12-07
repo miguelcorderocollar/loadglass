@@ -1,60 +1,105 @@
-//! Skills & MCP desktop app (GPUI). Links `inventory-core` in-process and
-//! shows the same read-only inventory as the Omarchy plugin.
+//! Skills & MCP desktop app (GPUI). Links `inventory-core` in-process for
+//! the inventory and runs manage actions through the
+//! `skills-mcp-visualizer` CLI (dry run first).
 //!
-//! Usage: `skills-mcp-desktop [--kind skill|mcp|plugin|catalog|issue]
-//!         [--owner yours|plugins|builtin|distro|inactive|all] [--timing]`
+//! See `--help` and apps/desktop/README.md.
 
 mod app;
+mod effective;
+#[cfg(test)]
+mod fixture;
+mod i18n;
+mod input;
 mod logos;
+mod manage;
 mod model;
+mod runner;
 mod scan;
+mod settings;
 mod theme;
+mod zoom;
 
-use app::{InventoryApp, Options};
+use app::{InventoryApp, Open, Options};
 use gpui::{
     App, Application, Bounds, TitlebarOptions, WindowBounds, WindowOptions, prelude::*, px, size,
 };
 use model::{Kind, Owner};
 use std::time::Instant;
 
+const HELP: &str = "\
+skills-mcp-desktop [options]
+
+  --kind skill|mcp|plugin|catalog|issue    kind tab to open on
+  --owner yours|plugins|builtin|distro|other|inactive|all
+                                           owner tab to open on
+  --client ID                              filter to one client (e.g. codex)
+  --search TEXT                            start with this search
+  --select ID_OR_NAME                      select this record after the scan
+  --zoom FACTOR                            zoom, 0.6–2.0 (e.g. 1.3)
+  --lang CODE                              UI language (en, de, es, fr, it, ja, ko, pt-BR, zh-CN)
+  --open settings|install|add-mcp|update|remove|link|unlink|check|update-all
+                                           open a sheet or start a manage
+                                           action (dry run only) after the scan
+  --prefill TEXT                           first field of the install/add-MCP form
+  --cli PATH                               skills-mcp-visualizer for manage
+                                           (default: SKILLS_MCP_CLI or PATH)
+  --settings                               same as --open settings
+  --timing                                 print startup timings to stderr
+  -h, --help                               this help";
+
 fn parse_args() -> Result<Options, String> {
     let mut options = Options {
-        kind: Kind::Skill,
-        owner: Owner::Mine,
+        kind: None,
+        owner: None,
+        client: None,
+        search: None,
+        select: None,
+        zoom: None,
+        open: None,
+        prefill: None,
+        cli: std::env::var("SKILLS_MCP_CLI")
+            .ok()
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| "skills-mcp-visualizer".into()),
+        language: None,
         timing: false,
         process_start: Instant::now(),
     };
     let mut args = std::env::args().skip(1);
+    let value = |flag: &str, args: &mut std::iter::Skip<std::env::Args>| {
+        args.next().ok_or_else(|| format!("{flag} needs a value"))
+    };
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--kind" => {
-                options.kind = match args.next().as_deref() {
-                    Some("skill" | "skills") => Kind::Skill,
-                    Some("mcp") => Kind::Mcp,
-                    Some("plugin" | "plugins") => Kind::Plugin,
-                    Some("catalog" | "catalogs" | "marketplace") => Kind::Catalog,
-                    Some("issue" | "issues" | "diagnostic") => Kind::Issue,
-                    other => return Err(format!("unknown --kind {other:?}")),
-                }
+                let v = value("--kind", &mut args)?;
+                options.kind = Some(Kind::parse(&v).ok_or(format!("unknown --kind {v:?}"))?);
             }
             "--owner" => {
-                options.owner = match args.next().as_deref() {
-                    Some("yours" | "mine") => Owner::Mine,
-                    Some("plugins" | "plugin") => Owner::Plugin,
-                    Some("builtin" | "harness") => Owner::Harness,
-                    Some("distro") => Owner::Distro,
-                    Some("other" | "unknown") => Owner::Unknown,
-                    Some("inactive") => Owner::Inactive,
-                    Some("all") => Owner::All,
-                    other => return Err(format!("unknown --owner {other:?}")),
-                }
+                let v = value("--owner", &mut args)?;
+                options.owner = Some(Owner::parse(&v).ok_or(format!("unknown --owner {v:?}"))?);
             }
+            "--client" => options.client = Some(value("--client", &mut args)?),
+            "--search" => options.search = Some(value("--search", &mut args)?),
+            "--select" => options.select = Some(value("--select", &mut args)?),
+            "--zoom" => {
+                let v = value("--zoom", &mut args)?;
+                let z: f32 = v
+                    .parse()
+                    .map_err(|_| format!("--zoom wants a number, got {v:?}"))?;
+                options.zoom = Some(zoom::clamp(z));
+            }
+            "--lang" => options.language = Some(value("--lang", &mut args)?),
+            "--open" => {
+                let v = value("--open", &mut args)?;
+                options.open = Some(Open::parse(&v).ok_or(format!("unknown --open {v:?}"))?);
+            }
+            "--settings" => options.open = Some(Open::Settings),
+            "--prefill" => options.prefill = Some(value("--prefill", &mut args)?),
+            "--cli" => options.cli = value("--cli", &mut args)?,
             "--timing" => options.timing = true,
             "-h" | "--help" => {
-                println!(
-                    "skills-mcp-desktop [--kind skill|mcp|plugin|catalog|issue] \
-                     [--owner yours|plugins|builtin|distro|inactive|all] [--timing]"
-                );
+                println!("{HELP}");
                 std::process::exit(0);
             }
             other => return Err(format!("unknown argument {other}")),
@@ -77,6 +122,7 @@ fn main() {
     Application::new()
         .with_assets(logos::Assets)
         .run(move |cx: &mut App| {
+            input::bind_keys(cx);
             let bounds = Bounds::centered(None, size(px(1280.), px(860.)), cx);
             let window = cx.open_window(
                 WindowOptions {

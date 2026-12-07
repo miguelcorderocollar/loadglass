@@ -4,6 +4,7 @@
 //!
 //! Everything here is pure (no GPUI) so it is unit-tested with `cargo test`.
 
+use crate::i18n::{t, tf, tn};
 use inventory_core::{ControlRecord, InventorySnapshot};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -25,24 +26,48 @@ impl Kind {
         Kind::Issue,
     ];
 
-    pub fn tab_label(self) -> &'static str {
+    /// Stable id for settings and `--kind`.
+    pub fn id(self) -> &'static str {
         match self {
-            Kind::Skill => "Skills",
-            Kind::Mcp => "MCP",
-            Kind::Plugin => "Plugins",
-            Kind::Catalog => "Catalogs",
-            Kind::Issue => "Issues",
+            Kind::Skill => "skill",
+            Kind::Mcp => "mcp",
+            Kind::Plugin => "plugin",
+            Kind::Catalog => "catalog",
+            Kind::Issue => "issue",
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value.trim().to_lowercase().as_str() {
+            "skill" | "skills" => Kind::Skill,
+            "mcp" | "mcps" => Kind::Mcp,
+            "plugin" | "plugins" => Kind::Plugin,
+            "catalog" | "catalogs" | "marketplace" => Kind::Catalog,
+            "issue" | "issues" | "diagnostic" => Kind::Issue,
+            _ => return None,
+        })
+    }
+
+    /// The plugin's catalog id (`kind.tab.<id>`, `count.<id>`).
+    fn key(self) -> &'static str {
         match self {
-            Kind::Skill => "Skill",
-            Kind::Mcp => "MCP server",
-            Kind::Plugin => "Plugin",
-            Kind::Catalog => "Catalog",
-            Kind::Issue => "Issue",
+            Kind::Catalog => "marketplace",
+            Kind::Issue => "diagnostic",
+            other => other.id(),
         }
+    }
+
+    pub fn tab_label(self) -> String {
+        t(&format!("kind.tab.{}", self.key()))
+    }
+
+    pub fn label(self) -> String {
+        t(&format!("kind.{}", self.key()))
+    }
+
+    /// "3 skills", "1 MCP server", in the UI language.
+    pub fn count(self, n: usize) -> String {
+        tn(&format!("count.{}", self.key()), n, &[])
     }
 
     /// Catalogs and issues have no owner; the owner tabs do not apply.
@@ -75,28 +100,38 @@ impl Owner {
         Owner::All,
     ];
 
-    pub fn tab_label(self) -> &'static str {
+    /// Stable id for settings and `--owner` (the plugin's evidence modes).
+    pub fn id(self) -> &'static str {
         match self {
-            Owner::Mine => "Yours",
-            Owner::Plugin => "From plugins",
-            Owner::Harness => "Built-in",
-            Owner::Distro => "Distro",
-            Owner::Unknown => "Other",
-            Owner::Inactive => "Inactive",
-            Owner::All => "All",
+            Owner::Mine => "mine",
+            Owner::Plugin => "plugin",
+            Owner::Harness => "harness",
+            Owner::Distro => "distro",
+            Owner::Unknown => "unknown",
+            Owner::Inactive => "inactive",
+            Owner::All => "all",
         }
     }
 
-    pub fn title(self) -> &'static str {
-        match self {
-            Owner::Mine => "Installed by you",
-            Owner::Plugin => "From plugins",
-            Owner::Harness => "Built into clients",
-            Owner::Distro => "From your distro",
-            Owner::Unknown => "Unknown origin",
-            Owner::Inactive => "Inactive: not loaded by any client",
-            Owner::All => "Everything",
-        }
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value.trim().to_lowercase().as_str() {
+            "yours" | "mine" => Owner::Mine,
+            "plugins" | "plugin" => Owner::Plugin,
+            "builtin" | "built-in" | "harness" => Owner::Harness,
+            "distro" => Owner::Distro,
+            "other" | "unknown" => Owner::Unknown,
+            "inactive" => Owner::Inactive,
+            "all" => Owner::All,
+            _ => return None,
+        })
+    }
+
+    pub fn tab_label(self) -> String {
+        t(&format!("owner.tab.{}", self.id()))
+    }
+
+    pub fn title(self) -> String {
+        t(&format!("owner.title.{}", self.id()))
     }
 
     fn rank(self) -> usize {
@@ -109,6 +144,8 @@ impl Owner {
 
 #[derive(Clone, Debug, Default)]
 pub struct Location {
+    /// The snapshot record id of this occurrence.
+    pub id: String,
     pub path: String,
     pub canonical_path: String,
     pub is_symlink: bool,
@@ -141,6 +178,11 @@ pub struct Record {
     pub has_secret_risk: bool,
     pub environment_keys: Vec<String>,
     pub recovery: String,
+    /// `lockfileProvenance.lockScope` (`global`/`project`) and `.source`.
+    pub lock_scope: String,
+    pub lock_source: String,
+    /// Clients that read it through a shared root, over every occurrence.
+    pub compatible: Vec<String>,
     /// Clients the record was placed for (may include absent ones).
     pub clients: Vec<String>,
     /// Installed clients that read it (skills only; empty otherwise).
@@ -166,7 +208,7 @@ impl Record {
             kind,
             id: id.to_string(),
             name: if name.is_empty() {
-                "Unnamed".into()
+                t("record.unnamed")
             } else {
                 name.to_string()
             },
@@ -200,6 +242,9 @@ impl Record {
             has_secret_risk: false,
             environment_keys: Vec::new(),
             recovery: String::new(),
+            lock_scope: String::new(),
+            lock_source: String::new(),
+            compatible: Vec::new(),
             clients: Vec::new(),
             readers: Vec::new(),
             locations: Vec::new(),
@@ -212,6 +257,12 @@ impl Record {
             disambiguator: String::new(),
             search_text: String::new(),
         }
+    }
+
+    /// An empty record for tests.
+    #[cfg(test)]
+    pub fn blank(kind: Kind, name: &str) -> Self {
+        Record::new(kind, name, name, None)
     }
 
     pub fn is_active(&self) -> bool {
@@ -286,7 +337,7 @@ pub fn normalized_client(client: &str) -> String {
 
 pub fn client_label(value: &str) -> String {
     match value.to_lowercase().as_str() {
-        "shared" | "omarchy" => "Shared",
+        "shared" | "omarchy" => return t("client.shared"),
         "copilot" => "GitHub Copilot",
         "claude" => "Claude Code",
         "codex" => "Codex",
@@ -316,69 +367,53 @@ pub fn client_label(value: &str) -> String {
     .to_string()
 }
 
-pub fn state_label(state: &str) -> &'static str {
+pub fn state_label(state: &str) -> String {
     match state {
-        "active" => "Active",
-        "disabled" => "Disabled",
-        "inactive" => "Inactive",
-        "installed" => "Installed",
-        _ => "",
+        "active" | "disabled" | "inactive" | "installed" => t(&format!("state.{state}")),
+        _ => String::new(),
     }
 }
 
 pub fn owner_sentence(record: &Record) -> String {
     let installer = record.installer.as_str();
     match record.installed_by.as_str() {
-        "user" => "You".into(),
-        "skills-cli" => "You, with the skills CLI".into(),
-        "sync" => format!(
-            "Synced from {}",
-            if installer.is_empty() {
-                "your account"
-            } else {
-                installer
-            }
+        "user" => t("owner.by.user"),
+        "skills-cli" => t("owner.by.skillsCli"),
+        "sync" if installer.is_empty() => t("owner.by.syncAccount"),
+        "sync" => tf("owner.by.syncFrom", &[installer]),
+        "plugin" => tf("owner.by.plugin", &[installer]),
+        "harness" if !record.plugin_id.is_empty() => tf(
+            "owner.by.harnessPlugin",
+            &[&client_label(&record.client), installer],
         ),
-        "plugin" => format!("The {installer} plugin"),
-        "harness" if !record.plugin_id.is_empty() => {
-            format!(
-                "{}, built-in {installer} plugin",
-                client_label(&record.client)
-            )
-        }
-        "harness" if !installer.is_empty() => format!("{}, built in", client_label(installer)),
-        "harness" => "The client, built in".into(),
+        "harness" if !installer.is_empty() => tf("owner.by.harness", &[&client_label(installer)]),
+        "harness" => t("owner.by.harnessClient"),
         "distro" if installer == "omarchy" => "Omarchy".into(),
         "distro" if !installer.is_empty() => installer.into(),
-        "distro" => "Your distro".into(),
-        _ => "Unknown".into(),
+        "distro" => t("owner.by.distro"),
+        _ => t("owner.by.unknown"),
     }
 }
 
 pub fn disable_sentence(record: &Record) -> String {
-    match record.can_disable.as_str() {
-        "yes" => "Yes",
-        "via-plugin" => "Only by disabling its plugin",
-        "per-client" => "Per client",
-        "no" => "No",
-        _ => "Unknown: this client does not record an on/off switch",
-    }
-    .into()
+    t(match record.can_disable.as_str() {
+        "yes" => "control.yes",
+        "via-plugin" => "control.disableViaPlugin",
+        "per-client" => "control.perClient",
+        "no" => "control.no",
+        _ => "control.disableUnknown",
+    })
 }
 
 pub fn remove_sentence(record: &Record) -> String {
     match record.can_remove.as_str() {
-        "yes" => "Yes".into(),
-        "via-plugin" => "Only by uninstalling its plugin".into(),
-        "via-owner" => format!(
-            "Comes back when {} updates",
-            if record.installer == "omarchy" {
-                "Omarchy"
-            } else {
-                "its owner"
-            }
-        ),
-        _ => "No".into(),
+        "yes" => t("control.yes"),
+        "via-plugin" => t("control.removeViaPlugin"),
+        "via-owner" if record.installer == "omarchy" => {
+            tf("control.returnsWithOwner", &["Omarchy"])
+        }
+        "via-owner" => t("control.returnsWithItsOwner"),
+        _ => t("control.no"),
     }
 }
 
@@ -389,10 +424,10 @@ pub fn plugin_parts(record: &Record) -> Vec<String> {
         return parts;
     }
     if record.child_skills > 0 {
-        parts.push(plural(record.child_skills, "skill", "skills"));
+        parts.push(Kind::Skill.count(record.child_skills));
     }
     if record.child_mcps > 0 {
-        parts.push(plural(record.child_mcps, "MCP server", "MCP servers"));
+        parts.push(Kind::Mcp.count(record.child_mcps));
     }
     for capability in &record.capabilities {
         if capability == "Skills" || capability == "MCP servers" {
@@ -410,8 +445,36 @@ pub fn plugin_parts(record: &Record) -> Vec<String> {
     parts
 }
 
-fn plural(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
+/// The folder of a path that a client created as a temporary copy during
+/// an atomic install (`name.staging-3a87a491-…`, also `.tmp-`, `.bak-`,
+/// `.old-`). Same rule as the CLI's `doctor` (`human.rs::staging_root`).
+pub fn staging_root(path: &str) -> Option<&str> {
+    let mut end = 0;
+    for segment in path.split('/') {
+        end += segment.len();
+        if is_staging_segment(segment) {
+            return Some(&path[..end]);
+        }
+        end += 1;
+    }
+    None
+}
+
+fn is_staging_segment(segment: &str) -> bool {
+    ["staging", "tmp", "bak", "old"].iter().any(|marker| {
+        [".", "-"].iter().any(|sep| {
+            let needle = format!("{sep}{marker}");
+            segment.match_indices(&needle).any(|(at, _)| {
+                if at == 0 {
+                    return false;
+                }
+                let rest = &segment[at + needle.len()..];
+                let rest = rest.strip_prefix(['-', '.']).unwrap_or(rest);
+                let hex = rest.chars().take_while(|c| c.is_ascii_hexdigit()).count();
+                hex >= 8 && rest.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+            })
+        })
+    })
 }
 
 /// Everything the UI needs from one snapshot.
@@ -492,6 +555,16 @@ impl Inventory {
             record.path = primary.path.clone();
             record.summary = primary.summary.clone();
             record.version = primary.version.clone().unwrap_or_default();
+            if let Some(lock) = group.iter().find_map(|s| s.lockfile_provenance.as_ref()) {
+                record.lock_scope = lock.lock_scope.clone().unwrap_or_default();
+                record.lock_source = lock.source.clone().unwrap_or_default();
+            }
+            let compatible: BTreeSet<String> = group
+                .iter()
+                .flat_map(|s| s.compatible_clients.iter().cloned())
+                .filter(|c| !c.is_empty())
+                .collect();
+            record.compatible = compatible.into_iter().collect();
             let clients: BTreeSet<String> = group
                 .iter()
                 .map(|s| s.primary_client.clone())
@@ -517,6 +590,7 @@ impl Inventory {
                 .iter()
                 .filter(|s| seen.insert(s.path.clone()))
                 .map(|s| Location {
+                    id: s.id.clone(),
                     path: s.path.clone(),
                     canonical_path: s.canonical_path.clone(),
                     is_symlink: s.is_symlink,
@@ -548,6 +622,7 @@ impl Inventory {
             record.has_secret_risk = mcp.has_secret_risk;
             record.environment_keys = mcp.environment_keys.clone();
             record.locations = vec![Location {
+                id: mcp.id.clone(),
                 path: mcp.path.clone(),
                 ..Default::default()
             }];
@@ -579,6 +654,7 @@ impl Inventory {
             record.marketplace_name = plugin.marketplace_name.clone().unwrap_or_default();
             record.capabilities = plugin.capabilities.clone();
             record.locations = vec![Location {
+                id: plugin.id.clone(),
                 path: plugin.path.clone(),
                 ..Default::default()
             }];
@@ -612,9 +688,10 @@ impl Inventory {
             record.path = market.path.clone();
             record.version = market.version.clone().unwrap_or_default();
             if !market.plugin_names.is_empty() {
-                record.summary = format!("{} plugins listed", market.plugin_names.len());
+                record.summary = tn("record.pluginsListed", market.plugin_names.len(), &[]);
             }
             record.locations = vec![Location {
+                id: market.id.clone(),
                 path: market.path.clone(),
                 ..Default::default()
             }];
@@ -634,6 +711,7 @@ impl Inventory {
             record.recovery = diagnostic.recovery.clone().unwrap_or_default();
             if !diagnostic.path.is_empty() {
                 record.locations = vec![Location {
+                    id: diagnostic.id.clone(),
                     path: diagnostic.path.clone(),
                     ..Default::default()
                 }];
@@ -793,7 +871,7 @@ impl Inventory {
                 let section = if !record.kind.has_owner() {
                     String::new()
                 } else if filter.owner == Owner::All {
-                    record.owner.title().to_string()
+                    record.owner.title()
                 } else if matches!(
                     filter.owner,
                     Owner::Plugin | Owner::Harness | Owner::Inactive
@@ -804,7 +882,7 @@ impl Inventory {
                     let source = if record.plugin_id.is_empty() {
                         client_label(&record.installer)
                     } else {
-                        format!("{} plugin", record.installer)
+                        tf("record.pluginNamed", &[&record.installer])
                     };
                     if source == client {
                         client
@@ -855,21 +933,9 @@ impl Inventory {
                 other_owners += 1;
             }
         }
-        let mut parts: Vec<String> = by_kind
-            .iter()
-            .map(|(kind, n)| {
-                let noun = match kind {
-                    Kind::Skill => "skill",
-                    Kind::Mcp => "MCP server",
-                    Kind::Plugin => "plugin",
-                    Kind::Catalog => "catalog",
-                    Kind::Issue => "issue",
-                };
-                format!("{n} {noun}{}", if *n == 1 { "" } else { "s" })
-            })
-            .collect();
+        let mut parts: Vec<String> = by_kind.iter().map(|(kind, n)| kind.count(*n)).collect();
         if other_owners > 0 {
-            parts.push(format!("{other_owners} in other owner groups"));
+            parts.push(tn("count.otherOwners", other_owners, &[]));
         }
         parts.join(" · ")
     }
@@ -955,7 +1021,7 @@ fn annotate_duplicates(records: &mut [Record]) {
             .map(|(&i, segment)| {
                 let r = &records[i];
                 if !r.plugin_id.is_empty() && !r.installer.is_empty() {
-                    format!("{} plugin", r.installer)
+                    tf("record.pluginNamed", &[&r.installer])
                 } else if by_client {
                     client_label(&r.client)
                 } else {
@@ -995,7 +1061,7 @@ fn folder_label(segment: &str, name: &str) -> String {
                     .take(8)
                     .collect();
                 if tail.len() == 8 {
-                    return format!("leftover {marker} copy · {tail}");
+                    return tf("record.leftoverCopy", &[marker, &tail]);
                 }
             }
         }
@@ -1013,6 +1079,7 @@ mod tests {
 
     #[test]
     fn staging_folders_get_a_short_label() {
+        crate::i18n::set_language("en");
         assert_eq!(
             folder_label(
                 "openai-bundled.staging-80e67fd2-1111-2222-3333-444455556666",
@@ -1021,6 +1088,61 @@ mod tests {
             "leftover staging copy · 80e67fd2"
         );
         assert_eq!(folder_label("openai-bundled", "openai-bundled"), "");
+    }
+
+    #[test]
+    fn staging_root_matches_the_cli() {
+        let base = "/h/u/.codex/.tmp/bundled-marketplaces";
+        let path = format!(
+            "{base}/openai-bundled.staging-3a87a491-146d-45a5-8c1a-3ebf1012d77e/.agents/plugins/marketplace.json"
+        );
+        assert_eq!(
+            staging_root(&path),
+            Some(
+                format!("{base}/openai-bundled.staging-3a87a491-146d-45a5-8c1a-3ebf1012d77e")
+                    .as_str()
+            )
+        );
+        assert_eq!(staging_root("/h/u/.claude/skills/old-notes/SKILL.md"), None);
+        assert_eq!(staging_root("/h/u/x/cache.tmp-12ab/f.json"), None);
+        assert_eq!(staging_root("/h/u/x/.tmp-0123abcd/f.json"), None);
+        assert!(staging_root("/h/u/x/pkg-bak.0123abcdef/f.json").is_some());
+    }
+
+    #[test]
+    fn records_carry_what_manage_and_the_inspector_need() {
+        let inv = Inventory::from_snapshot(&crate::fixture::snapshot("partial"));
+        let deploy = inv
+            .records
+            .iter()
+            .find(|r| r.name == "deploy")
+            .expect("deploy");
+        // Two mounts of one file: one record, owned by its most specific copy.
+        assert_eq!(deploy.owner, Owner::Mine);
+        assert_eq!(deploy.lock_scope, "global");
+        assert_eq!(deploy.lock_source, "acme/skills");
+        assert_eq!(deploy.compatible, ["claude", "codex"]);
+        let ids: Vec<&str> = deploy.locations.iter().map(|l| l.id.as_str()).collect();
+        assert_eq!(ids, ["skill:a1", "skill:a2"]);
+        let plugin = inv
+            .records
+            .iter()
+            .find(|r| r.kind == Kind::Plugin)
+            .expect("plugin");
+        assert_eq!(plugin.child_mcps, 1);
+        assert_eq!(inv.status, "partial");
+    }
+
+    #[test]
+    fn kinds_and_owners_parse_their_ids() {
+        for kind in Kind::ALL {
+            assert_eq!(Kind::parse(kind.id()), Some(kind));
+        }
+        for owner in Owner::TABS {
+            assert_eq!(Owner::parse(owner.id()), Some(owner));
+        }
+        assert_eq!(Owner::parse("Built-in"), Some(Owner::Harness));
+        assert_eq!(Kind::parse("nope"), None);
     }
 
     #[test]
@@ -1038,6 +1160,7 @@ mod tests {
 
     #[test]
     fn clients_normalize_like_the_plugin() {
+        crate::i18n::set_language("en");
         assert_eq!(normalized_client("claude-desktop"), "claude-desktop");
         assert_eq!(normalized_client("Claude Code"), "claude");
         assert_eq!(normalized_client("shared"), "");

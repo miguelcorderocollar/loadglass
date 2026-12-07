@@ -1,10 +1,12 @@
-//! Colors: the Omarchy palette when present, else a dark default.
+//! Colors: the Omarchy palette when present, else a light or dark default
+//! that follows the OS appearance (Settings → Theme can pin one).
 //!
 //! Omarchy writes the current theme's palette to
 //! `~/.local/state/omarchy/current/theme/colors.toml` (older installs:
 //! `~/.config/omarchy/current/theme/colors.toml`). Only plain `#rrggbb`
 //! values are read; anything else falls back to the default.
 
+use crate::settings::ThemeMode;
 use gpui::{Hsla, rgb};
 use std::path::PathBuf;
 
@@ -38,8 +40,39 @@ impl Theme {
         }
     }
 
-    pub fn load() -> Self {
-        let mut theme = Self::dark_default();
+    pub fn light_default() -> Self {
+        Theme {
+            background: rgb(0xf7f7f5).into(),
+            surface: rgb(0xe6e7ec).into(),
+            foreground: rgb(0x1f2330).into(),
+            accent: rgb(0x4b55c8).into(),
+            selection: rgb(0xdfe2f5).into(),
+            muted: rgb(0x6b7280).into(),
+            warning: rgb(0x9a6700).into(),
+            urgent: rgb(0xc4302b).into(),
+            ok: rgb(0x2f7d32).into(),
+            from_omarchy: false,
+        }
+    }
+
+    /// The palette for a Settings mode and the OS appearance.
+    pub fn resolve(mode: ThemeMode, os_dark: bool) -> Self {
+        let fallback = if os_dark {
+            Self::dark_default()
+        } else {
+            Self::light_default()
+        };
+        match mode {
+            ThemeMode::Light => Self::light_default(),
+            ThemeMode::Dark => Self::dark_default(),
+            ThemeMode::Omarchy => Self::load_omarchy(Self::dark_default()),
+            ThemeMode::Auto => Self::load_omarchy(fallback),
+        }
+    }
+
+    /// The Omarchy palette over `base`; `base` unchanged when there is none.
+    pub fn load_omarchy(base: Theme) -> Self {
+        let mut theme = base;
         let Some(table) = palette_paths()
             .into_iter()
             .find_map(|path| std::fs::read_to_string(path).ok())

@@ -4942,7 +4942,10 @@ dependencies = [
  "chrono",
  "gpui",
  "inventory-core",
+ "serde",
+ "serde_json",
  "toml 0.8.23",
+ "unicode-segmentation",
 ]
 
 [[package]]

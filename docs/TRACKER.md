@@ -22,7 +22,7 @@ the TUI alongside. Live checklist: GitHub tracker issue #56.
 | M3 Manage (opt-in) | ADR-018 + delegated management via skills/add-mcp, native `manage link`, ownership guards, update/remove from the plugin (#55) | Done: install, add MCP, link/unlink, update, remove, check, update all in CLI, plugin, and TUI |
 | M3.5 Omarchy as an app | Open like a normal app (tiled window, app-launcher entry, keybinding); in-app Settings saved to `shell.json`; best practices from the built-in plugins (one shell-owned window, close sync, kit state fills, `Commons.Color`, Tab) | Done; i18n catalogs and an IPC target are next |
 | M4 Parked | Raycast (#14), host capabilities (#24), macOS parity, MCP runtime probe | Parked on Linux |
-| M5 Desktop app | One cross-platform GPUI app (macOS, Windows, Linux) that links `inventory-core` and reaches parity with the Omarchy plugin (#68) | Spike done on Linux (`apps/desktop/`, read-only, Wayland); parity, macOS/Windows, packaging open |
+| M5 Desktop app | One cross-platform GPUI app (macOS, Windows, Linux) that links `inventory-core` and reaches parity with the Omarchy plugin (#68) | Linux parity pass done (`apps/desktop/`): browser-style zoom, dry-run-first manage through the CLI, effective per-client view, real search field, Settings, plugin translations; live visual check, macOS/Windows, packaging, accessibility open |
 
 Entries below are the earlier macOS-era research log, kept for history.
 

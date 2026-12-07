@@ -29,7 +29,6 @@ pub struct ScanJob {
     pub progress: Arc<Mutex<Progress>>,
     pub result: Arc<Mutex<Option<Outcome>>>,
     pub cancel: Arc<AtomicBool>,
-    pub started: Instant,
 }
 
 pub fn start() -> ScanJob {
@@ -43,7 +42,6 @@ pub fn start() -> ScanJob {
         progress: progress.clone(),
         result: result.clone(),
         cancel: cancel.clone(),
-        started: Instant::now(),
     };
     std::thread::Builder::new()
         .name("inventory-scan".into())

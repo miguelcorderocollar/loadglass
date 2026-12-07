@@ -1,10 +1,11 @@
-# Skills & MCP desktop app (GPUI spike)
+# Skills & MCP desktop app (GPUI)
 
 A native desktop window for the Skills & MCP inventory, built with
 [GPUI](https://www.gpui.rs/) (Zed's Rust UI framework). It links
-`inventory-core` in-process and shows the same read-only inventory as the
-Omarchy plugin, with the same layout and wording. Milestone M5, steps 1–2
-(issue #68).
+`inventory-core` in-process for the inventory and shows it with the Omarchy
+plugin's layout and wording (its translation catalogs included). Manage
+actions go through the `skills-mcp-visualizer` CLI, dry run first, like the
+TUI. Milestone M5 (issue #68).
 
 This crate is its **own Cargo workspace** (`[workspace]` in `Cargo.toml`). It is
 not a member of the root workspace, so `cargo test --workspace` at the
@@ -21,49 +22,166 @@ cargo build --release -j 4
 ./target/release/skills-mcp-desktop
 ```
 
-Options:
+Options (`--help` lists them):
 
 | Flag / variable | Effect |
 | --- | --- |
-| `--kind skill\|mcp\|plugin\|catalog\|issue` | Kind tab to open on (default `skill`) |
+| `--kind skill\|mcp\|plugin\|catalog\|issue` | Kind tab to open on (default: Settings → Opens on, else `skill`) |
 | `--owner yours\|plugins\|builtin\|distro\|other\|inactive\|all` | Owner tab to open on (default `yours`) |
+| `--client ID` | Filter to one client and show what it loads (`codex`, `claude`, …) |
+| `--search TEXT` / `--select ID_OR_NAME` | Start with a search / select a record once the scan is in |
+| `--zoom FACTOR` | Zoom, 0.6–2.0 in 10 % steps (overrides the saved zoom for this run, not saved) |
+| `--lang CODE` | UI language for this run (`en de es fr it ja ko pt-BR zh-CN`) |
+| `--open settings\|install\|add-mcp\|update\|remove\|link\|unlink\|check\|update-all` | Open a sheet, or start a manage action, after the first scan. Manage actions only reach the dry-run plan; running still needs a confirmation |
+| `--settings` | Same as `--open settings` |
+| `--prefill TEXT` | First field of the install / add-MCP form |
+| `--cli PATH` or `SKILLS_MCP_CLI` | The `skills-mcp-visualizer` used for manage (default: `PATH`) |
 | `--timing` or `SKILLS_MCP_DESKTOP_TIMING=1` | Print startup, scan, and first-frame timings to stderr |
 | `SKILLS_MCP_FONT=<family>` | Override the font (default: first installed of JetBrainsMono Nerd Font, JetBrains Mono, SF Mono, Menlo, Cascadia Mono, Consolas, DejaVu Sans Mono) |
 | `SKILLS_MCP_DESKTOP_SLOW_SCAN_MS=<ms>` | Dev aid: sleep this long per scanned source, to check the progress UI |
 
-Keys: `j`/`k` or `↑`/`↓` move, `←`/`→` (or `h`/`l`, `Tab`) switch kind, `o`
-cycles the owner group, `/` searches (type to filter, `Enter` done, `Esc`
-clears), `x` clears the client filter, `r` rescans, `Esc` clears filters, then
-closes, and `Ctrl+Q` quits. Everything can also be clicked.
+`cargo test` runs the unit tests (model, zoom math, settings parse, i18n
+fallback and plurals, effective view, manage argv, plan/progress/report
+parsing, text-field word jumps).
 
-`cargo test` runs the model's unit tests.
+## Keys
+
+Same letters as the TUI where the two overlap.
+
+| Key | Action |
+| --- | --- |
+| `Ctrl+=` / `Ctrl++` / keypad `+` | Zoom in (10 % steps, up to 200 %) |
+| `Ctrl+-` / keypad `-` | Zoom out (down to 60 %) |
+| `Ctrl+0` | Reset zoom to 100 % |
+| `Ctrl` + scroll wheel | Zoom in / out |
+| `j`/`k`, `↑`/`↓`, `PgUp`/`PgDn`, `g`/`Home`, `G`/`End` | Move |
+| `l`/`h`, `→`/`←`, `Tab`/`Shift+Tab` | Next / previous kind |
+| `o` / `O` (also `i` / `I`) | Next / previous owner group |
+| `/` or `Ctrl+F` | Search (Enter or ↓ returns to the list, Esc clears, then leaves) |
+| `x` | Clear the client filter and search; `C` clears only the search |
+| `y` | Copy the source path |
+| `e` / `Enter` / double-click | Open the folder (xdg-open, `open`, `explorer`) |
+| `E` | Open the file itself |
+| `p` | Jump to the plugin a skill or MCP server belongs to |
+| `a` / `M` | Install skill / add MCP server form |
+| `u` / `D` | Update / remove (skills the skills CLI installed; MCP servers you added) |
+| `L` / `U` | Link the skill into another client / unlink it |
+| `K` / `A` | Check skills for updates / update all global skills |
+| `,` | Settings |
+| `r` | Rescan (the header button cancels a running scan) |
+| `Esc` | Close a sheet, clear filters, then close the window |
+| `Ctrl+Q` | Quit |
+
+In the search and form fields: caret, `←`/`→`, `Ctrl+←`/`→` by word,
+`Home`/`End`, `Shift`+arrows and mouse drag to select, `Ctrl+A`,
+`Backspace`/`Delete`, `Ctrl+C`/`X`/`V` (and `Shift+Insert`), and IME
+composition. Everything can also be clicked.
 
 ## Architecture
 
 ```text
-src/main.rs   arguments, window (title "Skills & MCP", app id skills-mcp-desktop), asset source
-src/scan.rs   inventory_core::scan on a background thread (include_system, 30 s timeout,
-              cancellation on window close); progress written to a shared Mutex
-src/model.rs  pure snapshot → records: ownership buckets, labels, sentences, filters,
-              counts, sections, duplicate labels (mirrors apps/omarchy/InventoryModel.qml)
-src/app.rs    the GPUI view: header + search, kind/owner tabs with counts, client chips,
-              virtualized list grouped by owner, inspector, footer, empty/loading/error states
-src/theme.rs  Omarchy palette from ~/.local/state/omarchy/current/theme/colors.toml, else dark default
-src/logos.rs  the plugin's client SVGs (apps/omarchy/assets/clients), embedded with include_bytes!
+src/main.rs        arguments, window (title "Skills & MCP", app id skills-mcp-desktop), key bindings
+src/scan.rs        inventory_core::scan on a background thread (include_system, 30 s timeout,
+                   cancellation); progress written to a shared Mutex
+src/model.rs       pure snapshot → records: ownership buckets, labels, sentences, filters, counts,
+                   sections, duplicate labels, staging roots (mirrors apps/omarchy/InventoryModel.qml)
+src/effective.rs   what one client loads (`ls --for`), the TUI's resolver with its CLI-mirroring test
+src/manage.rs      which manage actions a record offers and their exact argv (the TUI's builders and
+                   validation, with its tests case for case)
+src/runner.rs      runs `skills-mcp-visualizer manage …` off the UI thread: dry run → plan, then
+                   `--yes --json --progress jsonl` → steps, report, diff summary
+src/settings.rs    desktop.toml (bounded, tolerant read; temp-file + rename write)
+src/i18n.rs        the plugin's catalogs (include_str!), region → base → en → key, CLDR plurals
+src/zoom.rs        zoom steps, keystroke and scroll-wheel mapping
+src/input.rs       single-line text field (EntityInputHandler: caret, selection, clipboard, IME)
+src/theme.rs       Omarchy palette, else a light/dark default following the OS
+src/logos.rs       the plugin's client SVGs, embedded with include_bytes!
+src/app.rs         the view: header, tabs, chips, virtualized list, footer, keys, polling
+src/app/inspector.rs  the inspector
+src/app/overlays.rs   Settings, install/add-MCP form, link/unlink picker, manage dialog
 ```
 
-- **Scanning** mirrors `skills-mcp scan --include-system`: `ScanOptions::new`
-  with `include_system = true` and the CLI's 30 s default timeout. The UI polls
-  the shared progress every 80 ms. That poll also drives the braille spinner, the
-  "Source n/N · ~/path" step text, and a progress bar. While a rescan runs, the
-  previous results stay on screen. A partial scan (diagnostics present) says
-  so in the footer. A failed scan shows an actionable message with `r` to retry.
+- **Zoom** is GPUI's rem size: every length in the view is `r(px)` (rems of a
+  16 px base) and the window's rem size is `16 px × zoom`, so text, padding,
+  logos, and row heights scale together. A zoom change resets the
+  virtualized list so rows are measured again. The footer shows "Zoom 120%"
+  for a moment, and the zoom is saved.
+- **Scanning** mirrors `skills-mcp scan --include-system`. One 80 ms loop
+  polls the scan and any manage job and drives the braille spinner, the
+  "Reading sources n/N · ~/path" step, and a progress bar. While a rescan
+  runs, the previous results stay on screen. A partial scan says so in the
+  footer. A failed scan shows the reason and a Rescan button.
+- **Manage** (ADR-018) never runs anything before you confirm:
+  1. `manage ARGS --json --progress off` (dry run). The sheet shows the
+     action, the exact command (or link and undo), why, whether it touches
+     the network, and the CLI's notes. A refused plan shows the CLI's reason.
+  2. Run it (`Enter`, `y`, or the button): `manage ARGS --yes --json
+     --progress jsonl`. The sheet shows "Step n of N" (plan, finding the tool,
+     running, rescanning, comparing), a progress bar, elapsed seconds, and
+     a Stop button (SIGINT to that CLI process only; the CLI stops its child
+     process group).
+  3. Result: done, partial ("failed, but some records changed"), failed, or
+     stopped, with the CLI's message, exit code, `+added −removed ~changed`,
+     and the tool's last lines. The app then rescans.
+  Free text is validated before it reaches an argv; nothing goes through a
+  shell.
+- **Settings** live in `$XDG_CONFIG_HOME/skills-mcp-visualizer/desktop.toml`
+  (`~/.config/…` when unset): `zoom`, `default_kind`, `default_owner`,
+  `remember` (with a `[saved]` table of kind, owner, client, and search),
+  `theme` (`auto`, `omarchy`, `light`, `dark`), and `language` (`auto` or a
+  code). The read is capped at 64 KiB; a bad value falls back to its default
+  on its own.
+- **Translations** reuse `apps/omarchy/i18n/*.json`, embedded at build time.
+  The language comes from Settings, else `LANGUAGE`/`LC_ALL`/`LC_MESSAGES`/
+  `LANG`. Missing strings fall back region → base language → English → key.
+  Plural forms follow the shell's `Plural.js` rules for these languages.
+  Strings only the desktop app has (zoom, the manage dialog) are English.
 - **Redaction**: the app only displays values from the snapshot that
-  `inventory-core` already redacts (environment and header *keys*, never values;
-  `hasSecretRisk` as a warning). Paths under home are shown with `~`. No
-  network access, no process execution, no writes.
-- **Read-only**: there are no manage actions. They are meant to come later
-  through the CLI's dry-run-first `manage` path (ADR-018).
+  `inventory-core` already redacts (environment and header *keys*, never
+  values; `hasSecretRisk` as a warning). Paths under home are shown with `~`,
+  also in plans and CLI messages. No network access of its own; manage
+  actions that need the network say so in the plan.
+
+## Parity (2026-12-07)
+
+| Feature | Plugin | TUI | Desktop |
+| --- | --- | --- | --- |
+| Kind / owner tabs with counts, client chips, sections | ✓ | ✓ | ✓ |
+| Search | ✓ field | ✓ | ✓ field: caret, selection, clipboard, IME |
+| "Matches elsewhere", hidden-by-filter hints, Clear filters / Clear search | ✓ | ✓ | ✓ |
+| Inspector: ownership, TO DISABLE (+ copy instruction), Controlled in | ✓ | ✓ | ✓ |
+| Part of (plugin) / plugin contents with jump chips | ✓ | ✓ (`p`) | ✓ (chips, `p`) |
+| Mounts, copies, drift, Points to | ✓ | ✓ | ✓ |
+| Per-client effective view (`ls --for`) | ✓ (via CLI) | ✓ | ✓ (dimmed rows, badges, "For <client>", footer count) |
+| Staging-folder notes | label | – | label + inspector note (same rule as `doctor`) |
+| Copy path / open folder | ✓ | ✓ (`y`, `e`) | ✓ (`y`, `e`, `E` file, double-click) |
+| Install skill / add MCP / check / update all | ✓ (terminal) | ✓ | ✓ (form, in-app plan + progress) |
+| Update / remove / link / unlink | ✓ (terminal) | ✓ | ✓ (in-app plan + progress) |
+| Settings | ✓ (opens on, remember, launcher, notify, rescan) | – | ✓ (zoom, opens on, remember, theme, language) |
+| Translations | ✓ 9 languages | – | ✓ same catalogs |
+| Zoom | shell scale | terminal font | ✓ Ctrl+= / − / 0, Ctrl+wheel, saved |
+| Light / dark | Omarchy theme | Omarchy / ANSI | Omarchy palette, else OS light/dark (live) |
+| Open in terminal UI (`t`) | ✓ | n/a | – |
+| Scope / origin / status / transport facets | scope | ✓ (`s`, `O`, `v`, `t`) | – |
+| Background rescan, notifications, bar widget | ✓ | – | – |
+| Help overlay (`?`) | – | ✓ | – (footer key hints; this table) |
+| Accessibility (screen readers) | ✓ (Qt) | terminal | – (no API in GPUI 0.2.2) |
+
+### Remaining gaps
+
+- **Not checked live on screen yet.** The session was locked during this
+  pass, so no screenshots or injected keys were taken (by rule). The build,
+  tests, clippy, and launches against a throwaway HOME passed; a manual pass
+  of zoom, the search field, sheets, and mouse handling is still due.
+- Accessibility: GPUI 0.2.2 exposes no accessibility tree.
+- Scope/origin/status/transport facets, background rescan, notifications,
+  and "open in terminal UI" are not ported.
+- Desktop-only strings (zoom, manage dialog, theme/language settings) are
+  English in every language until they are added to the catalogs.
+- MCP removal for project-scoped servers works only when the app was
+  started in that project (add-mcp edits the current directory), as in the
+  TUI.
+- Fonts: CJK language names in Settings rely on system font fallback.
 
 ## Spike findings (2026-12-07)
 
@@ -117,12 +235,14 @@ around:
    debug build (the main thread stays pegged), and 418 ms in release. The list
    uses GPUI's virtualized `list()`/`ListState` (variable heights, owner
    section headers carried inside the row).
-5. No text input widget ships in GPUI. Search is a key-capture field (append,
-   backspace, Esc) with no caret movement, selection, paste, or IME yet.
+5. No text input widget ships in GPUI. Solved in the parity pass with
+   `src/input.rs`, adapted from GPUI's own `examples/input.rs`
+   (`EntityInputHandler`: caret, selection, clipboard, IME).
 
 **Not verified here:** keyboard navigation was implemented, but no keystrokes
-were injected during the spike; it was checked by launching on specific tabs
-(`--kind`/`--owner`). Mouse and key handling should get a manual pass.
+were injected (in the spike or the parity pass); it was checked by launching
+with flags (`--kind`, `--owner`, `--open`, `--zoom`). Mouse and key handling
+should get a manual pass.
 
 **macOS and Windows (untested here):**
 
@@ -145,21 +265,16 @@ were injected during the spike; it was checked by launching on specific tabs
    startup recorded per OS.
 2. **[CROSS-SURFACE] Desktop packaging**: `.app` plus notarization, Windows
    installer, Linux desktop entry and PKGBUILD/AppImage, release artifacts.
-3. **[CROSS-SURFACE] Desktop parity with the plugin**: plugin contents in the
-   inspector, mounts/copies/drift, per-client effective view (`ls --for`),
-   copy path, open in editor or terminal, Settings, and "matches elsewhere"
-   hints for every filter.
-4. **[CROSS-SURFACE] Dry-run-first manage from the desktop app**: delegate to
-   the CLI `manage` path, show the plan, progress, and result diff.
-5. **[CROSS-SURFACE] A real search field**: implement `EntityInputHandler`
-   (caret, selection, paste, IME) or adopt a vetted component.
-6. **[CROSS-SURFACE] Theme**: OS light/dark, and live reload when the Omarchy
-   theme changes.
-7. **[CROSS-SURFACE] GPUI upgrade path**: track a newer crates.io `gpui` (or a
+3. ~~Desktop parity with the plugin~~, ~~dry-run-first manage~~, and ~~a
+   real search field~~: done in the parity pass (see the table above);
+   remaining gaps are listed there.
+4. **[CROSS-SURFACE] Theme**: live reload when the Omarchy theme changes
+   (OS light/dark is followed live).
+5. **[CROSS-SURFACE] GPUI upgrade path**: track a newer crates.io `gpui` (or a
    pinned Zed rev) that fixes the Wayland title and SVG color issues, and drop
    the libc pin.
-8. **[CLI] Structured scan progress**: `ProgressEvent` reports the total only
+6. **[CLI] Structured scan progress**: `ProgressEvent` reports the total only
    inside the `message` string ("3/25"). A `total: Option<usize>` field would
    let surfaces show progress without parsing text.
-9. **[CROSS-SURFACE] Accessibility**: no accessibility API was found in
+7. **[CROSS-SURFACE] Accessibility**: no accessibility API was found in
    GPUI 0.2.2. Assess screen reader support before replacing any surface.
