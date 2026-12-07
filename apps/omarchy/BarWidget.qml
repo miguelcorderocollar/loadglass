@@ -70,10 +70,13 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
-    // Bar icons are Nerd Font glyphs (md-book_open_page_variant), like the
-    // built-in widgets, so they follow the bar font, color, and optical sizing.
-    // While a scan runs the glyph becomes a braille spinner.
-    text: panelLoader.item && panelLoader.item.scanning ? panelLoader.item.spinner : "\u{F05DA}"
+    // Bar icons are Nerd Font glyphs, like the built-in widgets, so they follow
+    // the bar font, color, and optical sizing. md-circle_half_full turned a
+    // quarter left is the Loadglass porthole: a window filled to the load line.
+    // While a scan runs the glyph becomes a braille spinner (unrotated).
+    readonly property bool scanning: panelLoader.item ? panelLoader.item.scanning : false
+    text: scanning ? panelLoader.item.spinner : "\u{F1396}"
+    textRotation: scanning ? 0 : -90
     tooltipText: panelLoader.item ? panelLoader.item.tooltip : "Loadglass"
 
     onPressed: function(buttonCode) {

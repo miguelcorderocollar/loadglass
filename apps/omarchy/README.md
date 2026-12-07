@@ -147,9 +147,10 @@ the scan step with a spinner while scanning (for example
 `Reading sources 3/19 · ~/.codex/skills`) and the scan time and counts after.
 Cross-surface
 rationale lives in [`docs/design-principles.md`](../../docs/design-principles.md).
-The bar widget uses the transparent `assets/loadglass.svg` mark: a
-closed book with a four-point sparkle, matching the macOS app artwork while
-letting Omarchy tint it with the active bar foreground color.
+The Loadglass mark is a porthole: a round window filled to the load line.
+`assets/loadglass.svg` is the launcher icon; the bar shows the same shape as
+the Nerd Font glyph `md-circle_half_full` turned a quarter left, so it follows
+the bar font and color.
 When the floating window is shown on Hyprland, the panel adds a session-only
 rule (class `org.quickshell`, title "Loadglass panel") and centers the
 window by title; other compositors keep their normal placement. The app window
