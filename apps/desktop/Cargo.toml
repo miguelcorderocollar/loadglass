@@ -1,0 +1,28 @@
+[workspace]
+# Standalone workspace: the root workspace (and `cargo test --workspace`)
+# never compiles GPUI.
+resolver = "2"
+members = ["."]
+
+[package]
+name = "skills-mcp-visualizer-desktop"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.85"
+description = "Cross-platform desktop app for the Skills & MCP inventory (GPUI)"
+publish = false
+
+[[bin]]
+name = "skills-mcp-desktop"
+path = "src/main.rs"
+
+[dependencies]
+gpui = "0.2.2"
+inventory-core = { path = "../../crates/inventory-core" }
+anyhow = "1"
+toml = "0.8"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[profile.release]
+codegen-units = 16
