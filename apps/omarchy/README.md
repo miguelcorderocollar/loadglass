@@ -29,17 +29,39 @@ search and filters persist only for the configured `browseStateRetention`
 window. It defaults to one minute, so quickly reopening either presentation
 keeps the latest browse context while stale state returns to defaults. Choose
 `always` or `never` in the plugin settings when a different policy is preferred.
-The browse surface is deliberately list-first: aggregate record totals and
-dashboard cards are omitted, while the selected item keeps explicit client,
-scope, origin, workspace, path, and summary evidence in the inspector. The centered window measures the header, list, inspector, and key
-help so the selected record is visible by default; the list remains scrollable
-for smaller windows or verbose summaries. Records with a source path also expose
-small copy/open actions in the inspector header; these pass the sanitized path
-as a direct argument and never evaluate it as shell code. Opening a file reveals
-its containing folder, while opening a directory reveals that directory. The
-same actions are available from the panel key catcher as `y` (copy) and `e`
-(open). Client marks use only the known bundled assets, remain compact, and show
-up to five supported clients followed by a `+N` overflow marker. Cross-surface
+The browse surface answers one question first: **who put this here, and can I
+turn it off?** The header holds search, record-type tabs (Skills, MCP, Plugins,
+Catalogs, Issues) and owner tabs, each with a live count:
+
+| Tab | Meaning |
+| --- | --- |
+| Yours | Installed by you (skills folders, `skills` CLI, your own MCP entries and plugins) |
+| Plugins | Shipped inside a plugin; disable the plugin to remove them |
+| Built-in | Bundled with a client (Codex `.system`, bundled plugin marketplaces) |
+| Distro | Installed by the OS distribution (Omarchy's default agent skills) |
+| Inactive | Caches, stale plugin copies, or entries the client no longer loads |
+| All | Everything, grouped by owner |
+
+Owner and state come from the CLI's `control` record, so every surface agrees.
+On wide panels the list and inspector sit side by side; narrow panels stack
+them. List rows show a state dot (filled = active, hollow = disabled or
+inactive), the name, a one-line summary (transport and endpoint for MCP
+servers, child counts for plugins), badges for `disabled`, `inactive`,
+`secret`, or `×N` mounts, and the client marks. Plugin- and built-in views are
+sectioned by plugin and client.
+
+The inspector shows the state pill, the full description, an **Ownership**
+block (installed by, can disable, can remove), the exact disable instruction in
+a copyable card, the config file that controls it, connection details for MCP
+servers (with a warning when a literal secret is present — the value is never
+shown), clients, and every location with symlink targets. Records with a source
+path expose copy/open actions; these pass the path as a direct argument and
+never evaluate it as shell code. Keys: `↑↓`/`j k` move, `←→`/`f`/`Tab` switch
+type, `o`/`i` switch owner, `c`/`s` cycle client/scope facets, `x` clear,
+`/` search, `y` copy, `e` open, `r` rescan, `Esc` close. The footer always shows
+the scan step with a spinner while scanning (for example
+`Reading sources 3/19 · ~/.codex/skills`) and the scan time and counts after.
+Cross-surface
 rationale lives in [`docs/design-principles.md`](../../docs/design-principles.md).
 The bar widget uses the transparent `assets/skills-mcp-visualizer.svg` mark: a
 closed book with a four-point sparkle, matching the macOS app artwork while
@@ -55,24 +77,11 @@ representative names into one notification, persist only bounded redacted IDs,
 and include a safe action that summons the panel focused on the new item.
 Partial, failed, cancelled, and schema-incompatible scans never notify.
 
-The default browse mode is one record type, `skill`, with `Important evidence`.
-The evidence control cycles through important user/workspace records, bundled
-and managed system records, marketplace/catalog records, and the complete
-snapshot. The manifest settings `defaultKind` and `defaultEvidence` can change
-the initial type and evidence scope. `Clear filters` returns to those configured
-defaults. The service asks the CLI for `--include-system` so Omarchy's bundled
-skills can be inspected in the system or all-evidence views; an `OM` badge
-appears only when a skill's canonical path is verified inside
-`$OMARCHY_PATH/default/agents/skills` (or `/usr/share/omarchy/default/agents/skills`)
-and the detail view explains that evidence. Copies, name matches, broken links,
-and paths outside that root are not marked with the Omarchy logo.
-
-The Skills list groups occurrences with the same per-scan CLI content identity
-into one row. The inspector keeps every discovered location, including the
-client, origin, and symlink evidence. An exact copy that resolves to a
-different canonical target gets a yellow warning with a hover explanation;
-multiple paths that resolve to the same target are treated as symlink aliases
-and do not get the copy warning.
+The default view is `Skills` + `Yours`. The manifest settings `defaultKind` and
+`defaultEvidence` (`mine`, `plugin`, `harness`, `distro`, `all`) change the
+initial view; older saved values (`important`, `system`, `catalog`) are mapped
+to the new owner tabs. The service asks the CLI for `--include-system` so
+built-in and distro skills can be inspected in their own tabs.
 
 ## Install from a staged plugin repository
 
@@ -114,6 +123,9 @@ The panel can also be summoned through the plugin id:
 
 ```sh
 omarchy-shell shell summon miguelcorderocollar.skills-mcp-visualizer '{}'
+# open straight to a view; every key is optional and unknown values are ignored
+omarchy-shell shell summon miguelcorderocollar.skills-mcp-visualizer \
+  '{"kind":"mcp","owner":"all","search":"context7"}'
 ```
 
 ## CLI discovery

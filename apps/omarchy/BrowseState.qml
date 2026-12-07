@@ -41,9 +41,10 @@ Item {
   }
 
   readonly property var supportedKindFilters:
-    ["skill", "mcp", "plugin", "marketplace", "diagnostic", "source"]
+    ["skill", "mcp", "plugin", "marketplace", "diagnostic"]
+  // Owner filters. Legacy evidence values are migrated in restore().
   readonly property var supportedEvidenceModes:
-    ["important", "system", "catalog", "all"]
+    ["mine", "plugin", "harness", "distro", "unknown", "inactive", "all"]
 
   function retentionMs(value) {
     switch (String(value || "").toLowerCase().trim()) {
@@ -90,7 +91,9 @@ Item {
     if (root.supportedKindFilters.indexOf(normalizedKind) < 0)
       root.kindFilter = root.defaultKindFilter
     var normalizedEvidence = String(root.evidenceMode || "").toLowerCase().trim()
-    if (normalizedEvidence === "user") normalizedEvidence = "important"
+    if (normalizedEvidence === "user" || normalizedEvidence === "important") normalizedEvidence = "mine"
+    else if (normalizedEvidence === "system") normalizedEvidence = "harness"
+    else if (normalizedEvidence === "catalog") normalizedEvidence = "inactive"
     if (normalizedEvidence !== "" && root.supportedEvidenceModes.indexOf(normalizedEvidence) < 0)
       root.evidenceMode = ""
     else if (normalizedEvidence !== root.evidenceMode)

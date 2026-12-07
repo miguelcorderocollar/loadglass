@@ -3,6 +3,10 @@ import QtQuick
 // Converts the shared snapshot into the records consumed by the panel. All
 // list updates are explicit assignments so ListView sees the first completed
 // scan without relying on nested JavaScript binding invalidation.
+//
+// Ownership comes from the CLI's `control` object (who installed a record,
+// whether it is active, and how it can be disabled). The panel groups by that
+// owner: what you installed first, then plugin, built-in, and distro records.
 QtObject {
   id: root
 
@@ -14,46 +18,47 @@ QtObject {
   property string scopeFilter: ""
   property string originFilter: ""
   property string defaultKindFilter: "skill"
-  property string defaultEvidenceMode: "important"
+  property string defaultEvidenceMode: "mine"
+  // Persisted owner filter. The property keeps its historical name so saved
+  // browse state from older versions is migrated instead of discarded.
   property string evidenceModeOverride: ""
   property int selectedIndex: 0
 
-  readonly property var supportedKindFilters:
-    ["skill", "mcp", "plugin", "marketplace", "diagnostic", "source"]
+  readonly property var supportedKindFilters: ["skill", "mcp", "plugin", "marketplace", "diagnostic"]
+  readonly property var kindTabs: [
+    { id: "skill", label: "Skills" },
+    { id: "mcp", label: "MCP" },
+    { id: "plugin", label: "Plugins" },
+    { id: "marketplace", label: "Catalogs" },
+    { id: "diagnostic", label: "Issues" }
+  ]
+  readonly property var ownerTabs: [
+    { id: "mine", label: "Yours", title: "Installed by you" },
+    { id: "plugin", label: "Plugins", title: "From plugins" },
+    { id: "harness", label: "Built-in", title: "Built into clients" },
+    { id: "distro", label: "Distro", title: "From your distro" },
+    { id: "unknown", label: "Other", title: "Unknown origin" },
+    { id: "inactive", label: "Inactive", title: "Inactive: not loaded by any client" },
+    { id: "all", label: "All", title: "Everything" }
+  ]
+  readonly property var supportedEvidenceModes: ["mine", "plugin", "harness", "distro", "unknown", "inactive", "all"]
   readonly property string effectiveKindFilter: root.currentKindFilter()
-
-  function currentKindFilter() {
-    var configured = String(root.kindFilter || "").toLowerCase().trim()
-    return root.supportedKindFilters.indexOf(configured) >= 0
-      ? configured : root.defaultKindFilter
-  }
-  readonly property var supportedEvidenceModes:
-    ["important", "system", "catalog", "all"]
   readonly property string effectiveEvidenceMode: root.currentEvidenceMode()
-
-  function currentEvidenceMode() {
-    var configured = String(root.evidenceModeOverride || "").toLowerCase().trim()
-    if (configured === "user") configured = "important"
-    if (root.supportedEvidenceModes.indexOf(configured) >= 0) return configured
-    var fallback = String(root.defaultEvidenceMode || "important").toLowerCase().trim()
-    return fallback === "user" || root.supportedEvidenceModes.indexOf(fallback) < 0
-      ? "important" : fallback
-  }
 
   property var records: []
   property var visibleRecords: []
   property var availableClientIds: ({})
+  property var kindCounts: ({})
+  property var ownerCounts: ({})
   property int secondaryRecordCount: 0
+  property int mineCount: 0
   property int recordsRevision: 0
 
   readonly property var selectedRecord: visibleRecords.length > 0
     ? visibleRecords[Math.min(selectedIndex, visibleRecords.length - 1)]
     : null
   readonly property int activeFilterCount:
-    (root.effectiveKindFilter !== root.defaultKindFilter ? 1 : 0)
-    + (clientFilter !== "" ? 1 : 0)
-    + (scopeFilter !== "" ? 1 : 0)
-    + (originFilter !== "" ? 1 : 0)
+    (clientFilter !== "" ? 1 : 0) + (scopeFilter !== "" ? 1 : 0)
 
   onSnapshotChanged: rebuildRecords()
   onOmarchyPathChanged: rebuildRecords()
@@ -67,86 +72,109 @@ QtObject {
   onEvidenceModeOverrideChanged: rebuildVisibleRecords()
   Component.onCompleted: rebuildRecords()
 
+  function currentKindFilter() {
+    var configured = String(root.kindFilter || "").toLowerCase().trim()
+    return root.supportedKindFilters.indexOf(configured) >= 0
+      ? configured : root.defaultKindFilter
+  }
+
+  // Older settings and saved state used evidence modes. Map them onto owners.
+  function normalizeOwner(value) {
+    var mode = String(value || "").toLowerCase().trim()
+    if (mode === "important" || mode === "user") return "mine"
+    if (mode === "system") return "harness"
+    if (mode === "catalog") return "inactive"
+    return root.supportedEvidenceModes.indexOf(mode) >= 0 ? mode : ""
+  }
+
+  function currentEvidenceMode() {
+    var configured = root.normalizeOwner(root.evidenceModeOverride)
+    if (configured !== "") return configured
+    var fallback = root.normalizeOwner(root.defaultEvidenceMode)
+    return fallback !== "" ? fallback : "mine"
+  }
+
+  function ownerTab(id) {
+    for (var i = 0; i < root.ownerTabs.length; i++)
+      if (root.ownerTabs[i].id === id) return root.ownerTabs[i]
+    return root.ownerTabs[root.ownerTabs.length - 1]
+  }
+
+  function ownerRank(id) {
+    for (var i = 0; i < root.ownerTabs.length; i++)
+      if (root.ownerTabs[i].id === id) return i
+    return root.ownerTabs.length
+  }
+
   function rebuildRecords() {
     var nextRecords = buildRecords(root.snapshot)
     root.records = nextRecords
     root.availableClientIds = observedClientIds(nextRecords)
-    root.secondaryRecordCount = nextRecords.filter(function(record) {
-      return !root.isUserInstalledRecord(record)
-    }).length
+    var mine = 0
+    var secondary = 0
+    for (var i = 0; i < nextRecords.length; i++) {
+      var record = nextRecords[i]
+      if (record.kind !== "skill" && record.kind !== "mcp" && record.kind !== "plugin") continue
+      if (record.owner === "mine") mine++
+      else secondary++
+    }
+    root.mineCount = mine
+    root.secondaryRecordCount = secondary
     rebuildVisibleRecords()
   }
 
   function rebuildVisibleRecords() {
+    var kinds = {}
+    var owners = {}
+    var kind = root.currentKindFilter()
+    var owner = root.currentEvidenceMode()
+    for (var i = 0; i < root.records.length; i++) {
+      var record = root.records[i]
+      if (root.ownerMatches(record, owner)) kinds[record.kind] = (kinds[record.kind] || 0) + 1
+      if (record.kind === kind) {
+        owners[record.owner] = (owners[record.owner] || 0) + 1
+        if (record.owner !== "inactive") owners.all = (owners.all || 0) + 1
+      }
+    }
+    root.kindCounts = kinds
+    root.ownerCounts = owners
     root.visibleRecords = filterRecords(root.records)
     root.recordsRevision++
   }
 
+  // ---------------------------------------------------------------- labels
+
   function clientLabel(value) {
     switch (String(value || "").toLowerCase()) {
     case "shared":
-    case "omarchy": return "Shared / neutral"
+    case "omarchy": return "Shared"
     case "copilot": return "GitHub Copilot"
     case "claude": return "Claude Code"
     case "codex": return "Codex"
     case "cursor": return "Cursor"
     case "opencode": return "OpenCode"
-    case "vscode": return "Visual Studio Code"
+    case "vscode": return "VS Code"
     case "cowork": return "Cowork"
     default: return String(value || "")
     }
   }
 
-  // Keep the ownership policy in one place so a future control.installedBy
-  // snapshot field can replace this origin-based fallback without view edits.
-  function ownerGroup(record) {
-    if (!record) return "Built-in"
-    var installedBy = String(record.installedBy || "").toLowerCase()
-    if (installedBy !== "") {
-      if (installedBy === "user" || installedBy === "mine") return "Mine"
-      if (installedBy === "plugin" || installedBy === "managed") return "Plugins"
-      if (installedBy === "system" || installedBy === "builtin") return "Built-in"
+  function kindLabel(kind) {
+    switch (String(kind || "")) {
+    case "skill": return "Skill"
+    case "mcp": return "MCP server"
+    case "plugin": return "Plugin"
+    case "marketplace": return "Catalog"
+    case "diagnostic": return "Issue"
+    default: return String(kind || "")
     }
-    var origin = String(record.origin || "").toLowerCase()
-    if (["native", "installer", "shared"].indexOf(origin) !== -1) return "Mine"
-    if (["plugin", "managed"].indexOf(origin) !== -1) return "Plugins"
-    return "Built-in"
   }
 
   function identityLabel(record) {
     if (!record) return ""
     var client = String(record.client || "").toLowerCase()
     return client === "shared" || client === "omarchy" || client === ""
-      ? "Shared / client-neutral" : clientLabel(client)
-  }
-
-  function duplicateWarning(record) {
-    if (!record || record.duplicateKind !== "copy") return ""
-    var count = Number(record.duplicateLocationCount || 0)
-    return "Exact copy found in " + count
-      + " locations. This row is shown once; see Locations below."
-  }
-
-  function omarchySkillsRoot() {
-    var base = String(root.omarchyPath || "").trim().replace(/\/+$/, "")
-    return (base === "" ? "/usr/share/omarchy" : base) + "/default/agents/skills"
-  }
-
-  function pathIsWithin(path, parent) {
-    var child = String(path || "").replace(/\/+$/, "")
-    var rootPath = String(parent || "").replace(/\/+$/, "")
-    return child !== "" && rootPath !== ""
-      && (child === rootPath || child.indexOf(rootPath + "/") === 0)
-  }
-
-  function omarchyNativeEvidence(kind, record, path) {
-    if (String(kind || "").toLowerCase() !== "skill" || !record) return ""
-    var discovered = String(path || record.path || "")
-    var canonical = String(record.canonicalPath || path || "")
-    var rootPath = root.omarchySkillsRoot()
-    return pathIsWithin(discovered, rootPath) || pathIsWithin(canonical, rootPath)
-      ? "Verified from the Omarchy default skills root"
-      : ""
+      ? "Shared" : clientLabel(client)
   }
 
   function supportedClients(record) {
@@ -168,119 +196,103 @@ QtObject {
     return labels.join(", ")
   }
 
-  function isCodexPluginCacheRecord(record) {
-    if (!record || root.normalizedClient(record.client) !== "codex") return false
-    var path = String(record.path || record.canonicalPath || "").toLowerCase()
-    return path.indexOf("/.codex/plugins/cache/") >= 0
+  // Short, human sentence for the owner shown in rows and the inspector.
+  function ownerSentence(record) {
+    if (!record) return ""
+    var installer = String(record.installer || "")
+    switch (record.installedBy) {
+    case "user": return "You"
+    case "skills-cli": return "You, with the skills CLI"
+    case "sync": return "Synced from " + (installer !== "" ? installer : "your account")
+    case "plugin": return "The " + installer + " plugin"
+    case "harness":
+      return record.pluginId !== ""
+        ? clientLabel(record.client) + ", built-in " + installer + " plugin"
+        : (installer !== "" ? clientLabel(installer) : "The client") + ", built in"
+    case "distro": return (installer === "omarchy" ? "Omarchy" : installer !== "" ? installer : "Your distro")
+    default: return "Unknown"
+    }
   }
 
-  function isCodexBundledRecord(record) {
-    if (!root.isCodexPluginCacheRecord(record)) return false
-    var path = String(record.path || record.canonicalPath || "").toLowerCase()
-    var marker = "/.codex/plugins/cache/"
-    var namespace = path.slice(path.indexOf(marker) + marker.length).split("/")[0]
-    return ["openai-bundled", "openai-curated", "openai-curated-remote",
-      "openai-primary-runtime"].indexOf(namespace) >= 0
+  function stateLabel(state) {
+    switch (String(state || "")) {
+    case "active": return "Active"
+    case "disabled": return "Disabled"
+    case "inactive": return "Inactive"
+    case "installed": return "Installed"
+    default: return ""
+    }
   }
 
-  function isUserInstalledRecord(record) {
-    if (!record) return false
-    var kind = String(record.kind || "").toLowerCase()
-    var origin = String(record.origin || "").toLowerCase()
-    if (kind === "source" || kind === "marketplace") return false
-    if (kind === "plugin" && record.isInstalled === false) return false
-    if (root.isCodexBundledRecord(record)) return false
-    // Broad Codex plugin-root discovery can report a user-created cache entry
-    // with managed provenance. Keep it while hiding known managed namespaces.
-    if (origin === "managed" && root.isCodexPluginCacheRecord(record)) return true
-    if (["managed", "system", "builtin", "built-in", "catalog", "runtime", "remote"]
-        .indexOf(origin) >= 0)
-      return false
-    return true
+  function disableSentence(record) {
+    if (!record) return ""
+    switch (record.canDisable) {
+    case "yes": return "Yes"
+    case "via-plugin": return "Only by disabling its plugin"
+    case "per-client": return "Per client"
+    case "no": return "No"
+    default: return "Not known for this client"
+    }
   }
 
-  function evidenceModeDescription() {
-    var mode = root.currentEvidenceMode()
-    if (mode === "important") {
-      var hiddenSources = 0
-      var hiddenBundled = 0
-      var hiddenCatalogs = 0
-      for (var i = 0; i < root.records.length; i++) {
-        var record = root.records[i]
-        if (root.isImportantEvidenceRecord(record)) continue
-        var kind = String(record.kind || "").toLowerCase()
-        var origin = String(record.origin || "").toLowerCase()
-        if (kind === "source") hiddenSources++
-        else if (kind === "marketplace" || (kind === "plugin" && record.isInstalled === false)
-                 || origin === "marketplace" || origin === "catalog") hiddenCatalogs++
-        else hiddenBundled++
+  function removeSentence(record) {
+    if (!record) return ""
+    switch (record.canRemove) {
+    case "yes": return "Yes"
+    case "via-plugin": return "Only by uninstalling its plugin"
+    case "via-owner": return "Comes back when " + (record.installer === "omarchy" ? "Omarchy" : "its owner") + " updates"
+    default: return "No"
+    }
+  }
+
+  function shortPath(path) {
+    var value = String(path || "")
+    var home = String(root.homePath || "")
+    if (home !== "" && value.indexOf(home + "/") === 0) return "~" + value.slice(home.length)
+    return value
+  }
+
+  property string homePath: ""
+
+  // ------------------------------------------------------------- ownership
+
+  function ownerOf(kind, raw) {
+    if (kind === "diagnostic") return "issue"
+    if (kind === "marketplace" || kind === "source") return "catalog"
+    var control = raw ? raw.control : null
+    if (control) {
+      if (control.state === "inactive") return "inactive"
+      switch (String(control.installedBy || "")) {
+      case "user":
+      case "skills-cli":
+      case "sync": return "mine"
+      case "plugin": return "plugin"
+      case "harness": return "harness"
+      case "distro": return "distro"
+      default: return "unknown"
       }
-      var parts = []
-      if (hiddenSources > 0)
-        parts.push(hiddenSources + " source" + (hiddenSources === 1 ? "" : "s"))
-      if (hiddenBundled > 0)
-        parts.push(hiddenBundled + " bundled/system record"
-          + (hiddenBundled === 1 ? "" : "s"))
-      if (hiddenCatalogs > 0)
-        parts.push(hiddenCatalogs + " catalog record"
-          + (hiddenCatalogs === 1 ? "" : "s"))
-      return parts.length > 0
-        ? parts.join(", ") + " hidden. Click All evidence to include them."
-        : "Showing important user and workspace evidence."
     }
-    if (mode === "system")
-      return "Showing bundled, system, and client-managed evidence."
-    if (mode === "catalog")
-      return "Showing marketplace and catalog evidence."
-    return "Showing the complete local snapshot, including user, system, "
-      + "managed, and catalog evidence."
+    // Snapshots from older CLIs carry no control evidence. Fall back to the
+    // historical origin classification so the panel keeps working.
+    var origin = String(raw && raw.origin || "").toLowerCase()
+    if (kind === "plugin" && raw && raw.isInstalled === false) return "inactive"
+    if (["native", "installer", "shared", "authorized"].indexOf(origin) !== -1) return "mine"
+    if (origin === "plugin") return "plugin"
+    if (origin === "managed") return "harness"
+    if (origin === "system") return "distro"
+    return "unknown"
   }
 
-  function evidenceModeLabel() {
-    switch (root.currentEvidenceMode()) {
-    case "important": return "Important evidence"
-    case "system": return "System / managed"
-    case "catalog": return "Catalog evidence"
-    case "all": return "All evidence"
-    default: return "Important evidence"
-    }
-  }
-
-  function isCatalogEvidence(record) {
-    if (!record) return false
-    var kind = String(record.kind || "").toLowerCase()
-    var origin = String(record.origin || "").toLowerCase()
-    return kind === "marketplace"
-      || origin === "catalog"
-      || origin === "marketplace"
-      || (kind === "plugin" && record.isInstalled === false)
-  }
-
-  function isImportantEvidenceRecord(record) {
-    if (!record) return false
-    return String(record.kind || "").toLowerCase() === "diagnostic"
-      || root.isUserInstalledRecord(record)
-  }
-
-  function isSystemEvidence(record) {
-    if (!record || root.isCatalogEvidence(record)) return false
-    if (String(record.kind || "").toLowerCase() === "diagnostic") return false
-    return !root.isUserInstalledRecord(record)
-  }
-
-  function evidenceMatches(record) {
-    switch (root.currentEvidenceMode()) {
-    case "important": return root.isImportantEvidenceRecord(record)
-    case "system": return root.isSystemEvidence(record)
-    case "catalog": return root.isCatalogEvidence(record)
-    case "all": return true
-    default: return root.isImportantEvidenceRecord(record)
-    }
+  function ownerMatches(record, owner) {
+    if (record.kind === "diagnostic" || record.kind === "marketplace") return true
+    if (owner === "all") return record.owner !== "inactive"
+    return record.owner === owner
   }
 
   function addRecord(target, kind, record, name, client, scope, status, origin,
                      workspace, transport, path, summary, clients) {
-    var omarchyEvidence = root.omarchyNativeEvidence(kind, record, path)
+    var control = record && record.control ? record.control : null
+    var owner = root.ownerOf(kind, record)
     target.push({
       kind: kind,
       id: String(record.id || ""),
@@ -289,23 +301,43 @@ QtObject {
       scope: String(scope || ""),
       status: String(status || ""),
       origin: String(origin || ""),
-      ownerGroup: root.ownerGroup({ origin: origin, installedBy: record.installedBy }),
+      owner: owner,
+      ownerRank: root.ownerRank(owner),
+      ownerTitle: root.ownerTab(owner).title,
+      installedBy: control ? String(control.installedBy || "") : "",
+      installer: control ? String(control.installer || "") : "",
+      state: control ? String(control.state || "")
+        : (String(status || "") === "disabled" ? "disabled" : owner === "inactive" ? "inactive" : "active"),
+      canDisable: control ? String(control.canDisable || "") : "unknown",
+      canRemove: control ? String(control.canRemove || "") : "",
+      how: control ? String(control.how || "") : "",
+      configPath: control ? String(control.configPath || "") : "",
+      pluginId: control ? String(control.pluginId || "") : "",
       workspace: String(workspace || ""),
       transport: String(transport || ""),
       path: String(path || ""),
       summary: String(summary || ""),
+      version: String(record.version || ""),
       isInstalled: record.isInstalled !== false,
       marketplaceName: String(record.marketplaceName || ""),
+      hasSecretRisk: record.hasSecretRisk === true,
+      environmentKeys: record.environmentKeys || [],
+      endpoint: String(record.endpoint || ""),
+      severity: String(record.severity || ""),
+      recovery: String(record.recovery || ""),
+      lockSource: record.lockfileProvenance
+        ? String(record.lockfileProvenance.sourceURL || record.lockfileProvenance.source || "") : "",
       clients: clients || (client ? [client] : []),
       canonicalPath: String(record.canonicalPath || ""),
       isSymlink: record.isSymlink === true,
       contentFingerprint: String(record.contentFingerprint || ""),
+      section: "",
+      childSkills: 0,
+      childMcps: 0,
       duplicateKind: "",
       duplicateLocationCount: 0,
       locations: [],
-      locationsText: "",
-      omarchyNative: omarchyEvidence !== "",
-      omarchyNativeReason: omarchyEvidence
+      locationsText: ""
     })
   }
 
@@ -329,57 +361,25 @@ QtObject {
     }
   }
 
-  function skillLocationKey(location) {
-    return [location.path, location.client, location.scope,
-      location.origin, location.workspace].join("|")
-  }
-
-  function preferredSkill(skill) {
-    var origin = String(skill.origin || "").toLowerCase()
-    var secondary = ["managed", "system", "builtin", "built-in",
-      "catalog", "runtime", "remote"]
-    return secondary.indexOf(origin) >= 0 ? 1 : 0
-  }
-
-  function skillLocationsText(locations) {
-    return locations.map(function(location) {
-      var details = []
-      if (location.client !== "") details.push(root.clientLabel(location.client))
-      if (location.origin !== "") details.push(location.origin)
-      if (location.isSymlink) details.push("symlink")
-      return location.path
-        + (details.length > 0 ? "  ·  " + details.join(" · ") : "")
-    }).join("\n")
-  }
-
   function decorateSkillRecord(record, locations) {
-    var uniqueLocations = []
+    var unique = []
     var seen = {}
     for (var i = 0; i < locations.length; i++) {
-      var location = locations[i]
-      var key = skillLocationKey(location)
+      var key = locations[i].path
       if (!seen[key]) {
         seen[key] = true
-        uniqueLocations.push(location)
+        unique.push(locations[i])
       }
     }
-    uniqueLocations.sort(function(left, right) {
-      return left.path.localeCompare(right.path)
-    })
+    unique.sort(function(left, right) { return left.path.localeCompare(right.path) })
     var canonicalPaths = {}
-    var hasUnknownCanonical = false
-    for (var c = 0; c < uniqueLocations.length; c++) {
-      var canonical = String(uniqueLocations[c].canonicalPath || "")
-      if (canonical === "") hasUnknownCanonical = true
-      else canonicalPaths[canonical] = true
-    }
-    var canonicalCount = Object.keys(canonicalPaths).length
-    record.locations = uniqueLocations
-    record.locationsText = skillLocationsText(uniqueLocations)
-    record.duplicateLocationCount = uniqueLocations.length
-    if (uniqueLocations.length > 1)
-      record.duplicateKind = canonicalCount === 1 && !hasUnknownCanonical
-        ? "symlink" : "copy"
+    for (var c = 0; c < unique.length; c++)
+      canonicalPaths[String(unique[c].canonicalPath || unique[c].path)] = true
+    record.locations = unique
+    record.locationsText = unique.map(function(location) { return location.path }).join("\n")
+    record.duplicateLocationCount = unique.length
+    if (unique.length > 1)
+      record.duplicateKind = Object.keys(canonicalPaths).length === 1 ? "symlink" : "copy"
   }
 
   function observedClientIds(value) {
@@ -407,13 +407,6 @@ QtObject {
   function buildRecords(value) {
     var result = []
     if (!value) return result
-    for (var i = 0; i < (value.sources || []).length; i++) {
-      var source = value.sources[i]
-      if (String(source.status || "").toLowerCase() === "missing") continue
-      addRecord(result, "source", source,
-        source.hint || source.path, source.client, source.scope, source.status,
-        source.origin, source.workspaceName, "", source.path, source.hint)
-    }
     var skillGroups = {}
     var skillGroupOrder = []
     for (var s = 0; s < (value.skills || []).length; s++) {
@@ -425,47 +418,50 @@ QtObject {
       }
       var group = skillGroups[groupKey]
       group.records.push(skill)
-      var skillClients = [skill.primaryClient || ""]
-        .concat(skill.compatibleClients || [])
-      for (var sc = 0; sc < skillClients.length; sc++) {
-        var client = String(skillClients[sc] || "")
-        if (client !== "") group.clients[client] = true
-      }
+      group.clients[String(skill.primaryClient || "")] = true
     }
     for (var g = 0; g < skillGroupOrder.length; g++) {
       var skillGroup = skillGroups[skillGroupOrder[g]]
+      // Prefer the occurrence with the most specific owner: a copy you
+      // installed beats a distro symlink, which beats a stale cache.
       var primary = skillGroup.records[0]
       for (var candidate = 1; candidate < skillGroup.records.length; candidate++) {
-        if (root.preferredSkill(skillGroup.records[candidate])
-            < root.preferredSkill(primary)) primary = skillGroup.records[candidate]
+        var next = skillGroup.records[candidate]
+        if (root.ownerRank(root.ownerOf("skill", next)) < root.ownerRank(root.ownerOf("skill", primary)))
+          primary = next
       }
-      var clients = Object.keys(skillGroup.clients)
+      var clients = Object.keys(skillGroup.clients).filter(function(client) { return client !== "" })
       clients.sort()
       addRecord(result, "skill", primary, primary.name, primary.primaryClient,
         primary.scope, primary.status, primary.origin, primary.workspaceName,
         "", primary.path, primary.summary, clients)
-      var aggregated = result[result.length - 1]
-      var locations = skillGroup.records.map(root.skillLocation)
-      root.decorateSkillRecord(aggregated, locations)
+      root.decorateSkillRecord(result[result.length - 1], skillGroup.records.map(root.skillLocation))
     }
     for (var m = 0; m < (value.mcps || []).length; m++) {
       var mcp = value.mcps[m]
-      var endpoint = String(mcp.endpoint || "")
-      var envKeys = (mcp.environmentKeys || []).join(", ")
       addRecord(result, "mcp", mcp, mcp.name, mcp.client, mcp.scope, mcp.status,
-        mcp.origin, mcp.workspaceName, mcp.transport, mcp.path,
-        endpoint + (envKeys !== "" ? " · env keys: " + envKeys : ""))
+        mcp.origin, mcp.workspaceName, mcp.transport, mcp.path, String(mcp.endpoint || ""))
     }
+    var pluginIndex = {}
     for (var p = 0; p < (value.plugins || []).length; p++) {
       var plugin = value.plugins[p]
       addRecord(result, "plugin", plugin, plugin.name, plugin.client, plugin.scope,
         plugin.status, plugin.origin, "", "", plugin.path, plugin.summary)
+      pluginIndex[String(plugin.id || "")] = result[result.length - 1]
+    }
+    for (var r = 0; r < result.length; r++) {
+      var parent = pluginIndex[result[r].pluginId]
+      if (!parent) continue
+      if (result[r].kind === "skill") parent.childSkills++
+      else if (result[r].kind === "mcp") parent.childMcps++
     }
     for (var a = 0; a < (value.marketplaces || []).length; a++) {
       var marketplace = value.marketplaces[a]
       addRecord(result, "marketplace", marketplace, marketplace.name,
         marketplace.client, marketplace.scope, marketplace.status,
-        marketplace.origin, "", "", marketplace.path, "")
+        marketplace.origin, "", "", marketplace.path,
+        (marketplace.pluginNames || []).length > 0
+          ? (marketplace.pluginNames || []).length + " plugins listed" : "")
     }
     for (var d = 0; d < (value.diagnostics || []).length; d++) {
       var diagnostic = value.diagnostics[d]
@@ -478,52 +474,58 @@ QtObject {
 
   function filterRecords(value) {
     var query = root.searchText.trim().toLowerCase()
-    var filters = [
-      ["client", root.clientFilter], ["scope", root.scopeFilter],
-      ["origin", root.originFilter]
-    ]
-    return (value || []).filter(function(record) {
-      if (!root.evidenceMatches(record)) return false
-      if (record.kind !== root.currentKindFilter()) return false
-      for (var i = 0; i < filters.length; i++) {
-        if (filters[i][1] === "") continue
-        if (filters[i][0] === "client") {
-          var clients = record.clients || [record.client]
-          var matchesClient = clients.some(function(client) {
-            return String(client || "").toLowerCase()
-              === filters[i][1].toLowerCase()
-          })
-          if (!matchesClient) return false
-        } else if (String(record[filters[i][0]]).toLowerCase()
-                   !== filters[i][1].toLowerCase()) {
-          return false
-        }
-      }
+    var kind = root.currentKindFilter()
+    var owner = root.currentEvidenceMode()
+    var client = root.clientFilter.toLowerCase()
+    var scope = root.scopeFilter.toLowerCase()
+    var visible = (value || []).filter(function(record) {
+      if (record.kind !== kind) return false
+      if (!root.ownerMatches(record, owner)) return false
+      if (client !== "" && !(record.clients || [record.client]).some(function(entry) {
+        return String(entry || "").toLowerCase() === client
+      })) return false
+      if (scope !== "" && String(record.scope).toLowerCase() !== scope) return false
       if (query === "") return true
-      return [record.kind, record.id, record.name, record.client,
-        (record.clients || []).join(" "), record.scope,
-        record.origin, record.workspace, record.path,
-        record.summary, record.locationsText, record.omarchyNativeReason]
+      return [record.name, record.summary, record.client, (record.clients || []).join(" "),
+        record.installer, record.path, record.locationsText, record.endpoint]
         .join(" ").toLowerCase().indexOf(query) !== -1
     })
+    // Section headers: owner groups when showing everything, and plugin
+    // names when browsing plugin-provided records.
+    for (var i = 0; i < visible.length; i++) {
+      var record = visible[i]
+      if (owner === "all") record.section = record.ownerTitle
+      else if ((owner === "plugin" || owner === "harness" || owner === "inactive")
+               && record.kind !== "plugin" && record.installer !== "")
+      {
+        var clientName = root.clientLabel(record.client)
+        var source = record.pluginId !== "" ? record.installer + " plugin" : root.clientLabel(record.installer)
+        record.section = source === clientName ? clientName : source + " · " + clientName
+      }
+      else record.section = ""
+    }
+    visible.sort(function(left, right) {
+      if (left.ownerRank !== right.ownerRank) return left.ownerRank - right.ownerRank
+      if (left.section !== right.section) return left.section.localeCompare(right.section)
+      return left.name.toLowerCase().localeCompare(right.name.toLowerCase())
+    })
+    return visible
   }
 
   function facetValues(facet) {
     var seen = {}
     var result = []
+    var kind = root.currentKindFilter()
+    var owner = root.currentEvidenceMode()
     for (var i = 0; i < root.records.length; i++) {
       var record = root.records[i]
-      if (record.kind !== root.currentKindFilter()
-          || !root.evidenceMatches(record)) continue
-      var values = facet === "client"
-        ? (record.clients || [record.client])
-        : [record[facet]]
+      if (record.kind !== kind || !root.ownerMatches(record, owner)) continue
+      var values = facet === "client" ? (record.clients || [record.client]) : [record[facet]]
       for (var v = 0; v < values.length; v++) {
-        var value = String(values[v] || "")
-        var key = value.toLowerCase()
-        if (value !== "" && !seen[key]) {
-          seen[key] = true
-          result.push(value)
+        var entry = String(values[v] || "")
+        if (entry !== "" && !seen[entry.toLowerCase()]) {
+          seen[entry.toLowerCase()] = true
+          result.push(entry)
         }
       }
     }
@@ -532,7 +534,6 @@ QtObject {
   }
 
   function facetLabel(facet) {
-    if (facet === "kind") return root.currentKindFilter()
     var value = root[facet + "Filter"]
     if (value === "") return "all"
     if (facet === "client") return root.clientLabel(value)
@@ -541,9 +542,21 @@ QtObject {
 
   function facetHelp(facet) {
     if (facet === "scope")
-      return "Scope describes where the evidence was found, such as a global or selected workspace location."
+      return "Where the record was found: global or a selected workspace."
     if (facet === "client")
-      return "Client identifies the native owner when known. Shared records use a neutral identity; supported clients are listed separately."
-    return "Filter inventory evidence by " + facet + "."
+      return "Only records a client can load."
+    return ""
+  }
+
+  function evidenceModeLabel() {
+    return root.ownerTab(root.currentEvidenceMode()).label
+  }
+
+  function evidenceModeDescription() {
+    return root.ownerTab(root.currentEvidenceMode()).title
+  }
+
+  function isUserInstalledRecord(record) {
+    return !!record && record.owner === "mine"
   }
 }

@@ -1,8 +1,10 @@
 import QtQuick
+import QtQuick.Controls
 import qs.Commons
 
-// Keyboard/mouse-selectable inventory rows. Keeping the delegate isolated
-// prevents selection styling regressions from affecting the detail surface.
+// Compact, keyboard/mouse-selectable rows. Each row answers three questions
+// at a glance: what it is (name + one-line summary), whether it is active
+// (state dot), and who can load it (client marks).
 Item {
   id: inventoryList
 
@@ -10,40 +12,8 @@ Item {
   required property color foreground
   required property string fontFamily
   property Item keyCatcher: null
-  // Omarchy exposes foundational palette roles rather than plugin-specific
-  // semantic tokens. Blend the live accent and urgent roles so MCP remains
-  // distinct from accent-based skills/plugins and urgent marketplace records.
-  readonly property color mcpColor: Qt.rgba(
-    Color.accent.r * 0.65 + Color.urgent.r * 0.35,
-    Color.accent.g * 0.65 + Color.urgent.g * 0.35,
-    Color.accent.b * 0.65 + Color.urgent.b * 0.35,
-    Color.accent.a * 0.65 + Color.urgent.a * 0.35)
 
-  function kindGlyph(kind) {
-    switch (String(kind || "").toLowerCase()) {
-    case "skill": return "✦"
-    case "mcp": return "◆"
-    case "plugin": return "◇"
-    case "marketplace": return "▦"
-    case "source": return "⌂"
-    case "diagnostic": return "!"
-    case "client": return "●"
-    case "workspace": return "▰"
-    default: return "·"
-    }
-  }
-
-  function kindColor(kind) {
-    switch (String(kind || "").toLowerCase()) {
-    case "skill": return Color.accent
-    case "mcp": return inventoryList.mcpColor
-    case "plugin": return Qt.lighter(Color.accent, 1.25)
-    case "marketplace": return Color.urgent
-    case "source": return Color.muted
-    case "diagnostic": return Color.urgent
-    default: return Color.foreground
-    }
-  }
+  readonly property color mutedColor: Qt.rgba(foreground.r, foreground.g, foreground.b, 0.55)
 
   function clientIcon(client) {
     switch (normalizedClient(client)) {
@@ -65,50 +35,29 @@ Item {
     if (value.indexOf("claude") !== -1) return "claude"
     if (value.indexOf("codex") !== -1) return "codex"
     if (value.indexOf("cursor") !== -1) return "cursor"
-    if (value.indexOf("opencode") !== -1 || value === "open code") return "opencode"
-    if (value.indexOf("vscode") !== -1 || value.indexOf("visual studio code") !== -1)
-      return "vscode"
+    if (value.indexOf("opencode") !== -1) return "opencode"
+    if (value.indexOf("vscode") !== -1) return "vscode"
     return ""
   }
 
-  function isSharedClient(client) {
-    var value = String(client || "").toLowerCase().trim()
-    return value === "shared"
-      || value.indexOf("shared / neutral") !== -1
-      || value.indexOf("shared / client-neutral") !== -1
-  }
-
-  function clientLabel(client) {
-    var normalized = normalizedClient(client)
-    if (isSharedClient(client)) return ""
-    switch (normalized) {
-    case "copilot": return "GitHub Copilot"
-    case "cowork": return "Cowork"
-    case "claude": return "Claude Code"
-    case "codex": return "Codex"
-    case "cursor": return "Cursor"
-    case "opencode": return "OpenCode"
-    case "vscode": return "Visual Studio Code"
-    default: return String(client || "")
-    }
-  }
-
+  // Shared roots have no native owner; show every installed client that
+  // reads them instead of a "Shared" label.
   function clientIdentities(record) {
     var values = []
     var seen = {}
     var available = inventoryList.modelRoot.availableClientIds || {}
     var candidates = record && Array.isArray(record.clients) ? record.clients.slice(0) : []
     if (candidates.length === 0 && record && record.client) candidates.push(record.client)
+    var shared = false
     for (var c = 0; c < candidates.length; c++) {
+      if (String(candidates[c]).toLowerCase() === "shared") shared = true
       var normalized = normalizedClient(candidates[c])
-      if (normalized !== "" && available[normalized] && !seen[normalized]) {
+      if (normalized !== "" && !seen[normalized]) {
         seen[normalized] = true
         values.push(normalized)
       }
     }
-    // Shared roots have no native owner. Show the installed client identities
-    // observed elsewhere in the inventory instead of rendering "Shared".
-    if (values.length === 0 && record && isSharedClient(record.client)) {
+    if (shared) {
       var installed = Object.keys(available).sort()
       for (var i = 0; i < installed.length; i++) {
         if (!seen[installed[i]]) {
@@ -120,325 +69,275 @@ Item {
     return values
   }
 
+  function stateColor(record) {
+    if (!record) return inventoryList.mutedColor
+    if (record.kind === "diagnostic")
+      return record.status === "error" ? Color.urgent : Color.flatColor("yellow", "#d6b25e")
+    switch (record.state) {
+    case "disabled": return Color.flatColor("yellow", "#d6b25e")
+    case "inactive": return inventoryList.mutedColor
+    default: return Color.accent
+    }
+  }
+
+  function subtitle(record) {
+    if (!record) return ""
+    if (record.kind === "plugin") {
+      var parts = []
+      if (record.childSkills > 0) parts.push(record.childSkills + (record.childSkills === 1 ? " skill" : " skills"))
+      if (record.childMcps > 0) parts.push(record.childMcps + (record.childMcps === 1 ? " MCP server" : " MCP servers"))
+      if (record.marketplaceName !== "") parts.push(record.marketplaceName)
+      var head = parts.join(" · ")
+      return head !== "" ? head + (record.summary !== "" ? " — " + record.summary : "") : record.summary
+    }
+    if (record.kind === "mcp")
+      return record.transport + " · " + (record.endpoint !== "" ? record.endpoint : record.summary)
+    var text = String(record.summary || "").replace(/\s+/g, " ").trim()
+    return text !== "" ? text : inventoryList.modelRoot.shortPath(record.path)
+  }
+
+  // Short trailing badge: state when it is not the normal active state.
+  function badge(record) {
+    if (!record) return ""
+    if (record.kind === "diagnostic") return record.status
+    if (record.state === "disabled") return "disabled"
+    if (record.state === "inactive") return "inactive"
+    if (record.hasSecretRisk) return "secret"
+    if (record.duplicateLocationCount > 1) return "×" + record.duplicateLocationCount
+    return ""
+  }
+
   ListView {
     id: recordList
     anchors.fill: parent
     clip: true
+    boundsBehavior: Flickable.StopAtBounds
+    spacing: Style.space(2)
     model: {
-      // Re-evaluate the JS-array model after the shared scanner publishes a
-      // snapshot. Without an explicit revision dependency, the first scan
-      // can leave ListView showing the pre-scan empty array until a filter
-      // interaction causes a second evaluation.
+      // Re-evaluate the JS-array model when the scanner publishes a snapshot.
       var revision = inventoryList.modelRoot.recordsRevision
       return inventoryList.modelRoot.visibleRecords
     }
     currentIndex: inventoryList.modelRoot.selectedIndex
+    highlightMoveDuration: 0
     onCurrentIndexChanged: {
       if (currentIndex >= 0 && currentIndex < count)
         positionViewAtIndex(currentIndex, ListView.Contain)
     }
 
-    delegate: Rectangle {
-      id: recordDelegate
+    ScrollBar.vertical: ScrollBar {
+      policy: recordList.contentHeight > recordList.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+    }
+
+    section.property: "section"
+    section.criteria: ViewSection.FullString
+    section.delegate: Item {
+      required property string section
+      width: recordList.width
+      height: section === "" ? 0 : sectionLabel.implicitHeight + Style.space(14)
+      visible: section !== ""
+
+      Text {
+        id: sectionLabel
+        anchors.left: parent.left
+        anchors.leftMargin: Style.space(10)
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Style.space(4)
+        textFormat: Text.PlainText
+        text: parent.section.toUpperCase()
+        color: inventoryList.foreground
+        opacity: 0.5
+        font.family: inventoryList.fontFamily
+        font.pixelSize: Style.font.caption
+        font.bold: true
+        font.letterSpacing: 0.6
+        elide: Text.ElideRight
+        width: parent.width - Style.space(20)
+      }
+    }
+
+    delegate: Item {
+      id: row
       required property var modelData
       required property int index
-      width: recordList.width
-      height: Style.space(hasSummary ? 80 : 66)
-      radius: Style.cornerRadius
-      opacity: isInactive ? 0.62 : 1
-      readonly property string summaryText: String(modelData.summary || "")
-        .replace(/\s+/g, " ").trim()
-      readonly property bool hasSummary: summaryText !== ""
-      readonly property string metadataSuffixText: [
-        modelData.scope ? "scope: " + modelData.scope : "",
-        modelData.workspace ? "workspace: " + modelData.workspace : ""
-      ].filter(function(value) { return value !== "" }).join("  ·  ")
-      readonly property var clientIdentities: inventoryList.clientIdentities(modelData)
-      readonly property bool isSharedClient: inventoryList.isSharedClient(modelData.client)
-      readonly property bool isInactive: modelData.isInstalled === false
-        || ["disabled", "inactive", "unavailable"].indexOf(
-          String(modelData.status || "").toLowerCase()) !== -1
-      readonly property bool showClientStack: clientIdentities.length > 1
-        || (isSharedClient && clientIdentities.length > 0)
-      // Use the shell's resolved state color. A broken binding on this
-      // Rectangle previously fell back to QML's opaque white default.
-      color: index === inventoryList.modelRoot.selectedIndex
-        ? Style.selectedFillFor(inventoryList.foreground, Color.accent)
-        : rowPointer.containsMouse
-          ? Style.hoverFillFor(inventoryList.foreground, Color.accent)
-          : "transparent"
+      readonly property bool selected: index === inventoryList.modelRoot.selectedIndex
+      readonly property var identities: inventoryList.clientIdentities(modelData)
+      readonly property string badgeText: inventoryList.badge(modelData)
+      readonly property bool faded: modelData.state === "inactive"
+
+      width: recordList.width - (recordList.ScrollBar.vertical.visible ? Style.space(8) : 0)
+      height: column.implicitHeight + Style.space(12)
 
       Rectangle {
-        visible: index === inventoryList.modelRoot.selectedIndex
         anchors.fill: parent
-        color: "transparent"
-        radius: recordDelegate.radius
-        border.color: Color.accent
-        border.width: visible ? Math.max(1, Style.space(1)) : 0
-        opacity: 0.45
+        radius: Style.cornerRadius
+        color: row.selected ? Util.alpha(Color.accent, 0.16)
+          : rowMouse.containsMouse ? Qt.rgba(inventoryList.foreground.r,
+            inventoryList.foreground.g, inventoryList.foreground.b, 0.06)
+          : "transparent"
       }
 
       Rectangle {
-        visible: index === inventoryList.modelRoot.selectedIndex
-        width: Style.space(3)
+        visible: row.selected
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
+        anchors.topMargin: Style.space(6)
+        anchors.bottomMargin: Style.space(6)
+        width: Math.max(2, Style.space(2))
+        radius: width / 2
         color: Color.accent
       }
 
+      Rectangle {
+        id: stateDot
+        x: Style.space(12)
+        y: Style.space(6) + nameText.height / 2 - height / 2
+        width: Style.space(7)
+        height: width
+        radius: width / 2
+        color: row.modelData.state === "disabled" || row.faded ? "transparent" : inventoryList.stateColor(row.modelData)
+        border.color: inventoryList.stateColor(row.modelData)
+        border.width: Math.max(1, Style.space(1.5))
+      }
+
       Column {
-        anchors.fill: parent
-        anchors.leftMargin: Style.space(12)
-        anchors.rightMargin: Style.space(8)
-        anchors.topMargin: Style.space(4)
-        anchors.bottomMargin: Style.space(4)
+        id: column
+        x: stateDot.x + stateDot.width + Style.space(10)
+        y: Style.space(6)
+        width: row.width - x - trailing.width - Style.space(14)
         spacing: Style.space(2)
+        opacity: row.faded ? 0.55 : 1
 
-        Row {
-          id: titleRow
+        Text {
+          id: nameText
           width: parent.width
-          height: Style.space(16)
-          spacing: Style.space(4)
-
-          Text {
-            id: kindGlyphText
-            width: Style.space(16)
-            text: inventoryList.kindGlyph(modelData.kind)
-            color: inventoryList.kindColor(modelData.kind)
-            font.family: inventoryList.fontFamily
-            font.pixelSize: Style.font.bodySmall
-            font.bold: true
-            height: titleRow.height
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-          }
-
-          Text {
-            id: kindLabel
-            width: Style.space(64)
-            text: String(modelData.kind).toUpperCase()
-            color: inventoryList.kindColor(modelData.kind)
-            font.family: inventoryList.fontFamily
-            font.pixelSize: Style.font.caption
-            font.bold: true
-            height: titleRow.height
-            elide: Text.ElideRight
-            verticalAlignment: Text.AlignVCenter
-          }
-
-          Row {
-            id: titleContent
-            width: Math.max(0, titleRow.width - kindGlyphText.width - kindLabel.width
-              - titleRow.spacing * 2)
-            height: titleRow.height
-            spacing: modelData.omarchyNative === true ? Style.space(4) : 0
-
-            Image {
-              id: omarchyBadge
-              visible: modelData.omarchyNative === true
-              width: visible ? Style.space(12) : 0
-              height: Style.space(12)
-              anchors.verticalCenter: titleContent.verticalCenter
-              source: Qt.resolvedUrl("assets/omarchy.png")
-              sourceSize.width: Math.round(width * Screen.devicePixelRatio)
-              sourceSize.height: Math.round(height * Screen.devicePixelRatio)
-              fillMode: Image.PreserveAspectFit
-              smooth: true
-              Accessible.name: "Omarchy"
-              Accessible.description: modelData.omarchyNativeReason
-                || "Verified from the Omarchy default skills root"
-            }
-
-            Text {
-              width: Math.max(0, titleContent.width - omarchyBadge.width
-                - titleContent.spacing)
-              text: String(modelData.name || "Unnamed")
-              color: inventoryList.foreground
-              font.family: inventoryList.fontFamily
-              font.pixelSize: Style.font.bodySmall
-              font.bold: index === inventoryList.modelRoot.selectedIndex
-              height: titleContent.height
-              elide: Text.ElideRight
-              verticalAlignment: Text.AlignVCenter
-            }
-          }
-        }
-
-        Row {
-          id: metadataRow
-          width: parent.width
-          height: Math.max(Style.font.caption + Style.space(2), Style.space(16))
-          clip: true
-
-          Text {
-            id: clientPrefix
-            text: recordDelegate.modelData.client
-              && (!recordDelegate.isSharedClient || recordDelegate.showClientStack)
-              ? "client: " : ""
-            color: inventoryList.foreground
-            opacity: 0.68
-            font.family: inventoryList.fontFamily
-            font.pixelSize: Style.font.caption
-            height: metadataRow.height
-            verticalAlignment: Text.AlignVCenter
-          }
-
-          ClientLogoStack {
-            id: metadataClientMarks
-            identities: recordDelegate.clientIdentities
-            iconForClient: inventoryList.clientIcon
-            foreground: inventoryList.foreground
-            fontFamily: inventoryList.fontFamily
-            visible: recordDelegate.showClientStack
-          }
-
-          Image {
-            id: clientImage
-            visible: recordDelegate.modelData.client
-              && !recordDelegate.showClientStack
-              && recordDelegate.clientIdentities.length <= 1
-              && inventoryList.clientIcon(recordDelegate.modelData.client) !== ""
-            width: visible ? Style.font.caption : 0
-            height: Style.font.caption
-            anchors.verticalCenter: metadataRow.verticalCenter
-            source: visible ? inventoryList.clientIcon(recordDelegate.modelData.client) : ""
-            sourceSize.width: Math.round(width * Screen.devicePixelRatio)
-            sourceSize.height: Math.round(height * Screen.devicePixelRatio)
-            fillMode: Image.PreserveAspectFit
-            smooth: true
-          }
-
-          Text {
-            id: clientName
-            text: recordDelegate.modelData.client
-              && !recordDelegate.isSharedClient
-              && !recordDelegate.showClientStack
-              ? (clientImage.visible ? " " : "")
-                + inventoryList.clientLabel(recordDelegate.modelData.client)
-              : (recordDelegate.showClientStack && recordDelegate.metadataSuffixText !== ""
-                ? "  ·  " : "")
-            color: inventoryList.foreground
-            opacity: 0.68
-            font.family: inventoryList.fontFamily
-            font.pixelSize: Style.font.caption
-            height: metadataRow.height
-            verticalAlignment: Text.AlignVCenter
-          }
-
-          Text {
-            width: Math.max(0, metadataRow.width - clientPrefix.width
-              - metadataClientMarks.width - clientImage.width - clientName.width)
-            text: recordDelegate.metadataSuffixText
-            color: inventoryList.foreground
-            opacity: 0.68
-            font.family: inventoryList.fontFamily
-            font.pixelSize: Style.font.caption
-            height: metadataRow.height
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-          }
+          textFormat: Text.PlainText
+          text: row.modelData.name
+          color: inventoryList.foreground
+          font.family: inventoryList.fontFamily
+          font.pixelSize: Style.font.body
+          font.bold: row.selected
+          elide: Text.ElideRight
         }
 
         Text {
-          visible: recordDelegate.hasSummary
           width: parent.width
-          text: recordDelegate.summaryText
+          textFormat: Text.PlainText
+          text: inventoryList.subtitle(row.modelData)
           color: inventoryList.foreground
-          opacity: 0.62
+          opacity: 0.55
           font.family: inventoryList.fontFamily
           font.pixelSize: Style.font.caption
-          textFormat: Text.PlainText
           elide: Text.ElideRight
           maximumLineCount: 1
         }
+      }
 
-        Rectangle {
-          implicitWidth: ownerLabel.implicitWidth + Style.space(12)
-          width: implicitWidth
-          height: Style.space(18)
-          radius: Style.cornerRadius
-          color: Util.alpha(inventoryList.kindColor(recordDelegate.modelData.kind), 0.14)
-          border.color: Util.alpha(inventoryList.kindColor(recordDelegate.modelData.kind), 0.5)
-          border.width: Math.max(1, Style.space(1))
+      Row {
+        id: trailing
+        anchors.right: parent.right
+        anchors.rightMargin: Style.space(10)
+        y: Style.space(6) + nameText.height / 2 - height / 2
+        spacing: Style.space(8)
+        opacity: row.faded ? 0.55 : 1
 
-          Text {
-            id: ownerLabel
-            anchors.centerIn: parent
-            text: (recordDelegate.isInactive ? "Inactive · " : "")
-              + String(recordDelegate.modelData.ownerGroup || "Built-in")
-              + (recordDelegate.modelData.origin
-                ? " · " + String(recordDelegate.modelData.origin) : "")
-            color: inventoryList.foreground
-            font.family: inventoryList.fontFamily
-            font.pixelSize: Style.font.caption
-            font.bold: true
-            textFormat: Text.PlainText
-          }
+        Text {
+          visible: row.badgeText !== ""
+          anchors.verticalCenter: parent.verticalCenter
+          textFormat: Text.PlainText
+          text: row.badgeText
+          color: row.badgeText === "disabled" || row.badgeText === "secret" || row.badgeText === "warning"
+            ? Color.flatColor("yellow", "#d6b25e")
+            : row.badgeText === "error" ? Color.urgent : inventoryList.foreground
+          opacity: row.badgeText.charAt(0) === "×" || row.badgeText === "inactive" ? 0.55 : 1
+          font.family: inventoryList.fontFamily
+          font.pixelSize: Style.font.caption
+        }
+
+        ClientLogoStack {
+          anchors.verticalCenter: parent.verticalCenter
+          visible: row.identities.length > 0
+          identities: row.identities
+          iconForClient: inventoryList.clientIcon
+          foreground: inventoryList.foreground
+          fontFamily: inventoryList.fontFamily
+          markSize: Style.space(15)
+          overlap: Style.space(11)
+          maxVisible: 4
         }
       }
 
       MouseArea {
-        id: rowPointer
+        id: rowMouse
         anchors.fill: parent
         hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
         onClicked: {
-          inventoryList.modelRoot.selectedIndex = index
+          inventoryList.modelRoot.selectedIndex = row.index
           inventoryList.modelRoot.touchBrowseState()
           if (inventoryList.keyCatcher) inventoryList.keyCatcher.forceActiveFocus()
         }
       }
+
+      Accessible.role: Accessible.ListItem
+      Accessible.name: row.modelData.name
+      Accessible.description: inventoryList.modelRoot.stateLabel(row.modelData.state) + ", "
+        + inventoryList.subtitle(row.modelData)
+      Accessible.selected: row.selected
     }
   }
 
-  Rectangle {
-    anchors.fill: parent
-    visible: inventoryList.modelRoot.visibleRecords.length === 0
-    color: Color.menu.background
-    border.color: Color.menu.border
-    border.width: Math.max(1, Style.space(1))
-    radius: Style.cornerRadius
+  // Empty, loading, and error states explain what happened and what to do.
+  Column {
+    anchors.centerIn: parent
+    width: Math.min(parent.width - Style.space(40), Style.space(320))
+    spacing: Style.space(8)
+    visible: recordList.count === 0
 
-    Column {
-      anchors.centerIn: parent
-      width: Math.max(0, parent.width - Style.space(32))
-      spacing: Style.space(6)
+    Text {
+      anchors.horizontalCenter: parent.horizontalCenter
+      textFormat: Text.PlainText
+      text: inventoryList.modelRoot.scanning ? inventoryList.modelRoot.spinner
+        : inventoryList.modelRoot.lastError !== "" ? "!" : "∅"
+      color: inventoryList.modelRoot.lastError !== "" ? Color.urgent : Color.accent
+      font.family: inventoryList.fontFamily
+      font.pixelSize: Style.font.display
+    }
 
-      Text {
-        width: parent.width
-        text: inventoryList.modelRoot.scanning
-          ? inventoryList.modelRoot.spinner + "  Scanning inventory"
-          : inventoryList.modelRoot.lastError !== ""
-            ? "Scan needs attention"
-            : inventoryList.modelRoot.records.length === 0
-              ? "No skills found yet"
-              : "No matching skills"
-        color: inventoryList.modelRoot.lastError !== ""
-          ? Color.urgent : inventoryList.foreground
-        font.family: inventoryList.fontFamily
-        font.pixelSize: Style.font.bodySmall
-        font.bold: true
-        textFormat: Text.PlainText
-        horizontalAlignment: Text.AlignHCenter
-      }
+    Text {
+      width: parent.width
+      horizontalAlignment: Text.AlignHCenter
+      wrapMode: Text.WordWrap
+      textFormat: Text.PlainText
+      text: inventoryList.modelRoot.scanning && inventoryList.modelRoot.records.length === 0
+        ? "Scanning your skills, MCP servers, and plugins…"
+        : inventoryList.modelRoot.lastError !== "" && inventoryList.modelRoot.records.length === 0
+          ? "The scan failed."
+          : inventoryList.modelRoot.searchText.trim() !== ""
+            ? "Nothing matches “" + inventoryList.modelRoot.searchText.trim() + "”."
+            : "Nothing here."
+      color: inventoryList.foreground
+      font.family: inventoryList.fontFamily
+      font.pixelSize: Style.font.body
+    }
 
-      Text {
-        width: parent.width
-        text: inventoryList.modelRoot.scanning
-          ? String(inventoryList.modelRoot.progressMessage || "Checking installed skill locations")
-          : inventoryList.modelRoot.lastError !== ""
-            ? String(inventoryList.modelRoot.lastError) + " · Check cliPath or refresh."
-            : inventoryList.modelRoot.records.length === 0
-              ? "Refresh to scan local skill and plugin locations."
-              : "Try another search or clear filters to see more results."
-        color: inventoryList.foreground
-        opacity: 0.68
-        font.family: inventoryList.fontFamily
-        font.pixelSize: Style.font.caption
-        textFormat: Text.PlainText
-        wrapMode: Text.WordWrap
-        horizontalAlignment: Text.AlignHCenter
-      }
+    Text {
+      width: parent.width
+      horizontalAlignment: Text.AlignHCenter
+      wrapMode: Text.WordWrap
+      textFormat: Text.PlainText
+      text: inventoryList.modelRoot.scanning
+        ? inventoryList.modelRoot.progressMessage
+        : inventoryList.modelRoot.lastError !== "" && inventoryList.modelRoot.records.length === 0
+          ? inventoryList.modelRoot.lastError + "\nCheck that skills-mcp-visualizer is installed, then press r."
+          : inventoryList.modelRoot.searchText.trim() !== ""
+            ? "Press Esc to clear the search, or o to look in other owner groups."
+            : "Press o to switch owner group, or ←→ to switch kind."
+      color: inventoryList.foreground
+      opacity: 0.55
+      font.family: inventoryList.fontFamily
+      font.pixelSize: Style.font.caption
     }
   }
 }

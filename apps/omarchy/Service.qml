@@ -34,7 +34,7 @@ Item {
     Number(settings && settings.timeoutSec || 30) || 30))
   readonly property bool notifyNewItems: String(settings && settings.notifyNewItems || "off").toLowerCase() === "on"
   readonly property bool notifyDiagnostics: String(settings && settings.notifyDiagnostics || "off").toLowerCase() === "on"
-  readonly property var spinnerFrames: ["|", "/", "-", "\\"]
+  readonly property var spinnerFrames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
   readonly property string spinner: spinnerFrames[spinnerIndex % spinnerFrames.length]
 
   PersistentProperties {
@@ -57,7 +57,7 @@ Item {
 
   Timer {
     id: spinnerTimer
-    interval: 120
+    interval: 80
     repeat: true
     onTriggered: root.spinnerIndex = (root.spinnerIndex + 1) % root.spinnerFrames.length
   }
@@ -117,9 +117,20 @@ Item {
     var status = String(value.status || "")
     var path = String(value.path || "")
     var message = String(value.message || "")
-    progressMessage = progressPhase + (status !== "" ? ": " + status : "")
-      + (path !== "" ? " — " + path : "")
-      + (message !== "" ? " (" + message + ")" : "")
+    var home = String(Quickshell.env("HOME") || "")
+    var shortPath = home !== "" && path.indexOf(home) === 0 ? "~" + path.slice(home.length) : path
+    if (progressPhase === "discover") {
+      progressMessage = "Finding sources" + (message !== "" ? " · " + message : "")
+    } else if (progressPhase === "scan") {
+      var problem = status !== "" && status !== "present" && status !== "missing" ? " (" + status + ")" : ""
+      progressMessage = "Reading sources" + (message !== "" ? " " + message : "")
+        + (shortPath !== "" ? " · " + shortPath : "") + problem
+    } else if (progressPhase === "complete") {
+      progressMessage = "Building inventory…"
+    } else {
+      progressMessage = progressPhase + (status !== "" ? ": " + status : "")
+        + (message !== "" ? " (" + message + ")" : "")
+    }
   }
 
   function finishScan(exitCode, output) {

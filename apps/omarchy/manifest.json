@@ -27,11 +27,11 @@
       "presentation": "popup",
       "windowWidth": 1100,
       "windowHeight": 900,
-      "popupWidth": 820,
-      "popupHeight": 700,
+      "popupWidth": 960,
+      "popupHeight": 640,
       "browseStateRetention": "1 minute",
       "defaultKind": "skill",
-      "defaultEvidence": "important",
+      "defaultEvidence": "mine",
       "notifyNewItems": "off",
       "notifyDiagnostics": "off"
     },
@@ -125,10 +125,10 @@
       {
         "key": "defaultEvidence",
         "type": "enum",
-        "label": "Default evidence view",
-        "options": ["important", "system", "catalog", "all"],
-        "defaultValue": "important",
-        "description": "Choose important user/workspace evidence, system and managed evidence, catalog evidence, or the complete snapshot."
+        "label": "Default owner view",
+        "options": ["mine", "plugin", "harness", "distro", "all"],
+        "defaultValue": "mine",
+        "description": "Which records the panel opens on: installed by you, from plugins, built into clients, from your distro, or all active records."
       },
       {
         "key": "notifyNewItems",

@@ -1,11 +1,10 @@
 import QtQuick
-import QtQuick.Controls
 import qs.Commons
 import qs.Ui
 
-// Shared browse surface for the popup and centered window presentations.
-// Header, list, and detail are separate components so each can grow without
-// turning this orchestration layer into another monolith.
+// Shared browse surface for the popup and centered window presentations:
+// header (search, kind and owner tabs), a list/inspector split, and a status
+// footer that always shows scan motion and the relevant key hints.
 Item {
   id: surface
 
@@ -16,19 +15,9 @@ Item {
   readonly property color foreground: modelRoot.contentForeground
   readonly property color background: modelRoot.contentBackground
   readonly property string fontFamily: modelRoot.contentFontFamily
-  readonly property int contentSpacing: Style.space(expanded ? 18 : 10)
-  readonly property int contentPadding: expanded ? Style.space(48) : 0
-  // Reserve measured space for the header, inspector, and key-help footer so
-  // the selected record is visible without first scrolling the whole panel.
-  // The list remains independently scrollable when the user chooses a small
-  // window or a verbose summary needs more room.
-  readonly property int listHeight: {
-    if (!expanded) return Style.space(200)
-    var reserved = header.implicitHeight + detail.implicitHeight
-      + footer.implicitHeight + contentPadding + contentSpacing * 3
-    var available = height > 0 ? height - reserved : Style.space(360)
-    return Math.max(Style.space(180), Math.min(Style.space(480), available))
-  }
+  readonly property int pad: expanded ? Style.space(22) : Style.space(4)
+  // Side-by-side list and inspector when there is room; stacked otherwise.
+  readonly property bool split: width >= Style.space(700)
 
   function setSearch(value) {
     header.setSearch(value)
@@ -52,77 +41,139 @@ Item {
         header.searchInput.selectAll()
       } else if (text === "r" || text === "R") {
         modelRoot.refresh()
-      } else if (text === "f" || text === "F") {
+      } else if (text === "f" || text === "F" || text === "\t") {
         modelRoot.cycleKind()
+      } else if (text === "o" || text === "O" || text === "i" || text === "I") {
+        modelRoot.cycleEvidenceMode()
       } else if (text === "c") {
         modelRoot.cycleFacet("client")
       } else if (text === "s") {
         modelRoot.cycleFacet("scope")
-      } else if (text === "o") {
-        modelRoot.cycleFacet("origin")
-      } else if (text === "i" || text === "I") {
-        modelRoot.cycleEvidenceMode()
       } else if (text === "x" || text === "X") {
         modelRoot.clearFilters()
       } else if (text === "y" || text === "Y") {
         modelRoot.copySelectedPath()
       } else if (text === "e" || text === "E") {
         modelRoot.openSelectedPath()
+      } else if (text === "j") {
+        modelRoot.moveSelection(1)
+      } else if (text === "k") {
+        modelRoot.moveSelection(-1)
       }
     }
 
-    ScrollView {
-      id: scrollArea
+    Item {
       anchors.fill: parent
-      anchors.margins: surface.expanded ? Style.space(24) : 0
-      clip: true
-      ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+      anchors.margins: surface.pad
 
-      Column {
-        width: scrollArea.availableWidth
-        spacing: surface.contentSpacing
+      InventoryHeader {
+        id: header
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        modelRoot: surface.modelRoot
+        foreground: surface.foreground
+        background: surface.background
+        fontFamily: surface.fontFamily
+        expanded: surface.expanded
+        keyCatcher: surface.keyCatcher
+      }
 
-        InventoryHeader {
-          id: header
-          width: parent.width
+      Item {
+        id: body
+        anchors.top: header.bottom
+        anchors.topMargin: Style.space(10)
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: footer.top
+        anchors.bottomMargin: Style.space(8)
+
+        InventoryList {
+          id: list
+          x: 0
+          y: 0
+          width: surface.split ? Math.round(body.width * 0.48) : body.width
+          height: surface.split ? body.height : Math.round(body.height * 0.5)
           modelRoot: surface.modelRoot
           foreground: surface.foreground
-          background: surface.background
           fontFamily: surface.fontFamily
-          expanded: surface.expanded
           keyCatcher: surface.keyCatcher
         }
 
-        InventoryList {
-          width: parent.width
-          height: surface.listHeight
-          modelRoot: surface.modelRoot
-          foreground: surface.foreground
-          fontFamily: surface.fontFamily
-          keyCatcher: surface.keyCatcher
+        Rectangle {
+          id: divider
+          visible: surface.split
+          x: list.width + Style.space(10)
+          width: 1
+          height: body.height
+          color: surface.foreground
+          opacity: 0.12
         }
 
         InventoryDetail {
           id: detail
-          width: parent.width
+          x: surface.split ? divider.x + Style.space(14) : 0
+          y: surface.split ? 0 : list.height + Style.space(10)
+          width: surface.split ? body.width - x : body.width
+          height: surface.split ? body.height : body.height - y
           modelRoot: surface.modelRoot
           foreground: surface.foreground
           background: surface.background
           fontFamily: surface.fontFamily
         }
+      }
+
+      Item {
+        id: footer
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: Math.max(statusText.implicitHeight, hints.implicitHeight)
+
+        Row {
+          id: statusRow
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(6)
+
+          Text {
+            visible: surface.modelRoot.scanning
+            textFormat: Text.PlainText
+            text: surface.modelRoot.spinner
+            color: Color.accent
+            font.family: surface.fontFamily
+            font.pixelSize: Style.font.caption
+          }
+
+          Text {
+            id: statusText
+            textFormat: Text.PlainText
+            text: surface.modelRoot.footerStatus
+            color: surface.modelRoot.lastError !== "" ? Color.urgent : surface.foreground
+            opacity: surface.modelRoot.lastError !== "" ? 1 : 0.6
+            font.family: surface.fontFamily
+            font.pixelSize: Style.font.caption
+            elide: Text.ElideRight
+            width: Math.min(implicitWidth, footer.width * 0.45)
+          }
+        }
 
         Text {
-          id: footer
-          text: "↑/↓ navigate · Enter refresh · / search · i evidence · c/s/o facets · x clear · Esc close"
-            + (surface.modelRoot.selectedRecord
-              && String(surface.modelRoot.selectedRecord.path || "") !== ""
-              ? " · y copy path · e open path" : "")
+          id: hints
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          width: Math.min(implicitWidth, footer.width - statusRow.width - Style.space(16))
+          horizontalAlignment: Text.AlignRight
+          elide: Text.ElideLeft
+          textFormat: Text.PlainText
+          text: "↑↓ move   ←→ kind   o owner   / search   "
+            + (surface.modelRoot.selectedRecord && surface.modelRoot.selectedRecord.path !== ""
+              ? "y copy   e open   " : "")
+            + "r rescan   esc close"
           color: surface.foreground
-          opacity: 0.55
+          opacity: 0.45
           font.family: surface.fontFamily
           font.pixelSize: Style.font.caption
-          wrapMode: Text.WordWrap
-          width: parent.width
         }
       }
     }
@@ -131,9 +182,9 @@ Item {
       id: actionToast
       z: 20
       anchors.right: parent.right
-      anchors.rightMargin: surface.expanded ? Style.space(24) : Style.space(14)
+      anchors.rightMargin: surface.pad + Style.space(10)
       anchors.bottom: parent.bottom
-      anchors.bottomMargin: surface.expanded ? Style.space(24) : Style.space(14)
+      anchors.bottomMargin: surface.pad + Style.space(28)
       visible: surface.modelRoot.actionStatus !== ""
       width: Math.min(parent.width - Style.space(24), toastRow.implicitWidth + Style.space(24))
       height: toastRow.implicitHeight + Style.space(12)
@@ -141,7 +192,7 @@ Item {
       property color toneColor: surface.modelRoot.actionStatusError
         ? Color.urgent
         : Color.flatColor("green", "#6fba7a")
-      color: Util.alpha(toneColor, 0.16)
+      color: Qt.rgba(surface.background.r, surface.background.g, surface.background.b, 0.96)
       borderSpec: Border.flat(toneColor, Math.max(1, Style.space(1)))
 
       Row {
@@ -154,15 +205,14 @@ Item {
           text: surface.modelRoot.actionStatusError ? "!" : "✓"
           color: actionToast.toneColor
           font.family: surface.fontFamily
-          font.pixelSize: Style.font.subtitle
+          font.pixelSize: Style.font.caption
           font.bold: true
         }
 
         Text {
-          id: toastMessage
           textFormat: Text.PlainText
           text: surface.modelRoot.actionStatus
-          color: actionToast.toneColor
+          color: surface.foreground
           font.family: surface.fontFamily
           font.pixelSize: Style.font.caption
           elide: Text.ElideRight

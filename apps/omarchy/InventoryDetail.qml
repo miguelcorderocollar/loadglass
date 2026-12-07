@@ -3,7 +3,9 @@ import QtQuick.Controls
 import qs.Commons
 import qs.Ui
 
-// Inspector for the currently selected redacted record.
+// Inspector for the selected record. Ordered by the questions people ask:
+// what is it, who put it here, is it on, how do I turn it off, and where
+// does it live.
 Item {
   id: detail
 
@@ -12,285 +14,406 @@ Item {
   required property color background
   required property string fontFamily
 
-  function displayValue(value) {
-    return value === undefined || value === null || String(value) === ""
-      ? "—" : String(value)
+  readonly property var record: modelRoot.selectedRecord
+  readonly property color warnColor: Color.flatColor("yellow", "#d6b25e")
+
+  function stateColor(state) {
+    switch (String(state || "")) {
+    case "disabled": return detail.warnColor
+    case "inactive": return Qt.rgba(foreground.r, foreground.g, foreground.b, 0.5)
+    default: return Color.accent
+    }
   }
 
-  implicitHeight: detailSurface.implicitHeight
+  function metaLine(record) {
+    if (!record) return ""
+    var parts = [modelRoot.kindLabel(record.kind)]
+    if (record.version !== "") parts.push("v" + record.version)
+    if (record.scope !== "" && record.scope !== "global")
+      parts.push(record.workspace !== "" ? "workspace " + record.workspace : record.scope)
+    if (record.kind === "mcp" && record.transport !== "") parts.push(record.transport)
+    return parts.join("  ·  ")
+  }
 
-  BorderSurface {
-    id: detailSurface
+  component SectionLabel: Text {
+    textFormat: Text.PlainText
+    color: detail.foreground
+    opacity: 0.5
+    font.family: detail.fontFamily
+    font.pixelSize: Style.font.caption
+    font.bold: true
+    font.letterSpacing: 0.6
+  }
+
+  component Field: Item {
+    id: fieldItem
+    property string label: ""
+    property string value: ""
+    property color valueColor: detail.foreground
+    property bool wrap: true
+    property bool mono: false
+    width: parent ? parent.width : 0
+    implicitHeight: visible ? Math.max(labelText.implicitHeight, valueText.implicitHeight) : 0
+    height: implicitHeight
+    visible: value !== ""
+
+    Text {
+      id: labelText
+      width: Style.space(96)
+      textFormat: Text.PlainText
+      text: fieldItem.label
+      color: detail.foreground
+      opacity: 0.5
+      font.family: detail.fontFamily
+      font.pixelSize: Style.font.caption
+      elide: Text.ElideRight
+    }
+
+    Text {
+      id: valueText
+      x: labelText.width + Style.space(10)
+      width: fieldItem.width - x
+      textFormat: Text.PlainText
+      text: fieldItem.value
+      color: fieldItem.valueColor
+      font.family: detail.fontFamily
+      font.pixelSize: Style.font.caption
+      wrapMode: fieldItem.wrap ? Text.WrapAtWordBoundaryOrAnywhere : Text.NoWrap
+      elide: fieldItem.wrap ? Text.ElideNone : Text.ElideMiddle
+    }
+  }
+
+  // Placeholder when nothing is selected.
+  Text {
+    anchors.centerIn: parent
+    visible: !detail.record && detail.modelRoot.visibleRecords.length > 0
+    textFormat: Text.PlainText
+    text: detail.modelRoot.scanning ? "" : "Select a record to see who installed it and how to turn it off."
+    color: detail.foreground
+    opacity: 0.45
+    width: Math.min(parent.width - Style.space(40), Style.space(300))
+    horizontalAlignment: Text.AlignHCenter
+    wrapMode: Text.WordWrap
+    font.family: detail.fontFamily
+    font.pixelSize: Style.font.caption
+  }
+
+  Flickable {
+    id: flick
     anchors.fill: parent
-    implicitHeight: detailColumn.implicitHeight + Style.space(20)
-    color: detail.background
-    borderSpec: Border.flat(detail.foreground, 1)
-    radius: Style.cornerRadius
+    visible: !!detail.record
+    clip: true
+    contentWidth: width
+    contentHeight: content.implicitHeight + Style.space(8)
+    boundsBehavior: Flickable.StopAtBounds
+    ScrollBar.vertical: ScrollBar {
+      policy: flick.contentHeight > flick.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+    }
 
     Column {
-      id: detailColumn
-      anchors.left: parent.left
-      anchors.right: parent.right
-      anchors.top: parent.top
-      anchors.margins: Style.space(12)
-      spacing: Style.space(4)
+      id: content
+      width: flick.width - Style.space(12)
+      spacing: Style.space(14)
 
-      Row {
-        id: detailHeader
+      // Title block: name, kind/meta line, state pill, actions.
+      Item {
         width: parent.width
-        spacing: Style.space(8)
+        height: titleColumn.implicitHeight
 
-        Image {
-          id: omarchyBadge
-          visible: detail.modelRoot.selectedRecord !== null
-            && detail.modelRoot.selectedRecord.omarchyNative === true
-          width: visible ? Style.space(16) : 0
-          height: Style.space(16)
-          source: visible ? Qt.resolvedUrl("assets/omarchy.png") : ""
-          sourceSize.width: Math.round(width * Screen.devicePixelRatio)
-          sourceSize.height: Math.round(height * Screen.devicePixelRatio)
-          fillMode: Image.PreserveAspectFit
-          smooth: true
-          Accessible.name: "Omarchy"
-          Accessible.description: detail.modelRoot.selectedRecord
-            ? detail.modelRoot.selectedRecord.omarchyNativeReason
-              || "Verified from the Omarchy default skills root"
-            : ""
-        }
+        Column {
+          id: titleColumn
+          width: parent.width - actions.width - Style.space(8)
+          spacing: Style.space(4)
 
-        Text {
-          width: Math.max(0, parent.width - headerActions.implicitWidth
-            - omarchyBadge.width - parent.spacing * 2)
-          text: detail.modelRoot.selectedRecord
-            ? detail.modelRoot.selectedRecord.name
-            : "No matching records"
-          color: detail.foreground
-          font.family: detail.fontFamily
-          font.pixelSize: Style.font.subtitle
-          font.bold: true
-          elide: Text.ElideRight
+          Text {
+            width: parent.width
+            textFormat: Text.PlainText
+            text: detail.record ? detail.record.name : ""
+            color: detail.foreground
+            font.family: detail.fontFamily
+            font.pixelSize: Style.font.subtitle
+            font.bold: true
+            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+            maximumLineCount: 2
+            elide: Text.ElideRight
+          }
+
+          Row {
+            spacing: Style.space(10)
+
+            Rectangle {
+              visible: detail.record && detail.record.kind !== "diagnostic" && detail.record.kind !== "marketplace"
+              anchors.verticalCenter: parent.verticalCenter
+              width: pillText.implicitWidth + Style.space(14)
+              height: pillText.implicitHeight + Style.space(4)
+              radius: height / 2
+              color: Util.alpha(detail.stateColor(detail.record ? detail.record.state : ""), 0.16)
+              border.color: detail.stateColor(detail.record ? detail.record.state : "")
+              border.width: 1
+
+              Text {
+                id: pillText
+                anchors.centerIn: parent
+                textFormat: Text.PlainText
+                text: detail.record ? detail.modelRoot.stateLabel(detail.record.state) : ""
+                color: detail.stateColor(detail.record ? detail.record.state : "")
+                font.family: detail.fontFamily
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+            }
+
+            Text {
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: detail.metaLine(detail.record)
+              color: detail.foreground
+              opacity: 0.55
+              font.family: detail.fontFamily
+              font.pixelSize: Style.font.caption
+            }
+          }
         }
 
         Row {
-          id: headerActions
-          visible: detail.modelRoot.selectedRecord !== null
-            && detail.displayValue(detail.modelRoot.selectedRecord.path) !== "—"
+          id: actions
+          anchors.right: parent.right
+          anchors.top: parent.top
           spacing: Style.space(4)
-
-          PanelActionButton {
-            visible: detail.modelRoot.selectedRecord
-              && detail.modelRoot.selectedRecord.duplicateKind === "copy"
-            iconText: "⚠"
-            tooltipText: detail.modelRoot.duplicateWarning(detail.modelRoot.selectedRecord)
-            foreground: Color.flatColor("yellow", "#e5b94c")
-            hoverColor: Color.flatColor("yellow", "#e5b94c")
-            fontFamily: detail.fontFamily
-            size: Style.space(26)
-            focusable: true
-            Accessible.name: "Exact copy warning"
-            Accessible.description: tooltipText
-          }
+          visible: detail.record && detail.record.path !== ""
 
           PanelActionButton {
             iconText: "⧉"
-            tooltipText: "Copy source path (y)"
+            tooltipText: "Copy path (y)"
             foreground: detail.foreground
-            hoverColor: detail.foreground
+            hoverColor: Color.accent
             fontFamily: detail.fontFamily
             size: Style.space(26)
             focusable: true
-            Accessible.name: "Copy source path"
+            Accessible.name: "Copy path"
             onClicked: detail.modelRoot.copySelectedPath()
           }
 
           PanelActionButton {
             iconText: detail.modelRoot.pathActionRunning ? detail.modelRoot.actionSpinner : "↗"
-            tooltipText: detail.modelRoot.pathActionRunning
-              ? "Opening source folder"
-              : "Open source folder (e)"
+            tooltipText: detail.modelRoot.pathActionRunning ? "Opening folder" : "Open folder (e)"
             foreground: detail.foreground
-            hoverColor: detail.foreground
+            hoverColor: Color.accent
             fontFamily: detail.fontFamily
             size: Style.space(26)
             focusable: true
             enabled: !detail.modelRoot.pathActionRunning
-            Accessible.name: "Open source folder"
+            Accessible.name: "Open folder"
             onClicked: detail.modelRoot.openSelectedPath()
           }
         }
       }
 
+      // Description.
       Text {
-        text: detail.modelRoot.selectedRecord
-          ? "kind: " + detail.modelRoot.selectedRecord.kind.toUpperCase()
-          : "Try another search or clear a facet"
-        color: detail.foreground
-        opacity: 0.75
-        font.family: detail.fontFamily
-        font.pixelSize: Style.font.caption
-      }
-
-      Text {
-        visible: detail.modelRoot.selectedRecord !== null
-        text: "ABOUT"
-        color: Color.accent
-        font.family: detail.fontFamily
-        font.pixelSize: Style.font.caption
-        font.bold: true
-        topPadding: Style.space(8)
-      }
-
-      InventoryField {
         width: parent.width
-        visible: detail.modelRoot.selectedRecord !== null
-        label: "Identity"
-        value: detail.displayValue(detail.modelRoot.selectedRecord
-          ? detail.modelRoot.identityLabel(detail.modelRoot.selectedRecord) : "")
-        foreground: detail.foreground
-        fontFamily: detail.fontFamily
-      }
-
-      InventoryField {
-        width: parent.width
-        visible: detail.modelRoot.selectedRecord !== null
-          && detail.modelRoot.selectedRecord.omarchyNative
-        label: "Omarchy provenance"
-        value: detail.displayValue(detail.modelRoot.selectedRecord
-          ? detail.modelRoot.selectedRecord.omarchyNativeReason : "")
-        foreground: detail.foreground
-        fontFamily: detail.fontFamily
-      }
-
-      InventoryField {
-        width: parent.width
-        visible: detail.modelRoot.selectedRecord !== null
-        label: "Scope"
-        value: detail.displayValue(detail.modelRoot.selectedRecord
-          ? detail.modelRoot.selectedRecord.scope === "workspace"
-            ? "workspace" : "global" : "")
-        foreground: detail.foreground
-        fontFamily: detail.fontFamily
-      }
-
-      Text {
-        visible: detail.modelRoot.selectedRecord !== null
-        text: "CLIENTS"
-        color: Color.accent
-        font.family: detail.fontFamily
-        font.pixelSize: Style.font.caption
-        font.bold: true
-        topPadding: Style.space(8)
-      }
-
-      InventoryField {
-        width: parent.width
-        visible: detail.modelRoot.selectedRecord !== null
-          && detail.modelRoot.supportedClients(detail.modelRoot.selectedRecord) !== ""
-        label: "Supported clients"
-        value: detail.modelRoot.supportedClients(detail.modelRoot.selectedRecord)
-        foreground: detail.foreground
-        fontFamily: detail.fontFamily
-      }
-
-      Text {
-        visible: detail.modelRoot.selectedRecord !== null
-        text: "WHERE IT LIVES"
-        color: Color.accent
-        font.family: detail.fontFamily
-        font.pixelSize: Style.font.caption
-        font.bold: true
-        topPadding: Style.space(8)
-      }
-
-      InventoryField {
-        width: parent.width
-        visible: detail.modelRoot.selectedRecord !== null
-          && detail.modelRoot.selectedRecord.kind === "plugin"
-        label: "Installation"
-        value: detail.modelRoot.selectedRecord && detail.modelRoot.selectedRecord.isInstalled !== false
-          ? "Installed plugin"
-          : "Marketplace catalog entry"
-        foreground: detail.foreground
-        fontFamily: detail.fontFamily
-      }
-
-      InventoryField {
-        width: parent.width
-        visible: detail.modelRoot.selectedRecord !== null
-          && detail.modelRoot.selectedRecord.kind === "plugin"
-          && detail.modelRoot.selectedRecord.marketplaceName !== ""
-        label: "Marketplace"
-        value: detail.displayValue(detail.modelRoot.selectedRecord
-          ? detail.modelRoot.selectedRecord.marketplaceName : "")
-        foreground: detail.foreground
-        fontFamily: detail.fontFamily
-      }
-
-      InventoryField {
-        width: parent.width
-        visible: detail.modelRoot.selectedRecord !== null
-        label: "Origin"
-        value: detail.displayValue(detail.modelRoot.selectedRecord
-          ? detail.modelRoot.selectedRecord.origin : "")
-        foreground: detail.foreground
-        fontFamily: detail.fontFamily
-      }
-
-      InventoryField {
-        width: parent.width
-        visible: detail.modelRoot.selectedRecord !== null
-        label: "Workspace"
-        value: detail.displayValue(detail.modelRoot.selectedRecord
-          ? detail.modelRoot.selectedRecord.workspace : "")
-        foreground: detail.foreground
-        fontFamily: detail.fontFamily
-      }
-
-      InventoryField {
-        width: parent.width
-        visible: detail.modelRoot.selectedRecord !== null
-        label: "Path"
-        value: detail.displayValue(detail.modelRoot.selectedRecord
-          ? detail.modelRoot.selectedRecord.path : "")
-        foreground: detail.foreground
-        fontFamily: detail.fontFamily
-      }
-
-      InventoryField {
-        width: parent.width
-        visible: detail.modelRoot.selectedRecord !== null
-          && detail.modelRoot.selectedRecord.kind === "skill"
-          && detail.modelRoot.selectedRecord.locationsText !== ""
-        label: detail.modelRoot.selectedRecord
-          && detail.modelRoot.selectedRecord.duplicateLocationCount > 1
-          ? "Locations (" + detail.modelRoot.selectedRecord.duplicateLocationCount + ")"
-          : "Location"
-        value: detail.modelRoot.selectedRecord
-          ? detail.modelRoot.selectedRecord.locationsText : ""
-        multiline: true
-        foreground: detail.foreground
-        fontFamily: detail.fontFamily
-      }
-
-      Text {
-        visible: detail.modelRoot.selectedRecord !== null
-        text: "EVIDENCE"
-        color: Color.accent
-        font.family: detail.fontFamily
-        font.pixelSize: Style.font.caption
-        font.bold: true
-        topPadding: Style.space(8)
-      }
-
-      Text {
-        visible: detail.modelRoot.selectedRecord !== null && detail.modelRoot.selectedRecord.summary !== ""
-        text: detail.modelRoot.selectedRecord ? detail.modelRoot.selectedRecord.summary : ""
+        visible: text !== ""
+        textFormat: Text.PlainText
+        text: detail.record ? String(detail.record.kind === "mcp" ? "" : detail.record.summary || "")
+          .replace(/\s+/g, " ").trim() : ""
         color: detail.foreground
         opacity: 0.85
         font.family: detail.fontFamily
         font.pixelSize: Style.font.bodySmall
         wrapMode: Text.WordWrap
+        maximumLineCount: 8
+        elide: Text.ElideRight
+        lineHeight: 1.15
+      }
+
+      // Ownership and control: the core question of this panel.
+      Column {
         width: parent.width
+        spacing: Style.space(6)
+        visible: detail.record && ["skill", "mcp", "plugin"].indexOf(detail.record.kind) >= 0
+
+        SectionLabel { text: "OWNERSHIP" }
+
+        Field {
+          label: "Installed by"
+          value: detail.record ? detail.modelRoot.ownerSentence(detail.record) : ""
+        }
+        Field {
+          label: "Can disable"
+          value: detail.record ? detail.modelRoot.disableSentence(detail.record) : ""
+        }
+        Field {
+          label: "Can remove"
+          value: detail.record ? detail.modelRoot.removeSentence(detail.record) : ""
+        }
+
+        // The exact instruction, in a quiet card with a copy action.
+        Rectangle {
+          width: parent.width
+          visible: detail.record && detail.record.how !== ""
+          height: visible ? howText.implicitHeight + Style.space(16) : 0
+          radius: Style.cornerRadius
+          color: Qt.rgba(detail.foreground.r, detail.foreground.g, detail.foreground.b, 0.05)
+          border.color: Qt.rgba(detail.foreground.r, detail.foreground.g, detail.foreground.b, 0.10)
+          border.width: 1
+
+          Text {
+            id: howText
+            x: Style.space(10)
+            y: Style.space(8)
+            width: parent.width - x - copyHow.width - Style.space(16)
+            textFormat: Text.PlainText
+            text: detail.record ? detail.record.how : ""
+            color: detail.foreground
+            opacity: 0.85
+            font.family: detail.fontFamily
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+          }
+
+          PanelActionButton {
+            id: copyHow
+            anchors.right: parent.right
+            anchors.rightMargin: Style.space(4)
+            anchors.top: parent.top
+            anchors.topMargin: Style.space(4)
+            iconText: "⧉"
+            tooltipText: "Copy instruction"
+            foreground: detail.foreground
+            hoverColor: Color.accent
+            fontFamily: detail.fontFamily
+            size: Style.space(22)
+            onClicked: detail.modelRoot.copyText(detail.record.how, "instruction")
+          }
+        }
+
+        Field {
+          label: "Controlled in"
+          value: detail.record ? detail.modelRoot.shortPath(detail.record.configPath) : ""
+          wrap: false
+        }
+      }
+
+      // MCP connection evidence.
+      Column {
+        width: parent.width
+        spacing: Style.space(6)
+        visible: detail.record && detail.record.kind === "mcp"
+
+        SectionLabel { text: "CONNECTION" }
+        Field { label: "Transport"; value: detail.record ? detail.record.transport : "" }
+        Field { label: "Endpoint"; value: detail.record ? detail.record.endpoint : "" }
+        Field {
+          label: "Env keys"
+          value: detail.record && detail.record.environmentKeys ? detail.record.environmentKeys.join(", ") : ""
+        }
+        Field {
+          label: "Warning"
+          value: detail.record && detail.record.hasSecretRisk
+            ? "A literal secret is written in this config (value hidden). Move it to an environment variable." : ""
+          valueColor: detail.warnColor
+        }
+      }
+
+      // Diagnostics.
+      Column {
+        width: parent.width
+        spacing: Style.space(6)
+        visible: detail.record && detail.record.kind === "diagnostic"
+
+        SectionLabel { text: "ISSUE" }
+        Field { label: "Severity"; value: detail.record ? detail.record.status : "" }
+        Field { label: "Fix"; value: detail.record ? detail.record.recovery : "" }
+      }
+
+      // Who can load it.
+      Column {
+        width: parent.width
+        spacing: Style.space(6)
+        visible: clientsValue.value !== ""
+
+        SectionLabel { text: "CLIENTS" }
+        Field {
+          id: clientsValue
+          label: detail.record && detail.record.client === "shared" ? "Read by" : "Client"
+          value: detail.record
+            ? (detail.record.client === "shared"
+              ? "Every client that reads the shared ~/.agents folder"
+              : detail.modelRoot.supportedClients(detail.record))
+            : ""
+        }
+        Field {
+          label: "Source"
+          value: detail.record ? detail.record.lockSource : ""
+        }
+        Field {
+          label: "Contains"
+          value: detail.record && detail.record.kind === "plugin"
+            ? [detail.record.childSkills + (detail.record.childSkills === 1 ? " skill" : " skills"),
+               detail.record.childMcps + (detail.record.childMcps === 1 ? " MCP server" : " MCP servers")].join(", ") : ""
+        }
+        Field {
+          label: "Marketplace"
+          value: detail.record ? detail.record.marketplaceName : ""
+        }
+      }
+
+      // Every path that reaches this record.
+      Column {
+        width: parent.width
+        spacing: Style.space(6)
+        visible: detail.record && detail.record.path !== ""
+
+        SectionLabel {
+          text: detail.record && detail.record.locations.length > 1
+            ? "LOCATIONS  ·  " + detail.record.locations.length
+              + (detail.record.duplicateKind === "copy" ? " COPIES" : " LINKS TO ONE FILE")
+            : "LOCATION"
+        }
+
+        Repeater {
+          model: detail.record
+            ? (detail.record.locations.length > 0 ? detail.record.locations : [{ path: detail.record.path, isSymlink: detail.record.isSymlink }])
+            : []
+          delegate: Item {
+            required property var modelData
+            width: parent.width
+            height: pathText.implicitHeight + Style.space(4)
+
+            Text {
+              id: pathText
+              width: parent.width - linkTag.width - Style.space(6)
+              textFormat: Text.PlainText
+              text: detail.modelRoot.shortPath(modelData.path)
+              color: detail.foreground
+              opacity: 0.8
+              font.family: detail.fontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.WrapAnywhere
+            }
+
+            Text {
+              id: linkTag
+              anchors.right: parent.right
+              visible: modelData.isSymlink === true
+              textFormat: Text.PlainText
+              text: visible ? "link" : ""
+              color: detail.foreground
+              opacity: 0.45
+              font.family: detail.fontFamily
+              font.pixelSize: Style.font.caption
+            }
+          }
+        }
+
+        Field {
+          label: "Points to"
+          visible: value !== ""
+          value: detail.record && detail.record.canonicalPath !== ""
+            && detail.record.canonicalPath !== detail.record.path
+            && detail.record.duplicateKind !== "copy"
+            ? detail.modelRoot.shortPath(detail.record.canonicalPath) : ""
+        }
       }
     }
   }

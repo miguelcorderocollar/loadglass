@@ -1,10 +1,9 @@
 import QtQuick
-import QtQuick.Controls
 import qs.Commons
 import qs.Ui
 
-// Browse controls and scan status. The model/controller contract is kept
-// deliberately small so this component can evolve without growing Panel.qml.
+// Search, kind tabs, and owner tabs. Tabs show live counts so the panel
+// answers "how much did I install?" before any row is read.
 Column {
   id: header
 
@@ -16,204 +15,296 @@ Column {
   property Item keyCatcher: null
   property alias searchInput: searchInput
 
-  spacing: Style.space(expanded ? 18 : 10)
+  spacing: Style.space(10)
 
   function setSearch(value) {
     searchInput.text = String(value || "")
     searchInput.selectAll()
   }
 
-  function facetValue(facet) {
-    return String(modelRoot.facetLabel(facet) || "all")
-  }
-
-  function kindValue(value) {
-    switch (String(value || "").toLowerCase()) {
-    case "source": return "Source"
-    case "skill": return "Skill"
-    case "mcp": return "MCP server"
-    case "plugin": return "Plugin"
-    case "marketplace": return "Marketplace"
-    case "diagnostic": return "Diagnostic"
-    default: return String(value || "")
-    }
-  }
-
-  function filterText(facet, label, allLabel) {
-    var value = facetValue(facet)
-    if (facet !== "kind" && value.toLowerCase() === "all") return "All " + allLabel
-    return label + ": " + (facet === "kind" ? kindValue(value) : value)
-  }
-
-  function filterTooltip(facet, label, allLabel) {
-    var value = facetValue(facet)
-    var selection = facet !== "kind" && value.toLowerCase() === "all"
-      ? "Showing all " + allLabel + "."
-      : "Showing only " + label.toLowerCase() + ": "
-        + (facet === "kind" ? kindValue(value) : value) + "."
-    var help = modelRoot.facetHelp(facet)
-    return selection + (help !== "" ? " " + help : "")
-  }
-
   Component.onCompleted: searchInput.text = String(modelRoot.searchText || "")
 
-  PanelHero {
-    width: parent.width
-    title: "Skills & MCP Visualizer"
-    meta: modelRoot.statusText
-    foreground: header.foreground
-    fontFamily: header.fontFamily
-    iconComponent: Component {
+  // A text tab with a count and an accent underline when selected.
+  component TabChip: Item {
+    id: chip
+    property string label: ""
+    property int count: -1
+    property bool selected: false
+    property bool dim: false
+    signal activated()
+
+    implicitWidth: chipRow.implicitWidth + Style.space(16)
+    implicitHeight: chipRow.implicitHeight + Style.space(12)
+    opacity: dim && !selected ? 0.45 : 1
+
+    Rectangle {
+      anchors.fill: parent
+      radius: Style.cornerRadius
+      color: header.foreground
+      opacity: chip.selected ? 0.10 : chipMouse.containsMouse ? 0.06 : 0
+      Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+    }
+
+    Row {
+      id: chipRow
+      anchors.centerIn: parent
+      spacing: Style.space(6)
+
       Text {
-        text: "✦"
+        textFormat: Text.PlainText
+        text: chip.label
         color: header.foreground
+        opacity: chip.selected ? 1 : 0.7
         font.family: header.fontFamily
-        font.pixelSize: Style.font.display
-        font.bold: true
+        font.pixelSize: Style.font.bodySmall
+        font.bold: chip.selected
+      }
+
+      Text {
+        visible: chip.count >= 0
+        textFormat: Text.PlainText
+        text: String(chip.count)
+        color: chip.selected ? Color.accent : header.foreground
+        opacity: chip.selected ? 1 : 0.45
+        font.family: header.fontFamily
+        font.pixelSize: Style.font.caption
+        anchors.verticalCenter: parent.verticalCenter
       }
     }
-    trailingControl: Component {
-      Row {
-        spacing: Style.space(6)
 
-        Button {
-          visible: modelRoot.scanning
-          text: "Cancel"
-          bordered: true
-          foreground: header.foreground
-          fontFamily: header.fontFamily
-          fontSize: Style.font.bodySmall
-          onClicked: modelRoot.cancelScan()
+    Rectangle {
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.bottom: parent.bottom
+      anchors.leftMargin: Style.space(6)
+      anchors.rightMargin: Style.space(6)
+      height: Math.max(2, Style.space(2))
+      radius: height / 2
+      color: Color.accent
+      visible: chip.selected
+    }
+
+    MouseArea {
+      id: chipMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: chip.activated()
+    }
+
+    Accessible.role: Accessible.PageTab
+    Accessible.name: chip.label + (chip.count >= 0 ? ", " + chip.count : "")
+    Accessible.selected: chip.selected
+  }
+
+  // Title, search, and refresh share one row.
+  Item {
+    width: parent.width
+    height: Style.space(36)
+
+    Row {
+      id: titleRow
+      anchors.left: parent.left
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: Style.space(8)
+
+      Text {
+        textFormat: Text.PlainText
+        text: "✦"
+        color: Color.accent
+        font.family: header.fontFamily
+        font.pixelSize: Style.font.subtitle
+        anchors.verticalCenter: parent.verticalCenter
+      }
+
+      Text {
+        textFormat: Text.PlainText
+        text: "Skills & MCP"
+        color: header.foreground
+        font.family: header.fontFamily
+        font.pixelSize: Style.font.subtitle
+        font.bold: true
+        anchors.verticalCenter: parent.verticalCenter
+      }
+    }
+
+    BorderSurface {
+      id: searchBox
+      anchors.left: titleRow.right
+      anchors.leftMargin: Style.space(16)
+      anchors.right: refreshButton.left
+      anchors.rightMargin: Style.space(8)
+      anchors.verticalCenter: parent.verticalCenter
+      height: Style.space(32)
+      color: Qt.rgba(header.foreground.r, header.foreground.g, header.foreground.b, 0.04)
+      borderSpec: Border.flat(searchInput.activeFocus
+        ? Color.accent
+        : Qt.rgba(header.foreground.r, header.foreground.g, header.foreground.b, 0.22), 1)
+      opacity: 1
+      radius: Style.cornerRadius
+
+      Text {
+        id: searchGlyph
+        anchors.left: parent.left
+        anchors.leftMargin: Style.space(10)
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: "⌕"
+        color: header.foreground
+        opacity: 0.5
+        font.family: header.fontFamily
+        font.pixelSize: Style.font.body
+      }
+
+      Text {
+        visible: searchInput.text === ""
+        anchors.left: searchGlyph.right
+        anchors.leftMargin: Style.space(8)
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: "Search names, descriptions, paths…   /"
+        color: header.foreground
+        opacity: 0.4
+        font.family: header.fontFamily
+        font.pixelSize: Style.font.bodySmall
+      }
+
+      TextInput {
+        id: searchInput
+        anchors.left: searchGlyph.right
+        anchors.leftMargin: Style.space(8)
+        anchors.right: clearSearch.visible ? clearSearch.left : parent.right
+        anchors.rightMargin: Style.space(8)
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        verticalAlignment: TextInput.AlignVCenter
+        color: header.foreground
+        selectionColor: Util.alpha(Color.accent, 0.35)
+        font.family: header.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        clip: true
+        onTextChanged: {
+          modelRoot.searchText = text
+          modelRoot.selectedIndex = 0
+          modelRoot.touchBrowseState()
         }
+        Keys.onEscapePressed: {
+          if (text !== "") modelRoot.clearSearch()
+          if (header.keyCatcher) header.keyCatcher.forceActiveFocus()
+        }
+        Keys.onReturnPressed: if (header.keyCatcher) header.keyCatcher.forceActiveFocus()
+        Keys.onDownPressed: if (header.keyCatcher) header.keyCatcher.forceActiveFocus()
+      }
 
-        Button {
-          text: modelRoot.scanning ? modelRoot.spinner + " Scanning" : "Refresh"
-          bordered: true
-          foreground: header.foreground
-          fontFamily: header.fontFamily
-          fontSize: Style.font.bodySmall
-          onClicked: modelRoot.refresh()
+      Text {
+        id: clearSearch
+        visible: searchInput.text !== ""
+        anchors.right: parent.right
+        anchors.rightMargin: Style.space(10)
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: "✕"
+        color: header.foreground
+        opacity: clearMouse.containsMouse ? 0.9 : 0.5
+        font.family: header.fontFamily
+        font.pixelSize: Style.font.caption
+
+        MouseArea {
+          id: clearMouse
+          anchors.fill: parent
+          anchors.margins: -Style.space(6)
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: modelRoot.clearSearch()
+        }
+      }
+    }
+
+    Button {
+      id: refreshButton
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      text: modelRoot.scanning ? modelRoot.spinner + "  Cancel" : "Rescan"
+      bordered: true
+      foreground: header.foreground
+      fontFamily: header.fontFamily
+      fontSize: Style.font.caption
+      tooltipText: modelRoot.scanning ? "Stop the running scan" : "Scan again (r)"
+      onClicked: modelRoot.scanning ? modelRoot.cancelScan() : modelRoot.refresh()
+    }
+  }
+
+  // Kind tabs on the left, owner tabs on the right.
+  Item {
+    width: parent.width
+    height: kindRow.implicitHeight
+
+    Row {
+      id: kindRow
+      anchors.left: parent.left
+      spacing: Style.space(2)
+
+      Repeater {
+        model: header.modelRoot.kindTabs
+        delegate: TabChip {
+          required property var modelData
+          readonly property int kindCount: header.modelRoot.kindCounts[modelData.id] || 0
+          visible: kindCount > 0 || modelData.id === "skill" || modelData.id === header.modelRoot.effectiveKindFilter
+          label: modelData.label
+          count: kindCount
+          selected: header.modelRoot.effectiveKindFilter === modelData.id
+          dim: modelData.id === "diagnostic" && kindCount === 0
+          onActivated: header.modelRoot.setKind(modelData.id)
+        }
+      }
+    }
+
+    Row {
+      id: ownerRow
+      anchors.right: parent.right
+      spacing: Style.space(2)
+      visible: ["skill", "mcp", "plugin"].indexOf(header.modelRoot.effectiveKindFilter) >= 0
+
+      Repeater {
+        model: header.modelRoot.ownerTabs
+        delegate: TabChip {
+          required property var modelData
+          readonly property int ownerCount: header.modelRoot.ownerCounts[modelData.id] || 0
+          visible: ownerCount > 0 || modelData.id === "mine" || modelData.id === "all"
+            || modelData.id === header.modelRoot.effectiveEvidenceMode
+          label: modelData.label
+          count: ownerCount
+          selected: header.modelRoot.effectiveEvidenceMode === modelData.id
+          dim: modelData.id === "inactive"
+          onActivated: header.modelRoot.setOwner(modelData.id)
         }
       }
     }
   }
 
+  // Active client/scope facets as removable chips.
   Flow {
     width: parent.width
     spacing: Style.space(6)
+    visible: header.modelRoot.clientFilter !== "" || header.modelRoot.scopeFilter !== ""
 
-    Button {
-      id: kindButton
-      text: header.filterText("kind", "Type", "types")
-      bordered: true
-      foreground: header.foreground
-      fontFamily: header.fontFamily
-      fontSize: Style.font.caption
-      tooltipText: header.filterTooltip("kind", "Type", "types")
-      Accessible.name: "Filter by type"
-      Accessible.description: header.filterTooltip("kind", "Type", "types")
-      onClicked: modelRoot.cycleKind()
-    }
-
-    Button {
-      text: modelRoot.evidenceModeLabel()
-      bordered: true
-      foreground: header.foreground
-      fontFamily: header.fontFamily
-      fontSize: Style.font.caption
-      tooltipText: modelRoot.evidenceModeDescription()
-      Accessible.name: "Evidence view: " + modelRoot.evidenceModeLabel()
-      Accessible.description: modelRoot.evidenceModeDescription()
-      onClicked: modelRoot.cycleEvidenceMode()
-    }
-
-    Button {
-      text: header.filterText("client", "Client", "clients")
-      bordered: true
-      foreground: header.foreground
-      fontFamily: header.fontFamily
-      fontSize: Style.font.caption
-      tooltipText: header.filterTooltip("client", "Client", "clients")
-      Accessible.name: "Filter by client"
-      Accessible.description: header.filterTooltip("client", "Client", "clients")
-      onClicked: modelRoot.cycleFacet("client")
-    }
-    Button {
-      text: header.filterText("scope", "Scope", "scopes")
-      bordered: true
-      foreground: header.foreground
-      fontFamily: header.fontFamily
-      fontSize: Style.font.caption
-      tooltipText: header.filterTooltip("scope", "Scope", "scopes")
-      Accessible.name: "Filter by scope"
-      Accessible.description: header.filterTooltip("scope", "Scope", "scopes")
-      onClicked: modelRoot.cycleFacet("scope")
-    }
-
-    Button {
-      text: header.filterText("origin", "Origin", "origins")
-      bordered: true
-      foreground: header.foreground
-      fontFamily: header.fontFamily
-      fontSize: Style.font.caption
-      tooltipText: header.filterTooltip("origin", "Origin", "origins")
-      Accessible.name: "Filter by origin"
-      Accessible.description: header.filterTooltip("origin", "Origin", "origins")
-      onClicked: modelRoot.cycleFacet("origin")
-    }
-
-    Button {
-      visible: modelRoot.activeFilterCount > 0 || modelRoot.searchText.trim() !== ""
-        || modelRoot.evidenceModeOverride !== ""
-      text: "Clear filters"
-      bordered: true
-      foreground: header.foreground
-      fontFamily: header.fontFamily
-      fontSize: Style.font.caption
-      Accessible.name: "Clear filters"
-      Accessible.description: "Reset search, filters, and the evidence view to defaults."
-      onClicked: modelRoot.clearFilters()
-    }
-
-  }
-
-  BorderSurface {
-    width: parent.width
-    implicitHeight: Style.space(38)
-    color: header.background
-    borderSpec: Border.flat(header.foreground, 1)
-    radius: Style.cornerRadius
-
-    Text {
-      visible: searchInput.text === ""
-      anchors.left: parent.left
-      anchors.leftMargin: Style.space(10)
-      anchors.verticalCenter: parent.verticalCenter
-      text: "Search (/)"
-      color: header.foreground
-      opacity: 0.5
-      font.family: header.fontFamily
-      font.pixelSize: Style.font.bodySmall
-    }
-
-    TextInput {
-      id: searchInput
-      anchors.fill: parent
-      anchors.leftMargin: Style.space(10)
-      anchors.rightMargin: Style.space(10)
-      verticalAlignment: TextInput.AlignVCenter
-      color: header.foreground
-      font.family: header.fontFamily
-      font.pixelSize: Style.font.bodySmall
-      clip: true
-      onTextChanged: {
-        modelRoot.searchText = text
-        modelRoot.selectedIndex = 0
-        modelRoot.touchBrowseState()
-      }
-      Keys.onEscapePressed: {
-        modelRoot.clearSearch()
-        if (header.keyCatcher) header.keyCatcher.forceActiveFocus()
+    Repeater {
+      model: [
+        { facet: "client", label: "Client", value: header.modelRoot.clientFilter },
+        { facet: "scope", label: "Scope", value: header.modelRoot.scopeFilter }
+      ]
+      delegate: Button {
+        required property var modelData
+        visible: modelData.value !== ""
+        text: modelData.label + ": " + header.modelRoot.facetLabel(modelData.facet) + "  ✕"
+        bordered: true
+        foreground: header.foreground
+        fontFamily: header.fontFamily
+        fontSize: Style.font.caption
+        onClicked: {
+          header.modelRoot[modelData.facet + "Filter"] = ""
+          header.modelRoot.touchBrowseState()
+        }
       }
     }
   }

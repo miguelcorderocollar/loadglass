@@ -40,10 +40,10 @@ Panel {
     Number(configuredSetting("windowWidth", 1100)) || 1100))
   readonly property int windowHeight: Math.max(560, Math.min(1200,
     Number(configuredSetting("windowHeight", 900)) || 900))
-  readonly property int popupWidth: Math.max(560, Math.min(960,
-    Number(configuredSetting("popupWidth", 820)) || 820))
+  readonly property int popupWidth: Math.max(640, Math.min(1400,
+    Number(configuredSetting("popupWidth", 960)) || 960))
   readonly property int popupHeight: Math.max(440, Math.min(900,
-    Number(configuredSetting("popupHeight", 700)) || 700))
+    Number(configuredSetting("popupHeight", 640)) || 640))
   readonly property string browseStateRetention: {
     var configured = String(configuredSetting("browseStateRetention", "1 minute") || "")
       .toLowerCase().trim()
@@ -61,7 +61,7 @@ Panel {
   property string defaultKindFilter: "skill"
   readonly property var supportedKindFilters: inventoryModel.supportedKindFilters
   readonly property string effectiveKindFilter: inventoryModel.effectiveKindFilter
-  property string defaultEvidenceMode: "important"
+  property string defaultEvidenceMode: "mine"
   readonly property var supportedEvidenceModes: inventoryModel.supportedEvidenceModes
   readonly property string effectiveEvidenceMode: inventoryModel.effectiveEvidenceMode
   readonly property bool hyprlandAvailable:
@@ -119,6 +119,7 @@ Panel {
     defaultEvidenceMode: root.defaultEvidenceMode
     evidenceModeOverride: root.evidenceModeOverride
     selectedIndex: root.selectedIndex
+    homePath: Quickshell.env("HOME") || ""
   }
 
   PathActions {
@@ -132,6 +133,29 @@ Panel {
   readonly property var visibleRecords: inventoryModel.visibleRecords
   readonly property int secondaryRecordCount: inventoryModel.secondaryRecordCount
   readonly property var selectedRecord: inventoryModel.selectedRecord
+  readonly property var kindTabs: inventoryModel.kindTabs
+  readonly property var ownerTabs: inventoryModel.ownerTabs
+  readonly property var kindCounts: inventoryModel.kindCounts
+  readonly property var ownerCounts: inventoryModel.ownerCounts
+  readonly property int mineCount: inventoryModel.mineCount
+  function ownerSentence(record) { return inventoryModel.ownerSentence(record) }
+  function stateLabel(state) { return inventoryModel.stateLabel(state) }
+  function disableSentence(record) { return inventoryModel.disableSentence(record) }
+  function removeSentence(record) { return inventoryModel.removeSentence(record) }
+  function kindLabel(kind) { return inventoryModel.kindLabel(kind) }
+  function shortPath(path) { return inventoryModel.shortPath(path) }
+  function setKind(kind) {
+    root.kindFilter = kind
+    inventoryModel.rebuildVisibleRecords()
+    root.selectedIndex = 0
+    root.touchBrowseState()
+  }
+  function setOwner(owner) {
+    root.evidenceModeOverride = owner
+    inventoryModel.rebuildVisibleRecords()
+    root.selectedIndex = 0
+    root.touchBrowseState()
+  }
   readonly property int activeFilterCount: inventoryModel.activeFilterCount
   readonly property string label: scanning
     ? spinner + " Scan"
@@ -144,7 +168,6 @@ Panel {
 
   function clientLabel(value) { return inventoryModel.clientLabel(value) }
   function identityLabel(record) { return inventoryModel.identityLabel(record) }
-  function duplicateWarning(record) { return inventoryModel.duplicateWarning(record) }
   function supportedClients(record) { return inventoryModel.supportedClients(record) }
   function isUserInstalledRecord(record) {
     return inventoryModel.isUserInstalledRecord(record)
@@ -158,7 +181,10 @@ Panel {
   }
 
   function cycleEvidenceMode() {
-    var modes = root.supportedEvidenceModes
+    // Cycle through owner tabs that have records, plus Yours and All.
+    var modes = root.supportedEvidenceModes.filter(function(mode) {
+      return mode === "mine" || mode === "all" || (root.ownerCounts[mode] || 0) > 0
+    })
     var current = inventoryModel.currentEvidenceMode()
     var index = modes.indexOf(current)
     root.evidenceModeOverride = modes[(index + 1) % modes.length]
@@ -201,16 +227,13 @@ Panel {
   function resolveDefaultKindFilter() {
     var configured = String(configuredSetting("defaultKind", "skill") || "skill")
       .toLowerCase().trim()
-    var allowed = ["skill", "mcp", "plugin", "marketplace", "diagnostic"]
+    var allowed = inventoryModel.supportedKindFilters
     return allowed.indexOf(configured) >= 0 ? configured : "skill"
   }
 
   function resolveDefaultEvidenceMode() {
-    var configured = String(configuredSetting("defaultEvidence", "important") || "important")
-      .toLowerCase().trim()
-    if (configured === "user") configured = "important"
-    var allowed = ["important", "system", "catalog", "all"]
-    return allowed.indexOf(configured) >= 0 ? configured : "important"
+    var configured = inventoryModel.normalizeOwner(configuredSetting("defaultEvidence", "mine"))
+    return configured !== "" ? configured : "mine"
   }
 
   function applyConfiguredDefaults() {
@@ -264,12 +287,25 @@ Panel {
     }
   }
 
+  // Summon payload: {"search": "...", "kind": "skill|mcp|plugin|marketplace|diagnostic",
+  // "owner": "mine|plugin|harness|distro|unknown|inactive|all"}. Unknown values are ignored.
+  property string pendingKind: ""
+  property string pendingOwner: ""
+
   function open(payloadJson) {
     var requestedSearch = ""
+    root.pendingKind = ""
+    root.pendingOwner = ""
     if (payloadJson) {
       try {
         var payload = JSON.parse(String(payloadJson))
         if (payload && typeof payload.search === "string") requestedSearch = payload.search
+        if (payload && typeof payload.kind === "string"
+            && root.kindTabs.some(function(tab) { return tab.id === payload.kind }))
+          root.pendingKind = payload.kind
+        if (payload && typeof payload.owner === "string"
+            && root.ownerTabs.some(function(tab) { return tab.id === payload.owner }))
+          root.pendingOwner = payload.owner
       } catch (error) { /* Ignore malformed summon payloads. */ }
     }
     if (root.presentation === "window" && root.hyprlandAvailable && !root.windowRuleReady) {
@@ -283,6 +319,10 @@ Panel {
 
   function showPanel(requestedSearch) {
     root.restoreBrowseStateIfNeeded()
+    if (root.pendingKind !== "") root.setKind(root.pendingKind)
+    if (root.pendingOwner !== "") root.setOwner(root.pendingOwner)
+    root.pendingKind = ""
+    root.pendingOwner = ""
     if (requestedSearch !== "") {
       root.searchText = requestedSearch
       root.touchBrowseState()
@@ -306,6 +346,20 @@ Panel {
 
   function copySelectedPath() { pathActions.copySelectedPath() }
   function openSelectedPath() { pathActions.openSelectedPath() }
+  function copyText(value, label) { pathActions.copyText(value, label) }
+  function openPath(path) { pathActions.openPath(path) }
+  readonly property string footerStatus: {
+    if (scanning) return progressMessage !== "" ? progressMessage : "Scanning…"
+    if (lastError !== "") return lastError
+    if (!snapshot) return "No scan yet"
+    var completed = snapshot.scan ? new Date(String(snapshot.scan.completedAt || "")) : null
+    var time = completed && !isNaN(completed.getTime())
+      ? completed.toLocaleTimeString(Qt.locale(), "HH:mm") : ""
+    var partial = snapshot.scan && snapshot.scan.status === "partial"
+    return (time !== "" ? "Scanned " + time : "Scanned")
+      + " · " + visibleRecords.length + " shown · " + mineCount + " installed by you"
+      + (partial ? " · some sources had issues" : "")
+  }
 
   function switchPanel(direction) {
     if (root.bar && typeof root.bar.switchPanelFrom === "function")

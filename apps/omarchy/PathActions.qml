@@ -14,13 +14,13 @@ Item {
   property string pendingPath: ""
   property bool running: false
   property int spinnerIndex: 0
-  readonly property var spinnerFrames: ["|", "/", "-", "\\"]
+  readonly property var spinnerFrames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
   readonly property string spinner:
     spinnerFrames[spinnerIndex % spinnerFrames.length]
 
   Timer {
     id: spinnerTimer
-    interval: 120
+    interval: 80
     repeat: true
     running: root.running
     onTriggered: root.spinnerIndex = (root.spinnerIndex + 1)
@@ -88,6 +88,11 @@ Item {
   }
 
   function selectedPath() {
+    if (root.pendingOpenOverride !== "") {
+      var override = root.pendingOpenOverride
+      root.pendingOpenOverride = ""
+      return override
+    }
     return root.selectedRecord ? String(root.selectedRecord.path || "") : ""
   }
 
@@ -107,6 +112,25 @@ Item {
     Util.execArgv(["wl-copy", "--trim-newline", path])
     root.showSuccess("Copied source path")
   }
+
+  // Copy any plugin-owned text (a config path or the disable instruction).
+  function copyText(value, label) {
+    var text = String(value || "")
+    if (text === "") {
+      root.showError("Nothing to copy")
+      return
+    }
+    root.clearStatus()
+    Util.execArgv(["wl-copy", "--trim-newline", text])
+    root.showSuccess("Copied " + String(label || "text"))
+  }
+
+  function openPath(path) {
+    root.pendingOpenOverride = String(path || "")
+    root.openSelectedPath()
+  }
+
+  property string pendingOpenOverride: ""
 
   function openSelectedPath() {
     var path = root.selectedPath()
