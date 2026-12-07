@@ -378,6 +378,9 @@ pub struct Row {
     pub section: String,
     /// Clients that read a shared copy (`~/.agents`), besides `clients`.
     pub compatible: Vec<String>,
+    /// Clients this record was placed for that are not installed here
+    /// (Omarchy seeds `~/.pi/agent/skills` whether or not Pi is installed).
+    pub absent: Vec<String>,
     /// Estimated (always loaded, when used) tokens of a skill.
     pub context: Option<(u64, u64)>,
     /// Distinct loaded files sharing this skill name, and how they differ.
@@ -744,6 +747,15 @@ pub fn rows_for(snapshot: &InventorySnapshot) -> Vec<Row> {
     if !installed.is_empty() {
         for row in &mut rows {
             row.compatible.retain(|client| installed.contains(client));
+            let (kept, absent): (Vec<String>, Vec<String>) =
+                row.clients.drain(..).partition(|client| {
+                    client.is_empty()
+                        || client == "shared"
+                        || client == "omarchy"
+                        || installed.contains(client)
+                });
+            row.clients = kept;
+            row.absent = absent;
         }
     }
     rows
@@ -1311,13 +1323,14 @@ impl PathContext {
 pub fn facet_values(rows: &[Row], facet: Facet) -> Vec<String> {
     if facet == Facet::Client {
         // Every client a row lists (native or a reader of a shared copy);
-        // rows_for already dropped clients that are not installed.
+        // never one the record was only placed for (`absent`).
         let values = rows
             .iter()
             .flat_map(|row| {
                 std::iter::once(&row.client)
                     .chain(&row.clients)
                     .chain(&row.compatible)
+                    .filter(|client| !row.absent.contains(client))
             })
             .filter(|client| !client.is_empty() && *client != "shared" && *client != "omarchy")
             .cloned()
@@ -1512,8 +1525,17 @@ mod tests {
         // filtered out.
         let rows = rows_for_page(&snapshot, Page::Skills);
         assert!(facet_values(&rows, Facet::Client).contains(&"amp".to_string()));
-        snapshot.scan.detected_clients = vec!["claude".into(), "codex".into()];
+        snapshot.scan.detected_clients = vec!["claude".into()];
         let rows = rows_for_page(&snapshot, Page::Skills);
+        // Codex is not installed now: its copies say so instead of marking it.
+        assert!(
+            rows.iter()
+                .all(|row| !row.clients.contains(&"codex".to_string()))
+        );
+        assert!(
+            rows.iter()
+                .any(|row| row.absent.contains(&"codex".to_string()))
+        );
         assert!(
             rows.iter()
                 .all(|row| !row.compatible.contains(&"amp".to_string()))
@@ -1521,6 +1543,7 @@ mod tests {
         let clients = facet_values(&rows, Facet::Client);
         assert!(!clients.contains(&"amp".to_string()));
         assert!(!clients.contains(&"shared".to_string()));
+        assert!(!clients.contains(&"codex".to_string()));
     }
 
     fn page_rows(page: Page) -> Vec<Row> {

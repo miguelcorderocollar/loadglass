@@ -250,10 +250,17 @@ format or location compatibility, and `runtimeAvailability` remains
 `unobserved` in a static scan. Consumers should keep this object separate from
 the physical path, origin, resolution state, and installation state.
 
-`scan.detectedClients` lists the clients installed on the scanned machine:
-every client that owns a present source, plus clients identified by their own
-data folder alone (Grok Bot has no source of its own because it reads
-`~/.cursor`, so `~/.grokbot` or `~/.config/Grok Bot` identifies it). The shared
+`scan.detectedClients` lists the clients installed on the scanned machine.
+The evidence is a present config, plugin, or marketplace source; a skill
+folder holding something the distro did not put there; or a data folder the
+client writes when it runs. A folder of distro-placed skills alone proves
+nothing: Omarchy seeds `~/.pi/agent/skills` and `~/.gemini/config/skills`
+whether or not Pi or Antigravity is installed, so Pi counts only once
+`~/.pi/agent/sessions` or `auth.json` exists, and Antigravity once
+`~/.gemini/antigravity` does. Grok Bot has no source of its own because it
+reads `~/.cursor`, so `~/.grokbot` or `~/.config/Grok Bot` identifies it.
+Records placed for a client that is not installed stay in the inventory and
+are labelled "(not installed)" rather than given that client's mark. The shared
 `~/.agents` root is a location, not a client, and never appears. Surfaces show
 client icons and offer client filters only for these, so a skill that Amp or
 Crush could read does not show their marks on a machine without them. The

@@ -290,6 +290,11 @@ QtObject {
       var value = String(values[i] || "").toLowerCase()
       if (value === "shared" || value === "omarchy" || value === "") continue
       var label = clientLabel(value)
+      // A folder placed for a client you do not have (Omarchy seeds
+      // ~/.pi/agent/skills either way) says so instead of implying use.
+      var normalized = normalizedClient(value)
+      if (Object.keys(root.availableClientIds).length > 0 && normalized !== ""
+          && !root.availableClientIds[normalized]) label += " (not installed)"
       if (label !== "" && !seen[label]) {
         seen[label] = true
         labels.push(label)

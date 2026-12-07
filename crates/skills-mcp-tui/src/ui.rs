@@ -1351,6 +1351,21 @@ fn owned_detail_lines(
         .into_iter()
         .collect::<Vec<_>>()
         .join(", ");
+    if !row.absent.is_empty() {
+        let absent = row
+            .absent
+            .iter()
+            .map(|client| client_label(client))
+            .collect::<Vec<_>>()
+            .join(", ");
+        lines.extend(field_lines(
+            "Placed for",
+            &format!("{absent} (not installed)"),
+            p.muted(),
+            p,
+            width,
+        ));
+    }
     if row.client == "shared" {
         lines.extend(field_lines(
             "Read by",

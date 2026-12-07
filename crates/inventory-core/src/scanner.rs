@@ -154,27 +154,58 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
     })
 }
 
-/// Clients present on this machine, sorted: each client that owns a present
-/// source, plus clients identified by their own data folder alone. `shared`
-/// is a location, not a client, so it never appears.
+/// Clients installed on this machine, sorted. Evidence, strongest first:
+///
+/// - a present config, plugin, or marketplace source (written by the client
+///   or by you, never seeded by a distro);
+/// - a skill folder holding something the distro did not put there; Omarchy
+///   seeds `~/.pi/agent/skills` and `~/.gemini/config/skills` with symlinks
+///   whether or not Pi or Antigravity is installed, so a folder of
+///   distro-only skills proves nothing;
+/// - a data folder the client itself writes when it runs (Grok Bot has no
+///   source of its own because it reads `~/.cursor`).
+///
+/// `shared` is a location, not a client, so it never appears.
 fn detect_clients(walk: &WalkContext) -> Vec<String> {
     let context = &walk.options.context;
-    let mut clients: std::collections::BTreeSet<String> = walk
-        .sources
-        .iter()
-        .filter(|source| source.status == "present" && source.client != "shared")
-        .map(|source| source.client.clone())
-        .collect();
+    let mut clients = std::collections::BTreeSet::new();
+    for source in &walk.sources {
+        if source.status == "present" && source.kind != "skill" {
+            clients.insert(source.client.clone());
+        }
+    }
+    for skill in &walk.skills {
+        let placed_by_distro = skill
+            .control
+            .as_ref()
+            .is_some_and(|control| control.installed_by == "distro");
+        if !placed_by_distro {
+            clients.insert(skill.primary_client.clone());
+        }
+    }
     let config = crate::util::xdg_config(context);
-    let evidence: [(&str, [PathBuf; 2]); 1] = [(
-        "grok-bot",
-        [context.home.join(".grokbot"), config.join("Grok Bot")],
-    )];
-    for (client, paths) in evidence {
-        if paths.iter().any(|path| path.is_dir()) {
+    let home = &context.home;
+    let markers: [(&str, Vec<PathBuf>); 3] = [
+        (
+            "grok-bot",
+            vec![home.join(".grokbot"), config.join("Grok Bot")],
+        ),
+        (
+            "pi",
+            vec![
+                home.join(".pi/agent/sessions"),
+                home.join(".pi/agent/auth.json"),
+            ],
+        ),
+        ("antigravity", vec![home.join(".gemini/antigravity")]),
+    ];
+    for (client, paths) in markers {
+        if paths.iter().any(|path| path.exists()) {
             clients.insert(client.into());
         }
     }
+    clients.remove("shared");
+    clients.remove("");
     clients.into_iter().collect()
 }
 

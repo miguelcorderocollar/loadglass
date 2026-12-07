@@ -110,6 +110,40 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_of_distro_skills_does_not_make_a_client_installed() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-distro-only-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let distro = root.join("omarchy/default/agents/skills/omarchy");
+        create_dir_all(&distro).unwrap();
+        write(
+            distro.join("SKILL.md"),
+            "---\nname: omarchy\ndescription: d\n---\n",
+        )
+        .unwrap();
+        // Omarchy's migrations seed ~/.pi/agent/skills whether or not Pi is
+        // installed.
+        create_dir_all(root.join("home/.pi/agent/skills")).unwrap();
+        std::os::unix::fs::symlink(&distro, root.join("home/.pi/agent/skills/omarchy")).unwrap();
+        create_dir_all(root.join("workspace")).unwrap();
+        let mut host = context(&root);
+        host.env.insert(
+            "OMARCHY_PATH".into(),
+            root.join("omarchy").display().to_string(),
+        );
+        let snapshot = scan(ScanOptions::new(host.clone())).unwrap();
+        assert_eq!(snapshot.skills.len(), 1);
+        assert!(snapshot.scan.detected_clients.is_empty());
+        // Pi writes sessions once it has run.
+        create_dir_all(root.join("home/.pi/agent/sessions")).unwrap();
+        let snapshot = scan(ScanOptions::new(host)).unwrap();
+        assert_eq!(snapshot.scan.detected_clients, vec!["pi"]);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn estimates_context_cost_from_frontmatter_and_whole_file() {
         let root = std::env::temp_dir().join(format!(
             "skills-mcp-cost-{}",
