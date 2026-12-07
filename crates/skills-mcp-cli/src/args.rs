@@ -27,6 +27,9 @@ pub(crate) enum Command {
     Show(Box<ShowArgs>),
     /// Report problems: diagnostics, literal secrets, drifted copies, stale caches.
     Doctor(Box<DoctorArgs>),
+    /// Compare two snapshots, or a saved one with a fresh scan: added,
+    /// removed, and changed records plus new and resolved diagnostics.
+    Diff(Box<DiffArgs>),
     /// Print the versioned snapshot schema.
     Schema,
 }
@@ -162,6 +165,36 @@ pub(crate) struct ScanArgs {
     /// Human summary instead of the complete JSON snapshot.
     #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
     pub(crate) format: OutputFormat,
+    /// Save the snapshot as a baseline for `diff` instead of printing it.
+    /// Defaults to `$XDG_STATE_HOME/skills-mcp-visualizer/baseline.json`.
+    #[arg(long, value_name = "PATH", num_args = 0..=1)]
+    pub(crate) save_baseline: Option<Option<PathBuf>>,
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct DiffArgs {
+    /// Older snapshot (`-` for stdin). Omit with `--baseline`.
+    #[arg(value_name = "OLD.json")]
+    pub(crate) old: Option<PathBuf>,
+    /// Newer snapshot. Defaults to a fresh scan with the scan flags below.
+    #[arg(value_name = "NEW.json")]
+    pub(crate) new: Option<PathBuf>,
+    /// Use the saved default baseline as OLD; a single path is then NEW.
+    #[arg(long)]
+    pub(crate) baseline: bool,
+    #[command(flatten)]
+    pub(crate) common: CommonArgs,
+    #[command(flatten)]
+    pub(crate) controls: ScanControls,
+    /// Machine-readable, sorted diff.
+    #[arg(long)]
+    pub(crate) json: bool,
+    /// Exit with status 1 when there are changes, like `git diff --exit-code`.
+    #[arg(long)]
+    pub(crate) exit_code: bool,
+    /// Progress stream for the fresh scan; `auto` shows a spinner on a terminal.
+    #[arg(long, value_enum, default_value_t = ProgressFormat::Auto)]
+    pub(crate) progress: ProgressFormat,
 }
 
 #[derive(Debug, Args, Clone)]

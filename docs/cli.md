@@ -276,6 +276,63 @@ carry `lockfileProvenance` and `control.installedBy = "skills-cli"`:
 `show <name>` prints the source, ref, commit, and lock status;
 `control.how` reads, for example, ``Remove with `npx skills remove -g name` ``.
 
+## Baseline and diff
+
+Save a snapshot once, then ask what changed since:
+
+```sh
+skills-mcp-visualizer scan --save-baseline            # default baseline location
+skills-mcp-visualizer diff --baseline                 # baseline vs a fresh scan
+skills-mcp-visualizer diff old.json new.json          # two saved snapshots
+skills-mcp-visualizer diff old.json --json            # baseline file vs fresh scan, JSON
+skills-mcp-visualizer diff --baseline --exit-code     # exit 1 when anything changed
+```
+
+`scan --save-baseline [PATH]` writes the complete v3 snapshot atomically
+(temporary file plus rename) and prints where it was saved instead of printing
+the JSON. Without `PATH` it uses
+`$XDG_STATE_HOME/skills-mcp-visualizer/baseline.json`, or
+`~/.local/state/skills-mcp-visualizer/baseline.json` when `XDG_STATE_HOME` is
+unset or relative; the directory is created when needed. `--output` still
+writes its own copy.
+
+`diff OLD [NEW]` compares two snapshots; without `NEW` it runs a fresh scan with
+the same scan flags as `ls` (`--workspace`, `--client`, `--timeout`, ...).
+`diff --baseline [NEW]` uses the default baseline as `OLD`. Either snapshot may
+be `-` to read it from stdin.
+
+Skills, MCP servers, plugins, and marketplaces are matched by stable `id` and
+reported as **Added**, **Removed**, or **Changed**. A changed record lists every
+differing field as a dotted camelCase path from the snapshot contract, such as
+`summary`, `version`, `endpoint`, `transport`, `enabled`, `path`,
+`control.state`, or `control.installedBy`, with the old and new values. An
+absent optional field and `null` are equal. Volatile data never counts as a
+change: scan metadata and timestamps, the per-scan salted
+`contentFingerprint`, the `fingerprint` digest (its inputs are compared
+directly), and record or diagnostic ordering. Diagnostics are compared by
+`(path, code)` and reported as new or resolved; their ids and wording are
+ignored.
+
+The human output groups records with counts and ends with a one-line summary
+such as `1 added, 0 removed, 2 changed; diagnostics: 1 new, 0 resolved.`
+Colour is used only on a terminal and never when `NO_COLOR` is set. A warning
+is shown when either snapshot is partial (missed records would look added or
+removed) or when the snapshots cover different workspaces.
+
+`--json` prints a stable structure: `old` and `new` (`source`, `status`,
+`completedAt`), `summary` counts, `added`, `removed`, and `changed` records
+(`kind`, `id`, `name`, `client`, `scope`, `path`, plus `fields[]` of
+`{field, old, new}` for changes), `diagnostics.new` / `diagnostics.resolved`
+(`path`, `code`, `severity`, `client`), and `warnings`. Records are sorted by
+kind (skill, mcp, plugin, marketplace), then name, then id; fields by path;
+diagnostics by path, then code. Values come from the already-redacted snapshot.
+
+`diff` exits 0 whether or not anything changed. With `--exit-code` it exits 1
+when there are changes, like `git diff --exit-code`. Unreadable, missing, or
+invalid snapshots (wrong schema or producer) fail with a message naming which
+snapshot was rejected; a missing default baseline asks you to run
+`scan --save-baseline` first.
+
 ## Surface call contract
 
 The first call for every frontend should be a single `scan --format json`
