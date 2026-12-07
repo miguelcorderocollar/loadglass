@@ -27,6 +27,10 @@ pub(crate) struct EffectiveRow {
     pub(crate) scope: String,
     pub(crate) path: String,
     pub(crate) id: String,
+    /// Estimated always-on context of a skill; absent for MCP servers, whose
+    /// tool lists are not known statically.
+    #[serde(rename = "alwaysOnTokens", skip_serializing_if = "Option::is_none")]
+    pub(crate) always_on_tokens: Option<u64>,
 }
 
 struct Candidate<'a> {
@@ -40,6 +44,7 @@ struct Candidate<'a> {
     /// Real file; mounts of the same file are one candidate, not rivals.
     canonical: &'a str,
     control: Option<&'a ControlRecord>,
+    always_on_tokens: Option<u64>,
 }
 
 pub(crate) fn resolve(
@@ -63,6 +68,7 @@ pub(crate) fn resolve(
                 path: &skill.path,
                 canonical: &skill.canonical_path,
                 control: skill.control.as_ref(),
+                always_on_tokens: skill.context_cost.as_ref().map(|c| c.always_on_tokens),
             });
         }
     }
@@ -77,6 +83,7 @@ pub(crate) fn resolve(
             path: &mcp.path,
             canonical: &mcp.id,
             control: mcp.control.as_ref(),
+            always_on_tokens: None,
         });
     }
 
@@ -172,6 +179,7 @@ pub(crate) fn resolve(
                 scope: candidate.scope.to_owned(),
                 path: short(candidate.path),
                 id: candidate.id.to_owned(),
+                always_on_tokens: candidate.always_on_tokens,
             });
         }
     }
@@ -260,6 +268,10 @@ mod tests {
         ]))
         .unwrap();
         let rows = resolve(&skills, &[], "claude", "/h");
+        assert!(
+            rows.iter().all(|r| r.always_on_tokens.is_none()),
+            "older snapshots carry no estimate"
+        );
         assert_eq!(
             status(&rows, "w-review"),
             ("effective", "effective · workspace overrides global")

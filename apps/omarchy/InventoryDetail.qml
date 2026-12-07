@@ -356,6 +356,14 @@ Item {
             : ""
         }
         Field {
+          // Estimate: name + description stay in context; the body loads on use.
+          label: "Context"
+          value: detail.record && detail.record.kind === "skill" && detail.record.alwaysOnTokens >= 0
+            ? "~" + detail.record.alwaysOnTokens + " tokens always loaded · ~"
+              + detail.record.fullTokens + " when used"
+            : ""
+        }
+        Field {
           label: "Source"
           value: detail.record ? detail.record.lockSource : ""
         }

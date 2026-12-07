@@ -108,7 +108,8 @@
         "sourceHint": { "type": ["string", "null"] },
         "lockfileProvenance": { "$ref": "#/$defs/skillLockProvenance" },
         "control": { "$ref": "#/$defs/control" },
-        "group": { "$ref": "#/$defs/skillGroup" }
+        "group": { "$ref": "#/$defs/skillGroup" },
+        "contextCost": { "$ref": "#/$defs/contextCost" }
       }
     },
     "mcp": {
@@ -240,6 +241,17 @@
         "how": { "type": ["string", "null"] },
         "configPath": { "type": ["string", "null"] },
         "pluginId": { "type": ["string", "null"] }
+      }
+    },
+    "contextCost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["alwaysOnTokens", "fullTokens", "method"],
+      "description": "Estimate only. alwaysOnTokens covers the name and description a harness keeps in context; fullTokens covers the whole SKILL.md loaded on use. Bundled resources are not counted.",
+      "properties": {
+        "alwaysOnTokens": { "type": "integer", "minimum": 0 },
+        "fullTokens": { "type": "integer", "minimum": 0 },
+        "method": { "type": "string", "enum": ["chars/4"] }
       }
     },
     "skillGroup": {

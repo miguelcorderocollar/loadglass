@@ -337,6 +337,10 @@ QtObject {
       duplicateKind: "",
       copyCount: record.group ? Number(record.group.copyCount || 1) : 1,
       drift: record.group ? String(record.group.drift || "none") : "none",
+      // Estimated by the CLI (characters / 4); -1 when the snapshot has none.
+      // MCP servers never carry one: their tool lists are not known statically.
+      alwaysOnTokens: record.contextCost ? Number(record.contextCost.alwaysOnTokens || 0) : -1,
+      fullTokens: record.contextCost ? Number(record.contextCost.fullTokens || 0) : -1,
       duplicateLocationCount: 0,
       locations: [],
       locationsText: ""

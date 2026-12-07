@@ -237,6 +237,33 @@ Each row carries a stable, home-relative `reason`, for example
 `disabled in ~/.codex/config.toml`, or `disabled: plugin figma is turned off`.
 One workspace is resolved at a time.
 
+### Context cost
+
+Harnesses that follow the Agent Skills format use progressive disclosure: every
+available skill's `name` and `description` stay in the model's context so it
+can decide when to use one, while the rest of `SKILL.md` loads only when the
+skill is used. Bundled scripts and reference files load later still, if at all.
+
+Each skill carries an **estimate** of both costs:
+
+| Field | Meaning |
+| --- | --- |
+| `alwaysOnTokens` | Frontmatter `name` + `description` characters / 4, rounded up |
+| `fullTokens` | Whole `SKILL.md` characters / 4, rounded up |
+| `method` | `chars/4` |
+
+This is a heuristic, not a tokenizer: real counts vary by model and by how a
+harness formats its skill list. It reuses the text the scan already read, so
+it is bounded by `--max-file-bytes`; bundled resources are not counted. MCP
+servers carry no estimate: their tool lists are only known at runtime, so the
+cost is `unobserved` in static scans.
+
+`show` prints `Context: ~N tokens always loaded, ~M when used (estimate)`.
+`ls --for <client>` ends with `Always-on context for <client>: ~N tokens across
+K skills (estimate)`, summing effective skills only, and its `--json` rows
+carry `alwaysOnTokens`. The plugin shows the same as a "Context" line in the
+inspector.
+
 ### Mounts, copies, and drift
 
 Every skill carries a `group` summary for all skills that share its name

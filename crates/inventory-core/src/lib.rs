@@ -16,10 +16,10 @@ mod util;
 
 pub use discovery::discover_sources;
 pub use model::{
-    ControlRecord, Diagnostic, HostContext, IdentityRecord, InventorySnapshot, MarketplaceRecord,
-    McpRecord, PRODUCER_NAME, PluginRecord, Producer, ProgressEvent, SCHEMA_VERSION, ScanError,
-    ScanLimits, ScanMetadata, ScanOptions, SkillGroupRecord, SkillLockProvenanceRecord,
-    SkillRecord, SourceKind, SourceRecord, SourceSpec,
+    ContextCostRecord, ControlRecord, Diagnostic, HostContext, IdentityRecord, InventorySnapshot,
+    MarketplaceRecord, McpRecord, PRODUCER_NAME, PluginRecord, Producer, ProgressEvent,
+    SCHEMA_VERSION, ScanError, ScanLimits, ScanMetadata, ScanOptions, SkillGroupRecord,
+    SkillLockProvenanceRecord, SkillRecord, SourceKind, SourceRecord, SourceSpec,
 };
 pub use scanner::scan;
 
@@ -74,6 +74,31 @@ mod tests {
         let encoded = serde_json::to_string(&snapshot).unwrap();
         assert!(!encoded.contains("secret"));
         assert!(snapshot.mcps[0].endpoint.contains("[redacted]"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn estimates_context_cost_from_frontmatter_and_whole_file() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-cost-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home/.codex/skills/cost")).unwrap();
+        create_dir_all(root.join("workspace")).unwrap();
+        // A folded multi-line description joins into "First line second line."
+        let text = "---\nname: cost\ndescription: >\n  First line\n  second line.\n---\n# Body\n\nUse it well.\n";
+        write(root.join("home/.codex/skills/cost/SKILL.md"), text).unwrap();
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let cost = snapshot.skills[0].context_cost.as_ref().unwrap();
+        // "cost" (4) + "First line second line." (23) = 27 chars -> 7 tokens.
+        assert_eq!(cost.always_on_tokens, 7);
+        assert_eq!(cost.full_tokens, (text.chars().count() as u64).div_ceil(4));
+        assert_eq!(cost.method, "chars/4");
+        let encoded = serde_json::to_value(&snapshot.skills[0]).unwrap();
+        assert_eq!(encoded["contextCost"]["alwaysOnTokens"], 7);
+        assert_eq!(ContextCostRecord::estimate("", "", "").full_tokens, 0);
+        assert_eq!(ContextCostRecord::estimate("a", "", "abcde").full_tokens, 2);
         let _ = fs::remove_dir_all(root);
     }
 
