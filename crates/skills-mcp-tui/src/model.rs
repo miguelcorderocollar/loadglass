@@ -47,46 +47,52 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 10] = [
-        Self::Overview,
-        Self::All,
+    /// Primary kind tabs, in the plugin's order (number keys 1–5).
+    pub const KINDS: [Self; 5] = [
         Self::Skills,
         Self::Mcps,
         Self::Plugins,
         Self::Marketplaces,
+        Self::Diagnostics,
+    ];
+
+    /// Secondary views, reached from the `g` menu.
+    pub const VIEWS: [Self; 5] = [
+        Self::Overview,
+        Self::All,
         Self::Sources,
         Self::Clients,
         Self::Workspaces,
-        Self::Diagnostics,
     ];
 
     pub const fn label(self) -> &'static str {
         match self {
             Self::Overview => "Overview",
-            Self::All => "All",
+            Self::All => "All records",
             Self::Skills => "Skills",
             Self::Mcps => "MCP",
             Self::Plugins => "Plugins",
-            Self::Marketplaces => "Marketplaces",
+            Self::Marketplaces => "Catalogs",
             Self::Sources => "Sources",
             Self::Clients => "Clients",
             Self::Workspaces => "Workspaces",
-            Self::Diagnostics => "Diagnostics",
+            Self::Diagnostics => "Issues",
         }
     }
 
+    /// Number key for kind tabs, letter in the `g` menu for views.
     pub const fn key(self) -> char {
         match self {
-            Self::Overview => '1',
-            Self::All => '2',
-            Self::Skills => '3',
-            Self::Mcps => '4',
-            Self::Plugins => '5',
-            Self::Marketplaces => '6',
-            Self::Sources => '7',
-            Self::Clients => '8',
-            Self::Workspaces => '9',
-            Self::Diagnostics => '0',
+            Self::Skills => '1',
+            Self::Mcps => '2',
+            Self::Plugins => '3',
+            Self::Marketplaces => '4',
+            Self::Diagnostics => '5',
+            Self::Overview => 'o',
+            Self::All => 'a',
+            Self::Sources => 's',
+            Self::Clients => 'c',
+            Self::Workspaces => 'w',
         }
     }
 
@@ -103,19 +109,46 @@ impl Page {
         }
     }
 
+    /// Record kind id listed by a kind tab.
+    pub const fn kind_id(self) -> &'static str {
+        match self {
+            Self::Skills => "skill",
+            Self::Mcps => "mcp",
+            Self::Plugins => "plugin",
+            Self::Marketplaces => "marketplace",
+            Self::Diagnostics => "diagnostic",
+            _ => "",
+        }
+    }
+
+    pub fn is_kind(self) -> bool {
+        Self::KINDS.contains(&self)
+    }
+
     /// Whether the page lists records that carry an owner group.
     pub const fn has_owners(self) -> bool {
         matches!(self, Self::All | Self::Skills | Self::Mcps | Self::Plugins)
     }
 
     pub fn from_key(key: char) -> Option<Self> {
-        Self::ALL.into_iter().find(|page| page.key() == key)
+        Self::KINDS.into_iter().find(|page| page.key() == key)
     }
 
+    pub fn from_view_key(key: char) -> Option<Self> {
+        Self::VIEWS.into_iter().find(|page| page.key() == key)
+    }
+
+    /// Next kind tab; a secondary view returns to the first or last kind.
     pub fn next(self, delta: isize) -> Self {
-        let index = Self::ALL.iter().position(|page| *page == self).unwrap_or(0) as isize;
-        let next = (index + delta).rem_euclid(Self::ALL.len() as isize) as usize;
-        Self::ALL[next]
+        let Some(index) = Self::KINDS.iter().position(|page| *page == self) else {
+            return if delta < 0 {
+                Self::KINDS[Self::KINDS.len() - 1]
+            } else {
+                Self::KINDS[0]
+            };
+        };
+        let next = (index as isize + delta).rem_euclid(Self::KINDS.len() as isize) as usize;
+        Self::KINDS[next]
     }
 }
 
@@ -343,6 +376,17 @@ pub struct Row {
     pub recovery: String,
     /// List section header, set by [`filter_rows`].
     pub section: String,
+    /// Clients that read a shared copy (`~/.agents`), besides `clients`.
+    pub compatible: Vec<String>,
+    /// Estimated (always loaded, when used) tokens of a skill.
+    pub context: Option<(u64, u64)>,
+    /// Distinct loaded files sharing this skill name, and how they differ.
+    pub copy_count: usize,
+    pub drift: String,
+    /// Lockfile provenance: where the `skills` CLI installed it from.
+    pub lock_source: String,
+    pub lock_file: String,
+    pub lock_hash: String,
 }
 
 impl Row {
@@ -396,6 +440,7 @@ impl Row {
                 || self
                     .clients
                     .iter()
+                    .chain(&self.compatible)
                     .any(|client| client.eq_ignore_ascii_case(value))
         }) && filters
             .scope
@@ -499,6 +544,16 @@ fn skill_rows(skills: &[SkillRecord]) -> Vec<Row> {
             locations.sort_by(|left, right| left.path.cmp(&right.path));
             locations.dedup_by(|left, right| left.path == right.path);
             let owner = owner(primary);
+            let mut compatible = group
+                .iter()
+                .flat_map(|skill| skill.compatible_clients.iter().cloned())
+                .filter(|client| !clients.contains(client))
+                .collect::<Vec<_>>();
+            compatible.sort();
+            compatible.dedup();
+            let lock = group
+                .iter()
+                .find_map(|skill| skill.lockfile_provenance.as_ref());
             Some(Row {
                 kind: "skill".into(),
                 id: primary.id.clone(),
@@ -515,6 +570,21 @@ fn skill_rows(skills: &[SkillRecord]) -> Vec<Row> {
                 control: primary.control.clone(),
                 clients,
                 locations,
+                compatible,
+                context: primary
+                    .context_cost
+                    .as_ref()
+                    .map(|cost| (cost.always_on_tokens, cost.full_tokens)),
+                copy_count: primary.group.as_ref().map_or(1, |g| g.copy_count),
+                drift: primary
+                    .group
+                    .as_ref()
+                    .map_or_else(|| "none".into(), |g| g.drift.clone()),
+                lock_source: lock
+                    .and_then(|l| l.source_url.clone().or_else(|| l.source.clone()))
+                    .unwrap_or_default(),
+                lock_file: lock.map(|l| l.lockfile_path.clone()).unwrap_or_default(),
+                lock_hash: lock.and_then(|l| l.hash_status.clone()).unwrap_or_default(),
                 ..Row::default()
             })
         })
@@ -827,18 +897,137 @@ pub fn section_for(row: &Row, owner: Owner) -> String {
     }
 }
 
-/// Per-owner counts for the owner tabs, over rows that carry an owner.
-pub fn owner_counts(rows: &[Row]) -> Vec<(Owner, usize)> {
+/// Per-owner counts for the owner tabs, over rows that carry an owner and
+/// match the current search and facets (so the tabs show where matches are).
+pub fn owner_counts(rows: &[Row], search: &str, filters: &Filters) -> Vec<(Owner, usize)> {
+    let query = search.trim().to_ascii_lowercase();
+    let matching = rows
+        .iter()
+        .filter(|row| {
+            has_owner(&row.kind) && row.matches_search(&query) && row.matches_facets(filters)
+        })
+        .collect::<Vec<_>>();
     Owner::ALL
         .into_iter()
         .map(|owner| {
-            let count = rows
-                .iter()
-                .filter(|row| has_owner(&row.kind) && owner.matches(row))
-                .count();
+            let count = matching.iter().filter(|row| owner.matches(row)).count();
             (owner, count)
         })
         .collect()
+}
+
+/// Per-kind counts for the kind tabs. Owned kinds count the current owner
+/// group; catalogs and issues have no owner. Search and facets apply.
+pub fn kind_counts(
+    records: &[Row],
+    owner: Owner,
+    search: &str,
+    filters: &Filters,
+) -> Vec<(Page, usize)> {
+    let query = search.trim().to_ascii_lowercase();
+    Page::KINDS
+        .into_iter()
+        .map(|page| {
+            let count = records
+                .iter()
+                .filter(|row| {
+                    row.kind == page.kind_id()
+                        && (!has_owner(&row.kind) || owner.matches(row))
+                        && row.matches_search(&query)
+                        && row.matches_facets(filters)
+                })
+                .count();
+            (page, count)
+        })
+        .collect()
+}
+
+/// Records actually in effect among `rows`: loaded by the chosen client when
+/// an effective view is active, otherwise owned records whose state is
+/// `active`. Rows without ownership (catalogs, issues) are not counted.
+pub fn active_count(rows: &[Row], loaded: Option<&dyn Fn(&Row) -> bool>) -> usize {
+    rows.iter()
+        .filter(|row| has_owner(&row.kind))
+        .filter(|row| match loaded {
+            Some(loaded) => loaded(row),
+            None => row.state.is_empty() || row.state == "active",
+        })
+        .count()
+}
+
+/// Estimated always-on context of the skills in `rows`, like the plugin
+/// footer: " · ~1.2k tokens always loaded". Empty without estimates.
+pub fn context_summary(rows: &[Row]) -> String {
+    let tokens = rows
+        .iter()
+        .filter(|row| row.kind == "skill" && row.owner != "inactive")
+        .filter_map(|row| row.context.map(|(always, _)| always))
+        .collect::<Vec<_>>();
+    if tokens.is_empty() {
+        return String::new();
+    }
+    let total: u64 = tokens.iter().sum();
+    let text = if total >= 1000 {
+        let tenths = (total + 50) / 100;
+        if tenths % 10 == 0 {
+            format!("{}k", tenths / 10)
+        } else {
+            format!("{}.{}k", tenths / 10, tenths % 10)
+        }
+    } else {
+        total.to_string()
+    };
+    format!(" · ~{text} tokens always loaded")
+}
+
+/// When a search finds nothing under the current kind and owner, where it
+/// does match: "2 skills · 1 in other owner groups". Empty otherwise.
+pub fn search_elsewhere(
+    records: &[Row],
+    kind: &str,
+    owner: Owner,
+    search: &str,
+    filters: &Filters,
+) -> String {
+    let query = search.trim().to_ascii_lowercase();
+    if query.is_empty() {
+        return String::new();
+    }
+    let mut by_kind: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut other_owners = 0;
+    for row in records {
+        if !row.matches_search(&query) || !row.matches_facets(filters) {
+            continue;
+        }
+        let owner_ok = !has_owner(&row.kind) || owner.matches(row);
+        if row.kind != kind {
+            if owner_ok {
+                *by_kind.entry(row.kind.as_str()).or_default() += 1;
+            }
+        } else if !owner_ok {
+            other_owners += 1;
+        }
+    }
+    let mut parts = Vec::new();
+    for (kind, noun) in [
+        ("skill", "skill"),
+        ("mcp", "MCP server"),
+        ("plugin", "plugin"),
+        ("marketplace", "catalog"),
+        ("diagnostic", "issue"),
+    ] {
+        let count = by_kind.get(kind).copied().unwrap_or(0);
+        if count > 0 {
+            parts.push(format!(
+                "{count} {noun}{}",
+                if count == 1 { "" } else { "s" }
+            ));
+        }
+    }
+    if other_owners > 0 {
+        parts.push(format!("{other_owners} in other owner groups"));
+    }
+    parts.join(" · ")
 }
 
 // ------------------------------------------------------------------ labels
@@ -960,17 +1149,79 @@ pub fn remove_sentence(row: &Row) -> String {
     }
 }
 
-/// Shortens the home directory to `~`, like the plugin's `shortPath`.
-pub fn short_path(path: &str, home: &str) -> String {
-    let home = home.trim_end_matches('/');
-    if !home.is_empty() {
-        if let Some(rest) = path.strip_prefix(home) {
-            if rest.starts_with('/') {
-                return format!("~{rest}");
-            }
+/// Home and scanned workspaces used to shorten displayed paths, like the
+/// CLI's `short_path` and the plugin's `shortPath`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PathContext {
+    pub home: String,
+    pub workspaces: Vec<String>,
+}
+
+impl PathContext {
+    pub fn new(home: &str, workspaces: &[String]) -> Self {
+        Self {
+            home: home.to_owned(),
+            workspaces: workspaces.to_vec(),
         }
     }
-    path.to_owned()
+
+    /// `~/rest` under the home, `<project>/rest` under a scanned workspace
+    /// outside it, else the path unchanged. Whole components only.
+    pub fn short(&self, path: &str) -> String {
+        fn under<'a>(path: &'a str, root: &str) -> Option<&'a str> {
+            let root = root.trim_end_matches('/');
+            if root.is_empty() {
+                return None;
+            }
+            match path.strip_prefix(root)? {
+                "" => Some(""),
+                rest if rest.starts_with('/') => Some(rest),
+                _ => None,
+            }
+        }
+        if let Some(rest) = under(path, &self.home) {
+            return format!("~{rest}");
+        }
+        for workspace in &self.workspaces {
+            if let Some(rest) = under(path, workspace) {
+                let name = std::path::Path::new(workspace.trim_end_matches('/'))
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                return format!("{name}{rest}");
+            }
+        }
+        path.to_owned()
+    }
+
+    /// [`Self::short`] plus long hash-like segments (plugin cache folders,
+    /// commit ids) shortened in the middle: `3f9a1c…e2d0`.
+    pub fn display(&self, path: &str) -> String {
+        self.short(path)
+            .split('/')
+            .map(|segment| {
+                let hashy = segment.len() >= 16
+                    && segment.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+                    && segment.chars().filter(char::is_ascii_digit).count() >= 3;
+                if hashy {
+                    format!("{}…{}", &segment[..6], &segment[segment.len() - 4..])
+                } else {
+                    segment.to_owned()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("/")
+    }
+
+    /// The folder a skill copy lives in (`~/.claude/skills`), to tell copies
+    /// with different content apart.
+    pub fn copy_root(&self, path: &str) -> String {
+        let value = self.display(path);
+        match value.rfind("/skills/") {
+            Some(marker) if marker > 0 => value[..marker + "/skills".len()].to_owned(),
+            _ => value,
+        }
+    }
 }
 
 pub fn facet_values(rows: &[Row], facet: Facet) -> Vec<String> {
@@ -1117,8 +1368,11 @@ mod tests {
 
     #[test]
     fn page_keys_and_facet_cycles_are_stable() {
-        assert_eq!(Page::from_key('3'), Some(Page::Skills));
-        assert_eq!(Page::Overview.next(-1), Page::Diagnostics);
+        assert_eq!(Page::from_key('1'), Some(Page::Skills));
+        assert_eq!(Page::from_key('5'), Some(Page::Diagnostics));
+        assert_eq!(Page::from_view_key('s'), Some(Page::Sources));
+        assert_eq!(Page::Skills.next(-1), Page::Diagnostics);
+        assert_eq!(Page::Sources.next(1), Page::Skills);
         let rows = vec![row("skill", "One"), row("skill", "Two")];
         let mut filters = Filters::default();
         cycle_facet(&rows, &mut filters, Facet::Client);
@@ -1204,7 +1458,7 @@ mod tests {
             mine.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
             ["deploy"]
         );
-        let counts = owner_counts(&rows)
+        let counts = owner_counts(&rows, "", &Filters::default())
             .into_iter()
             .map(|(owner, count)| (owner.label(), count))
             .collect::<Vec<_>>();
@@ -1285,15 +1539,83 @@ mod tests {
     }
 
     #[test]
-    fn short_path_only_shortens_the_home_prefix() {
+    fn short_path_only_shortens_whole_components() {
+        let paths = PathContext::new("/home/tester", &["/w/acme-web".to_owned()]);
         assert_eq!(
-            short_path("/home/tester/.codex/config.toml", "/home/tester"),
+            paths.short("/home/tester/.codex/config.toml"),
             "~/.codex/config.toml"
         );
+        assert_eq!(paths.short("/home/testerx/a"), "/home/testerx/a");
+        assert_eq!(paths.short("/w/acme-web/.mcp.json"), "acme-web/.mcp.json");
+        assert_eq!(PathContext::default().short("/etc/a"), "/etc/a");
+    }
+
+    #[test]
+    fn active_counter_counts_loaded_records_not_facets() {
+        let rows = page_rows(Page::Skills);
+        // deploy (yours, active) and imagegen (built-in, active) are on; the
+        // stale cache copy is inactive.
+        assert_eq!(active_count(&rows, None), 2);
+        let mcps = page_rows(Page::Mcps);
+        assert_eq!(active_count(&mcps, None), 0, "the github MCP is disabled");
+        let only_deploy = |row: &Row| row.name == "deploy";
+        assert_eq!(active_count(&rows, Some(&only_deploy)), 1);
+        let diagnostics = page_rows(Page::Diagnostics);
         assert_eq!(
-            short_path("/home/testerx/a", "/home/tester"),
-            "/home/testerx/a"
+            active_count(&diagnostics, None),
+            0,
+            "issues are not records in effect"
         );
-        assert_eq!(short_path("/etc/a", ""), "/etc/a");
+    }
+
+    #[test]
+    fn context_summary_matches_the_plugin_footer() {
+        let rows = page_rows(Page::Skills);
+        assert_eq!(context_summary(&rows), " · ~42 tokens always loaded");
+        let mut big = rows[0].clone();
+        big.context = Some((1250, 0));
+        assert_eq!(context_summary(&[big]), " · ~1.3k tokens always loaded");
+        assert_eq!(context_summary(&page_rows(Page::Mcps)), "");
+    }
+
+    #[test]
+    fn search_elsewhere_names_other_kinds_and_owners() {
+        let records = rows_for(&crate::fixture::snapshot("complete"));
+        let filters = Filters::default();
+        assert_eq!(
+            search_elsewhere(&records, "mcp", Owner::Mine, "imagegen", &filters),
+            ""
+        );
+        assert_eq!(
+            search_elsewhere(&records, "mcp", Owner::Harness, "imagegen", &filters),
+            "1 skill"
+        );
+        assert_eq!(
+            search_elsewhere(&records, "skill", Owner::Mine, "imagegen", &filters),
+            "1 in other owner groups"
+        );
+        assert_eq!(
+            search_elsewhere(&records, "skill", Owner::Mine, "", &filters),
+            ""
+        );
+    }
+
+    #[test]
+    fn display_path_shortens_home_and_hash_segments() {
+        let paths = PathContext::new("/home/tester", &[]);
+        assert_eq!(
+            paths.display(
+                "/home/tester/.claude/plugins/cache/m/3f9a1c7d2b8e4f60a1b2c3d4e5f6e2d0/skills/x/SKILL.md"
+            ),
+            "~/.claude/plugins/cache/m/3f9a1c…e2d0/skills/x/SKILL.md"
+        );
+        assert_eq!(
+            paths.display("/home/tester/.agents/skills/deploy-helper-tool/SKILL.md"),
+            "~/.agents/skills/deploy-helper-tool/SKILL.md"
+        );
+        assert_eq!(
+            paths.copy_root("/home/tester/.claude/skills/deploy/SKILL.md"),
+            "~/.claude/skills"
+        );
     }
 }
