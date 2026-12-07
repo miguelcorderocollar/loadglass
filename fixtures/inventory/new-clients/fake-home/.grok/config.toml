@@ -1,0 +1,2 @@
+[mcp_servers.grok-fixture]
+command = "grok-fixture"

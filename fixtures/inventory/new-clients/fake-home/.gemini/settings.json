@@ -1,0 +1,1 @@
+{"mcpServers":{"gemini-fixture":{"command":"npx","args":["fixture-server"],"env":{"API_TOKEN":"do-not-leak"}}}}

@@ -105,6 +105,31 @@ candidate for that path. Permission-denied failures remain visible through
 source rows, while traversal and file-read failures remain visible through
 diagnostics.
 
+### Supported clients
+
+The registry lists expected paths, but `sources[]` includes a row only when
+the path exists or access is denied. Shared `.agents/skills` locations remain
+neutral `shared` records because their files do not establish which client
+owns them.
+
+| Client | Global skill paths | Workspace skill paths | MCP configuration paths |
+| --- | --- | --- | --- |
+| Claude Code | `~/.claude/skills` | `.claude/skills` | `~/.claude.json`, `.mcp.json` |
+| Codex | `$CODEX_HOME/skills` or `~/.codex/skills` | `.codex/skills`, `.codex/config.toml` | `$CODEX_HOME/config.toml` or `~/.codex/config.toml` |
+| GitHub Copilot | `~/.copilot/skills` | `.github/skills` | `$COPILOT_HOME/mcp-config.json`, `.github/mcp.json` |
+| Cursor | `~/.cursor/skills` | `.cursor/skills` | `~/.cursor/mcp.json`, `.cursor/mcp.json` |
+| OpenCode | `$XDG_CONFIG_HOME/opencode/skills` | `.opencode/skills` | `$XDG_CONFIG_HOME/opencode/opencode.json` or `opencode.jsonc`, workspace `opencode.json` or `opencode.jsonc` |
+| Gemini CLI | `~/.gemini/skills` (`$GEMINI_CLI_HOME/.gemini/skills` when set) | Shared `.agents/skills` | `~/.gemini/settings.json` (`$GEMINI_CLI_HOME/.gemini/settings.json` when set), `.gemini/settings.json` |
+| Pi | `$PI_CODING_AGENT_DIR/skills` or `~/.pi/agent/skills` | `.pi/skills` | `$PI_CODING_AGENT_DIR/mcp.json` or `~/.pi/agent/mcp.json`, `.pi/mcp.json` |
+| Windsurf | `~/.codeium/windsurf/skills` | `.windsurf/skills` | `~/.codeium/windsurf/mcp_config.json` |
+| Grok Build | `~/.grok/skills` | `.grok/skills` | `$GROK_HOME/config.toml` or `~/.grok/config.toml`, `.grok/config.toml` |
+| Zed | Shared `~/.agents/skills` | Shared `.agents/skills` | `$XDG_CONFIG_HOME/zed/settings.json`, `.zed/settings.json` |
+| Kiro CLI | `~/.kiro/skills` | `.kiro/skills` | `~/.kiro/settings/mcp.json`, `.kiro/settings/mcp.json` |
+| Cline CLI | Shared `~/.agents/skills` | Shared `.agents/skills` | `~/.cline/data/settings/cline_mcp_settings.json` |
+| VS Code | — | — | Linux `$XDG_CONFIG_HOME/Code/User/mcp.json`, macOS `~/Library/Application Support/Code/User/mcp.json`, `.vscode/mcp.json` |
+
+The added paths follow the [Agent Skills client directory table](https://github.com/vercel-labs/skills/blob/main/docs/agents.md), [Gemini CLI settings documentation](https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md), [Pi configuration documentation](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/configuration.md), [Grok Build configuration documentation](https://docs.grok.com/build/settings/reference), [Kiro CLI configuration table](https://kiro.dev/docs/cli/chat/configuration/), [Zed settings file locations](https://zed.dev/docs/configuring-zed#settings-files), [Zed context server settings](https://zed.dev/docs/reference/all-settings#context-servers), and the [add-mcp supported agent path table](https://github.com/neon-solutions/add-mcp#supported-agents). Zed's `context_servers` object is parsed from its settings file. Pi's MCP path is read as a config file even when the optional `pi-mcp-adapter` is not installed; the scanner does not infer that the MCP entries are active.
+
 ### Artifact records
 
 `skills[]`, `mcps[]`, `plugins[]`, and `marketplaces[]` describe records that
@@ -227,8 +252,9 @@ repeat scans and use the progress/cancellation contract in the meantime.
 
 Home/config resolution uses `HOME`, `XDG_CONFIG_HOME`, and client-specific
 overrides (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `COPILOT_HOME`, `OPENCODE_CONFIG`,
-and `COPILOT_SKILLS_DIRS`). macOS VS Code locations and Linux XDG locations are
-both considered. Current scans omit source candidates whose paths are missing,
+`COPILOT_SKILLS_DIRS`, `GEMINI_CLI_HOME`, `PI_CODING_AGENT_DIR`, and
+`GROK_HOME`). macOS VS Code locations and Linux XDG locations are both
+considered. Current scans omit source candidates whose paths are missing,
 retain permission-denied candidates as `inaccessible`, and attach diagnostics
 when a present source cannot be traversed or read.
 
