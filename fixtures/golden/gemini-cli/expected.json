@@ -4,7 +4,7 @@
       "id": "mcp-#1",
       "kind": "mcp",
       "name": "gemini-excluded",
-      "path": "~/./.gemini/settings.json",
+      "path": "~/.gemini/settings.json",
       "reason": "effective",
       "scope": "global",
       "status": "effective"
@@ -13,7 +13,7 @@
       "id": "mcp-#2",
       "kind": "mcp",
       "name": "gemini-extension-mcp",
-      "path": "~/./.gemini/extensions/gemini-demo/gemini-extension.json",
+      "path": "~/.gemini/extensions/gemini-demo/gemini-extension.json",
       "reason": "effective · via plugin gemini-demo",
       "scope": "global",
       "status": "effective"
@@ -22,7 +22,7 @@
       "id": "mcp-#3",
       "kind": "mcp",
       "name": "gemini-http",
-      "path": "~/./.gemini/settings.json",
+      "path": "~/.gemini/settings.json",
       "reason": "effective",
       "scope": "global",
       "status": "effective"
@@ -31,7 +31,7 @@
       "id": "mcp-#4",
       "kind": "mcp",
       "name": "gemini-sse",
-      "path": "~/./.gemini/settings.json",
+      "path": "~/.gemini/settings.json",
       "reason": "effective",
       "scope": "global",
       "status": "effective"
@@ -40,7 +40,7 @@
       "id": "mcp-#5",
       "kind": "mcp",
       "name": "gemini-stdio",
-      "path": "~/./.gemini/settings.json",
+      "path": "~/.gemini/settings.json",
       "reason": "effective",
       "scope": "global",
       "status": "effective"
@@ -49,7 +49,7 @@
       "id": "mcp-#6",
       "kind": "mcp",
       "name": "gemini-workspace",
-      "path": "<FIXTURE>/workspace/.gemini/settings.json",
+      "path": "workspace/.gemini/settings.json",
       "reason": "effective",
       "scope": "workspace",
       "status": "effective"
@@ -61,7 +61,7 @@
       "id": "skill-#7",
       "kind": "skill",
       "name": "gemini-cli-global",
-      "path": "~/./.gemini/skills/gemini-cli-global/SKILL.md",
+      "path": "~/.gemini/skills/gemini-cli-global/SKILL.md",
       "reason": "effective",
       "scope": "global",
       "status": "effective"
@@ -76,7 +76,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
-          "configPath": "<FIXTURE>/home/./.gemini/settings.json",
+          "configPath": "<FIXTURE>/home/.gemini/settings.json",
           "installedBy": "user",
           "state": "active"
         },
@@ -100,7 +100,7 @@
         },
         "name": "gemini-stdio",
         "origin": "native",
-        "path": "<FIXTURE>/home/./.gemini/settings.json",
+        "path": "<FIXTURE>/home/.gemini/settings.json",
         "queryKeys": [],
         "scope": "global",
         "sourcePrecedence": 100,
@@ -112,7 +112,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
-          "configPath": "<FIXTURE>/home/./.gemini/settings.json",
+          "configPath": "<FIXTURE>/home/.gemini/settings.json",
           "installedBy": "user",
           "state": "active"
         },
@@ -134,7 +134,7 @@
         },
         "name": "gemini-http",
         "origin": "native",
-        "path": "<FIXTURE>/home/./.gemini/settings.json",
+        "path": "<FIXTURE>/home/.gemini/settings.json",
         "queryKeys": [
           "api_key"
         ],
@@ -148,7 +148,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
-          "configPath": "<FIXTURE>/home/./.gemini/settings.json",
+          "configPath": "<FIXTURE>/home/.gemini/settings.json",
           "installedBy": "user",
           "state": "active"
         },
@@ -172,7 +172,7 @@
         },
         "name": "gemini-sse",
         "origin": "native",
-        "path": "<FIXTURE>/home/./.gemini/settings.json",
+        "path": "<FIXTURE>/home/.gemini/settings.json",
         "queryKeys": [],
         "scope": "global",
         "sourcePrecedence": 100,
@@ -184,7 +184,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
-          "configPath": "<FIXTURE>/home/./.gemini/settings.json",
+          "configPath": "<FIXTURE>/home/.gemini/settings.json",
           "installedBy": "user",
           "state": "active"
         },
@@ -206,7 +206,7 @@
         },
         "name": "gemini-excluded",
         "origin": "native",
-        "path": "<FIXTURE>/home/./.gemini/settings.json",
+        "path": "<FIXTURE>/home/.gemini/settings.json",
         "queryKeys": [],
         "scope": "global",
         "sourcePrecedence": 100,
@@ -279,7 +279,7 @@
         },
         "name": "gemini-extension-mcp",
         "origin": "plugin",
-        "path": "<FIXTURE>/home/./.gemini/extensions/gemini-demo/gemini-extension.json",
+        "path": "<FIXTURE>/home/.gemini/extensions/gemini-demo/gemini-extension.json",
         "queryKeys": [],
         "scope": "global",
         "sourcePrecedence": 100,
@@ -302,7 +302,7 @@
         "fingerprint": "plugin-fingerprint-#15",
         "id": "plugin-#13",
         "isInstalled": true,
-        "manifestPath": "<FIXTURE>/home/./.gemini/extensions/gemini-demo/gemini-extension.json",
+        "manifestPath": "<FIXTURE>/home/.gemini/extensions/gemini-demo/gemini-extension.json",
         "name": "gemini-demo",
         "origin": "plugin",
         "path": "<FIXTURE>/home/.gemini/extensions/gemini-demo",
@@ -322,6 +322,7 @@
     "scan": {
       "completedAt": "<volatile>",
       "cwd": "<FIXTURE>/workspace",
+      "home": "<FIXTURE>/home",
       "limits": {
         "maxDepth": 16,
         "maxEntriesPerSource": 20000,
@@ -375,7 +376,7 @@
         "isSymlink": false,
         "name": "gemini-cli-global",
         "origin": "native",
-        "path": "<FIXTURE>/home/./.gemini/skills/gemini-cli-global/SKILL.md",
+        "path": "<FIXTURE>/home/.gemini/skills/gemini-cli-global/SKILL.md",
         "primaryClient": "gemini-cli",
         "scope": "global",
         "sourceHint": "Gemini CLI user skills",
@@ -392,7 +393,7 @@
         "id": "source-#18",
         "kind": "plugin",
         "origin": "plugin",
-        "path": "<FIXTURE>/home/./.gemini/extensions",
+        "path": "<FIXTURE>/home/.gemini/extensions",
         "scope": "global",
         "sourcePrecedence": 100,
         "status": "present"
@@ -404,7 +405,7 @@
         "id": "source-#19",
         "kind": "mcp",
         "origin": "native",
-        "path": "<FIXTURE>/home/./.gemini/settings.json",
+        "path": "<FIXTURE>/home/.gemini/settings.json",
         "scope": "global",
         "sourcePrecedence": 100,
         "status": "present"
@@ -416,7 +417,7 @@
         "id": "source-#20",
         "kind": "skill",
         "origin": "native",
-        "path": "<FIXTURE>/home/./.gemini/skills",
+        "path": "<FIXTURE>/home/.gemini/skills",
         "scope": "global",
         "sourcePrecedence": 100,
         "status": "present"

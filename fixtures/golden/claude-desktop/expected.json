@@ -62,6 +62,7 @@
     "scan": {
       "completedAt": "<volatile>",
       "cwd": "<FIXTURE>/workspace",
+      "home": "<FIXTURE>/home",
       "limits": {
         "maxDepth": 16,
         "maxEntriesPerSource": 20000,

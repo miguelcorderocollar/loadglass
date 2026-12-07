@@ -31,7 +31,7 @@
       "id": "mcp-#4",
       "kind": "mcp",
       "name": "factory-workspace",
-      "path": "<FIXTURE>/workspace/.factory/mcp.json",
+      "path": "workspace/.factory/mcp.json",
       "reason": "effective",
       "scope": "workspace",
       "status": "effective"
@@ -53,7 +53,7 @@
       "id": "skill-#6",
       "kind": "skill",
       "name": "factory-droid-workspace",
-      "path": "<FIXTURE>/workspace/.factory/skills/factory-droid-workspace/SKILL.md",
+      "path": "workspace/.factory/skills/factory-droid-workspace/SKILL.md",
       "reason": "effective",
       "scope": "workspace",
       "status": "effective"
@@ -216,6 +216,7 @@
     "scan": {
       "completedAt": "<volatile>",
       "cwd": "<FIXTURE>/workspace",
+      "home": "<FIXTURE>/home",
       "limits": {
         "maxDepth": 16,
         "maxEntriesPerSource": 20000,
