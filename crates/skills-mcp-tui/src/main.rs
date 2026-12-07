@@ -168,6 +168,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
     match key.code {
         KeyCode::Char('q') | KeyCode::Char('Q') => app.quit(),
         KeyCode::Char('?') => app.toggle_help(),
+        KeyCode::Char('p') => app.jump_to_plugin(),
         KeyCode::Char('g') => app.toggle_views(),
         KeyCode::Esc => app.escape(),
         KeyCode::Char('/') => app.begin_search(),

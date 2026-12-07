@@ -17,22 +17,22 @@
                                         │ 1 – 5       Jump to a kind                                                   │
                                         │ o  I        Next / previous owner group (Yours, Plugins, Built-in…)          │, Codex
                                         │ Enter       Open the inspector (narrow terminals)                            │always loaded · ~910 when used
-                                        │ g           Other views: Overview, All, Sources, Clients, Workspaces         │hub.com/acme/skills
-                                        │                                                                              │skill-lock.json · matches the lock
+                                        │ p           Jump from a skill or MCP server to its plugin                    │hub.com/acme/skills
+                                        │ g           Other views: Overview, All, Sources, Clients, Workspaces         │skill-lock.json · matches the lock
+                                        │                                                                              │
                                         │ FILTER                                                                       │
-                                        │ /           Search names, descriptions, paths; Esc clears                    │
-                                        │ c           Client facet: shows what that client actually loads              │E FILE
-                                        │ s  O  v  t  Scope, origin, status, transport facets; x clears                │LL.md
-                                        │                                                                              │LL.md  link
-                                        │ ACT                                                                          │kills/deploy/SKILL.md
-                                        │ u  D        Update / remove a skill the skills CLI installed (asks first)    │
-                                        │ y  e        Copy / open the selected source path                             │ redacted
+                                        │ /           Search names, descriptions, paths; Esc clears                    │E FILE
+                                        │ c           Client facet: shows what that client actually loads              │LL.md
+                                        │ s  O  v  t  Scope, origin, status, transport facets; x clears                │LL.md  link
+                                        │                                                                              │kills/deploy/SKILL.md
+                                        │ ACT                                                                          │
+                                        │ u  D        Update / remove a skill the skills CLI installed (asks first)    │ redacted
+                                        │ y  e        Copy / open the selected source path                             │
                                         │ r           Rescan; Esc cancels a running scan                               │
                                         │ ?  q        This help; quit                                                  │
                                         │                                                                              │
                                         │ Read-only: never runs MCP commands or contacts endpoints.                    │
                                         ╰──────────────────────────────────────────────────────────────────────────────╯
-                                                                                          │
                                                                                           │
                                                                                           │
                                                                                           │

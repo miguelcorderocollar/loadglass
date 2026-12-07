@@ -266,6 +266,79 @@ impl App {
             .unwrap_or(0);
     }
 
+    /// The plugin a skill or MCP server came with (`control.pluginId`), never
+    /// matched by name (ADR-019).
+    pub fn plugin_of(&self, row: &Row) -> Option<&Row> {
+        let id = row.plugin_id();
+        if id.is_empty() || row.kind == "plugin" {
+            return None;
+        }
+        self.records
+            .iter()
+            .find(|candidate| candidate.kind == "plugin" && candidate.id == id)
+    }
+
+    /// Skills and MCP servers a plugin contains, skills first, then by name.
+    pub fn plugin_children(&self, row: &Row) -> Vec<&Row> {
+        if row.kind != "plugin" || row.id.is_empty() {
+            return Vec::new();
+        }
+        let mut children = self
+            .records
+            .iter()
+            .filter(|candidate| {
+                matches!(candidate.kind.as_str(), "skill" | "mcp")
+                    && candidate.plugin_id() == row.id
+            })
+            .collect::<Vec<_>>();
+        children.sort_by(|a, b| {
+            (a.kind != "skill")
+                .cmp(&(b.kind != "skill"))
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+        children
+    }
+
+    /// `p`: jump from the selected skill or MCP server to its plugin.
+    pub fn jump_to_plugin(&mut self) {
+        let Some(plugin) = self
+            .selected_row()
+            .and_then(|row| self.plugin_of(row))
+            .cloned()
+        else {
+            self.message = Some("The selected item did not come with a plugin".into());
+            return;
+        };
+        self.reveal(&plugin);
+    }
+
+    /// Selects a record: its kind tab, its own owner group, and no search or
+    /// facets that would hide it.
+    pub fn reveal(&mut self, target: &Row) {
+        let page = match target.kind.as_str() {
+            "skill" => Page::Skills,
+            "mcp" => Page::Mcps,
+            "plugin" => Page::Plugins,
+            _ => return,
+        };
+        self.detail_scroll = 0;
+        self.set_page(page);
+        if !self.owner.matches(target) {
+            if let Some(owner) = Owner::from_id(&target.owner) {
+                self.owner = owner;
+            }
+        }
+        self.rebuild_rows();
+        let find = |rows: &[Row]| rows.iter().position(|row| row.id == target.id);
+        if find(&self.visible_rows).is_none() {
+            self.search.clear();
+            self.search_input.clear();
+            self.filters.clear();
+            self.rebuild_rows();
+        }
+        self.selected = find(&self.visible_rows).unwrap_or(0);
+    }
+
     /// Cycles owner tabs, skipping empty ones except Yours and All (the
     /// plugin hides those tabs too).
     pub fn cycle_owner(&mut self, delta: isize) {

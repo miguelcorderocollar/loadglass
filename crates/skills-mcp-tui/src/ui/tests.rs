@@ -215,12 +215,26 @@ fn skills_cli_installs_show_manage_keys() {
         .expect("deploy")
         .clone();
     let paths = PathContext::new(fixture::HOME, &[]);
-    let before = text_of(&detail_lines(&row, &paths, None, Palette::ansi(), 80));
+    let before = text_of(&detail_lines(
+        &row,
+        &paths,
+        None,
+        &Related::default(),
+        Palette::ansi(),
+        80,
+    ));
     assert!(!before.contains("Manage"), "{before}");
     if let Some(control) = row.control.as_mut() {
         control.installer = Some("skills".into());
     }
-    let after = text_of(&detail_lines(&row, &paths, None, Palette::ansi(), 80));
+    let after = text_of(&detail_lines(
+        &row,
+        &paths,
+        None,
+        &Related::default(),
+        Palette::ansi(),
+        80,
+    ));
     assert!(
         after.contains(&field_text("Manage", "u update  ·  D remove")),
         "{after}"
@@ -324,6 +338,7 @@ fn client_facet_shows_the_effective_view() {
         &row,
         &app.paths,
         Some(("claude", app.effective_of(&row))),
+        &Related::default(),
         Palette::ansi(),
         80,
     );
@@ -381,6 +396,7 @@ fn detail_text(name: &str, page: Page) -> String {
         row,
         &PathContext::new(fixture::HOME, &[]),
         None,
+        &Related::default(),
         Palette::ansi(),
         80,
     ))
@@ -494,4 +510,84 @@ fn manage_outcome_survives_the_rescan() {
     );
     assert!(screen(&render(&app, WIDE)).contains("update deploy: nothing was run"));
     assert_eq!(app.manage_outcome, None);
+}
+
+fn select(app: &mut App, page: Page, name: &str) {
+    app.set_page(page);
+    app.selected = app
+        .visible_rows
+        .iter()
+        .position(|row| row.name == name)
+        .unwrap_or_else(|| panic!("no {name} on {page:?}"));
+}
+
+fn inspector(app: &App) -> String {
+    let row = app.selected_row().expect("selection");
+    let related = Related {
+        plugin: app.plugin_of(row),
+        children: app.plugin_children(row),
+    };
+    text_of(&detail_lines(
+        row,
+        &app.paths,
+        None,
+        &related,
+        Palette::ansi(),
+        80,
+    ))
+}
+
+#[test]
+fn plugins_list_their_contents_and_children_link_back() {
+    let mut app = loaded();
+    select(&mut app, Page::Plugins, "github");
+    let row = app.selected_row().expect("plugin").clone();
+    assert_eq!(row.parts, ["1 MCP server", "LSP servers", "commands"]);
+    assert_eq!(
+        subtitle(&row, &app.paths),
+        "1 MCP server · LSP servers · commands"
+    );
+    let text = inspector(&app);
+    assert!(text.contains("CONTENTS"), "{text}");
+    assert!(
+        text.contains("1 MCP server, LSP servers, commands. Disabling the plugin"),
+        "{text}"
+    );
+    assert!(
+        text.contains("○ MCP server  github"),
+        "child listed: {text}"
+    );
+
+    select(&mut app, Page::Mcps, "github");
+    let text = inspector(&app);
+    assert!(
+        text.contains(&field_text("Part of", "github  ·  p jumps there")),
+        "{text}"
+    );
+    // Not related by name: the deploy skill has no plugin.
+    select(&mut app, Page::Skills, "deploy");
+    assert!(!inspector(&app).contains("Part of"));
+}
+
+#[test]
+fn p_jumps_to_the_plugin_and_the_footer_offers_it_only_then() {
+    let mut app = loaded();
+    assert!(!plain(&footer_line(&app, Palette::ansi(), 160)).contains("p plugin"));
+    app.jump_to_plugin();
+    assert_eq!(app.page, Page::Skills, "no plugin, no jump");
+    assert_eq!(
+        app.message.as_deref(),
+        Some("The selected item did not come with a plugin")
+    );
+
+    select(&mut app, Page::Mcps, "github");
+    app.search = "github".into();
+    assert!(plain(&footer_line(&app, Palette::ansi(), 160)).contains("p plugin"));
+    app.jump_to_plugin();
+    assert_eq!(app.page, Page::Plugins);
+    let row = app.selected_row().expect("plugin selected");
+    assert_eq!(
+        (row.kind.as_str(), row.id.as_str()),
+        ("plugin", "plugin:github")
+    );
 }

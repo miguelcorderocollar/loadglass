@@ -389,6 +389,9 @@ pub struct Row {
     pub lock_hash: String,
     /// `global` or `project` lock of the `skills` CLI.
     pub lock_scope: String,
+    /// What a plugin brings, as in the CLI's `plugin_contents`: `7 skills`,
+    /// `1 MCP server`, then declared parts (`LSP servers`, `commands`…).
+    pub parts: Vec<String>,
 }
 
 impl Row {
@@ -650,7 +653,26 @@ pub fn rows_for(snapshot: &InventorySnapshot) -> Vec<Row> {
             ..Row::default()
         });
     }
+    let mut children: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    for id in snapshot
+        .skills
+        .iter()
+        .filter_map(|skill| skill.control.as_ref()?.plugin_id.as_deref())
+    {
+        children.entry(id).or_default().0 += 1;
+    }
+    for id in snapshot
+        .mcps
+        .iter()
+        .filter_map(|mcp| mcp.control.as_ref()?.plugin_id.as_deref())
+    {
+        children.entry(id).or_default().1 += 1;
+    }
     for plugin in &snapshot.plugins {
+        let (skills, mcps) = children
+            .get(plugin.id.as_str())
+            .copied()
+            .unwrap_or_default();
         let owner = owner_of(
             "plugin",
             plugin.control.as_ref(),
@@ -675,6 +697,7 @@ pub fn rows_for(snapshot: &InventorySnapshot) -> Vec<Row> {
             control: plugin.control.clone(),
             clients: vec![plugin.client.clone()],
             locations: single_location(&plugin.id, &plugin.path),
+            parts: plugin_parts(skills, mcps, &plugin.capabilities),
             ..Row::default()
         });
     }
@@ -716,6 +739,41 @@ pub fn rows_for(snapshot: &InventorySnapshot) -> Vec<Row> {
         }
     }
     rows
+}
+
+fn plural(count: usize, noun: &str) -> String {
+    if count == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{count} {noun}s")
+    }
+}
+
+/// What a plugin brings: scanned skills and MCP servers by count, then the
+/// parts its folders or manifest declare that are not itemized. Mirrors the
+/// CLI's `plugin_contents`; zero counts are left out.
+pub fn plugin_parts(skills: usize, mcps: usize, capabilities: &[String]) -> Vec<String> {
+    let mut parts = Vec::new();
+    if skills > 0 {
+        parts.push(plural(skills, "skill"));
+    }
+    if mcps > 0 {
+        parts.push(plural(mcps, "MCP server"));
+    }
+    for capability in capabilities {
+        if matches!(capability.as_str(), "Skills" | "MCP servers") {
+            continue;
+        }
+        let label = if capability.starts_with("LSP") {
+            capability.clone()
+        } else {
+            capability.to_lowercase()
+        };
+        if !parts.contains(&label) {
+            parts.push(label);
+        }
+    }
+    parts
 }
 
 pub fn rows_for_page(snapshot: &InventorySnapshot, page: Page) -> Vec<Row> {
@@ -1309,6 +1367,28 @@ fn push_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plugin_parts_mirror_the_cli_and_skip_zero_counts() {
+        let caps = ["Skills", "MCP servers", "LSP servers", "Commands", "Hooks"].map(String::from);
+        assert_eq!(
+            plugin_parts(7, 1, &caps),
+            [
+                "7 skills",
+                "1 MCP server",
+                "LSP servers",
+                "commands",
+                "hooks"
+            ]
+        );
+        assert_eq!(plugin_parts(1, 0, &[]), ["1 skill"]);
+        assert_eq!(
+            plugin_parts(0, 0, &["LSP servers".to_owned()]),
+            ["LSP servers"],
+            "never 0 MCP servers"
+        );
+        assert!(plugin_parts(0, 0, &[]).is_empty());
+    }
 
     #[test]
     fn every_registry_client_has_a_human_label() {

@@ -891,11 +891,15 @@ fn subtitle(row: &Row, paths: &PathContext) -> String {
             .filter(|v| !v.is_empty())
             .collect::<Vec<_>>()
             .join(" · "),
-        "plugin" if !row.marketplace.is_empty() => {
-            if row.summary.is_empty() {
-                row.marketplace.clone()
-            } else {
-                format!("{} — {}", row.marketplace, row.summary)
+        "plugin" => {
+            let mut head = row.parts.clone();
+            if !row.marketplace.is_empty() {
+                head.push(row.marketplace.clone());
+            }
+            match (head.join(" · "), row.summary.is_empty()) {
+                (head, true) => head,
+                (head, false) if head.is_empty() => row.summary.clone(),
+                (head, false) => format!("{head} — {}", row.summary),
             }
         }
         _ => row.summary.clone(),
@@ -1000,7 +1004,11 @@ fn draw_detail(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette, full: b
             .client
             .as_deref()
             .map(|client| (client, app.effective_of(row)));
-        detail_lines(row, &app.paths, effective, p, width)
+        let related = Related {
+            plugin: app.plugin_of(row),
+            children: app.plugin_children(row),
+        };
+        detail_lines(row, &app.paths, effective, &related, p, width)
     } else if app.status == AppStatus::Scanning {
         vec![
             Line::from(vec![
@@ -1098,17 +1106,26 @@ fn push_wrapped(lines: &mut Vec<Line<'static>>, text: &str, style: Style, width:
     }
 }
 
+/// Containment links of a record (ADR-019): the plugin a skill or MCP
+/// server came with, or what a plugin contains.
+#[derive(Default)]
+pub(crate) struct Related<'a> {
+    pub plugin: Option<&'a Row>,
+    pub children: Vec<&'a Row>,
+}
+
 /// Inspector. `effective` is the client facet and what that client does with
 /// the record, when a client is chosen.
 pub(crate) fn detail_lines(
     row: &Row,
     paths: &PathContext,
     effective: Option<(&str, Option<&Effective>)>,
+    related: &Related<'_>,
     p: Palette,
     width: usize,
 ) -> Vec<Line<'static>> {
     if has_owner(&row.kind) {
-        return owned_detail_lines(row, paths, effective, p, width);
+        return owned_detail_lines(row, paths, effective, related, p, width);
     }
     let mut lines = vec![
         Line::from(Span::styled(
@@ -1177,6 +1194,7 @@ fn owned_detail_lines(
     row: &Row,
     paths: &PathContext,
     effective: Option<(&str, Option<&Effective>)>,
+    related: &Related<'_>,
     p: Palette,
     width: usize,
 ) -> Vec<Line<'static>> {
@@ -1243,6 +1261,15 @@ fn owned_detail_lines(
                 p,
                 width,
             ));
+        }
+        if let Some(plugin) = related.plugin {
+            lines.push(Line::from(vec![
+                Span::styled(format!("{:<LABEL_WIDTH$}", "Part of"), p.muted()),
+                Span::styled(plugin.name.clone(), p.accent().add_modifier(Modifier::BOLD)),
+                Span::styled("  ·  ", p.muted()),
+                Span::styled("p", p.accent().add_modifier(Modifier::BOLD)),
+                Span::styled(" jumps there", p.muted()),
+            ]));
         }
         if manage::can_manage(row) {
             lines.push(Line::from(vec![
@@ -1407,6 +1434,32 @@ fn owned_detail_lines(
     }
     if !row.workspace.is_empty() {
         lines.extend(field_lines("Workspace", &row.workspace, p.text(), p, width));
+    }
+
+    if row.kind == "plugin" {
+        lines.extend(section("Contents", p));
+        if row.parts.is_empty() {
+            push_wrapped(
+                &mut lines,
+                "No skills or MCP servers found in this plugin",
+                p.muted(),
+                width,
+            );
+        } else {
+            let mut text = row.parts.join(", ");
+            if !related.children.is_empty() {
+                text.push_str(". Disabling the plugin turns all of these off.");
+            }
+            push_wrapped(&mut lines, &text, p.text(), width);
+        }
+        for child in &related.children {
+            let (mark, style) = state_mark(child, None, p);
+            lines.push(Line::from(vec![
+                Span::styled(format!("{mark} "), style),
+                Span::styled(format!("{:<12}", kind_label(&child.kind)), p.muted()),
+                Span::styled(truncate(&child.name, width.saturating_sub(14)), p.text()),
+            ]));
+        }
     }
 
     if !row.locations.is_empty() {
@@ -1638,6 +1691,12 @@ fn footer_line(app: &App, p: Palette, width: usize) -> Line<'static> {
             } else {
                 hints.push(("c", "client"));
             }
+            if app
+                .selected_row()
+                .is_some_and(|row| app.plugin_of(row).is_some())
+            {
+                hints.push(("p", "plugin"));
+            }
             hints.push(("g", "views"));
         }
         hints.push(("?", "help"));
@@ -1680,6 +1739,7 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
                 "Next / previous owner group (Yours, Plugins, Built-in…)",
             ),
             ("Enter", "Open the inspector (narrow terminals)"),
+            ("p", "Jump from a skill or MCP server to its plugin"),
             (
                 "g",
                 "Other views: Overview, All, Sources, Clients, Workspaces",

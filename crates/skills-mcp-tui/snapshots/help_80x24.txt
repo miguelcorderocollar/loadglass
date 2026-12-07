@@ -1,5 +1,4 @@
   ✦ Skills & MCP        Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded
-  Skills 2    MCP 1    Plugins 1    Catalogs 0    Issues 1
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ Keys · any key closes                                                        │
 │ BROWSE                                                                       │
@@ -8,6 +7,7 @@
 │ 1 – 5       Jump to a kind                                                   │
 │ o  I        Next / previous owner group (Yours, Plugins, Built-in…)          │
 │ Enter       Open the inspector (narrow terminals)                            │
+│ p           Jump from a skill or MCP server to its plugin                    │
 │ g           Other views: Overview, All, Sources, Clients, Workspaces         │
 │ FILTER                                                                       │
 │ /           Search names, descriptions, paths; Esc clears                    │

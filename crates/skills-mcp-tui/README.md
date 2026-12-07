@@ -101,6 +101,18 @@ are badged `shadowed` / `not loaded` / `disabled`, the inspector says
 lives in `src/effective.rs`; the CLI keeps its copy private to its binary, so
 the TUI test mirrors the CLI test case for case.
 
+### Plugins and their contents
+
+Plugins are containers (ADR-019); the kind tabs stay primary. A plugin row
+summarizes what it brings like the CLI's `ls plugins`: `7 skills · 1 MCP
+server · LSP servers · commands` (zero counts are left out), then its
+marketplace and description. Its inspector adds CONTENTS: that summary and
+each skill and MCP server it contains with its state. A skill or MCP server
+that came with a plugin shows `Part of  <plugin>` in OWNERSHIP, and `p` jumps
+to that plugin (switching to the Plugins tab and the plugin's owner group;
+the footer offers `p plugin` only then). Relationships come only from
+`control.pluginId`, never from matching names.
+
 ### Narrow terminals
 
 Below 100 columns the inspector collapses: `Enter` opens it full screen
@@ -157,6 +169,7 @@ previous snapshot and say so.
 | `←→` `h` `l` `Tab`, `1`–`5` | Switch kind |
 | `o` `i` / `I`, `f` | Next / previous owner group; cycle Skills → MCP → Plugins |
 | `Enter` | Inspector (narrow terminals) |
+| `p` | Jump from a skill or MCP server to its plugin |
 | `/`, `C`, `Esc` | Search; clear search; Esc closes an overlay, cancels a scan, or clears the search |
 | `c` `s` `O` `v` `t`, `x` | Client, scope, origin, status, transport facets; clear facets |
 | `y`, `e` | Copy / open the selected source path (argv/stdin only) |
