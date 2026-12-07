@@ -16,7 +16,7 @@ mod scanner;
 mod skillhash;
 mod util;
 
-pub use discovery::discover_sources;
+pub use discovery::{discover_sources, global_skill_dir, registry_clients};
 pub use model::{
     ContextCostRecord, ControlRecord, Diagnostic, HostContext, IdentityRecord, InventorySnapshot,
     MarketplaceRecord, McpRecord, PRODUCER_NAME, PluginRecord, Producer, ProgressEvent,

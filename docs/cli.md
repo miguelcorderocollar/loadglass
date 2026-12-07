@@ -1,7 +1,8 @@
 # Shared inventory CLI
 
-The `skills-mcp-visualizer` binary is the read-only integration boundary for every
-surface in this repository. It is implemented in Rust so the same parser and
+The `skills-mcp-visualizer` binary is the read-only integration boundary for
+every surface in this repository (apart from the opt-in, dry-run-first
+`manage` command). It is implemented in Rust so the same parser and
 security rules can run on Linux (including Omarchy) and macOS without a
 client-specific runtime, Node package manager, or shell command.
 
@@ -19,6 +20,7 @@ skills-mcp-visualizer ls plugins         # plugins: yours, built in, inactive (-
 skills-mcp-visualizer ls mcps            # MCP servers, with disabled state and secret warnings
 skills-mcp-visualizer show <name>        # owner, state, how to disable/remove, every path
 skills-mcp-visualizer doctor             # diagnostics, literal secrets, drifted copies, stale caches
+skills-mcp-visualizer manage ...         # opt-in, dry-run-first management (see Manage)
 ```
 
 `ls` groups records as **Installed by you** (you, the `skills` CLI, or account
@@ -442,6 +444,85 @@ when there are changes, like `git diff --exit-code`. Unreadable, missing, or
 invalid snapshots (wrong schema or producer) fail with a message naming which
 snapshot was rejected; a missing default baseline asks you to run
 `scan --save-baseline` first.
+
+## Manage (opt-in)
+
+The inventory commands never change anything. `manage` is the explicit,
+opt-in exception: it delegates to the upstream `skills` CLI
+(vercel-labs/skills) and `add-mcp`, plus one native, non-destructive link
+operation. See ADR-018 in `docs/decisions.md`.
+
+```sh
+skills-mcp-visualizer manage skills check                      # npx skills check
+skills-mcp-visualizer manage skills update [NAME] [--global]   # npx skills update
+skills-mcp-visualizer manage skills add owner/repo --skill web --agent claude --global
+skills-mcp-visualizer manage skills remove web --global        # only skills-CLI-owned skills
+skills-mcp-visualizer manage mcp add https://mcp.example.test/mcp --name demo --agent cursor
+skills-mcp-visualizer manage mcp remove demo --agent cursor
+skills-mcp-visualizer manage link web --to codex               # symlink into another client
+```
+
+Every action is a **dry run** unless `--yes` (`-y`) is given. The dry run
+prints the exact command, the environment it adds, why, and whether it uses the
+network, then exits 0:
+
+```text
+Dry run: nothing was executed.
+  Action:   skills.add
+  Command:  npx --yes skills@1 add owner/repo --skill web --agent claude-code --global --yes
+  Env:      DISABLE_TELEMETRY=1 DO_NOT_TRACK=1
+  Why:      Install skills from `owner/repo` with the skills CLI (global).
+  Network:  yes, only when executed: npx downloads the tool from the npm registry, ...
+Run the same command with --yes to execute it.
+```
+
+With `--yes` the command runs, its output streams through, and the CLI then
+rescans and prints the same diff as `diff` (added, removed, and changed
+records). `--json` prints `{dryRun, plan, result?}` on stdout, where `plan`
+holds `action`, `explanation`, `command` (`program`, `argv`, `env`, `network`)
+or `link` (`source`, `target`, `createsParent`, `undo`), and `notes`; an
+executed run adds `result` (`status`, `exitCode`, `message`, `diff`). In JSON
+mode the tool's own output goes to stderr. `--progress jsonl` streams
+`{phase, status, message}` events for the steps `plan`, `check-tool`, `run`,
+`rescan`, `diff`, and `done` or `failed`. `--home` and `--workspace` scope the
+before/after scan and `link` targets.
+
+Safety model:
+
+- No shell: the argv is spawned directly. The child gets
+  `DISABLE_TELEMETRY=1` and `DO_NOT_TRACK=1`, no stdin, its own process group,
+  and a timeout (`--timeout`, default `120s`); on timeout or Ctrl-C the group
+  is stopped and the rescan still shows any partial change.
+- Upstream packages are pinned to the verified major (`skills@1`, verified on
+  1.10.1; `add-mcp@2`, verified on 2.6.1). The upstream `--yes` is always
+  passed so nothing prompts.
+- Inputs are validated first: names match `^[A-Za-z0-9._-]{1,100}$`; clients
+  must be registry ids (see Supported clients) and are translated to each
+  tool's agent id (`claude` → `claude-code`, `copilot` → `github-copilot` for
+  skills or `github-copilot-cli` for add-mcp, ...); sources are `owner/repo`,
+  an `https://` URL, or an existing local path; values starting with `-` are
+  refused. URLs with credentials or a query string are refused because they
+  often carry tokens; headers and environment values are never passed, so
+  secrets stay in the client's own configuration.
+- `skills remove` checks the current scan first and refuses skills the skills
+  CLI did not install, naming the owner and the `How:` guidance from `show`.
+- `skills check` exits 1 upstream when updates or local changes exist; that is
+  reported as a completed run, not a failure.
+- `link` creates exactly one symlink from the skill's folder into the target
+  client's global skills directory (creating that directory if needed). It
+  refuses when the target exists, never overwrites, and prints the undo:
+  `rm <target>`.
+- Errors are actionable: `npx` missing from PATH, a non-zero exit with the last
+  stderr lines, a timeout, or a refused input.
+
+`show` adds a `Manage:` line with the suggested command: `manage skills
+update/remove NAME` for skills the skills CLI owns, otherwise `manage link
+NAME --to <CLIENT>`.
+
+Upstream gaps: `add-mcp` 2.6.1 does not update servers; re-run `mcp add` to
+replace one. `skills` has no per-agent `update`. Agents the upstream tools do
+not support (for example `cowork`, or `vscode` for skills) are refused with
+the supported list.
 
 ## Surface call contract
 

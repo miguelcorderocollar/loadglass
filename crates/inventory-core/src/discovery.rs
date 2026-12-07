@@ -147,6 +147,21 @@ pub fn discover_sources(options: &ScanOptions) -> Vec<SourceSpec> {
         .collect()
 }
 
+/// Every client id the registry knows, whether or not it is installed.
+pub fn registry_clients() -> BTreeSet<&'static str> {
+    crate::registry::ENTRIES.iter().map(|e| e.client).collect()
+}
+
+/// A client's primary global (user-level, non-system) skills directory,
+/// resolved for `context` without touching the filesystem.
+pub fn global_skill_dir(context: &HostContext, client: &str) -> Option<PathBuf> {
+    crate::registry::ENTRIES
+        .iter()
+        .filter(|e| e.client == client && e.kind == SourceKind::Skill && e.scope == "global")
+        .filter(|e| !e.system_only && e.origin != "compatibility")
+        .find_map(|e| resolve_entry(e, context, None))
+}
+
 fn resolve_entry(
     entry: &crate::registry::Entry,
     context: &HostContext,

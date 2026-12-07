@@ -778,6 +778,12 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
             field(&style, "Lock", &format!("{lock_label}{hash_note}"));
         }
         field(&style, "File", &first.canonical_path);
+        let manage = (group.group != "inactive")
+            .then(|| crate::manage::suggestion(group.name, &group.records))
+            .flatten();
+        if let Some(command) = manage {
+            field(&style, "Manage", &command);
+        }
         if group.mounts.len() > 1 || first.canonical_path != first.path {
             out!("  {}", style.dim("Reachable through:"));
             for mount in &group.mounts {

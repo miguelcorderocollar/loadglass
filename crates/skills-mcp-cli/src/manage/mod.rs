@@ -1,0 +1,653 @@
+//! `manage`: opt-in management delegated to upstream tools (ADR-018).
+//!
+//! Install, update, and remove are delegated to `npx skills`
+//! (vercel-labs/skills) and `npx add-mcp` (neon add-mcp); this module never
+//! reimplements their logic and never edits client configuration itself. The
+//! only native operation is `link`, which creates one symlink and never
+//! overwrites anything.
+//!
+//! Every action is a dry run unless `--yes` is passed: the plan prints the
+//! exact argv (no shell is involved), a one-line explanation, and whether
+//! running it touches the network. User-provided values are validated before
+//! they can reach an argv.
+
+mod link;
+mod run;
+
+use crate::args::{CommonArgs, ManageAction, ManageArgs, ManageMcp, ManageSkills};
+use crate::commands::build_context;
+use inventory_core::{
+    ControlRecord, InventorySnapshot, SkillRecord, global_skill_dir, registry_clients,
+};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+pub(crate) use link::LinkPlan;
+
+/// Upstream packages, pinned to the major version whose flags were verified
+/// (`skills` 1.10.1 and `add-mcp` 2.6.1, checked 2026-12-07).
+pub(crate) const SKILLS_PACKAGE: &str = "skills@1";
+pub(crate) const ADD_MCP_PACKAGE: &str = "add-mcp@2";
+
+/// Environment set on every delegated command.
+pub(crate) const CHILD_ENV: [(&str, &str); 2] = [("DISABLE_TELEMETRY", "1"), ("DO_NOT_TRACK", "1")];
+
+/// Registry client id → `npx skills --agent` id (skills 1.10.1 docs/agents.md).
+const SKILLS_AGENTS: &[(&str, &str)] = &[
+    ("amp", "amp"),
+    ("antigravity", "antigravity"),
+    ("claude", "claude-code"),
+    ("cline-cli", "cline"),
+    ("codex", "codex"),
+    ("copilot", "github-copilot"),
+    ("crush", "crush"),
+    ("cursor", "cursor"),
+    ("factory-droid", "droid"),
+    ("gemini-cli", "gemini-cli"),
+    ("grok-build", "grok"),
+    ("junie", "junie"),
+    ("kilo-code", "kilo"),
+    ("kiro-cli", "kiro-cli"),
+    ("opencode", "opencode"),
+    ("pi", "pi"),
+    ("qwen-code", "qwen-code"),
+    ("roo-code", "roo"),
+    ("windsurf", "windsurf"),
+    ("zed", "zed"),
+];
+
+/// Registry client id → `npx add-mcp --agent` id (add-mcp 2.6.1 `list-agents`).
+const ADD_MCP_AGENTS: &[(&str, &str)] = &[
+    ("antigravity", "antigravity"),
+    ("claude", "claude-code"),
+    ("claude-desktop", "claude-desktop"),
+    ("cline-cli", "cline-cli"),
+    ("codex", "codex"),
+    ("copilot", "github-copilot-cli"),
+    ("cursor", "cursor"),
+    ("factory-droid", "factory-droid"),
+    ("gemini-cli", "gemini-cli"),
+    ("grok-build", "grok-build"),
+    ("junie", "junie"),
+    ("kilo-code", "kilo-code"),
+    ("kiro-cli", "kiro-cli"),
+    ("opencode", "opencode"),
+    ("pi", "pi"),
+    ("vscode", "vscode"),
+    ("windsurf", "windsurf"),
+    ("zed", "zed"),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Tool {
+    Skills,
+    AddMcp,
+}
+
+impl Tool {
+    fn package(self) -> &'static str {
+        match self {
+            Tool::Skills => SKILLS_PACKAGE,
+            Tool::AddMcp => ADD_MCP_PACKAGE,
+        }
+    }
+    fn label(self) -> &'static str {
+        match self {
+            Tool::Skills => "skills CLI",
+            Tool::AddMcp => "add-mcp",
+        }
+    }
+    fn agents(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Tool::Skills => SKILLS_AGENTS,
+            Tool::AddMcp => ADD_MCP_AGENTS,
+        }
+    }
+}
+
+/// A delegated command, fully resolved before anything runs.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CommandPlan {
+    pub(crate) program: String,
+    pub(crate) argv: Vec<String>,
+    pub(crate) env: BTreeMap<String, String>,
+    pub(crate) network: bool,
+    /// Exit codes that mean "ran fine, with something to report" rather than failure.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) informational_exit_codes: Vec<i32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Plan {
+    pub(crate) action: String,
+    pub(crate) explanation: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) command: Option<CommandPlan>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) link: Option<LinkPlan>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) notes: Vec<String>,
+}
+
+pub(crate) fn run_manage(args: ManageArgs) -> Result<(), String> {
+    run::execute(args)
+}
+
+/// The same host context and scan scope `scan` would use.
+pub(crate) fn common_args(args: &ManageArgs) -> CommonArgs {
+    CommonArgs {
+        home: args.options.home.clone(),
+        workspaces: args.options.workspaces.clone(),
+        skill_roots: Vec::new(),
+        workspace_clients: Vec::new(),
+        client: Vec::new(),
+        include_system: false,
+        no_global: false,
+    }
+}
+
+// ---------------------------------------------------------------- registry
+
+/// Client ids and global skill directories, resolved through the shared
+/// registry for the given home. Nothing is read from disk.
+pub(crate) struct Registry {
+    clients: BTreeSet<String>,
+    skill_dirs: BTreeMap<String, PathBuf>,
+}
+
+impl Registry {
+    pub(crate) fn load(common: &CommonArgs) -> Result<Self, String> {
+        let context = build_context(common)?;
+        Ok(Self::from_sources(registry_clients().into_iter().map(
+            |client| (client.to_owned(), global_skill_dir(&context, client)),
+        )))
+    }
+
+    fn from_sources(sources: impl Iterator<Item = (String, Option<PathBuf>)>) -> Self {
+        let mut clients = BTreeSet::new();
+        let mut skill_dirs = BTreeMap::new();
+        for (client, dir) in sources {
+            if let Some(dir) = dir {
+                // The first entry is the client's primary location.
+                skill_dirs.entry(client.clone()).or_insert(dir);
+            }
+            clients.insert(client);
+        }
+        Self {
+            clients,
+            skill_dirs,
+        }
+    }
+
+    pub(crate) fn skill_dir(&self, client: &str) -> Option<&Path> {
+        self.skill_dirs.get(client).map(PathBuf::as_path)
+    }
+
+    fn known(&self) -> String {
+        self.clients
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// Validate a registry client id and translate it for `tool`.
+    pub(crate) fn agent_for(&self, client: &str, tool: Tool) -> Result<&'static str, String> {
+        let client = validate_client(self, client)?;
+        tool.agents()
+            .iter()
+            .find(|(ours, _)| *ours == client)
+            .map(|(_, theirs)| *theirs)
+            .ok_or_else(|| {
+                let supported: Vec<_> = tool.agents().iter().map(|(ours, _)| *ours).collect();
+                format!(
+                    "client `{client}` has no {} agent; supported: {}",
+                    tool.label(),
+                    supported.join(", ")
+                )
+            })
+    }
+}
+
+// ---------------------------------------------------------------- validation
+
+fn reject_flag_like(kind: &str, value: &str) -> Result<(), String> {
+    if value.starts_with('-') {
+        return Err(format!(
+            "{kind} `{value}` starts with `-`; values that look like options are refused"
+        ));
+    }
+    if value.chars().any(char::is_control) {
+        return Err(format!("{kind} contains control characters"));
+    }
+    Ok(())
+}
+
+/// Skill and server names: `^[A-Za-z0-9._-]{1,100}$`, not starting with `-`.
+pub(crate) fn validate_name<'a>(kind: &str, value: &'a str) -> Result<&'a str, String> {
+    reject_flag_like(kind, value)?;
+    let valid = (1..=100).contains(&value.len())
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        && value != "."
+        && value != "..";
+    if valid {
+        Ok(value)
+    } else {
+        Err(format!(
+            "invalid {kind} `{value}`; use 1-100 letters, digits, `.`, `_`, or `-`"
+        ))
+    }
+}
+
+pub(crate) fn validate_client<'a>(registry: &Registry, value: &'a str) -> Result<&'a str, String> {
+    reject_flag_like("client", value)?;
+    if registry.clients.contains(value) {
+        Ok(value)
+    } else {
+        Err(format!(
+            "unknown client `{value}`; known clients: {}",
+            registry.known()
+        ))
+    }
+}
+
+/// `owner/repo`, an `https://` URL without credentials, or an existing local
+/// path (returned absolute so the delegated tool cannot reinterpret it).
+pub(crate) fn validate_source(value: &str, cwd: &Path) -> Result<String, String> {
+    reject_flag_like("source", value)?;
+    if value.chars().any(char::is_whitespace) {
+        return Err(format!("source `{value}` contains whitespace"));
+    }
+    if let Some(rest) = value.strip_prefix("https://") {
+        return validate_https(rest).map(|()| value.to_owned());
+    }
+    if value.contains("://") {
+        return Err(format!(
+            "source `{value}` uses an unsupported scheme; use https://, owner/repo, or a local path"
+        ));
+    }
+    let local = crate::util::absolutize(Path::new(value), cwd);
+    if local.exists() {
+        return std::fs::canonicalize(&local)
+            .map(|path| path.display().to_string())
+            .map_err(|e| format!("could not resolve source path: {e}"));
+    }
+    let parts: Vec<_> = value.split('/').collect();
+    let segment = |s: &str| {
+        !s.is_empty()
+            && s != "."
+            && s != ".."
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    };
+    if parts.len() == 2 && parts.iter().all(|s| segment(s)) {
+        return Ok(value.to_owned());
+    }
+    Err(format!(
+        "source `{value}` is not owner/repo, an https URL, or an existing local path"
+    ))
+}
+
+fn validate_https(rest: &str) -> Result<(), String> {
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() {
+        return Err("https URL has no host".into());
+    }
+    if authority.contains('@') {
+        return Err("URLs with embedded credentials are refused; configure credentials in the client instead".into());
+    }
+    if rest.contains('?') || rest.contains('#') {
+        return Err(
+            "URLs with a query string or fragment are refused because they often carry tokens; \
+             run add-mcp yourself if the server needs one"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+/// add-mcp target: an https URL or an npm package name (optionally scoped and versioned).
+pub(crate) fn validate_mcp_target(value: &str) -> Result<String, String> {
+    reject_flag_like("target", value)?;
+    if let Some(rest) = value.strip_prefix("https://") {
+        validate_https(rest)?;
+        return Ok(value.to_owned());
+    }
+    if value.contains("://") {
+        return Err(format!(
+            "target `{value}` must be an https URL or an npm package name"
+        ));
+    }
+    let (scope, rest) = match value.strip_prefix('@') {
+        Some(scoped) => match scoped.split_once('/') {
+            Some((scope, rest)) => (Some(scope), rest),
+            None => return Err(format!("target `{value}` is not a valid npm package name")),
+        },
+        None => (None, value),
+    };
+    let (name, version) = match rest.split_once('@') {
+        Some((name, version)) => (name, Some(version)),
+        None => (rest, None),
+    };
+    let npm_part = |s: &str| {
+        !s.is_empty()
+            && s.len() <= 214
+            && s.bytes().all(|b| {
+                b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-')
+            })
+    };
+    let version_ok = version.is_none_or(|v| {
+        !v.is_empty()
+            && v.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'^' | b'~'))
+    });
+    if scope.is_none_or(npm_part) && npm_part(name) && version_ok {
+        Ok(value.to_owned())
+    } else {
+        Err(format!(
+            "target `{value}` must be an https URL or an npm package name"
+        ))
+    }
+}
+
+// ---------------------------------------------------------------- plans
+
+fn npx(tool: Tool, args: Vec<String>) -> CommandPlan {
+    let mut argv = vec!["--yes".to_owned(), tool.package().to_owned()];
+    argv.extend(args);
+    CommandPlan {
+        program: "npx".into(),
+        argv,
+        env: CHILD_ENV
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect(),
+        network: true,
+        informational_exit_codes: Vec::new(),
+    }
+}
+
+fn delegated(action: &str, explanation: String, command: CommandPlan) -> Plan {
+    Plan {
+        action: action.into(),
+        explanation,
+        command: Some(command),
+        link: None,
+        notes: Vec::new(),
+    }
+}
+
+/// Resolve an action to a plan. Reads the snapshot only to refuse
+/// ownership mismatches; never touches disk otherwise.
+pub(crate) fn build_plan(
+    action: &ManageAction,
+    registry: &Registry,
+    snapshot: Option<&InventorySnapshot>,
+    cwd: &Path,
+) -> Result<Plan, String> {
+    let scanned = || snapshot.ok_or_else(|| "internal error: this action needs a scan".to_owned());
+    let agents = |clients: &[String], tool: Tool| -> Result<Vec<String>, String> {
+        let mut out = Vec::new();
+        for client in clients {
+            out.push("--agent".to_owned());
+            out.push(registry.agent_for(client, tool)?.to_owned());
+        }
+        Ok(out)
+    };
+    let s = |v: &str| v.to_owned();
+    match action {
+        ManageAction::Skills(ManageSkills::Check) => {
+            let mut command = npx(Tool::Skills, vec![s("check")]);
+            command.informational_exit_codes = vec![1];
+            Ok(delegated(
+                "skills.check",
+                "Check skills installed by the skills CLI for upstream updates; nothing is changed."
+                    .into(),
+                command,
+            ))
+        }
+        ManageAction::Skills(ManageSkills::Update { name, global }) => {
+            let mut args = vec![s("update")];
+            if let Some(name) = name {
+                args.push(validate_name("skill name", name)?.to_owned());
+            }
+            if *global {
+                args.push(s("--global"));
+            }
+            args.push(s("--yes"));
+            let target = name
+                .as_deref()
+                .map_or("every skill".to_owned(), |n| format!("`{n}`"));
+            Ok(delegated(
+                "skills.update",
+                format!(
+                    "Update {target} installed by the skills CLI to the latest upstream version."
+                ),
+                npx(Tool::Skills, args),
+            ))
+        }
+        ManageAction::Skills(ManageSkills::Add {
+            source,
+            skills,
+            agents: clients,
+            global,
+        }) => {
+            let source = validate_source(source, cwd)?;
+            let mut args = vec![s("add"), source.clone()];
+            for skill in skills {
+                args.push(s("--skill"));
+                args.push(validate_name("skill name", skill)?.to_owned());
+            }
+            args.extend(agents(clients, Tool::Skills)?);
+            if *global {
+                args.push(s("--global"));
+            }
+            args.push(s("--yes"));
+            let mut plan = delegated(
+                "skills.add",
+                format!(
+                    "Install skills from `{source}` with the skills CLI ({}).",
+                    if *global { "global" } else { "project" }
+                ),
+                npx(Tool::Skills, args),
+            );
+            if clients.is_empty() {
+                plan.notes.push(
+                    "No --agent given: the skills CLI picks its last-used or detected agents."
+                        .into(),
+                );
+            }
+            Ok(plan)
+        }
+        ManageAction::Skills(ManageSkills::Remove { name, global }) => {
+            let name = validate_name("skill name", name)?;
+            let records = skills_named(scanned()?, name);
+            if records.is_empty() {
+                return Err(format!(
+                    "no skill named `{name}` in the current scan; check `skills-mcp-visualizer ls`"
+                ));
+            }
+            let owned: Vec<_> = records.iter().filter(|r| owned_by_skills_cli(r)).collect();
+            if owned.is_empty() {
+                return Err(ownership_refusal(name, records[0].control.as_ref()));
+            }
+            let mut args = vec![s("remove"), name.to_owned()];
+            if *global {
+                args.push(s("--global"));
+            }
+            args.push(s("--yes"));
+            let mut plan = delegated(
+                "skills.remove",
+                format!("Remove `{name}` with the skills CLI from every agent it linked it to."),
+                npx(Tool::Skills, args),
+            );
+            let lock_global = owned.iter().any(|r| {
+                r.lockfile_provenance
+                    .as_ref()
+                    .and_then(|l| l.lock_scope.as_deref())
+                    == Some("global")
+            });
+            if lock_global && !global {
+                plan.notes.push(format!(
+                    "`{name}` is in the skills CLI global lock; add --global to remove the global install."
+                ));
+            }
+            Ok(plan)
+        }
+        ManageAction::Mcp(ManageMcp::Add {
+            target,
+            name,
+            agents: clients,
+            global,
+        }) => {
+            let target = validate_mcp_target(target)?;
+            let mut args = vec![target.clone()];
+            if let Some(name) = name {
+                args.push(s("--name"));
+                args.push(validate_name("server name", name)?.to_owned());
+            }
+            args.extend(agents(clients, Tool::AddMcp)?);
+            if *global {
+                args.push(s("--global"));
+            }
+            args.push(s("--yes"));
+            let mut plan = delegated(
+                "mcp.add",
+                format!(
+                    "Add the MCP server `{target}` with add-mcp; add-mcp edits each client's config."
+                ),
+                npx(Tool::AddMcp, args),
+            );
+            plan.notes.push(
+                "Headers and environment values are not passed; add secrets in the client yourself."
+                    .into(),
+            );
+            Ok(plan)
+        }
+        ManageAction::Mcp(ManageMcp::Remove {
+            name,
+            agents: clients,
+            global,
+        }) => {
+            let name = validate_name("server name", name)?;
+            let mut args = vec![s("remove"), name.to_owned()];
+            args.extend(agents(clients, Tool::AddMcp)?);
+            if *global {
+                args.push(s("--global"));
+            }
+            args.push(s("--yes"));
+            Ok(delegated(
+                "mcp.remove",
+                format!(
+                    "Remove every MCP server matching `{name}` with add-mcp ({}).",
+                    if *global {
+                        "global configs"
+                    } else {
+                        "project configs"
+                    }
+                ),
+                npx(Tool::AddMcp, args),
+            ))
+        }
+        ManageAction::Link { skill, to, from } => {
+            link::plan(skill, to, from.as_deref(), registry, scanned()?)
+        }
+    }
+}
+
+/// The folder that holds a skill's `SKILL.md`; upstream tools name skills by it.
+pub(crate) fn folder_name(record: &SkillRecord) -> Option<&str> {
+    Path::new(&record.canonical_path)
+        .parent()
+        .and_then(Path::file_name)
+        .and_then(|n| n.to_str())
+}
+
+/// Active skills whose name or folder name is `name`.
+pub(crate) fn skills_named<'a>(
+    snapshot: &'a InventorySnapshot,
+    name: &str,
+) -> Vec<&'a SkillRecord> {
+    snapshot
+        .skills
+        .iter()
+        .filter(|r| r.name == name || folder_name(r) == Some(name))
+        .filter(|r| r.control.as_ref().is_none_or(|c| c.state != "inactive"))
+        .collect()
+}
+
+pub(crate) fn owned_by_skills_cli(record: &SkillRecord) -> bool {
+    record
+        .control
+        .as_ref()
+        .is_some_and(|c| c.installer.as_deref() == Some("skills") || c.installed_by == "skills-cli")
+}
+
+fn ownership_refusal(name: &str, control: Option<&ControlRecord>) -> String {
+    let owner = control.map_or("unknown".to_owned(), |c| match &c.installer {
+        Some(installer) => format!("{} ({installer})", c.installed_by),
+        None => c.installed_by.clone(),
+    });
+    let how = control
+        .and_then(|c| c.how.as_deref())
+        .map(|how| format!(" How to change it: {how}"))
+        .unwrap_or_default();
+    format!(
+        "refusing to remove `{name}`: it was not installed by the skills CLI (installed by {owner}), \
+         so `npx skills remove` cannot manage it.{how}"
+    )
+}
+
+/// The `Manage:` suggestion `show` prints for a skill, when one applies.
+pub(crate) fn suggestion(name: &str, records: &[&SkillRecord]) -> Option<String> {
+    // Display names may contain spaces; fall back to the folder name.
+    let name = validate_name("skill name", name)
+        .ok()
+        .or_else(|| records.iter().find_map(|r| folder_name(r)))
+        .filter(|n| validate_name("skill name", n).is_ok())?;
+    let owned = records.iter().find(|r| owned_by_skills_cli(r));
+    Some(match owned {
+        Some(record) => {
+            let global = record
+                .lockfile_provenance
+                .as_ref()
+                .and_then(|l| l.lock_scope.as_deref())
+                == Some("global");
+            let flag = if global { " --global" } else { "" };
+            format!(
+                "skills-mcp-visualizer manage skills update {name}{flag} · \
+                 skills-mcp-visualizer manage skills remove {name}{flag}"
+            )
+        }
+        None => format!("skills-mcp-visualizer manage link {name} --to <CLIENT>"),
+    })
+}
+
+/// POSIX-quoted rendering of an argv, for display only; nothing is run through a shell.
+pub(crate) fn shell_words(program: &str, argv: &[String]) -> String {
+    std::iter::once(program)
+        .chain(argv.iter().map(String::as_str))
+        .map(quote)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+pub(crate) fn quote(word: &str) -> String {
+    let plain = !word.is_empty()
+        && word
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_./:@=^~,+".contains(&b));
+    if plain {
+        word.to_owned()
+    } else {
+        format!("'{}'", word.replace('\'', "'\\''"))
+    }
+}
+
+#[cfg(test)]
+mod tests;
