@@ -8,8 +8,9 @@ use crate::model::{
     WalkContext, source_kind_name,
 };
 use crate::parser::{
-    McpDetails, McpIssue, compatible_clients, first_content_line, mcp_details, parse_frontmatter,
-    parse_mcp_config, sanitize_source, sanitize_text, sanitize_url, strip_jsonc,
+    McpDetails, McpIssue, compatible_clients, compatible_clients_for, first_content_line,
+    mcp_details, parse_frontmatter, parse_mcp_config, sanitize_source, sanitize_text, sanitize_url,
+    strip_jsonc,
 };
 use crate::util::{
     absolutize, add_diag, emit, emit_cancelled, env_path, mark_source_status, now_rfc3339,
@@ -264,7 +265,7 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
         let version = parsed.get("version").cloned();
         // Estimated from the text already read; no extra file access.
         let context_cost = ContextCostRecord::estimate(&name_value, &summary, &text);
-        let compatible = compatible_clients(&spec.client);
+        let compatible = compatible_clients_for(&spec.client, &spec.scope, is_plugin_path(&path));
         let fingerprint = stable_id(
             "skill-fingerprint",
             &format!("{}|{}|{}", canonical.display(), name_value, summary),
@@ -617,7 +618,21 @@ fn scan_mcp_source(walk: &mut WalkContext, spec: &SourceSpec) {
     }
     let text = match fs::read_to_string(&spec.path) {
         Ok(v) => v,
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
+            mark_source_status(walk, spec, "invalid");
+            add_diag(
+                walk,
+                "error",
+                "invalid-mcp-config",
+                &spec.client,
+                &spec.path,
+                "MCP config is not valid UTF-8 text".into(),
+                Some("Save the file as UTF-8 to restore inventory"),
+            );
+            return;
+        }
         Err(e) => {
+            mark_source_status(walk, spec, "inaccessible");
             add_diag(
                 walk,
                 "warning",
@@ -625,11 +640,16 @@ fn scan_mcp_source(walk: &mut WalkContext, spec: &SourceSpec) {
                 &spec.client,
                 &spec.path,
                 e.to_string(),
-                Some("Check file encoding and permissions"),
+                Some("Check file permissions"),
             );
             return;
         }
     };
+    // Clients create empty settings files before any server is added. An
+    // empty (or BOM-only) file has no servers and nothing to repair.
+    if text.trim_start_matches('\u{feff}').trim().is_empty() {
+        return;
+    }
     let is_toml = spec.path.extension().and_then(|x| x.to_str()) == Some("toml");
     let parsed = match parse_mcp_config(&spec.client, &spec.path, &text) {
         Ok(parsed) => parsed,
@@ -795,7 +815,13 @@ fn scan_plugin_source(walk: &mut WalkContext, spec: &SourceSpec) {
         {
             continue;
         }
-        if path.file_name().and_then(|x| x.to_str()) != Some("plugin.json") {
+        let file_name = path.file_name().and_then(|x| x.to_str());
+        // Gemini CLI extensions are `<root>/<name>/gemini-extension.json`:
+        // https://geminicli.com/docs/extensions/reference.md
+        let gemini_extension = spec.client == "gemini-cli"
+            && file_name == Some(GEMINI_EXTENSION_MANIFEST)
+            && path.parent().and_then(Path::parent) == Some(spec.path.as_path());
+        if file_name != Some("plugin.json") && !gemini_extension {
             continue;
         }
         let Some(plugin_root) = plugin_root_for_manifest(spec, &path) else {
@@ -1075,7 +1101,7 @@ fn parse_plugin_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path)
         origin,
         source_precedence: spec.precedence,
         fingerprint: stable_id("plugin-fingerprint", &canonical_root.display().to_string()),
-        compatible_clients: compatible_clients(&spec.client),
+        compatible_clients: compatible_clients_for(&spec.client, &spec.scope, true),
         manifest_path: Some(path.display().to_string()),
         workspace_name: spec.workspace_name.clone(),
         marketplace_name,
@@ -1091,10 +1117,29 @@ fn parse_plugin_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path)
     scan_plugin_children(walk, spec, path);
 }
 
+const GEMINI_EXTENSION_MANIFEST: &str = "gemini-extension.json";
+
 fn scan_plugin_children(walk: &mut WalkContext, spec: &SourceSpec, manifest_path: &Path) {
     let Some(plugin_root) = plugin_root_for_manifest(spec, manifest_path) else {
         return;
     };
+    // A Gemini CLI extension declares its MCP servers in the manifest's own
+    // `mcpServers` object rather than a sibling `.mcp.json`.
+    if manifest_path.file_name().and_then(|name| name.to_str()) == Some(GEMINI_EXTENSION_MANIFEST) {
+        scan_mcp_source(
+            walk,
+            &SourceSpec {
+                client: spec.client.clone(),
+                scope: spec.scope.clone(),
+                origin: spec.origin.clone(),
+                path: manifest_path.to_path_buf(),
+                kind: SourceKind::Mcp,
+                precedence: spec.precedence,
+                workspace_name: spec.workspace_name.clone(),
+                hint: Some("Gemini CLI extension MCP servers".into()),
+            },
+        );
+    }
 
     let skill_spec = SourceSpec {
         client: spec.client.clone(),
@@ -1397,7 +1442,25 @@ fn walk_files(
             Err(_) => continue,
         };
         if metadata.file_type().is_symlink() {
-            let target = fs::canonicalize(&path).ok();
+            let target = match fs::canonicalize(&path) {
+                Ok(target) => Some(target),
+                Err(error) => {
+                    // A dangling link or a link cycle (ELOOP) cannot be
+                    // followed; report it instead of silently dropping it.
+                    diagnostics.push(Diagnostic {
+                        id: stable_id("diagnostic", &format!("symlink|{}", path.display())),
+                        severity: "warning".into(),
+                        code: "symlink-unresolved".into(),
+                        client: None,
+                        message: format!("symlink could not be resolved: {error}"),
+                        path: path.display().to_string(),
+                        recovery: Some(
+                            "Remove the link or point it at an existing directory".into(),
+                        ),
+                    });
+                    continue;
+                }
+            };
             if let (Some(root), Some(target)) = (workspace_root, target.as_ref()) {
                 let root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
                 if !target.starts_with(&root) {
@@ -1432,4 +1495,52 @@ fn walk_files(
     // same skill occurrence through multiple source paths; those occurrences
     // must remain visible while true cycles are still stopped.
     visited.remove(&canonical);
+}
+
+/// A skill shipped inside a plugin (`…/plugins/…`), not a user skill folder.
+fn is_plugin_path(path: &Path) -> bool {
+    path.components()
+        .any(|part| part.as_os_str() == "plugins" || part.as_os_str() == "installed-plugins")
+}
+
+#[cfg(test)]
+mod compat_tests {
+    use super::*;
+
+    #[test]
+    fn cross_client_reads_respect_scope_and_plugin_cache() {
+        let has = |v: Vec<String>, c: &str| v.iter().any(|x| x == c);
+        assert!(has(
+            compatible_clients_for("cursor", "workspace", false),
+            "crush"
+        ));
+        assert!(!has(
+            compatible_clients_for("cursor", "global", false),
+            "crush"
+        ));
+        assert!(!has(
+            compatible_clients_for("cursor", "global", true),
+            "crush"
+        ));
+        assert!(has(
+            compatible_clients_for("claude", "global", false),
+            "amp"
+        ));
+        assert!(!has(
+            compatible_clients_for("claude", "global", true),
+            "amp"
+        ));
+        assert!(!has(
+            compatible_clients_for("claude", "global", false),
+            "cline-cli"
+        ));
+        assert!(has(
+            compatible_clients_for("claude", "workspace", false),
+            "cline-cli"
+        ));
+        assert!(is_plugin_path(Path::new(
+            "/h/.claude/plugins/cache/m/p/1/skills/x/SKILL.md"
+        )));
+        assert!(!is_plugin_path(Path::new("/h/.claude/skills/x/SKILL.md")));
+    }
 }

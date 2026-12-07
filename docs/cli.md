@@ -114,21 +114,82 @@ owns them.
 
 | Client | Global skill paths | Workspace skill paths | MCP configuration paths |
 | --- | --- | --- | --- |
-| Claude Code | `~/.claude/skills` | `.claude/skills` | `~/.claude.json`, `.mcp.json` |
+| Claude Code | `~/.claude/skills` (`$CLAUDE_CONFIG_DIR/skills` when set) | `.claude/skills` | `~/.claude.json` (`$CLAUDE_CONFIG_DIR/.claude.json` when set), `.mcp.json`; with `--include-system`: `/etc/claude-code/managed-mcp.json`, macOS `/Library/Application Support/ClaudeCode/managed-mcp.json` |
+| Claude Desktop | — | — | Linux `$XDG_CONFIG_HOME/Claude/claude_desktop_config.json`, macOS `~/Library/Application Support/Claude/claude_desktop_config.json` |
 | Codex | `$CODEX_HOME/skills` or `~/.codex/skills` | `.codex/skills`, `.codex/config.toml` | `$CODEX_HOME/config.toml` or `~/.codex/config.toml` |
 | GitHub Copilot | `~/.copilot/skills` | `.github/skills` | `$COPILOT_HOME/mcp-config.json`, `.mcp.json`, `.github/mcp.json` |
 | Cursor | `~/.cursor/skills` | `.cursor/skills` | `~/.cursor/mcp.json`, `.cursor/mcp.json` |
 | OpenCode | `$XDG_CONFIG_HOME/opencode/skills` | `.opencode/skills` | `$XDG_CONFIG_HOME/opencode/opencode.json` or `opencode.jsonc`, workspace `opencode.json` or `opencode.jsonc` |
-| Gemini CLI | `~/.gemini/skills` (`$GEMINI_CLI_HOME/.gemini/skills` when set) | Shared `.agents/skills` | `~/.gemini/settings.json` (`$GEMINI_CLI_HOME/.gemini/settings.json` when set), `.gemini/settings.json` |
+| Gemini CLI | `~/.gemini/skills` (`$GEMINI_CLI_HOME/.gemini/skills` when set) | Shared `.agents/skills` | `~/.gemini/settings.json` (`$GEMINI_CLI_HOME/.gemini/settings.json` when set), `.gemini/settings.json`; extension manifests `~/.gemini/extensions/<name>/gemini-extension.json` and `.gemini/extensions/<name>/gemini-extension.json` (reported as plugins) |
 | Pi | `$PI_CODING_AGENT_DIR/skills` or `~/.pi/agent/skills` | `.pi/skills` | `$PI_CODING_AGENT_DIR/mcp.json` or `~/.pi/agent/mcp.json`, `.pi/mcp.json` |
 | Windsurf | `~/.codeium/windsurf/skills` | `.windsurf/skills` | `~/.codeium/windsurf/mcp_config.json` |
 | Grok Build | `~/.grok/skills` | `.grok/skills` | `$GROK_HOME/config.toml` or `~/.grok/config.toml`, `.grok/config.toml` |
 | Zed | Shared `~/.agents/skills` | Shared `.agents/skills` | `$XDG_CONFIG_HOME/zed/settings.json`, `.zed/settings.json` |
 | Kiro CLI | `~/.kiro/skills` | `.kiro/skills` | `~/.kiro/settings/mcp.json`, `.kiro/settings/mcp.json` |
-| Cline CLI | Shared `~/.agents/skills` | Shared `.agents/skills` | `~/.cline/data/settings/cline_mcp_settings.json` |
+| Cline | `~/.cline/skills` | `.cline/skills`, `.clinerules/skills` | `~/.cline/data/settings/cline_mcp_settings.json`, `$CLINE_MCP_SETTINGS_PATH` |
+| Factory Droid | `~/.factory/skills` | `.factory/skills` | `~/.factory/mcp.json`, `.factory/mcp.json` |
+| Qwen Code | Shared `~/.agents/skills` | `.qwen/skills` | `~/.qwen/settings.json`, `.qwen/settings.json` |
+| Crush | `$XDG_CONFIG_HOME/crush/skills` | `.crush/skills` | `$XDG_CONFIG_HOME/crush/crush.json`, `$CRUSH_GLOBAL_CONFIG/crush.json`, `.crush.json`, `crush.json` (legacy JSON, `mcp` key) |
+| Amp | `~/.config/amp/skills` | Shared `.agents/skills` | `~/.config/amp/settings.json` or `settings.jsonc`, `.amp/settings.json` or `settings.jsonc` (`amp.mcpServers` key) |
+| Junie | `~/.junie/skills` | `.junie/skills` | `~/.junie/mcp/mcp.json`, `.junie/mcp/mcp.json` |
+| Kilo Code | — | — | `~/.config/kilo/kilo.json` or `kilo.jsonc`, `kilo.json`, `kilo.jsonc`, `.kilo/kilo.json`, `.kilo/kilo.jsonc` (`mcp` key) |
+| Antigravity | `~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills`, legacy `~/.gemini/antigravity/skills` | Shared `.agents/skills` | `~/.gemini/config/mcp_config.json`, `.agents/mcp_config.json` |
+| Roo Code | — | — | `.roo/mcp.json` |
 | VS Code | — | — | Linux `$XDG_CONFIG_HOME/Code/User/mcp.json`, macOS `~/Library/Application Support/Code/User/mcp.json`, `.vscode/mcp.json` |
 
 The added paths follow the [Agent Skills client directory table](https://github.com/vercel-labs/skills/blob/main/docs/agents.md), [Gemini CLI settings documentation](https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md), [Pi configuration documentation](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/configuration.md), [Grok Build configuration documentation](https://docs.grok.com/build/settings/reference), [Kiro CLI configuration table](https://kiro.dev/docs/cli/chat/configuration/), [Zed settings file locations](https://zed.dev/docs/configuring-zed#settings-files), [Zed context server settings](https://zed.dev/docs/reference/all-settings#context-servers), and the [add-mcp supported agent path table](https://github.com/neon-solutions/add-mcp#supported-agents). Zed's `context_servers` object is parsed from its settings file. Pi's MCP path is read as a config file even when the optional `pi-mcp-adapter` is not installed; the scanner does not infer that the MCP entries are active.
+
+The harnesses added for full main-harness coverage cite their current
+official documentation:
+[Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers),
+[Claude Code managed MCP](https://code.claude.com/docs/en/managed-mcp),
+[Claude Code `CLAUDE_CONFIG_DIR`](https://code.claude.com/docs/en/claude-directory),
+[Cline MCP](https://docs.cline.bot/mcp/configuring-mcp-servers) and
+[skills](https://docs.cline.bot/features/skills),
+[Factory Droid MCP](https://docs.factory.ai/cli/configuration/mcp) and
+[skills](https://docs.factory.ai/cli/configuration/skills),
+[Qwen Code settings](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/settings/) and
+[MCP](https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/),
+[Crush configuration](https://crush.charm.land/configuration/index),
+[MCP](https://crush.charm.land/integrations/mcps) and
+[skills](https://crush.charm.land/integrations/skills),
+[Amp settings](https://ampcode.com/docs/cli/settings) and
+[skills](https://ampcode.com/manual/agent-skills.md),
+[Junie MCP](https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html) and
+[skills](https://junie.jetbrains.com/docs/agent-skills.html),
+[Kilo Code](https://kilo.ai/docs/automate/mcp/using-in-kilo-code) and
+[Kilo CLI](https://kilo.ai/docs/automate/mcp/using-in-cli),
+[Antigravity MCP](https://antigravity.google/docs/mcp) and
+[skills](https://antigravity.google/docs/skills),
+[Roo Code MCP](https://docs.roocode.com/features/mcp/using-mcp-in-roo), and
+[Gemini CLI extensions](https://geminicli.com/docs/extensions/reference.md).
+Factory Droid, Amp, Junie, and Crush document `~/.agents/skills`, so shared
+skills list them as compatible clients. A path override environment variable
+with a relative value is resolved against the scan's working directory.
+
+Not read, by design or for lack of a documented path:
+
+- **Goose** (`config.yaml`) and **Continue** (`config.yaml`) store MCP
+  servers in YAML. The CLI has no YAML parser and does not add one for this.
+- **Crush `crushrc`** is a Bash script; only the legacy JSON files are read.
+- **Roo Code, Cline, and Kilo Code VS Code extensions**: their global MCP
+  settings live in VS Code extension `globalStorage`, which their docs do not
+  give as a path. Only documented workspace and CLI files are read.
+- **Qwen Code `~/.qwen/skills`**: not stated verbatim in the current docs.
+
+### Edge cases
+
+Every MCP source is bounded by `--max-file-bytes` and read without running
+anything. An empty or BOM-only file is a clean skip. JSONC comments, trailing
+commas, a UTF-8 BOM, and CRLF line endings are accepted. A syntax error or
+non-UTF-8 bytes mark the source `invalid` with `invalid-mcp-config`; an
+unreadable file marks it `inaccessible` with `mcp-inaccessible`; a non-object
+top level, container, or server entry produces `mcp-invalid-root`,
+`mcp-invalid-container`, or `mcp-invalid-entry` while valid siblings are
+kept. A dangling symlink or a symlink cycle inside a skill, plugin, or
+marketplace directory produces `symlink-unresolved` and is skipped; a cycle
+back to an ancestor directory is stopped without a diagnostic. The same
+server name in different files or scopes stays a separate record.
 
 #### MCP configuration shapes
 

@@ -1,0 +1,1 @@
+{"amp.showCosts":true,"amp.mcpServers":{"amp-fixture":{"command":"npx","args":["amp-fixture"],"env":{"API_TOKEN":"do-not-leak"}}}}

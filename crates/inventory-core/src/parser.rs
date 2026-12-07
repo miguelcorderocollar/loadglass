@@ -126,7 +126,13 @@ pub(crate) struct ParsedMcps {
 }
 
 /// Every JSON container key the scanner understands.
-const JSON_CONTAINERS: &[&str] = &["mcpServers", "servers", "mcp", "context_servers"];
+const JSON_CONTAINERS: &[&str] = &[
+    "mcpServers",
+    "servers",
+    "mcp",
+    "context_servers",
+    "amp.mcpServers",
+];
 
 /// Top-level keys that can sit beside servers without being servers.
 const NON_SERVER_KEYS: &[&str] = &["$schema", "inputs"];
@@ -140,6 +146,20 @@ fn json_containers(client: &str) -> &'static [&'static str] {
         // https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers
         "claude" | "copilot" | "cursor" | "gemini-cli" | "pi" | "windsurf" | "kiro-cli"
         | "cline-cli" => &["mcpServers"],
+        // https://modelcontextprotocol.io/docs/develop/connect-local-servers
+        // https://docs.factory.ai/cli/configuration/mcp
+        // https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/
+        // https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html
+        // https://antigravity.google/docs/mcp
+        // https://docs.roocode.com/features/mcp/using-mcp-in-roo
+        "claude-desktop" | "factory-droid" | "qwen-code" | "junie" | "antigravity" | "roo-code" => {
+            &["mcpServers"]
+        }
+        // https://crush.charm.land/integrations/mcps (legacy `crush.json`)
+        // https://kilo.ai/docs/automate/mcp/using-in-cli
+        "crush" | "kilo-code" => &["mcp"],
+        // Amp settings use flat dotted keys: https://ampcode.com/docs/cli/settings
+        "amp" => &["amp.mcpServers"],
         // https://code.visualstudio.com/docs/agents/reference/mcp-configuration
         "vscode" => &["servers"],
         // https://opencode.ai/v2/docs/mcp-servers/ (`mcp.servers`; v1 used `mcp`)
@@ -450,6 +470,8 @@ fn documented_types(client: &str) -> Option<&'static [&'static str]> {
         "copilot" => Some(&["local", "stdio", "http", "sse"]),
         // https://code.visualstudio.com/docs/agents/reference/mcp-configuration
         "vscode" => Some(&["stdio", "http", "sse"]),
+        // https://crush.charm.land/integrations/mcps
+        "crush" => Some(&["stdio", "http", "sse"]),
         _ => None,
     }
 }
@@ -918,18 +940,60 @@ pub(crate) fn sanitize_key(key: &str) -> String {
         .collect()
 }
 
+/// Clients that read a record found under `primary`'s folders, narrowed by
+/// where it was found: some cross-client reads are documented only for
+/// workspace folders, and none of them reach into another client's plugin
+/// cache.
+pub(crate) fn compatible_clients_for(primary: &str, scope: &str, from_plugin: bool) -> Vec<String> {
+    let mut clients = compatible_clients(primary);
+    clients.retain(|client| match (primary, client.as_str()) {
+        // Crush reads `.cursor/skills` and Cline `.claude/skills` in a
+        // workspace only.
+        ("cursor", "crush") | ("claude", "cline-cli") => scope == "workspace" && !from_plugin,
+        // Amp and Crush read Claude's skill folders, not its plugin cache.
+        ("claude", "amp") | ("claude", "crush") => !from_plugin,
+        _ => true,
+    });
+    clients
+}
+
 pub(crate) fn compatible_clients(primary: &str) -> Vec<String> {
     // A shared Agent Skills directory does not establish a native owner. It
     // is intentionally compatible with every client supported by the
     // inventory contract, while the UI renders its `shared` identity without
     // client branding.
-    const ALL_CLIENTS: &[&str] = &["claude", "codex", "copilot", "cursor", "opencode", "vscode"];
+    // Factory Droid, Amp, Junie, and Crush document `~/.agents/skills` as a
+    // skill root (see docs/cli.md for the citations).
+    const ALL_CLIENTS: &[&str] = &[
+        "amp",
+        "claude",
+        "codex",
+        "copilot",
+        "crush",
+        "cursor",
+        "factory-droid",
+        "junie",
+        "opencode",
+        "vscode",
+    ];
     let clients: &[&str] = match primary {
         "shared" => ALL_CLIENTS,
         "codex" => &["codex", "copilot", "vscode", "cursor", "opencode"],
-        "claude" => &["claude", "copilot", "vscode", "cursor", "opencode"],
+        // Amp and Crush also read `~/.claude/skills` and `.claude/skills`;
+        // Cline reads workspace `.claude/skills`.
+        "claude" => &[
+            "claude",
+            "copilot",
+            "vscode",
+            "cursor",
+            "opencode",
+            "amp",
+            "crush",
+            "cline-cli",
+        ],
         "copilot" => &["copilot", "vscode"],
-        "cursor" => &["cursor"],
+        // Crush reads workspace `.cursor/skills`.
+        "cursor" => &["cursor", "crush"],
         "vscode" => &["vscode"],
         "opencode" => &["opencode"],
         "gemini-cli" => &["gemini-cli"],
@@ -938,6 +1002,17 @@ pub(crate) fn compatible_clients(primary: &str) -> Vec<String> {
         "grok-build" => &["grok-build"],
         "kiro-cli" => &["kiro-cli"],
         "cowork" => &["cowork"],
+        "cline-cli" => &["cline-cli"],
+        "zed" => &["zed"],
+        "claude-desktop" => &["claude-desktop"],
+        "factory-droid" => &["factory-droid"],
+        "qwen-code" => &["qwen-code"],
+        "crush" => &["crush"],
+        "amp" => &["amp"],
+        "junie" => &["junie"],
+        "kilo-code" => &["kilo-code"],
+        "antigravity" => &["antigravity"],
+        "roo-code" => &["roo-code"],
         _ => &[],
     };
     clients.iter().map(|client| (*client).to_owned()).collect()
@@ -997,6 +1072,9 @@ pub(crate) fn unquote(value: &str) -> &str {
 }
 
 pub(crate) fn strip_jsonc(input: &str) -> String {
+    // Editors on Windows often save JSON with a UTF-8 byte order mark, which
+    // serde_json rejects.
+    let input = input.strip_prefix('\u{feff}').unwrap_or(input);
     let mut out = String::with_capacity(input.len());
     let chars: Vec<char> = input.chars().collect();
     let mut i = 0;

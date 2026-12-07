@@ -1,0 +1,1 @@
+{"name":"demo-extension","version":"1.0.0","description":"fixture extension","mcpServers":{"extension-fixture":{"command":"node","args":["${extensionPath}/server.js"],"env":{"API_TOKEN":"do-not-leak"}}}}

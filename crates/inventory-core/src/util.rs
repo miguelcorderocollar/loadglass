@@ -82,12 +82,15 @@ pub(crate) fn workspace_roots(options: &ScanOptions) -> Vec<PathBuf> {
     // workspace named after the user account.
     if found_git_root { chain } else { Vec::new() }
 }
+/// A path-valued environment override. A relative value is resolved against
+/// the scan's working directory, never the process's, so the same snapshot
+/// inputs always name the same files.
 pub(crate) fn env_path(context: &HostContext, key: &str) -> Option<PathBuf> {
     context
         .env
         .get(key)
         .filter(|value| !value.trim().is_empty())
-        .map(PathBuf::from)
+        .map(|value| absolutize(Path::new(value), &context.cwd))
 }
 pub(crate) fn xdg_config(c: &HostContext) -> PathBuf {
     env_path(c, "XDG_CONFIG_HOME").unwrap_or_else(|| c.home.join(".config"))

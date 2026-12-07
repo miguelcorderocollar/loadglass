@@ -188,6 +188,22 @@ QtObject {
     case "opencode": return "OpenCode"
     case "vscode": return "VS Code"
     case "cowork": return "Cowork"
+    case "claude-desktop": return "Claude Desktop"
+    case "gemini-cli": return "Gemini CLI"
+    case "pi": return "Pi"
+    case "windsurf": return "Windsurf"
+    case "grok-build": return "Grok Build"
+    case "kiro-cli": return "Kiro CLI"
+    case "zed": return "Zed"
+    case "cline-cli": return "Cline"
+    case "factory-droid": return "Factory Droid"
+    case "qwen-code": return "Qwen Code"
+    case "crush": return "Crush"
+    case "amp": return "Amp"
+    case "junie": return "Junie"
+    case "kilo-code": return "Kilo Code"
+    case "antigravity": return "Antigravity"
+    case "roo-code": return "Roo Code"
     default: return String(value || "")
     }
   }
@@ -432,6 +448,9 @@ QtObject {
 
   function normalizedClient(client) {
     var value = String(client || "").toLowerCase().trim()
+    // Exact ids first, so `claude-desktop` stays apart from Claude Code.
+    if (/^[a-z0-9-]{1,40}$/.test(value) && value !== "shared" && value !== "omarchy"
+        && clientLabel(value) !== value) return value
     if (value.indexOf("cowork") !== -1) return "cowork"
     if (value.indexOf("copilot") !== -1) return "copilot"
     if (value.indexOf("claude") !== -1) return "claude"

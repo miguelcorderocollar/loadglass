@@ -1,0 +1,4 @@
+{
+  // Kilo Code global config
+  "mcp": {"kilo-fixture": {"type": "local", "command": ["kilo-fixture"],},},
+}

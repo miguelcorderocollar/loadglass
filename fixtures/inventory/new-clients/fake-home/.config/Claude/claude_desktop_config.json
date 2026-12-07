@@ -1,0 +1,1 @@
+{"mcpServers":{"desktop-fixture":{"command":"npx","args":["desktop-fixture"],"env":{"API_TOKEN":"do-not-leak"}}}}
