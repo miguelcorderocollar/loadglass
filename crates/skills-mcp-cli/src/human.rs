@@ -12,6 +12,8 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{IsTerminal, Write};
 
+mod effective;
+
 /// `println!` that exits quietly when the reader goes away (`ls | head`).
 macro_rules! out {
     () => { out!("") };
@@ -193,6 +195,9 @@ pub(crate) fn run_ls(args: LsArgs) -> Result<(), String> {
         args.progress,
     )?;
     let style = Style::detect();
+    if let Some(client) = args.for_client.as_deref() {
+        return ls_effective(&snapshot, &args, &style, client);
+    }
     let wanted: BTreeSet<&str> = args.owner.iter().map(|owner| owner.as_str()).collect();
     let keep = |group: &str| {
         (args.all || group != "inactive")
@@ -205,6 +210,123 @@ pub(crate) fn run_ls(args: LsArgs) -> Result<(), String> {
         LsKind::Mcps => ls_mcps(&snapshot, &args, &style, &keep),
         LsKind::Plugins => ls_plugins(&snapshot, &args, &style, &keep),
     }
+}
+
+fn ls_effective(
+    snapshot: &InventorySnapshot,
+    args: &LsArgs,
+    style: &Style,
+    client: &str,
+) -> Result<(), String> {
+    let workspaces = snapshot
+        .skills
+        .iter()
+        .filter_map(|s| s.workspace_name.as_deref())
+        .chain(
+            snapshot
+                .mcps
+                .iter()
+                .filter_map(|m| m.workspace_name.as_deref()),
+        )
+        .collect::<BTreeSet<_>>();
+    if workspaces.len() > 1 {
+        return Err(format!(
+            "--for resolves one workspace at a time; found {}. Pass a single --workspace.",
+            workspaces.len()
+        ));
+    }
+    let home = args
+        .common
+        .home
+        .clone()
+        .or_else(|| std::env::var_os("HOME").map(std::path::PathBuf::from))
+        .map(|home| home.display().to_string())
+        .unwrap_or_default();
+    let wanted = match args.kind {
+        LsKind::Skills => "skill",
+        LsKind::Mcps => "mcp",
+        LsKind::Plugins => {
+            return Err("--for lists skills or mcps; plugins are not resolved per name".into());
+        }
+    };
+    let rows: Vec<_> = effective::resolve(&snapshot.skills, &snapshot.mcps, client, &home)
+        .into_iter()
+        .filter(|row| row.kind == wanted && (args.all || row.status != "inactive"))
+        .collect();
+    if args.json {
+        return print_json(&rows);
+    }
+    let known =
+        snapshot.skills.iter().any(|s| {
+            s.primary_client == client || s.compatible_clients.iter().any(|c| c == client)
+        }) || snapshot.mcps.iter().any(|m| m.client == client);
+    if !known {
+        out!(
+            "No {} found for client `{client}`. Run `skills-mcp-visualizer sources` to see which clients were detected.",
+            if wanted == "skill" {
+                "skills"
+            } else {
+                "MCP servers"
+            }
+        );
+        return Ok(());
+    }
+    let scope_note = match workspaces.iter().next() {
+        Some(workspace) => format!("in workspace {workspace}"),
+        None => "globally (add --workspace PATH for a project)".into(),
+    };
+    out!(
+        "{}",
+        style.dim(&format!("What {client} loads {scope_note}"))
+    );
+    out!();
+    let name_width = rows
+        .iter()
+        .map(|r| r.name.chars().count())
+        .max()
+        .unwrap_or(10)
+        .clamp(10, 32);
+    for (status, title) in [
+        ("effective", "Loaded"),
+        ("disabled", "Disabled"),
+        ("shadowed", "Shadowed by another copy"),
+        ("inactive", "Not loaded"),
+    ] {
+        let members: Vec<_> = rows.iter().filter(|r| r.status == status).collect();
+        if members.is_empty() {
+            continue;
+        }
+        header(style, title, members.len());
+        for row in members {
+            let mark = match status {
+                "effective" => style.accent("●"),
+                "disabled" => style.warn("○"),
+                _ => style.dim("◌"),
+            };
+            let reason =
+                row.reason
+                    .strip_prefix("effective · ")
+                    .unwrap_or(if row.reason == "effective" {
+                        ""
+                    } else {
+                        row.reason.as_str()
+                    });
+            out!(
+                "  {} {} {}",
+                mark,
+                pad(
+                    &style.bold(&row.name),
+                    name_width + style_overhead(style, "1")
+                ),
+                style.dim(&truncate(
+                    reason,
+                    width().saturating_sub(name_width + 6).max(20)
+                ))
+            );
+        }
+        out!();
+    }
+    Ok(())
 }
 
 fn header(style: &Style, title: &str, count: usize) {

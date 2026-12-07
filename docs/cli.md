@@ -218,6 +218,25 @@ The process exits 0 for a complete snapshot, 3 when recoverable diagnostics
 make the snapshot partial, and 4 when cancelled or timed out. A cancelled scan
 never replaces an existing output file.
 
+### Effective per-client view
+
+`ls --for <client> [--workspace PATH] [mcps] [--json] [--all]` answers "what
+does this client actually load here?". For each case-insensitive name:
+
+1. Candidates are the client's own records plus shared `~/.agents` skills it is
+   compatible with. Stale caches never load (listed with `--all`).
+2. Workspace beats global; the client's own folder beats the shared root; then
+   higher source precedence; then path order. Symlinks to the winning file are
+   folded into it.
+3. Disabled candidates do not load; the first enabled one is `effective`, the
+   rest are `shadowed`.
+
+Each row carries a stable, home-relative `reason`, for example
+`effective · workspace overrides global`, `effective · via plugin figma`,
+`shadowed by the global copy at ~/.claude/skills/x/SKILL.md`,
+`disabled in ~/.codex/config.toml`, or `disabled: plugin figma is turned off`.
+One workspace is resolved at a time.
+
 ### Mounts, copies, and drift
 
 Every skill carries a `group` summary for all skills that share its name

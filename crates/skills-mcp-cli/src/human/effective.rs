@@ -1,0 +1,301 @@
+//! Effective per-client view: what one client actually loads here, and why
+//! every other candidate does not win.
+//!
+//! Resolution, per case-insensitive name:
+//! 1. Candidates are records the client reads: its own sources, plus shared
+//!    roots (`~/.agents`) it is compatible with. Stale caches never load.
+//! 2. Workspace definitions beat global ones; the client's own folder beats a
+//!    shared root; then higher source precedence; then path order.
+//! 3. A disabled candidate does not load. The first enabled candidate is
+//!    `effective`; the remaining ones are `shadowed` by it.
+//!
+//! Explanation strings are stable and contain no secrets; paths are
+//! home-relative.
+
+use serde::Serialize;
+use std::collections::BTreeMap;
+
+use inventory_core::{ControlRecord, McpRecord, SkillRecord};
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub(crate) struct EffectiveRow {
+    pub(crate) kind: &'static str,
+    pub(crate) name: String,
+    /// `effective`, `disabled`, `shadowed`, or `inactive`.
+    pub(crate) status: &'static str,
+    pub(crate) reason: String,
+    pub(crate) scope: String,
+    pub(crate) path: String,
+    pub(crate) id: String,
+}
+
+struct Candidate<'a> {
+    kind: &'static str,
+    id: &'a str,
+    name: &'a str,
+    scope: &'a str,
+    native: bool,
+    precedence: i32,
+    path: &'a str,
+    /// Real file; mounts of the same file are one candidate, not rivals.
+    canonical: &'a str,
+    control: Option<&'a ControlRecord>,
+}
+
+pub(crate) fn resolve(
+    skills: &[SkillRecord],
+    mcps: &[McpRecord],
+    client: &str,
+    home: &str,
+) -> Vec<EffectiveRow> {
+    let mut candidates: Vec<Candidate<'_>> = Vec::new();
+    for skill in skills {
+        let native = skill.primary_client == client;
+        let shared = skill.compatible_clients.iter().any(|c| c == client);
+        if native || shared {
+            candidates.push(Candidate {
+                kind: "skill",
+                id: &skill.id,
+                name: &skill.name,
+                scope: &skill.scope,
+                native,
+                precedence: skill.source_precedence,
+                path: &skill.path,
+                canonical: &skill.canonical_path,
+                control: skill.control.as_ref(),
+            });
+        }
+    }
+    for mcp in mcps.iter().filter(|mcp| mcp.client == client) {
+        candidates.push(Candidate {
+            kind: "mcp",
+            id: &mcp.id,
+            name: &mcp.name,
+            scope: &mcp.scope,
+            native: true,
+            precedence: mcp.source_precedence,
+            path: &mcp.path,
+            canonical: &mcp.id,
+            control: mcp.control.as_ref(),
+        });
+    }
+
+    let mut by_name: BTreeMap<(&'static str, String), Vec<Candidate<'_>>> = BTreeMap::new();
+    for candidate in candidates {
+        by_name
+            .entry((candidate.kind, candidate.name.to_lowercase()))
+            .or_default()
+            .push(candidate);
+    }
+
+    let short = |path: &str| -> String {
+        match path.strip_prefix(home) {
+            Some(rest) if !home.is_empty() => format!("~{rest}"),
+            _ => path.to_owned(),
+        }
+    };
+    let mut rows = Vec::new();
+    for (_, mut group) in by_name {
+        group.sort_by(|a, b| {
+            (a.scope != "workspace")
+                .cmp(&(b.scope != "workspace"))
+                .then_with(|| b.native.cmp(&a.native))
+                .then_with(|| b.precedence.cmp(&a.precedence))
+                .then_with(|| a.path.cmp(b.path))
+        });
+        fn state<'a>(c: &Candidate<'a>) -> &'a str {
+            c.control
+                .map(|control| control.state.as_str())
+                .unwrap_or("active")
+        }
+        let winner = group
+            .iter()
+            .find(|c| state(c) != "inactive" && state(c) != "disabled")
+            .map(|c| (c.id, c.scope, c.path));
+        let winner_file = group
+            .iter()
+            .find(|c| winner.is_some_and(|(id, _, _)| id == c.id))
+            .map(|c| c.canonical);
+        for candidate in &group {
+            let is_winner = winner.is_some_and(|(id, _, _)| id == candidate.id);
+            if !is_winner && winner_file == Some(candidate.canonical) {
+                // Another path to the file that is already loaded.
+                continue;
+            }
+            let plugin = candidate
+                .control
+                .filter(|control| control.plugin_id.is_some())
+                .and_then(|control| control.installer.as_deref());
+            let (status, reason) = match state(candidate) {
+                "inactive" => (
+                    "inactive",
+                    "not loaded: stale cache or plugin not installed".to_owned(),
+                ),
+                "disabled" => {
+                    let place = candidate
+                        .control
+                        .and_then(|control| control.config_path.as_deref())
+                        .map(short);
+                    let reason = match (plugin, place) {
+                        (Some(plugin), _) => format!("disabled: plugin {plugin} is turned off"),
+                        (None, Some(place)) => format!("disabled in {place}"),
+                        (None, None) => "disabled".to_owned(),
+                    };
+                    ("disabled", reason)
+                }
+                _ if winner.is_some_and(|(id, _, _)| id == candidate.id) => {
+                    let mut reason = String::from("effective");
+                    if candidate.scope == "workspace" && group.len() > 1 {
+                        reason.push_str(" · workspace overrides global");
+                    }
+                    if !candidate.native {
+                        reason.push_str(" · from the shared ~/.agents root");
+                    }
+                    if let Some(plugin) = plugin {
+                        reason.push_str(&format!(" · via plugin {plugin}"));
+                    }
+                    ("effective", reason)
+                }
+                _ => {
+                    let (_, scope, path) = winner.expect("a shadowed record implies a winner");
+                    (
+                        "shadowed",
+                        format!("shadowed by the {scope} copy at {}", short(path)),
+                    )
+                }
+            };
+            rows.push(EffectiveRow {
+                kind: candidate.kind,
+                name: candidate.name.to_owned(),
+                status,
+                reason,
+                scope: candidate.scope.to_owned(),
+                path: short(candidate.path),
+                id: candidate.id.to_owned(),
+            });
+        }
+    }
+    rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn skill(
+        id: &str,
+        name: &str,
+        client: &str,
+        compatible: &[&str],
+        scope: &str,
+        path: &str,
+        control: serde_json::Value,
+    ) -> serde_json::Value {
+        let mut value = serde_json::json!({
+            "id": id, "name": name, "summary": "", "primaryClient": client,
+            "compatibleClients": compatible, "scope": scope, "status": "available",
+            "path": path, "canonicalPath": path, "isSymlink": false, "origin": "user",
+            "sourcePrecedence": 100, "fingerprint": id
+        });
+        if !control.is_null() {
+            value["control"] = control;
+        }
+        value
+    }
+
+    fn control(state: &str, installed_by: &str, extra: serde_json::Value) -> serde_json::Value {
+        let mut value = serde_json::json!({
+            "installedBy": installed_by, "state": state, "canDisable": "yes", "canRemove": "yes"
+        });
+        if let Some(map) = extra.as_object() {
+            for (k, v) in map {
+                value[k] = v.clone();
+            }
+        }
+        value
+    }
+
+    fn status<'a>(rows: &'a [EffectiveRow], id: &str) -> (&'a str, &'a str) {
+        let row = rows
+            .iter()
+            .find(|r| r.id == id)
+            .unwrap_or_else(|| panic!("no row {id}"));
+        (row.status, row.reason.as_str())
+    }
+
+    #[test]
+    fn project_overrides_global_shared_root_and_disabled_plugin_child() {
+        let mut mount = skill(
+            "s-lint-link",
+            "lint",
+            "shared",
+            &["claude"],
+            "global",
+            "/h/.agents/skills/lint2/SKILL.md",
+            serde_json::Value::Null,
+        );
+        mount["canonicalPath"] = serde_json::json!("/h/.claude/skills/lint/SKILL.md");
+        let skills: Vec<SkillRecord> = serde_json::from_value(serde_json::json!([
+                // Project overrides global for the same name.
+                skill("g-review", "review", "claude", &[], "global", "/h/.claude/skills/review/SKILL.md", serde_json::Value::Null),
+                skill("w-review", "Review", "claude", &[], "workspace", "/w/.claude/skills/review/SKILL.md", serde_json::Value::Null),
+                // Shared ~/.agents root, read by claude; the native copy wins.
+                skill("s-lint", "lint", "shared", &["claude", "codex"], "global", "/h/.agents/skills/lint/SKILL.md", serde_json::Value::Null),
+                skill("c-lint", "lint", "claude", &[], "global", "/h/.claude/skills/lint/SKILL.md", serde_json::Value::Null),
+                // A symlink of the winning file is the same skill, not a rival.
+                mount,
+                // Only reachable through the shared root.
+                skill("s-only", "only-shared", "shared", &["claude"], "global", "/h/.agents/skills/only/SKILL.md", serde_json::Value::Null),
+                // Disabled plugin child, and a stale cache copy.
+                skill("p-fig", "figma", "claude", &[], "global", "/h/.claude/plugins/cache/m/figma/1/skills/figma/SKILL.md",
+                    control("disabled", "plugin", serde_json::json!({"installer": "figma", "pluginId": "plugin-figma", "canDisable": "via-plugin"}))),
+                skill("p-old", "old", "claude", &[], "global", "/h/.claude/plugins/cache/m/old/1/skills/old/SKILL.md",
+                    control("inactive", "plugin", serde_json::json!({"installer": "old", "pluginId": "plugin-old"}))),
+                // Disabled by name in settings: the next copy is not loaded either
+                // when it is the same client's; here a shared copy takes over.
+                skill("c-deny", "deny-me", "claude", &[], "global", "/h/.claude/skills/deny-me/SKILL.md",
+                    control("disabled", "user", serde_json::json!({"configPath": "/h/.claude/settings.json"}))),
+                // Another client's skill is not a candidate.
+                skill("x-codex", "review", "codex", &[], "global", "/h/.codex/skills/review/SKILL.md", serde_json::Value::Null),
+        ]))
+        .unwrap();
+        let rows = resolve(&skills, &[], "claude", "/h");
+        assert_eq!(
+            status(&rows, "w-review"),
+            ("effective", "effective · workspace overrides global")
+        );
+        assert_eq!(
+            status(&rows, "g-review"),
+            (
+                "shadowed",
+                "shadowed by the workspace copy at /w/.claude/skills/review/SKILL.md"
+            )
+        );
+        assert_eq!(status(&rows, "c-lint").0, "effective");
+        assert_eq!(
+            status(&rows, "s-lint"),
+            (
+                "shadowed",
+                "shadowed by the global copy at ~/.claude/skills/lint/SKILL.md"
+            )
+        );
+        assert_eq!(
+            status(&rows, "s-only"),
+            ("effective", "effective · from the shared ~/.agents root")
+        );
+        assert_eq!(
+            status(&rows, "p-fig"),
+            ("disabled", "disabled: plugin figma is turned off")
+        );
+        assert_eq!(status(&rows, "p-old").0, "inactive");
+        assert_eq!(
+            status(&rows, "c-deny"),
+            ("disabled", "disabled in ~/.claude/settings.json")
+        );
+        assert!(rows.iter().all(|r| r.id != "x-codex"));
+        assert!(
+            rows.iter().all(|r| r.id != "s-lint-link"),
+            "mounts fold into the winner"
+        );
+    }
+}

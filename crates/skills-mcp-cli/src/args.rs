@@ -62,6 +62,10 @@ pub(crate) struct LsArgs {
     /// Machine-readable grouped output.
     #[arg(long)]
     pub(crate) json: bool,
+    /// Effective view: what this client loads (with --workspace, in that
+    /// workspace), and why every other candidate does not win.
+    #[arg(long = "for", value_name = "CLIENT")]
+    pub(crate) for_client: Option<String>,
     /// Read an existing JSON snapshot instead of scanning. Use `-` for stdin.
     #[arg(long, value_name = "PATH")]
     pub(crate) input: Option<PathBuf>,
