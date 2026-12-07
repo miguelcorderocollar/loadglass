@@ -147,7 +147,16 @@ fn resolve_entry(
         Base::Env(name, fallback) => {
             env_path(context, name).unwrap_or_else(|| context.home.join(fallback))
         }
-        Base::EnvPath(name) => return env_path(context, name),
+        Base::EnvPath(name) => {
+            let path = env_path(context, name)?;
+            // An override that names a directory (e.g. CRUSH_GLOBAL_CONFIG)
+            // carries the file name in `entry.path`.
+            return Some(if entry.path.is_empty() {
+                path
+            } else {
+                path.join(entry.path)
+            });
+        }
         Base::Workspace => workspace.unwrap_or(&context.cwd).to_path_buf(),
         Base::MacApplicationSupport if context.os == "macos" => {
             context.home.join("Library/Application Support")

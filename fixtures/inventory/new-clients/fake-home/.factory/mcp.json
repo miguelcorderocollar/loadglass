@@ -1,0 +1,1 @@
+{"mcpServers":{"factory-fixture":{"type":"http","url":"https://example.test/mcp?token=private","headers":{"Authorization":"do-not-leak"}}}}

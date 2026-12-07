@@ -962,6 +962,10 @@ fn client_mark(client: &str) -> &'static str {
     let value = client.to_ascii_lowercase();
     if value == "shared" || value == "shared / neutral" {
         "SH"
+    } else if value == "claude-desktop" {
+        // Checked before the `claude` substring so Claude Desktop is not
+        // shown as Claude Code.
+        "CD"
     } else if value.contains("codex") {
         "CX"
     } else if value.contains("claude") {

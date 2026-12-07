@@ -854,6 +854,22 @@ pub fn client_label(value: &str) -> String {
         "opencode" => "OpenCode".into(),
         "vscode" => "VS Code".into(),
         "cowork" => "Cowork".into(),
+        "claude-desktop" => "Claude Desktop".into(),
+        "gemini-cli" => "Gemini CLI".into(),
+        "pi" => "Pi".into(),
+        "windsurf" => "Windsurf".into(),
+        "grok-build" => "Grok Build".into(),
+        "kiro-cli" => "Kiro CLI".into(),
+        "zed" => "Zed".into(),
+        "cline-cli" => "Cline".into(),
+        "factory-droid" => "Factory Droid".into(),
+        "qwen-code" => "Qwen Code".into(),
+        "crush" => "Crush".into(),
+        "amp" => "Amp".into(),
+        "junie" => "Junie".into(),
+        "kilo-code" => "Kilo Code".into(),
+        "antigravity" => "Antigravity".into(),
+        "roo-code" => "Roo Code".into(),
         _ => value.into(),
     }
 }
@@ -1039,6 +1055,22 @@ fn push_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_registry_client_has_a_human_label() {
+        for (id, label) in [
+            ("claude-desktop", "Claude Desktop"),
+            ("gemini-cli", "Gemini CLI"),
+            ("cline-cli", "Cline"),
+            ("factory-droid", "Factory Droid"),
+            ("qwen-code", "Qwen Code"),
+            ("kilo-code", "Kilo Code"),
+            ("roo-code", "Roo Code"),
+            ("antigravity", "Antigravity"),
+        ] {
+            assert_eq!(client_label(id), label);
+        }
+    }
 
     fn row(kind: &str, name: &str) -> Row {
         Row {

@@ -188,6 +188,22 @@ QtObject {
     case "opencode": return "OpenCode"
     case "vscode": return "VS Code"
     case "cowork": return "Cowork"
+    case "claude-desktop": return "Claude Desktop"
+    case "gemini-cli": return "Gemini CLI"
+    case "pi": return "Pi"
+    case "windsurf": return "Windsurf"
+    case "grok-build": return "Grok Build"
+    case "kiro-cli": return "Kiro CLI"
+    case "zed": return "Zed"
+    case "cline-cli": return "Cline"
+    case "factory-droid": return "Factory Droid"
+    case "qwen-code": return "Qwen Code"
+    case "crush": return "Crush"
+    case "amp": return "Amp"
+    case "junie": return "Junie"
+    case "kilo-code": return "Kilo Code"
+    case "antigravity": return "Antigravity"
+    case "roo-code": return "Roo Code"
     default: return String(value || "")
     }
   }

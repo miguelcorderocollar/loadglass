@@ -1,0 +1,1 @@
+{"$schema":"https://charm.land/crush.json","mcp":{"crush-fixture":{"type":"stdio","command":"crush-fixture","env":{"API_TOKEN":"do-not-leak"}}}}

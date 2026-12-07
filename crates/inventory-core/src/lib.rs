@@ -7,6 +7,8 @@
 mod control;
 mod discovery;
 mod groups;
+#[cfg(test)]
+mod harness_tests;
 mod model;
 mod parser;
 mod registry;
@@ -495,7 +497,18 @@ mod tests {
         assert!(snapshot.scan.workspaces.is_empty());
         assert_eq!(
             unslop.compatible_clients,
-            vec!["claude", "codex", "copilot", "cursor", "opencode", "vscode"]
+            vec![
+                "amp",
+                "claude",
+                "codex",
+                "copilot",
+                "crush",
+                "cursor",
+                "factory-droid",
+                "junie",
+                "opencode",
+                "vscode"
+            ]
         );
         let identity = unslop.identity.as_ref().unwrap();
         assert_eq!(identity.native_client, None);

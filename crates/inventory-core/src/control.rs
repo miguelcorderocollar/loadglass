@@ -66,8 +66,10 @@ fn plugin_is_stale(plugin: &PluginRecord) -> bool {
 fn load_state(walk: &WalkContext) -> ClientState {
     let c = &walk.options.context;
     let mut state = ClientState {
-        claude_dir: c.home.join(".claude"),
-        claude_settings: c.home.join(".claude/settings.json"),
+        claude_dir: env_path(c, "CLAUDE_CONFIG_DIR").unwrap_or_else(|| c.home.join(".claude")),
+        claude_settings: env_path(c, "CLAUDE_CONFIG_DIR")
+            .unwrap_or_else(|| c.home.join(".claude"))
+            .join("settings.json"),
         codex_home: env_path(c, "CODEX_HOME").unwrap_or_else(|| c.home.join(".codex")),
         ..ClientState::default()
     };
