@@ -39,6 +39,8 @@ struct Candidate<'a> {
     name: &'a str,
     scope: &'a str,
     native: bool,
+    /// Client whose folders hold the record (`shared` for ~/.agents).
+    primary: &'a str,
     precedence: i32,
     path: &'a str,
     /// Real file; mounts of the same file are one candidate, not rivals.
@@ -65,6 +67,7 @@ pub(crate) fn resolve(
                 name: &skill.name,
                 scope: &skill.scope,
                 native,
+                primary: &skill.primary_client,
                 precedence: skill.source_precedence,
                 path: &skill.path,
                 canonical: &skill.canonical_path,
@@ -80,6 +83,7 @@ pub(crate) fn resolve(
             name: &mcp.name,
             scope: &mcp.scope,
             native: true,
+            primary: &mcp.client,
             precedence: mcp.source_precedence,
             path: &mcp.path,
             canonical: &mcp.id,
@@ -152,7 +156,12 @@ pub(crate) fn resolve(
                         reason.push_str(" · workspace overrides global");
                     }
                     if !candidate.native {
-                        reason.push_str(" · from the shared ~/.agents root");
+                        if candidate.primary == "shared" {
+                            reason.push_str(" · from the shared ~/.agents root");
+                        } else {
+                            reason
+                                .push_str(&format!(" · read from {}'s folders", candidate.primary));
+                        }
                     }
                     if let Some(plugin) = plugin {
                         reason.push_str(&format!(" · via plugin {plugin}"));

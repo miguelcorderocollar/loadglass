@@ -120,12 +120,12 @@ owns them.
 | Claude Desktop | — | — | Linux `$XDG_CONFIG_HOME/Claude/claude_desktop_config.json`, macOS `~/Library/Application Support/Claude/claude_desktop_config.json` |
 | Codex | `$CODEX_HOME/skills` or `~/.codex/skills` | `.codex/skills`, `.codex/config.toml` | `$CODEX_HOME/config.toml` or `~/.codex/config.toml` |
 | GitHub Copilot | `~/.copilot/skills` | `.github/skills` | `$COPILOT_HOME/mcp-config.json`, `.mcp.json`, `.github/mcp.json` |
-| Cursor | `~/.cursor/skills` | `.cursor/skills` | `~/.cursor/mcp.json`, `.cursor/mcp.json` |
+| Cursor / Grok Build app (also read by Grok Bot) | `~/.cursor/skills`, plugins in `~/.cursor/plugins` | `.cursor/skills` | `~/.cursor/mcp.json`, `.cursor/mcp.json` |
 | OpenCode | `$XDG_CONFIG_HOME/opencode/skills` | `.opencode/skills` | `$XDG_CONFIG_HOME/opencode/opencode.json` or `opencode.jsonc`, workspace `opencode.json` or `opencode.jsonc` |
 | Gemini CLI | `~/.gemini/skills` (`$GEMINI_CLI_HOME/.gemini/skills` when set) | Shared `.agents/skills` | `~/.gemini/settings.json` (`$GEMINI_CLI_HOME/.gemini/settings.json` when set), `.gemini/settings.json`; extension manifests `~/.gemini/extensions/<name>/gemini-extension.json` and `.gemini/extensions/<name>/gemini-extension.json` (reported as plugins) |
 | Pi | `$PI_CODING_AGENT_DIR/skills` or `~/.pi/agent/skills` | `.pi/skills` | `$PI_CODING_AGENT_DIR/mcp.json` or `~/.pi/agent/mcp.json`, `.pi/mcp.json` |
 | Windsurf | `~/.codeium/windsurf/skills` | `.windsurf/skills` | `~/.codeium/windsurf/mcp_config.json` |
-| Grok Build | `~/.grok/skills` | `.grok/skills` | `$GROK_HOME/config.toml` or `~/.grok/config.toml`, `.grok/config.toml` |
+| Grok Build CLI (`grok`) | `~/.grok/skills`, built-in `$GROK_HOME/bundled/skills` | `.grok/skills` | `$GROK_HOME/config.toml` or `~/.grok/config.toml`, `.grok/config.toml` |
 | Zed | Shared `~/.agents/skills` | Shared `.agents/skills` | `$XDG_CONFIG_HOME/zed/settings.json`, `.zed/settings.json` |
 | Kiro CLI | `~/.kiro/skills` | `.kiro/skills` | `~/.kiro/settings/mcp.json`, `.kiro/settings/mcp.json` |
 | Cline | `~/.cline/skills` | `.cline/skills`, `.clinerules/skills` | `~/.cline/data/settings/cline_mcp_settings.json`, `$CLINE_MCP_SETTINGS_PATH` |
@@ -138,6 +138,18 @@ owns them.
 | Antigravity | `~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills`, legacy `~/.gemini/antigravity/skills` | Shared `.agents/skills` | `~/.gemini/config/mcp_config.json`, `.agents/mcp_config.json` |
 | Roo Code | — | — | `.roo/mcp.json` |
 | VS Code | — | — | Linux `$XDG_CONFIG_HOME/Code/User/mcp.json`, macOS `~/Library/Application Support/Code/User/mcp.json`, `.vscode/mcp.json` |
+
+**Cursor, Grok Build, and Grok Bot (2026-12).** Cursor's desktop app was
+renamed Grok Build on 2026-11-30, and the earlier Grok Build terminal tool now
+runs Cursor's agent ([announcement](https://x.com/build/status/2127470300136964424),
+[Engadget](https://www.engadget.com/2331630/cursor-has-been-officially-grok-ified/)).
+The client id `cursor` is kept for the snapshot contract and labeled "Cursor /
+Grok Build"; `grok-build` (the `grok` CLI, `~/.grok`) is labeled "Grok Build
+CLI". Grok Bot, xAI's desktop agent, bundles Cursor's agent runtime and keeps
+its data under `~/.cursor` (verified in its app bundle), so plugins it installs
+land in `~/.cursor/plugins` and global `~/.cursor` skills and plugins list
+`grok-bot` as a reader. Which of these apps installed a given plugin is not
+recorded on disk, so the inventory does not guess it.
 
 The added paths follow the [Agent Skills client directory table](https://github.com/vercel-labs/skills/blob/main/docs/agents.md), [Gemini CLI settings documentation](https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md), [Pi configuration documentation](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/configuration.md), [Grok Build configuration documentation](https://docs.grok.com/build/settings/reference), [Kiro CLI configuration table](https://kiro.dev/docs/cli/chat/configuration/), [Zed settings file locations](https://zed.dev/docs/configuring-zed#settings-files), [Zed context server settings](https://zed.dev/docs/reference/all-settings#context-servers), and the [add-mcp supported agent path table](https://github.com/neon-solutions/add-mcp#supported-agents). Zed's `context_servers` object is parsed from its settings file. Pi's MCP path is read as a config file even when the optional `pi-mcp-adapter` is not installed; the scanner does not infer that the MCP entries are active.
 

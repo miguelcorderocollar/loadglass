@@ -165,6 +165,19 @@ pub(crate) const ENTRIES: &[Entry] = &[
         system_only: false,
         hint: "Grok Build user skills",
     },
+    // Skills that ship inside the Grok Build CLI (`grok`), refreshed by its
+    // updater; listed in `bundled/manifest.json`.
+    Entry {
+        client: "grok-build",
+        kind: Skill,
+        scope: "global",
+        base: Env("GROK_HOME", ".grok"),
+        path: "bundled/skills",
+        origin: "native",
+        precedence: 90,
+        system_only: false,
+        hint: "Grok Build bundled skills",
+    },
     Entry {
         client: "kiro-cli",
         kind: Skill,

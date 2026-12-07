@@ -997,6 +997,8 @@ pub(crate) fn compatible_clients_for(primary: &str, scope: &str, from_plugin: bo
         // Crush reads `.cursor/skills` and Cline `.claude/skills` in a
         // workspace only.
         ("cursor", "crush") | ("claude", "cline-cli") => scope == "workspace" && !from_plugin,
+        // Grok Bot reads the home `~/.cursor` root, not project folders.
+        ("cursor", "grok-bot") => scope == "global",
         // Amp and Crush read Claude's skill folders, not its plugin cache.
         ("claude", "amp") | ("claude", "crush") => !from_plugin,
         _ => true,
@@ -1039,8 +1041,10 @@ pub(crate) fn compatible_clients(primary: &str) -> Vec<String> {
             "cline-cli",
         ],
         "copilot" => &["copilot", "vscode"],
-        // Crush reads workspace `.cursor/skills`.
-        "cursor" => &["cursor", "crush"],
+        // Crush reads workspace `.cursor/skills`. Grok Bot (xAI's desktop
+        // agent) runs Cursor's agent runtime with `~/.cursor` as its data
+        // root, so it shares Cursor's user skills and plugins.
+        "cursor" => &["cursor", "crush", "grok-bot"],
         "vscode" => &["vscode"],
         "opencode" => &["opencode"],
         "gemini-cli" => &["gemini-cli"],

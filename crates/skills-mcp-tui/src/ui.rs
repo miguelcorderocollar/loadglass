@@ -1865,6 +1865,11 @@ fn client_mark(client: &str) -> String {
         "CL"
     } else if value.contains("cursor") {
         "CU"
+    } else if value == "grok-bot" {
+        // Both Grok labels start "Grok B…"; keep their marks apart.
+        "GB"
+    } else if value == "grok-build" {
+        "GR"
     } else if value.contains("copilot") {
         "CP"
     } else if value.contains("opencode") {

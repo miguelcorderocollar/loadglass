@@ -30,8 +30,18 @@
   ],
   "lsForSkills": [
     {
-      "alwaysOnTokens": 15,
+      "alwaysOnTokens": 11,
       "id": "skill-#4",
+      "kind": "skill",
+      "name": "grok-bundled",
+      "path": "~/.grok/bundled/skills/grok-bundled/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 15,
+      "id": "skill-#5",
       "kind": "skill",
       "name": "grok-build-global",
       "path": "~/.grok/skills/grok-build-global/SKILL.md",
@@ -41,7 +51,7 @@
     },
     {
       "alwaysOnTokens": 17,
-      "id": "skill-#5",
+      "id": "skill-#6",
       "kind": "skill",
       "name": "grok-build-workspace",
       "path": "workspace/.grok/skills/grok-build-workspace/SKILL.md",
@@ -67,7 +77,7 @@
         "environmentKeys": [
           "API_TOKEN"
         ],
-        "fingerprint": "mcp-fingerprint-#6",
+        "fingerprint": "mcp-fingerprint-#7",
         "hasSecretRisk": true,
         "headerKeys": [],
         "id": "mcp-#2",
@@ -101,7 +111,7 @@
         },
         "endpoint": "https://example.test/mcp",
         "environmentKeys": [],
-        "fingerprint": "mcp-fingerprint-#7",
+        "fingerprint": "mcp-fingerprint-#8",
         "hasSecretRisk": true,
         "headerKeys": [
           "Authorization"
@@ -137,7 +147,7 @@
         },
         "endpoint": "workspace-server",
         "environmentKeys": [],
-        "fingerprint": "mcp-fingerprint-#8",
+        "fingerprint": "mcp-fingerprint-#9",
         "hasSecretRisk": false,
         "headerKeys": [],
         "id": "mcp-#3",
@@ -179,7 +189,7 @@
         "maxFileBytes": 2000000,
         "timeoutMs": 30000
       },
-      "scannedSources": 4,
+      "scannedSources": 5,
       "startedAt": "<volatile>",
       "status": "complete",
       "workspaces": [
@@ -188,6 +198,53 @@
     },
     "schemaVersion": 3,
     "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.grok/bundled/skills/grok-bundled/SKILL.md",
+        "compatibleClients": [
+          "grok-build"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 11,
+          "fullTokens": 23,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "no",
+          "installedBy": "harness",
+          "installer": "grok-build",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#10",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#11",
+          "mountCount": 1
+        },
+        "id": "skill-#4",
+        "identity": {
+          "compatibleClients": [
+            "grok-build"
+          ],
+          "discoveredBy": [
+            "grok-build"
+          ],
+          "nativeClient": "grok-build",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "grok-bundled",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.grok/bundled/skills/grok-bundled/SKILL.md",
+        "primaryClient": "grok-build",
+        "scope": "global",
+        "sourceHint": "Grok Build bundled skills",
+        "sourcePrecedence": 90,
+        "status": "available",
+        "summary": "Ships inside the Grok Build CLI."
+      },
       {
         "canonicalPath": "<FIXTURE>/home/.grok/skills/grok-build-global/SKILL.md",
         "compatibleClients": [
@@ -205,14 +262,14 @@
           "installedBy": "user",
           "state": "active"
         },
-        "fingerprint": "skill-fingerprint-#9",
+        "fingerprint": "skill-fingerprint-#12",
         "group": {
           "copyCount": 1,
           "drift": "none",
-          "id": "skill-group-#10",
+          "id": "skill-group-#13",
           "mountCount": 1
         },
-        "id": "skill-#4",
+        "id": "skill-#5",
         "identity": {
           "compatibleClients": [
             "grok-build"
@@ -251,14 +308,14 @@
           "installedBy": "user",
           "state": "active"
         },
-        "fingerprint": "skill-fingerprint-#11",
+        "fingerprint": "skill-fingerprint-#14",
         "group": {
           "copyCount": 1,
           "drift": "none",
-          "id": "skill-group-#12",
+          "id": "skill-group-#15",
           "mountCount": 1
         },
-        "id": "skill-#5",
+        "id": "skill-#6",
         "identity": {
           "compatibleClients": [
             "grok-build"
@@ -284,10 +341,22 @@
     ],
     "sources": [
       {
+        "canonicalPath": "<FIXTURE>/home/.grok/bundled/skills",
+        "client": "grok-build",
+        "hint": "Grok Build bundled skills",
+        "id": "source-#16",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.grok/bundled/skills",
+        "scope": "global",
+        "sourcePrecedence": 90,
+        "status": "present"
+      },
+      {
         "canonicalPath": "<FIXTURE>/home/.grok/config.toml",
         "client": "grok-build",
         "hint": "Grok Build MCP config",
-        "id": "source-#13",
+        "id": "source-#17",
         "kind": "mcp",
         "origin": "native",
         "path": "<FIXTURE>/home/.grok/config.toml",
@@ -299,7 +368,7 @@
         "canonicalPath": "<FIXTURE>/home/.grok/skills",
         "client": "grok-build",
         "hint": "Grok Build user skills",
-        "id": "source-#14",
+        "id": "source-#18",
         "kind": "skill",
         "origin": "native",
         "path": "<FIXTURE>/home/.grok/skills",
@@ -311,7 +380,7 @@
         "canonicalPath": "<FIXTURE>/workspace/.grok/config.toml",
         "client": "grok-build",
         "hint": "grok-build workspace configuration",
-        "id": "source-#15",
+        "id": "source-#19",
         "kind": "mcp",
         "origin": "native",
         "path": "<FIXTURE>/workspace/.grok/config.toml",
@@ -324,7 +393,7 @@
         "canonicalPath": "<FIXTURE>/workspace/.grok/skills",
         "client": "grok-build",
         "hint": "grok-build workspace skills",
-        "id": "source-#16",
+        "id": "source-#20",
         "kind": "skill",
         "origin": "native",
         "path": "<FIXTURE>/workspace/.grok/skills",

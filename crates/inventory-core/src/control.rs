@@ -32,6 +32,7 @@ struct ClientState {
     /// `anthropic-example`, or the user's own upload).
     claude_synced_sources: BTreeMap<PathBuf, String>,
     codex_home: PathBuf,
+    grok_home: PathBuf,
     codex_config: PathBuf,
     codex_plugins: BTreeMap<String, bool>,
     codex_skill_names: BTreeMap<String, bool>,
@@ -150,6 +151,7 @@ fn load_state(walk: &WalkContext) -> ClientState {
             .unwrap_or_else(|| c.home.join(".claude"))
             .join("settings.json"),
         codex_home: env_path(c, "CODEX_HOME").unwrap_or_else(|| c.home.join(".codex")),
+        grok_home: env_path(c, "GROK_HOME").unwrap_or_else(|| c.home.join(".grok")),
         ..ClientState::default()
     };
     state.codex_config = state.codex_home.join("config.toml");
@@ -531,6 +533,13 @@ fn skill_control(
     {
         control.installed_by = "harness".into();
         control.installer = Some("codex".into());
+        control.can_remove = "no".into();
+    } else if skill.primary_client == "grok-build"
+        && path.starts_with(state.grok_home.join("bundled/skills"))
+    {
+        // Shipped inside the Grok Build CLI and replaced by its updater.
+        control.installed_by = "harness".into();
+        control.installer = Some("grok-build".into());
         control.can_remove = "no".into();
     } else if skill.origin == "system" {
         control.installed_by = "distro".into();

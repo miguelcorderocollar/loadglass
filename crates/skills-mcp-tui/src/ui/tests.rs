@@ -483,6 +483,8 @@ fn client_marks_are_stable_and_terminal_safe() {
     assert_eq!(client_mark("OpenCode"), "OC");
     assert_eq!(client_mark("shared"), "SH");
     assert_eq!(client_mark("gemini-cli"), "GC");
+    assert_eq!(client_mark("grok-bot"), "GB");
+    assert_eq!(client_mark("grok-build"), "GR");
     assert_eq!(client_mark("windsurf"), "WI");
 }
 

@@ -217,7 +217,8 @@
         ],
         "client": "cursor",
         "compatibleClients": [
-          "cursor"
+          "cursor",
+          "grok-bot"
         ],
         "control": {
           "canDisable": "unknown",
@@ -240,7 +241,8 @@
       {
         "client": "cursor",
         "compatibleClients": [
-          "cursor"
+          "cursor",
+          "grok-bot"
         ],
         "control": {
           "canDisable": "unknown",
@@ -290,7 +292,8 @@
       {
         "canonicalPath": "<FIXTURE>/home/.cursor/skills/cursor-global/SKILL.md",
         "compatibleClients": [
-          "cursor"
+          "cursor",
+          "grok-bot"
         ],
         "contentFingerprint": "<per-scan>",
         "contextCost": {
@@ -314,7 +317,8 @@
         "id": "skill-#5",
         "identity": {
           "compatibleClients": [
-            "cursor"
+            "cursor",
+            "grok-bot"
           ],
           "discoveredBy": [
             "cursor"
