@@ -285,3 +285,26 @@ Decision:
 Why: a single nested tree would hide stand-alone items and make per-kind
 questions harder; flat lists alone would hide the fact that disabling one
 plugin turns off many items. Containment links give both without guessing.
+
+## ADR-020: The product is named Loadglass
+
+Status: accepted (2026-12-07, chosen by the maintainer; #71)
+
+"Skills MCP Visualizer" was long, named one protocol, and undersold the
+per-client view, doctor, context cost, and management. Four agents (two Claude
+Opus, GPT Sol, Claude Fable) proposed and debated names over three rounds, with
+availability checked on crates.io, npm, AUR, Arch, GitHub, and the Omarchy
+plugins. The maintainer picked **Loadglass**: "see what your agents actually
+load".
+
+Decision:
+
+- Brand: Loadglass. Binaries `loadglass`, `loadglass-tui`, `loadglass-desktop`.
+  Omarchy plugin id `miguelcorderocollar.loadglass`. Repository
+  `miguelcorderocollar/loadglass` (GitHub redirects the old URL).
+- The old binary names stay as compatibility links for one release.
+
+Rejected, with reasons: Loadout, Larder, Haversack, Panoply, Kitbash (existing
+tools doing the same job); Kitroll, Pannier, Dunnage, Kitbill, Mochila (the
+debate's other finalists). On 2026-12-07 `loadglass` was free on crates.io,
+npm, AUR, and GitHub, and was not an existing command or Omarchy plugin.
