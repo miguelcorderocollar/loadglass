@@ -312,6 +312,10 @@ fn ls_effective(
                     } else {
                         row.reason.as_str()
                     });
+            if reason.is_empty() {
+                out!("  {} {}", mark, style.bold(&row.name));
+                continue;
+            }
             out!(
                 "  {} {} {}",
                 mark,
@@ -1044,11 +1048,12 @@ pub(crate) fn run_doctor(args: DoctorArgs) -> Result<(), String> {
         findings.push((
             "info".into(),
             format!(
-                "{} cached plugin versions are not loaded by any client ({detail})",
-                stale.len()
+                "{} {} not loaded by any client ({detail})",
+                plural(stale.len(), "cached plugin version"),
+                if stale.len() == 1 { "is" } else { "are" }
             ),
             Some(
-                "Safe to ignore; clear them from the client if you want the disk space back".into(),
+                "Safe to ignore; clear the client's plugin cache to get the disk space back".into(),
             ),
         ));
     }
@@ -1085,10 +1090,10 @@ pub(crate) fn run_doctor(args: DoctorArgs) -> Result<(), String> {
         }
         out!();
         out!(
-            "{} errors, {} warnings, {} notes",
-            errors,
-            warnings,
-            findings.len() - errors - warnings
+            "{}, {}, {}",
+            plural(errors, "error"),
+            plural(warnings, "warning"),
+            plural(findings.len() - errors - warnings, "note")
         );
     }
     if errors > 0 {

@@ -436,9 +436,14 @@ Item {
         }
         Field {
           label: "Contains"
-          value: detail.record && detail.record.kind === "plugin"
-            ? [detail.record.childSkills + (detail.record.childSkills === 1 ? " skill" : " skills"),
-               detail.record.childMcps + (detail.record.childMcps === 1 ? " MCP server" : " MCP servers")].join(", ") : ""
+          value: {
+            const r = detail.record
+            if (!r || r.kind !== "plugin") return ""
+            const parts = []
+            if (r.childSkills > 0) parts.push(r.childSkills + (r.childSkills === 1 ? " skill" : " skills"))
+            if (r.childMcps > 0) parts.push(r.childMcps + (r.childMcps === 1 ? " MCP server" : " MCP servers"))
+            return parts.length ? parts.join(", ") : "No skills or MCP servers"
+          }
         }
         Field {
           label: "Marketplace"
