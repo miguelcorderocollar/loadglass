@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Skills &amp; MCP Visualizer</title>
+  <title>Loadglass</title>
   <meta name="description" content="See every AI skill, MCP server and plugin on your machine: who installed it, and how to turn it off.">
-  <meta property="og:title" content="Skills & MCP Visualizer">
+  <meta property="og:title" content="Loadglass">
   <meta property="og:description" content="See what your AI agents actually load. Every skill, MCP server, and plugin across Claude Code, Codex, Cursor, OpenCode and more.">
   <meta property="og:image" content="assets/shots/omarchy-skills.png">
   <meta name="theme-color" content="#060b1e">
-  <link rel="icon" href="assets/skills-mcp-visualizer.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/loadglass.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap">
@@ -25,15 +25,15 @@
 
   <header class="nav">
     <div class="wrap nav-inner">
-      <a class="brand" href="#top" aria-label="Skills & MCP Visualizer, home">
-        <span class="spark" aria-hidden="true">✦</span> Skills &amp; MCP
+      <a class="brand" href="#top" aria-label="Loadglass, home">
+        <span class="spark" aria-hidden="true">✦</span> Loadglass
       </a>
       <nav aria-label="Sections">
         <ul class="nav-links">
           <li><a href="#install">Install</a></li>
         </ul>
       </nav>
-      <a class="btn btn-ghost btn-sm" href="https://github.com/miguelcorderocollar/skills-mcp-visualizer">GitHub</a>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/miguelcorderocollar/loadglass">GitHub</a>
     </div>
   </header>
 
@@ -50,9 +50,9 @@
         </div>
 
         <!-- A live HTML rendition of the plugin panel, with the demo machine's data. -->
-        <div class="panel" data-panel role="img" aria-label="The Skills & MCP panel: skills grouped into installed by you, from plugins, and built into clients, with an inspector showing ownership and context cost.">
+        <div class="panel" data-panel role="img" aria-label="The Loadglass panel: skills grouped into installed by you, from plugins, and built into clients, with an inspector showing ownership and context cost.">
           <div class="panel-head">
-            <span class="panel-title"><span class="spark">✦</span> Skills &amp; MCP</span>
+            <span class="panel-title"><span class="spark">✦</span> Loadglass</span>
             <span class="panel-search">⌕ Search names, descriptions, paths… <kbd>/</kbd></span>
             <span class="panel-btn">Rescan</span>
           </div>
@@ -144,7 +144,7 @@
     <section class="answers" aria-label="Example output">
       <div class="wrap">
         <figure class="term" data-term data-reveal aria-label="Example terminal output">
-          <div class="term-bar"><span></span><span></span><span></span><b>skills-mcp-visualizer ls skills --for claude</b></div>
+          <div class="term-bar"><span></span><span></span><span></span><b>loadglass ls skills --for claude</b></div>
 <pre><code><span class="mut">What claude loads in workspace acme-web</span>
 
 <span class="h">Loaded (7)</span>
@@ -189,7 +189,7 @@
             <span class="installer-title">~ install</span>
             <button class="copy" type="button" data-copy="install-cmd" aria-label="Copy install commands">Copy</button>
           </div>
-<pre id="install-cmd"><code><span class="ln" data-hint="fetch">curl -fsSL <span class="url">https://raw.githubusercontent.com/miguelcorderocollar/skills-mcp-visualizer/main/install.sh</span> <span class="flag">-o</span> install.sh</span>
+<pre id="install-cmd"><code><span class="ln" data-hint="fetch">curl -fsSL <span class="url">https://raw.githubusercontent.com/miguelcorderocollar/loadglass/main/install.sh</span> <span class="flag">-o</span> install.sh</span>
 <span class="ln" data-hint="read it">less install.sh</span>
 <span class="ln" data-hint="run">sh install.sh</span>
 <span class="ln ln-idle" aria-hidden="true"><span class="caret"></span></span></code></pre>
@@ -205,7 +205,7 @@
 
   <footer class="foot">
     <div class="wrap foot-inner">
-      <span><span class="spark">✦</span> Skills &amp; MCP Visualizer · Apache-2.0 · Not affiliated with Omarchy</span>
+      <span><span class="spark">✦</span> Loadglass · Apache-2.0 · Not affiliated with Omarchy</span>
     </div>
   </footer>
 
