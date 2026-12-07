@@ -1,0 +1,268 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "amp-http",
+      "path": "~/.config/amp/settings.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "amp-stdio",
+      "path": "~/.config/amp/settings.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "amp-workspace",
+      "path": "<FIXTURE>/workspace/.amp/settings.json",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [
+    {
+      "alwaysOnTokens": 12,
+      "id": "skill-#4",
+      "kind": "skill",
+      "name": "amp-global",
+      "path": "~/.config/amp/skills/amp-global/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    }
+  ],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [
+      {
+        "client": "amp",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/amp/settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#5",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "amp"
+          ],
+          "discoveredBy": [
+            "amp"
+          ],
+          "nativeClient": "amp",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "amp-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/amp/settings.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "amp",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/amp/settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#6",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "amp"
+          ],
+          "discoveredBy": [
+            "amp"
+          ],
+          "nativeClient": "amp",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "amp-http",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/amp/settings.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "amp",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.amp/settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "workspace-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#7",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "amp"
+          ],
+          "discoveredBy": [
+            "amp"
+          ],
+          "nativeClient": "amp",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "amp-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.amp/settings.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      }
+    ],
+    "plugins": [],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 3,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.config/amp/skills/amp-global/SKILL.md",
+        "compatibleClients": [
+          "amp"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 12,
+          "fullTokens": 22,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#8",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#9",
+          "mountCount": 1
+        },
+        "id": "skill-#4",
+        "identity": {
+          "compatibleClients": [
+            "amp"
+          ],
+          "discoveredBy": [
+            "amp"
+          ],
+          "nativeClient": "amp",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "amp-global",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/amp/skills/amp-global/SKILL.md",
+        "primaryClient": "amp",
+        "scope": "global",
+        "sourceHint": "Amp user skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic amp-global fixture skill."
+      }
+    ],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.config/amp/settings.json",
+        "client": "amp",
+        "hint": "Amp user settings",
+        "id": "source-#10",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/amp/settings.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.config/amp/skills",
+        "client": "amp",
+        "hint": "Amp user skills",
+        "id": "source-#11",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/amp/skills",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.amp/settings.json",
+        "client": "amp",
+        "hint": "amp workspace configuration",
+        "id": "source-#12",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.amp/settings.json",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

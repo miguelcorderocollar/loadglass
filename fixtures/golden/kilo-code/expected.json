@@ -1,0 +1,242 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "kilo-disabled",
+      "path": "~/.config/kilo/kilo.jsonc",
+      "reason": "disabled in ~/.config/kilo/kilo.jsonc",
+      "scope": "global",
+      "status": "disabled"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "kilo-local",
+      "path": "~/.config/kilo/kilo.jsonc",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "kilo-remote",
+      "path": "~/.config/kilo/kilo.jsonc",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#4",
+      "kind": "mcp",
+      "name": "kilo-workspace",
+      "path": "<FIXTURE>/workspace/.kilo/kilo.json",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [
+      {
+        "client": "kilo-code",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/kilo/kilo.jsonc",
+          "enabled": false,
+          "installedBy": "user",
+          "state": "disabled"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#5",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "kilo-code"
+          ],
+          "discoveredBy": [
+            "kilo-code"
+          ],
+          "nativeClient": "kilo-code",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "kilo-disabled",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/kilo/kilo.jsonc",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "disabled",
+        "transport": "stdio"
+      },
+      {
+        "client": "kilo-code",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/kilo/kilo.jsonc",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server --stdio",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#6",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "kilo-code"
+          ],
+          "discoveredBy": [
+            "kilo-code"
+          ],
+          "nativeClient": "kilo-code",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "kilo-local",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/kilo/kilo.jsonc",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "kilo-code",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/kilo/kilo.jsonc",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#7",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "kilo-code"
+          ],
+          "discoveredBy": [
+            "kilo-code"
+          ],
+          "nativeClient": "kilo-code",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "kilo-remote",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/kilo/kilo.jsonc",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "kilo-code",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.kilo/kilo.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "workspace-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#4",
+        "identity": {
+          "compatibleClients": [
+            "kilo-code"
+          ],
+          "discoveredBy": [
+            "kilo-code"
+          ],
+          "nativeClient": "kilo-code",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "kilo-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.kilo/kilo.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      }
+    ],
+    "plugins": [],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 2,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.config/kilo/kilo.jsonc",
+        "client": "kilo-code",
+        "hint": "Kilo Code user JSONC config",
+        "id": "source-#9",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/kilo/kilo.jsonc",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.kilo/kilo.json",
+        "client": "kilo-code",
+        "hint": "kilo-code workspace configuration",
+        "id": "source-#10",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.kilo/kilo.json",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

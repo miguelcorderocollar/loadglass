@@ -33,6 +33,58 @@ Each fixture records:
 - expected diagnostics;
 - expected sanitized snapshot.
 
+### Golden snapshots per client
+
+`fixtures/golden/<client>/` holds one tiny synthetic `home/` and `workspace/`
+for every client id in `crates/inventory-core/src/registry.rs`. Each covers,
+where the client supports it: a global and a workspace skill; an MCP server of
+every documented transport (stdio, HTTP, SSE); a secret-bearing env, header,
+or URL query value; a disabled entry; and a plugin or marketplace.
+
+`crates/skills-mcp-cli/tests/golden.rs` runs the built binary against each
+fixture with `scan --format json` and with `ls --for <client> --all --json` and
+`ls mcps --for <client> --all --json`, then compares the normalized result with
+`fixtures/golden/<client>/expected.json`. A mismatch prints a compact line
+diff. The child process gets a cleared environment with `HOME` set to the
+fixture home, so `XDG_*`, `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, and other client
+overrides on the developer machine never apply, and the real home is never
+read or written.
+
+The normalizer makes the goldens portable across machines and runs:
+
+- the absolute fixture directory becomes `<FIXTURE>`;
+- `startedAt`, `completedAt`, durations, and host details (`producer.version`,
+  `os`, `arch`) become `<volatile>`;
+- the per-scan salted `contentFingerprint` becomes `<per-scan>`;
+- ids and fingerprints of the form `<prefix>-<32 hex>` hash absolute paths, so
+  they become `<prefix>-#N` aliases numbered in document order, which keeps
+  cross-references between records checkable;
+- arrays of objects are sorted by their content with hashes masked. Arrays of
+  strings keep the order the scanner produced.
+
+The test also fails if the canary `sk-test-REDACT-ME` appears anywhere in
+stdout or stderr of any command, or if any fixture produces no record for its
+own client.
+
+To update goldens after an intended behavior change:
+
+```sh
+UPDATE_GOLDEN=1 cargo test -p skills-mcp-visualizer-cli --test golden
+git diff fixtures/golden
+```
+
+Review the diff before committing; a golden records current behavior, so a
+scanner bug found while writing a fixture stays in the golden and is reported
+as a separate issue rather than hidden.
+
+To add a client fixture:
+
+1. Add the client id to `CLIENTS` in `crates/skills-mcp-cli/tests/golden.rs`.
+2. Create `fixtures/golden/<client>/home/` and `workspace/` with the paths the
+   client documents (add a `.gitkeep` if one side is empty). Use only
+   synthetic values and `sk-test-REDACT-ME` for anything secret-bearing.
+3. Run the update command above and review the new `expected.json`.
+
 ### UI tests
 
 - First launch with global results and no workspace.

@@ -1,0 +1,23 @@
+{
+  "context_servers": {
+    "zed-stdio": {
+      "command": "fixture-server",
+      "args": [
+        "--stdio"
+      ],
+      "env": {
+        "API_TOKEN": "sk-test-REDACT-ME"
+      }
+    },
+    "zed-http": {
+      "url": "https://example.test/mcp",
+      "headers": {
+        "Authorization": "Bearer sk-test-REDACT-ME"
+      }
+    },
+    "zed-extension": {
+      "source": "extension",
+      "settings": {}
+    }
+  }
+}

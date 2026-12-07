@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "pi-workspace": {
+      "command": "workspace-server"
+    }
+  }
+}

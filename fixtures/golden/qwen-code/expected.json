@@ -1,0 +1,315 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "qwen-http",
+      "path": "~/.qwen/settings.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "qwen-sse",
+      "path": "~/.qwen/settings.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "qwen-stdio",
+      "path": "~/.qwen/settings.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#4",
+      "kind": "mcp",
+      "name": "qwen-workspace",
+      "path": "<FIXTURE>/workspace/.qwen/settings.json",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [
+    {
+      "alwaysOnTokens": 16,
+      "id": "skill-#5",
+      "kind": "skill",
+      "name": "qwen-code-workspace",
+      "path": "<FIXTURE>/workspace/.qwen/skills/qwen-code-workspace/SKILL.md",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [
+      {
+        "client": "qwen-code",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.qwen/settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#6",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "qwen-code"
+          ],
+          "discoveredBy": [
+            "qwen-code"
+          ],
+          "nativeClient": "qwen-code",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "qwen-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.qwen/settings.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "qwen-code",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.qwen/settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#7",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "qwen-code"
+          ],
+          "discoveredBy": [
+            "qwen-code"
+          ],
+          "nativeClient": "qwen-code",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "qwen-http",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.qwen/settings.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "qwen-code",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.qwen/settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/sse?[redacted]",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "qwen-code"
+          ],
+          "discoveredBy": [
+            "qwen-code"
+          ],
+          "nativeClient": "qwen-code",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "qwen-sse",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.qwen/settings.json",
+        "queryKeys": [
+          "token"
+        ],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "qwen-code",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.qwen/settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "workspace-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#9",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#4",
+        "identity": {
+          "compatibleClients": [
+            "qwen-code"
+          ],
+          "discoveredBy": [
+            "qwen-code"
+          ],
+          "nativeClient": "qwen-code",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "qwen-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.qwen/settings.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      }
+    ],
+    "plugins": [],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 3,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.qwen/skills/qwen-code-workspace/SKILL.md",
+        "compatibleClients": [
+          "qwen-code"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 16,
+          "fullTokens": 29,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#10",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#11",
+          "mountCount": 1
+        },
+        "id": "skill-#5",
+        "identity": {
+          "compatibleClients": [
+            "qwen-code"
+          ],
+          "discoveredBy": [
+            "qwen-code"
+          ],
+          "nativeClient": "qwen-code",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "qwen-code-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.qwen/skills/qwen-code-workspace/SKILL.md",
+        "primaryClient": "qwen-code",
+        "scope": "workspace",
+        "sourceHint": "qwen-code workspace skills",
+        "sourcePrecedence": 0,
+        "status": "available",
+        "summary": "Synthetic qwen-code-workspace fixture skill.",
+        "workspaceName": "workspace"
+      }
+    ],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.qwen/settings.json",
+        "client": "qwen-code",
+        "hint": "Qwen Code user settings",
+        "id": "source-#12",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.qwen/settings.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.qwen/settings.json",
+        "client": "qwen-code",
+        "hint": "qwen-code workspace configuration",
+        "id": "source-#13",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.qwen/settings.json",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.qwen/skills",
+        "client": "qwen-code",
+        "hint": "qwen-code workspace skills",
+        "id": "source-#14",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.qwen/skills",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

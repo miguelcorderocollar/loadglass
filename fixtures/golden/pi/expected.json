@@ -1,0 +1,338 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "pi-http",
+      "path": "~/.pi/agent/mcp.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "pi-stdio",
+      "path": "~/.pi/agent/mcp.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "pi-workspace",
+      "path": "<FIXTURE>/workspace/.pi/mcp.json",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [
+    {
+      "alwaysOnTokens": 11,
+      "id": "skill-#4",
+      "kind": "skill",
+      "name": "pi-global",
+      "path": "~/.pi/agent/skills/pi-global/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 13,
+      "id": "skill-#5",
+      "kind": "skill",
+      "name": "pi-workspace",
+      "path": "<FIXTURE>/workspace/.pi/skills/pi-workspace/SKILL.md",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [
+      {
+        "client": "pi",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.pi/agent/mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#6",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "pi"
+          ],
+          "discoveredBy": [
+            "pi"
+          ],
+          "nativeClient": "pi",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "pi-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.pi/agent/mcp.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "pi",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.pi/agent/mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#7",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "pi"
+          ],
+          "discoveredBy": [
+            "pi"
+          ],
+          "nativeClient": "pi",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "pi-http",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.pi/agent/mcp.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "pi",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.pi/mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "workspace-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "pi"
+          ],
+          "discoveredBy": [
+            "pi"
+          ],
+          "nativeClient": "pi",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "pi-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.pi/mcp.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      }
+    ],
+    "plugins": [],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 4,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.pi/agent/skills/pi-global/SKILL.md",
+        "compatibleClients": [
+          "pi"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 11,
+          "fullTokens": 21,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#9",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#10",
+          "mountCount": 1
+        },
+        "id": "skill-#4",
+        "identity": {
+          "compatibleClients": [
+            "pi"
+          ],
+          "discoveredBy": [
+            "pi"
+          ],
+          "nativeClient": "pi",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "pi-global",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.pi/agent/skills/pi-global/SKILL.md",
+        "primaryClient": "pi",
+        "scope": "global",
+        "sourceHint": "Pi user skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic pi-global fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.pi/skills/pi-workspace/SKILL.md",
+        "compatibleClients": [
+          "pi"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 13,
+          "fullTokens": 24,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#11",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#12",
+          "mountCount": 1
+        },
+        "id": "skill-#5",
+        "identity": {
+          "compatibleClients": [
+            "pi"
+          ],
+          "discoveredBy": [
+            "pi"
+          ],
+          "nativeClient": "pi",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "pi-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.pi/skills/pi-workspace/SKILL.md",
+        "primaryClient": "pi",
+        "scope": "workspace",
+        "sourceHint": "pi workspace skills",
+        "sourcePrecedence": 0,
+        "status": "available",
+        "summary": "Synthetic pi-workspace fixture skill.",
+        "workspaceName": "workspace"
+      }
+    ],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.pi/agent/mcp.json",
+        "client": "pi",
+        "hint": "Pi user MCP config",
+        "id": "source-#13",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.pi/agent/mcp.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.pi/agent/skills",
+        "client": "pi",
+        "hint": "Pi user skills",
+        "id": "source-#14",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.pi/agent/skills",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.pi/mcp.json",
+        "client": "pi",
+        "hint": "pi workspace configuration",
+        "id": "source-#15",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.pi/mcp.json",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.pi/skills",
+        "client": "pi",
+        "hint": "pi workspace skills",
+        "id": "source-#16",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.pi/skills",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

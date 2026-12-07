@@ -1,0 +1,10 @@
+{
+  "mcp": {
+    "opencode-workspace": {
+      "type": "local",
+      "command": [
+        "workspace-server"
+      ]
+    }
+  }
+}

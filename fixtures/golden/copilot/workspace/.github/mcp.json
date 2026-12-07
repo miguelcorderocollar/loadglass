@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "copilot-workspace": {
+      "type": "stdio",
+      "command": "workspace-server",
+      "tools": [
+        "*"
+      ]
+    }
+  }
+}

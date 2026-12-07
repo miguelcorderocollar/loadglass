@@ -1,0 +1,380 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "cursor-http",
+      "path": "~/.cursor/mcp.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "cursor-stdio",
+      "path": "~/.cursor/mcp.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "cursor-workspace",
+      "path": "<FIXTURE>/workspace/.cursor/mcp.json",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [
+    {
+      "alwaysOnTokens": 13,
+      "id": "skill-#4",
+      "kind": "skill",
+      "name": "cursor-global",
+      "path": "~/.cursor/skills/cursor-global/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 15,
+      "id": "skill-#5",
+      "kind": "skill",
+      "name": "cursor-workspace",
+      "path": "<FIXTURE>/workspace/.cursor/skills/cursor-workspace/SKILL.md",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [
+      {
+        "client": "cursor",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.cursor/mcp.json",
+          "how": "Toggle it in Cursor Settings → MCP, or remove \"cursor-http\" from mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#6",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "cursor"
+          ],
+          "discoveredBy": [
+            "cursor"
+          ],
+          "nativeClient": "cursor",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "cursor-http",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.cursor/mcp.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "cursor",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.cursor/mcp.json",
+          "how": "Toggle it in Cursor Settings → MCP, or remove \"cursor-stdio\" from mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#7",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "cursor"
+          ],
+          "discoveredBy": [
+            "cursor"
+          ],
+          "nativeClient": "cursor",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "cursor-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.cursor/mcp.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "cursor",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.cursor/mcp.json",
+          "how": "Toggle it in Cursor Settings → MCP, or remove \"cursor-workspace\" from mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "workspace-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "cursor"
+          ],
+          "discoveredBy": [
+            "cursor"
+          ],
+          "nativeClient": "cursor",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "cursor-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.cursor/mcp.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      }
+    ],
+    "plugins": [
+      {
+        "client": "cursor",
+        "compatibleClients": [
+          "cursor"
+        ],
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "installed"
+        },
+        "fingerprint": "plugin-fingerprint-#9",
+        "id": "plugin-#10",
+        "isInstalled": true,
+        "manifestPath": "<FIXTURE>/home/.cursor/plugins/cursor-demo/.cursor-plugin/plugin.json",
+        "name": "cursor-demo",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/.cursor/plugins/cursor-demo",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic Cursor plugin.",
+        "version": "1.0.0"
+      }
+    ],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 5,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.cursor/skills/cursor-global/SKILL.md",
+        "compatibleClients": [
+          "cursor"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 13,
+          "fullTokens": 24,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#11",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#12",
+          "mountCount": 1
+        },
+        "id": "skill-#4",
+        "identity": {
+          "compatibleClients": [
+            "cursor"
+          ],
+          "discoveredBy": [
+            "cursor"
+          ],
+          "nativeClient": "cursor",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "cursor-global",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.cursor/skills/cursor-global/SKILL.md",
+        "primaryClient": "cursor",
+        "scope": "global",
+        "sourceHint": "Cursor user skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic cursor-global fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.cursor/skills/cursor-workspace/SKILL.md",
+        "compatibleClients": [
+          "cursor",
+          "crush"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 15,
+          "fullTokens": 27,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#13",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#14",
+          "mountCount": 1
+        },
+        "id": "skill-#5",
+        "identity": {
+          "compatibleClients": [
+            "cursor",
+            "crush"
+          ],
+          "discoveredBy": [
+            "cursor"
+          ],
+          "nativeClient": "cursor",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "cursor-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.cursor/skills/cursor-workspace/SKILL.md",
+        "primaryClient": "cursor",
+        "scope": "workspace",
+        "sourceHint": "cursor workspace skills",
+        "sourcePrecedence": 0,
+        "status": "available",
+        "summary": "Synthetic cursor-workspace fixture skill.",
+        "workspaceName": "workspace"
+      }
+    ],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.cursor/mcp.json",
+        "client": "cursor",
+        "hint": "Cursor global MCP config",
+        "id": "source-#15",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.cursor/mcp.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.cursor/plugins",
+        "client": "cursor",
+        "hint": "installed plugin manifests",
+        "id": "source-#16",
+        "kind": "plugin",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/.cursor/plugins",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.cursor/skills",
+        "client": "cursor",
+        "hint": "Cursor user skills",
+        "id": "source-#17",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.cursor/skills",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.cursor/mcp.json",
+        "client": "cursor",
+        "hint": "cursor workspace configuration",
+        "id": "source-#18",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.cursor/mcp.json",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.cursor/skills",
+        "client": "cursor",
+        "hint": "cursor workspace skills",
+        "id": "source-#19",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.cursor/skills",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

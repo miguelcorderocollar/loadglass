@@ -1,0 +1,333 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "vscode-http",
+      "path": "~/.config/Code/User/mcp.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "vscode-profile",
+      "path": "~/.config/Code/User/profiles/fixture-profile/mcp.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "vscode-sse",
+      "path": "~/.config/Code/User/mcp.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#4",
+      "kind": "mcp",
+      "name": "vscode-stdio",
+      "path": "~/.config/Code/User/mcp.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#5",
+      "kind": "mcp",
+      "name": "vscode-workspace",
+      "path": "<FIXTURE>/workspace/.vscode/mcp.json",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [
+      {
+        "catalogLoaded": true,
+        "client": "vscode",
+        "fingerprint": "marketplace-fingerprint-#6",
+        "id": "marketplace-#7",
+        "isLocal": true,
+        "isRegistered": true,
+        "name": "vscode-fixture-market",
+        "origin": "marketplace",
+        "path": "<FIXTURE>/workspace/.github/plugins/marketplace.json",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "available"
+      }
+    ],
+    "mcps": [
+      {
+        "client": "vscode",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/Code/User/mcp.json",
+          "how": "Remove or comment out \"vscode-http\" in mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "vscode"
+          ],
+          "discoveredBy": [
+            "vscode"
+          ],
+          "nativeClient": "vscode",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "vscode-http",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/Code/User/mcp.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "vscode",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/Code/User/mcp.json",
+          "how": "Remove or comment out \"vscode-sse\" in mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/sse?[redacted]",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#9",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "vscode"
+          ],
+          "discoveredBy": [
+            "vscode"
+          ],
+          "nativeClient": "vscode",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "vscode-sse",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/Code/User/mcp.json",
+        "queryKeys": [
+          "token"
+        ],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "sse"
+      },
+      {
+        "client": "vscode",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/Code/User/mcp.json",
+          "how": "Remove or comment out \"vscode-stdio\" in mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#10",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#4",
+        "identity": {
+          "compatibleClients": [
+            "vscode"
+          ],
+          "discoveredBy": [
+            "vscode"
+          ],
+          "nativeClient": "vscode",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "vscode-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/Code/User/mcp.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "vscode",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/Code/User/profiles/fixture-profile/mcp.json",
+          "how": "Remove or comment out \"vscode-profile\" in mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "profile-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#11",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "vscode"
+          ],
+          "discoveredBy": [
+            "vscode"
+          ],
+          "nativeClient": "vscode",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "vscode-profile",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/Code/User/profiles/fixture-profile/mcp.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "vscode",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.vscode/mcp.json",
+          "how": "Remove or comment out \"vscode-workspace\" in mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "workspace-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#12",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#5",
+        "identity": {
+          "compatibleClients": [
+            "vscode"
+          ],
+          "discoveredBy": [
+            "vscode"
+          ],
+          "nativeClient": "vscode",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "vscode-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.vscode/mcp.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      }
+    ],
+    "plugins": [],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 4,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.config/Code/User/mcp.json",
+        "client": "vscode",
+        "hint": "VS Code Linux user MCP config",
+        "id": "source-#13",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/Code/User/mcp.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.config/Code/User/profiles/fixture-profile/mcp.json",
+        "client": "vscode",
+        "hint": "VS Code Linux user MCP config profile",
+        "id": "source-#14",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/Code/User/profiles/fixture-profile/mcp.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.github/plugins/marketplace.json",
+        "client": "vscode",
+        "hint": "workspace marketplace manifest",
+        "id": "source-#15",
+        "kind": "marketplace",
+        "origin": "marketplace",
+        "path": "<FIXTURE>/workspace/.github/plugins/marketplace.json",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.vscode/mcp.json",
+        "client": "vscode",
+        "hint": "vscode workspace configuration",
+        "id": "source-#16",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.vscode/mcp.json",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

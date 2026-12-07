@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "cline-stdio": {
+      "command": "fixture-server",
+      "args": [
+        "--stdio"
+      ],
+      "env": {
+        "API_TOKEN": "sk-test-REDACT-ME"
+      }
+    },
+    "cline-http": {
+      "type": "streamableHttp",
+      "url": "https://example.test/mcp",
+      "headers": {
+        "Authorization": "Bearer sk-test-REDACT-ME"
+      }
+    },
+    "cline-sse": {
+      "url": "https://example.test/sse?token=sk-test-REDACT-ME"
+    },
+    "cline-disabled": {
+      "command": "x",
+      "disabled": true
+    }
+  }
+}

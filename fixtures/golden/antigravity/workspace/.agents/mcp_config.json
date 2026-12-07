@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "antigravity-workspace": {
+      "command": "workspace-server"
+    }
+  }
+}

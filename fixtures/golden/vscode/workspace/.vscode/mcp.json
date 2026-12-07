@@ -1,0 +1,11 @@
+{
+  "servers": {
+    "vscode-workspace": {
+      "type": "stdio",
+      "command": "workspace-server",
+      "env": {
+        "API_TOKEN": "${input:api-token}"
+      }
+    }
+  }
+}

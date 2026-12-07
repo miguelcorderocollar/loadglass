@@ -1,0 +1,96 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "desktop-stdio",
+      "path": "~/.config/Claude/claude_desktop_config.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [
+      {
+        "client": "claude-desktop",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/Claude/claude_desktop_config.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "npx",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#2",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "claude-desktop"
+          ],
+          "discoveredBy": [
+            "claude-desktop"
+          ],
+          "nativeClient": "claude-desktop",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "desktop-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/Claude/claude_desktop_config.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      }
+    ],
+    "plugins": [],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 1,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.config/Claude/claude_desktop_config.json",
+        "client": "claude-desktop",
+        "hint": "Claude Desktop Linux config",
+        "id": "source-#3",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/Claude/claude_desktop_config.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

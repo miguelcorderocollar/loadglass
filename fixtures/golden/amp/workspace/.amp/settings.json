@@ -1,0 +1,7 @@
+{
+  "amp.mcpServers": {
+    "amp-workspace": {
+      "command": "workspace-server"
+    }
+  }
+}

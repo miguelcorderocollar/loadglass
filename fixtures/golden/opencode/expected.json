@@ -1,0 +1,615 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "opencode-disabled",
+      "path": "~/.config/opencode/opencode.jsonc",
+      "reason": "disabled in ~/.config/opencode/opencode.jsonc",
+      "scope": "global",
+      "status": "disabled"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "opencode-local",
+      "path": "~/.config/opencode/opencode.jsonc",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "opencode-remote",
+      "path": "~/.config/opencode/opencode.jsonc",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#4",
+      "kind": "mcp",
+      "name": "opencode-workspace",
+      "path": "<FIXTURE>/workspace/opencode.json",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [
+    {
+      "alwaysOnTokens": 14,
+      "id": "skill-#5",
+      "kind": "skill",
+      "name": "opencode-denied",
+      "path": "~/.config/opencode/skills/opencode-denied/SKILL.md",
+      "reason": "disabled in ~/.config/opencode/opencode.jsonc",
+      "scope": "global",
+      "status": "disabled"
+    },
+    {
+      "alwaysOnTokens": 14,
+      "id": "skill-#5",
+      "kind": "skill",
+      "name": "opencode-denied",
+      "path": "~/.config/opencode/skills/opencode-denied/SKILL.md",
+      "reason": "disabled in ~/.config/opencode/opencode.jsonc",
+      "scope": "global",
+      "status": "disabled"
+    },
+    {
+      "alwaysOnTokens": 14,
+      "id": "skill-#6",
+      "kind": "skill",
+      "name": "opencode-global",
+      "path": "~/.config/opencode/skills/opencode-global/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 14,
+      "id": "skill-#6",
+      "kind": "skill",
+      "name": "opencode-global",
+      "path": "~/.config/opencode/skills/opencode-global/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 16,
+      "id": "skill-#7",
+      "kind": "skill",
+      "name": "opencode-workspace",
+      "path": "<FIXTURE>/workspace/.opencode/skills/opencode-workspace/SKILL.md",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [
+      {
+        "client": "opencode",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+          "enabled": false,
+          "how": "Set mcp.opencode-disabled.enabled = false in opencode.jsonc",
+          "installedBy": "user",
+          "state": "disabled"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "opencode"
+          ],
+          "discoveredBy": [
+            "opencode"
+          ],
+          "nativeClient": "opencode",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "opencode-disabled",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "disabled",
+        "transport": "stdio"
+      },
+      {
+        "client": "opencode",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+          "how": "Set mcp.opencode-local.enabled = false in opencode.jsonc",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server --stdio",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#9",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "opencode"
+          ],
+          "discoveredBy": [
+            "opencode"
+          ],
+          "nativeClient": "opencode",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "opencode-local",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "opencode",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+          "how": "Set mcp.opencode-remote.enabled = false in opencode.jsonc",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#10",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "opencode"
+          ],
+          "discoveredBy": [
+            "opencode"
+          ],
+          "nativeClient": "opencode",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "opencode-remote",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "opencode",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/opencode.json",
+          "how": "Set mcp.opencode-workspace.enabled = false in opencode.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "workspace-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#11",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#4",
+        "identity": {
+          "compatibleClients": [
+            "opencode"
+          ],
+          "discoveredBy": [
+            "opencode"
+          ],
+          "nativeClient": "opencode",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "opencode-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/opencode.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      }
+    ],
+    "plugins": [
+      {
+        "client": "opencode",
+        "compatibleClients": [
+          "opencode"
+        ],
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "installed"
+        },
+        "fingerprint": "plugin-fingerprint-#12",
+        "id": "plugin-#13",
+        "isInstalled": true,
+        "manifestPath": "<FIXTURE>/home/.config/opencode/plugins/opencode-demo/plugin.json",
+        "name": "opencode-demo",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/.config/opencode/plugins/opencode-demo",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic OpenCode plugin.",
+        "version": "1.0.0"
+      }
+    ],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 6,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.config/opencode/skills/opencode-denied/SKILL.md",
+        "compatibleClients": [
+          "opencode"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 14,
+          "fullTokens": 26,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+          "enabled": false,
+          "how": "Set permission.skill[\"opencode-denied\"] = \"deny\" in opencode.json",
+          "installedBy": "user",
+          "state": "disabled"
+        },
+        "fingerprint": "skill-fingerprint-#14",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#15",
+          "mountCount": 2
+        },
+        "id": "skill-#5",
+        "identity": {
+          "compatibleClients": [
+            "opencode"
+          ],
+          "discoveredBy": [
+            "opencode"
+          ],
+          "nativeClient": "opencode",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "opencode-denied",
+        "origin": "compatibility",
+        "path": "<FIXTURE>/home/.config/opencode/skills/opencode-denied/SKILL.md",
+        "primaryClient": "opencode",
+        "scope": "global",
+        "sourceHint": "OpenCode fallback skills",
+        "sourcePrecedence": 110,
+        "status": "available",
+        "summary": "Synthetic opencode-denied fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.config/opencode/skills/opencode-denied/SKILL.md",
+        "compatibleClients": [
+          "opencode"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 14,
+          "fullTokens": 26,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+          "enabled": false,
+          "how": "Set permission.skill[\"opencode-denied\"] = \"deny\" in opencode.json",
+          "installedBy": "user",
+          "state": "disabled"
+        },
+        "fingerprint": "skill-fingerprint-#14",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#15",
+          "mountCount": 2
+        },
+        "id": "skill-#5",
+        "identity": {
+          "compatibleClients": [
+            "opencode"
+          ],
+          "discoveredBy": [
+            "opencode"
+          ],
+          "nativeClient": "opencode",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "opencode-denied",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/opencode/skills/opencode-denied/SKILL.md",
+        "primaryClient": "opencode",
+        "scope": "global",
+        "sourceHint": "OpenCode XDG skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic opencode-denied fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.config/opencode/skills/opencode-global/SKILL.md",
+        "compatibleClients": [
+          "opencode"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 14,
+          "fullTokens": 26,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+          "how": "Set permission.skill[\"opencode-global\"] = \"deny\" in opencode.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#16",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#17",
+          "mountCount": 2
+        },
+        "id": "skill-#6",
+        "identity": {
+          "compatibleClients": [
+            "opencode"
+          ],
+          "discoveredBy": [
+            "opencode"
+          ],
+          "nativeClient": "opencode",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "opencode-global",
+        "origin": "compatibility",
+        "path": "<FIXTURE>/home/.config/opencode/skills/opencode-global/SKILL.md",
+        "primaryClient": "opencode",
+        "scope": "global",
+        "sourceHint": "OpenCode fallback skills",
+        "sourcePrecedence": 110,
+        "status": "available",
+        "summary": "Synthetic opencode-global fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.config/opencode/skills/opencode-global/SKILL.md",
+        "compatibleClients": [
+          "opencode"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 14,
+          "fullTokens": 26,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+          "how": "Set permission.skill[\"opencode-global\"] = \"deny\" in opencode.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#16",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#17",
+          "mountCount": 2
+        },
+        "id": "skill-#6",
+        "identity": {
+          "compatibleClients": [
+            "opencode"
+          ],
+          "discoveredBy": [
+            "opencode"
+          ],
+          "nativeClient": "opencode",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "opencode-global",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/opencode/skills/opencode-global/SKILL.md",
+        "primaryClient": "opencode",
+        "scope": "global",
+        "sourceHint": "OpenCode XDG skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic opencode-global fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.opencode/skills/opencode-workspace/SKILL.md",
+        "compatibleClients": [
+          "opencode"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 16,
+          "fullTokens": 28,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+          "how": "Set permission.skill[\"opencode-workspace\"] = \"deny\" in opencode.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#18",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#19",
+          "mountCount": 1
+        },
+        "id": "skill-#7",
+        "identity": {
+          "compatibleClients": [
+            "opencode"
+          ],
+          "discoveredBy": [
+            "opencode"
+          ],
+          "nativeClient": "opencode",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "opencode-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.opencode/skills/opencode-workspace/SKILL.md",
+        "primaryClient": "opencode",
+        "scope": "workspace",
+        "sourceHint": "opencode workspace skills",
+        "sourcePrecedence": 0,
+        "status": "available",
+        "summary": "Synthetic opencode-workspace fixture skill.",
+        "workspaceName": "workspace"
+      }
+    ],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+        "client": "opencode",
+        "hint": "OpenCode XDG JSONC config",
+        "id": "source-#20",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.config/opencode/plugins",
+        "client": "opencode",
+        "hint": "installed plugin manifests",
+        "id": "source-#21",
+        "kind": "plugin",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/.config/opencode/plugins",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.config/opencode/skills",
+        "client": "opencode",
+        "hint": "OpenCode XDG skills",
+        "id": "source-#22",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/opencode/skills",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.config/opencode/skills",
+        "client": "opencode",
+        "hint": "OpenCode fallback skills",
+        "id": "source-#22",
+        "kind": "skill",
+        "origin": "compatibility",
+        "path": "<FIXTURE>/home/.config/opencode/skills",
+        "scope": "global",
+        "sourcePrecedence": 110,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.opencode/skills",
+        "client": "opencode",
+        "hint": "opencode workspace skills",
+        "id": "source-#23",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.opencode/skills",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/opencode.json",
+        "client": "opencode",
+        "hint": "opencode workspace configuration",
+        "id": "source-#24",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/opencode.json",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

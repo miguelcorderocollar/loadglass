@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "claude-plugin-mcp": {
+      "type": "stdio",
+      "command": "plugin-server",
+      "env": {
+        "API_TOKEN": "sk-test-REDACT-ME"
+      }
+    }
+  }
+}

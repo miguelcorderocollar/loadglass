@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "qwen-workspace": {
+      "command": "workspace-server"
+    }
+  }
+}

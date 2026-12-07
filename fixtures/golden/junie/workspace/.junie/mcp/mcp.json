@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "junie-workspace": {
+      "command": "workspace-server"
+    }
+  }
+}

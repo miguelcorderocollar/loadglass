@@ -1,0 +1,235 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "roo-disabled",
+      "path": "<FIXTURE>/workspace/.roo/mcp.json",
+      "reason": "disabled in <FIXTURE>/workspace/.roo/mcp.json",
+      "scope": "workspace",
+      "status": "disabled"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "roo-http",
+      "path": "<FIXTURE>/workspace/.roo/mcp.json",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "roo-sse",
+      "path": "<FIXTURE>/workspace/.roo/mcp.json",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#4",
+      "kind": "mcp",
+      "name": "roo-stdio",
+      "path": "<FIXTURE>/workspace/.roo/mcp.json",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [
+      {
+        "client": "roo-code",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.roo/mcp.json",
+          "enabled": false,
+          "installedBy": "user",
+          "state": "disabled"
+        },
+        "endpoint": "x",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#5",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "roo-code"
+          ],
+          "discoveredBy": [
+            "roo-code"
+          ],
+          "nativeClient": "roo-code",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "roo-disabled",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.roo/mcp.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "disabled",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      },
+      {
+        "client": "roo-code",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.roo/mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#6",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#4",
+        "identity": {
+          "compatibleClients": [
+            "roo-code"
+          ],
+          "discoveredBy": [
+            "roo-code"
+          ],
+          "nativeClient": "roo-code",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "roo-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.roo/mcp.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      },
+      {
+        "client": "roo-code",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.roo/mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#7",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "roo-code"
+          ],
+          "discoveredBy": [
+            "roo-code"
+          ],
+          "nativeClient": "roo-code",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "roo-http",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.roo/mcp.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "http",
+        "workspaceName": "workspace"
+      },
+      {
+        "client": "roo-code",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.roo/mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/sse?[redacted]",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "roo-code"
+          ],
+          "discoveredBy": [
+            "roo-code"
+          ],
+          "nativeClient": "roo-code",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "roo-sse",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.roo/mcp.json",
+        "queryKeys": [
+          "token"
+        ],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "sse",
+        "workspaceName": "workspace"
+      }
+    ],
+    "plugins": [],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 1,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.roo/mcp.json",
+        "client": "roo-code",
+        "hint": "roo-code workspace configuration",
+        "id": "source-#9",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.roo/mcp.json",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

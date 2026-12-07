@@ -1,0 +1,299 @@
+{
+  "lsForMcps": [],
+  "lsForSkills": [
+    {
+      "alwaysOnTokens": 13,
+      "id": "skill-#1",
+      "kind": "skill",
+      "name": "shared-cloud",
+      "path": "~/.cloud/skills/shared-cloud/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 13,
+      "id": "skill-#2",
+      "kind": "skill",
+      "name": "shared-global",
+      "path": "~/.agents/skills/shared-global/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 15,
+      "id": "skill-#3",
+      "kind": "skill",
+      "name": "shared-workspace",
+      "path": "<FIXTURE>/workspace/.agents/skills/shared-workspace/SKILL.md",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [],
+    "plugins": [],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 3,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.agents/skills/shared-global/SKILL.md",
+        "compatibleClients": [
+          "amp",
+          "claude",
+          "codex",
+          "copilot",
+          "crush",
+          "cursor",
+          "factory-droid",
+          "junie",
+          "opencode",
+          "vscode"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 13,
+          "fullTokens": 24,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "per-client",
+          "canRemove": "yes",
+          "how": "Read by several clients; disable it in each client's own config",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#4",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#5",
+          "mountCount": 1
+        },
+        "id": "skill-#2",
+        "identity": {
+          "compatibleClients": [
+            "amp",
+            "claude",
+            "codex",
+            "copilot",
+            "crush",
+            "cursor",
+            "factory-droid",
+            "junie",
+            "opencode",
+            "vscode"
+          ],
+          "discoveredBy": [
+            "shared"
+          ],
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "shared-global",
+        "origin": "shared",
+        "path": "<FIXTURE>/home/.agents/skills/shared-global/SKILL.md",
+        "primaryClient": "shared",
+        "scope": "global",
+        "sourceHint": "Shared Agent Skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic shared-global fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.cloud/skills/shared-cloud/SKILL.md",
+        "compatibleClients": [
+          "amp",
+          "claude",
+          "codex",
+          "copilot",
+          "crush",
+          "cursor",
+          "factory-droid",
+          "junie",
+          "opencode",
+          "vscode"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 13,
+          "fullTokens": 24,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "per-client",
+          "canRemove": "yes",
+          "how": "Read by several clients; disable it in each client's own config",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#6",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#7",
+          "mountCount": 1
+        },
+        "id": "skill-#1",
+        "identity": {
+          "compatibleClients": [
+            "amp",
+            "claude",
+            "codex",
+            "copilot",
+            "crush",
+            "cursor",
+            "factory-droid",
+            "junie",
+            "opencode",
+            "vscode"
+          ],
+          "discoveredBy": [
+            "shared"
+          ],
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "shared-cloud",
+        "origin": "shared",
+        "path": "<FIXTURE>/home/.cloud/skills/shared-cloud/SKILL.md",
+        "primaryClient": "shared",
+        "scope": "global",
+        "sourceHint": "Shared cloud skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic shared-cloud fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.agents/skills/shared-workspace/SKILL.md",
+        "compatibleClients": [
+          "amp",
+          "claude",
+          "codex",
+          "copilot",
+          "crush",
+          "cursor",
+          "factory-droid",
+          "junie",
+          "opencode",
+          "vscode"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 15,
+          "fullTokens": 27,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "per-client",
+          "canRemove": "yes",
+          "how": "Read by several clients; disable it in each client's own config",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#8",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#9",
+          "mountCount": 1
+        },
+        "id": "skill-#3",
+        "identity": {
+          "compatibleClients": [
+            "amp",
+            "claude",
+            "codex",
+            "copilot",
+            "crush",
+            "cursor",
+            "factory-droid",
+            "junie",
+            "opencode",
+            "vscode"
+          ],
+          "discoveredBy": [
+            "shared"
+          ],
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "shared-workspace",
+        "origin": "shared",
+        "path": "<FIXTURE>/workspace/.agents/skills/shared-workspace/SKILL.md",
+        "primaryClient": "shared",
+        "scope": "workspace",
+        "sourceHint": "shared workspace skills",
+        "sourcePrecedence": 0,
+        "status": "available",
+        "summary": "Synthetic shared-workspace fixture skill.",
+        "workspaceName": "workspace"
+      }
+    ],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.agents/skills",
+        "client": "shared",
+        "hint": "Shared Agent Skills",
+        "id": "source-#10",
+        "kind": "skill",
+        "origin": "shared",
+        "path": "<FIXTURE>/home/.agents/skills",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.cloud/skills",
+        "client": "shared",
+        "hint": "Shared cloud skills",
+        "id": "source-#11",
+        "kind": "skill",
+        "origin": "shared",
+        "path": "<FIXTURE>/home/.cloud/skills",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.agents/skills",
+        "client": "shared",
+        "hint": "shared workspace skills",
+        "id": "source-#12",
+        "kind": "skill",
+        "origin": "shared",
+        "path": "<FIXTURE>/workspace/.agents/skills",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

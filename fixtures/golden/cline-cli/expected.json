@@ -1,0 +1,440 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "cline-disabled",
+      "path": "~/.cline/data/settings/cline_mcp_settings.json",
+      "reason": "disabled in ~/.cline/data/settings/cline_mcp_settings.json",
+      "scope": "global",
+      "status": "disabled"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "cline-http",
+      "path": "~/.cline/data/settings/cline_mcp_settings.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "cline-sse",
+      "path": "~/.cline/data/settings/cline_mcp_settings.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#4",
+      "kind": "mcp",
+      "name": "cline-stdio",
+      "path": "~/.cline/data/settings/cline_mcp_settings.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [
+    {
+      "alwaysOnTokens": 14,
+      "id": "skill-#5",
+      "kind": "skill",
+      "name": "cline-cli-rules",
+      "path": "<FIXTURE>/workspace/.clinerules/skills/cline-cli-rules/SKILL.md",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 15,
+      "id": "skill-#6",
+      "kind": "skill",
+      "name": "cline-cli-global",
+      "path": "~/.cline/skills/cline-cli-global/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 16,
+      "id": "skill-#7",
+      "kind": "skill",
+      "name": "cline-cli-workspace",
+      "path": "<FIXTURE>/workspace/.cline/skills/cline-cli-workspace/SKILL.md",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [
+      {
+        "client": "cline-cli",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.cline/data/settings/cline_mcp_settings.json",
+          "enabled": false,
+          "installedBy": "user",
+          "state": "disabled"
+        },
+        "endpoint": "x",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "cline-cli"
+          ],
+          "discoveredBy": [
+            "cline-cli"
+          ],
+          "nativeClient": "cline-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "cline-disabled",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.cline/data/settings/cline_mcp_settings.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "disabled",
+        "transport": "stdio"
+      },
+      {
+        "client": "cline-cli",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.cline/data/settings/cline_mcp_settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#9",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#4",
+        "identity": {
+          "compatibleClients": [
+            "cline-cli"
+          ],
+          "discoveredBy": [
+            "cline-cli"
+          ],
+          "nativeClient": "cline-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "cline-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.cline/data/settings/cline_mcp_settings.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "cline-cli",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.cline/data/settings/cline_mcp_settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#10",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "cline-cli"
+          ],
+          "discoveredBy": [
+            "cline-cli"
+          ],
+          "nativeClient": "cline-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "cline-http",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.cline/data/settings/cline_mcp_settings.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "cline-cli",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.cline/data/settings/cline_mcp_settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/sse?[redacted]",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#11",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "cline-cli"
+          ],
+          "discoveredBy": [
+            "cline-cli"
+          ],
+          "nativeClient": "cline-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "cline-sse",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.cline/data/settings/cline_mcp_settings.json",
+        "queryKeys": [
+          "token"
+        ],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      }
+    ],
+    "plugins": [],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 4,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.cline/skills/cline-cli-global/SKILL.md",
+        "compatibleClients": [
+          "cline-cli"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 15,
+          "fullTokens": 27,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#12",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#13",
+          "mountCount": 1
+        },
+        "id": "skill-#6",
+        "identity": {
+          "compatibleClients": [
+            "cline-cli"
+          ],
+          "discoveredBy": [
+            "cline-cli"
+          ],
+          "nativeClient": "cline-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "cline-cli-global",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.cline/skills/cline-cli-global/SKILL.md",
+        "primaryClient": "cline-cli",
+        "scope": "global",
+        "sourceHint": "Cline user skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic cline-cli-global fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.cline/skills/cline-cli-workspace/SKILL.md",
+        "compatibleClients": [
+          "cline-cli"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 16,
+          "fullTokens": 29,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#14",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#15",
+          "mountCount": 1
+        },
+        "id": "skill-#7",
+        "identity": {
+          "compatibleClients": [
+            "cline-cli"
+          ],
+          "discoveredBy": [
+            "cline-cli"
+          ],
+          "nativeClient": "cline-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "cline-cli-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.cline/skills/cline-cli-workspace/SKILL.md",
+        "primaryClient": "cline-cli",
+        "scope": "workspace",
+        "sourceHint": "cline-cli workspace skills",
+        "sourcePrecedence": 0,
+        "status": "available",
+        "summary": "Synthetic cline-cli-workspace fixture skill.",
+        "workspaceName": "workspace"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.clinerules/skills/cline-cli-rules/SKILL.md",
+        "compatibleClients": [
+          "cline-cli"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 14,
+          "fullTokens": 26,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#16",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#17",
+          "mountCount": 1
+        },
+        "id": "skill-#5",
+        "identity": {
+          "compatibleClients": [
+            "cline-cli"
+          ],
+          "discoveredBy": [
+            "cline-cli"
+          ],
+          "nativeClient": "cline-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "cline-cli-rules",
+        "origin": "compatibility",
+        "path": "<FIXTURE>/workspace/.clinerules/skills/cline-cli-rules/SKILL.md",
+        "primaryClient": "cline-cli",
+        "scope": "workspace",
+        "sourceHint": "cline-cli workspace skills",
+        "sourcePrecedence": 0,
+        "status": "available",
+        "summary": "Synthetic cline-cli-rules fixture skill.",
+        "workspaceName": "workspace"
+      }
+    ],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.cline/data/settings/cline_mcp_settings.json",
+        "client": "cline-cli",
+        "hint": "Cline CLI MCP config",
+        "id": "source-#18",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.cline/data/settings/cline_mcp_settings.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.cline/skills",
+        "client": "cline-cli",
+        "hint": "Cline user skills",
+        "id": "source-#19",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.cline/skills",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.cline/skills",
+        "client": "cline-cli",
+        "hint": "cline-cli workspace skills",
+        "id": "source-#20",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.cline/skills",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.clinerules/skills",
+        "client": "cline-cli",
+        "hint": "cline-cli workspace skills",
+        "id": "source-#21",
+        "kind": "skill",
+        "origin": "compatibility",
+        "path": "<FIXTURE>/workspace/.clinerules/skills",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

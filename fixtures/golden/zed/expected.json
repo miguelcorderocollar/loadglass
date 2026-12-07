@@ -1,0 +1,241 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "zed-extension",
+      "path": "~/.config/zed/settings.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "zed-http",
+      "path": "~/.config/zed/settings.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "zed-stdio",
+      "path": "~/.config/zed/settings.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#4",
+      "kind": "mcp",
+      "name": "zed-workspace",
+      "path": "<FIXTURE>/workspace/.zed/settings.json",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [
+      {
+        "client": "zed",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/zed/settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#5",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "zed"
+          ],
+          "discoveredBy": [
+            "zed"
+          ],
+          "nativeClient": "zed",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "zed-extension",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/zed/settings.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "unknown",
+        "transport": "unknown"
+      },
+      {
+        "client": "zed",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/zed/settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#6",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "zed"
+          ],
+          "discoveredBy": [
+            "zed"
+          ],
+          "nativeClient": "zed",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "zed-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/zed/settings.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "zed",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/zed/settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#7",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "zed"
+          ],
+          "discoveredBy": [
+            "zed"
+          ],
+          "nativeClient": "zed",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "zed-http",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/zed/settings.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "zed",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.zed/settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "workspace-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#4",
+        "identity": {
+          "compatibleClients": [
+            "zed"
+          ],
+          "discoveredBy": [
+            "zed"
+          ],
+          "nativeClient": "zed",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "zed-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.zed/settings.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      }
+    ],
+    "plugins": [],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 2,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.config/zed/settings.json",
+        "client": "zed",
+        "hint": "Zed context server settings",
+        "id": "source-#9",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.config/zed/settings.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.zed/settings.json",
+        "client": "zed",
+        "hint": "zed workspace configuration",
+        "id": "source-#10",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.zed/settings.json",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

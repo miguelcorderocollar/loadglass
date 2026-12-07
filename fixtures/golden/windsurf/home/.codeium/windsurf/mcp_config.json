@@ -1,0 +1,23 @@
+{
+  "mcpServers": {
+    "windsurf-stdio": {
+      "command": "fixture-server",
+      "args": [
+        "--stdio"
+      ],
+      "env": {
+        "API_TOKEN": "sk-test-REDACT-ME"
+      }
+    },
+    "windsurf-http": {
+      "serverUrl": "https://example.test/mcp",
+      "headers": {
+        "Authorization": "Bearer sk-test-REDACT-ME"
+      }
+    },
+    "windsurf-disabled": {
+      "command": "x",
+      "disabled": true
+    }
+  }
+}

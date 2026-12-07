@@ -1,0 +1,440 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "gemini-excluded",
+      "path": "~/./.gemini/settings.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "gemini-extension-mcp",
+      "path": "~/./.gemini/extensions/gemini-demo/gemini-extension.json",
+      "reason": "effective · via plugin gemini-demo",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "gemini-http",
+      "path": "~/./.gemini/settings.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#4",
+      "kind": "mcp",
+      "name": "gemini-sse",
+      "path": "~/./.gemini/settings.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#5",
+      "kind": "mcp",
+      "name": "gemini-stdio",
+      "path": "~/./.gemini/settings.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#6",
+      "kind": "mcp",
+      "name": "gemini-workspace",
+      "path": "<FIXTURE>/workspace/.gemini/settings.json",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [
+    {
+      "alwaysOnTokens": 15,
+      "id": "skill-#7",
+      "kind": "skill",
+      "name": "gemini-cli-global",
+      "path": "~/./.gemini/skills/gemini-cli-global/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    }
+  ],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [
+      {
+        "client": "gemini-cli",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/./.gemini/settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#5",
+        "identity": {
+          "compatibleClients": [
+            "gemini-cli"
+          ],
+          "discoveredBy": [
+            "gemini-cli"
+          ],
+          "nativeClient": "gemini-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "gemini-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/home/./.gemini/settings.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "gemini-cli",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/./.gemini/settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp?[redacted]",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#9",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "gemini-cli"
+          ],
+          "discoveredBy": [
+            "gemini-cli"
+          ],
+          "nativeClient": "gemini-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "gemini-http",
+        "origin": "native",
+        "path": "<FIXTURE>/home/./.gemini/settings.json",
+        "queryKeys": [
+          "api_key"
+        ],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "gemini-cli",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/./.gemini/settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/sse",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#10",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#4",
+        "identity": {
+          "compatibleClients": [
+            "gemini-cli"
+          ],
+          "discoveredBy": [
+            "gemini-cli"
+          ],
+          "nativeClient": "gemini-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "gemini-sse",
+        "origin": "native",
+        "path": "<FIXTURE>/home/./.gemini/settings.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "sse"
+      },
+      {
+        "client": "gemini-cli",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/./.gemini/settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "x",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#11",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "gemini-cli"
+          ],
+          "discoveredBy": [
+            "gemini-cli"
+          ],
+          "nativeClient": "gemini-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "gemini-excluded",
+        "origin": "native",
+        "path": "<FIXTURE>/home/./.gemini/settings.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "gemini-cli",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.gemini/settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "workspace-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#12",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#6",
+        "identity": {
+          "compatibleClients": [
+            "gemini-cli"
+          ],
+          "discoveredBy": [
+            "gemini-cli"
+          ],
+          "nativeClient": "gemini-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "gemini-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.gemini/settings.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      },
+      {
+        "client": "gemini-cli",
+        "control": {
+          "canDisable": "via-plugin",
+          "canRemove": "via-plugin",
+          "how": "Comes with the gemini-demo plugin; disable or uninstall that plugin",
+          "installedBy": "plugin",
+          "installer": "gemini-demo",
+          "pluginId": "plugin-#13",
+          "state": "active"
+        },
+        "endpoint": "node",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#14",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "gemini-cli"
+          ],
+          "discoveredBy": [
+            "gemini-cli"
+          ],
+          "nativeClient": "gemini-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "gemini-extension-mcp",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/./.gemini/extensions/gemini-demo/gemini-extension.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      }
+    ],
+    "plugins": [
+      {
+        "client": "gemini-cli",
+        "compatibleClients": [
+          "gemini-cli"
+        ],
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "installed"
+        },
+        "fingerprint": "plugin-fingerprint-#15",
+        "id": "plugin-#13",
+        "isInstalled": true,
+        "manifestPath": "<FIXTURE>/home/./.gemini/extensions/gemini-demo/gemini-extension.json",
+        "name": "gemini-demo",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/.gemini/extensions/gemini-demo",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic Gemini extension.",
+        "version": "1.0.0"
+      }
+    ],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 4,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.gemini/skills/gemini-cli-global/SKILL.md",
+        "compatibleClients": [
+          "gemini-cli"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 15,
+          "fullTokens": 27,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#16",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#17",
+          "mountCount": 1
+        },
+        "id": "skill-#7",
+        "identity": {
+          "compatibleClients": [
+            "gemini-cli"
+          ],
+          "discoveredBy": [
+            "gemini-cli"
+          ],
+          "nativeClient": "gemini-cli",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "gemini-cli-global",
+        "origin": "native",
+        "path": "<FIXTURE>/home/./.gemini/skills/gemini-cli-global/SKILL.md",
+        "primaryClient": "gemini-cli",
+        "scope": "global",
+        "sourceHint": "Gemini CLI user skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic gemini-cli-global fixture skill."
+      }
+    ],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.gemini/extensions",
+        "client": "gemini-cli",
+        "hint": "Gemini CLI extensions",
+        "id": "source-#18",
+        "kind": "plugin",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/./.gemini/extensions",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.gemini/settings.json",
+        "client": "gemini-cli",
+        "hint": "Gemini CLI user settings",
+        "id": "source-#19",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/./.gemini/settings.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.gemini/skills",
+        "client": "gemini-cli",
+        "hint": "Gemini CLI user skills",
+        "id": "source-#20",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/home/./.gemini/skills",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.gemini/settings.json",
+        "client": "gemini-cli",
+        "hint": "gemini-cli workspace configuration",
+        "id": "source-#21",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.gemini/settings.json",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

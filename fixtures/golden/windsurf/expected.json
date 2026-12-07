@@ -1,0 +1,325 @@
+{
+  "lsForMcps": [
+    {
+      "id": "mcp-#1",
+      "kind": "mcp",
+      "name": "windsurf-disabled",
+      "path": "~/.codeium/windsurf/mcp_config.json",
+      "reason": "disabled in ~/.codeium/windsurf/mcp_config.json",
+      "scope": "global",
+      "status": "disabled"
+    },
+    {
+      "id": "mcp-#2",
+      "kind": "mcp",
+      "name": "windsurf-http",
+      "path": "~/.codeium/windsurf/mcp_config.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
+      "name": "windsurf-stdio",
+      "path": "~/.codeium/windsurf/mcp_config.json",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    }
+  ],
+  "lsForSkills": [
+    {
+      "alwaysOnTokens": 14,
+      "id": "skill-#4",
+      "kind": "skill",
+      "name": "windsurf-global",
+      "path": "~/.codeium/windsurf/skills/windsurf-global/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 16,
+      "id": "skill-#5",
+      "kind": "skill",
+      "name": "windsurf-workspace",
+      "path": "<FIXTURE>/workspace/.windsurf/skills/windsurf-workspace/SKILL.md",
+      "reason": "effective",
+      "scope": "workspace",
+      "status": "effective"
+    }
+  ],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [],
+    "mcps": [
+      {
+        "client": "windsurf",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.codeium/windsurf/mcp_config.json",
+          "enabled": false,
+          "installedBy": "user",
+          "state": "disabled"
+        },
+        "endpoint": "x",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#6",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#1",
+        "identity": {
+          "compatibleClients": [
+            "windsurf"
+          ],
+          "discoveredBy": [
+            "windsurf"
+          ],
+          "nativeClient": "windsurf",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "windsurf-disabled",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.codeium/windsurf/mcp_config.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "disabled",
+        "transport": "stdio"
+      },
+      {
+        "client": "windsurf",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.codeium/windsurf/mcp_config.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#7",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#3",
+        "identity": {
+          "compatibleClients": [
+            "windsurf"
+          ],
+          "discoveredBy": [
+            "windsurf"
+          ],
+          "nativeClient": "windsurf",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "windsurf-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.codeium/windsurf/mcp_config.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "windsurf",
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.codeium/windsurf/mcp_config.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "windsurf"
+          ],
+          "discoveredBy": [
+            "windsurf"
+          ],
+          "nativeClient": "windsurf",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "windsurf-http",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.codeium/windsurf/mcp_config.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      }
+    ],
+    "plugins": [],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 3,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.codeium/windsurf/skills/windsurf-global/SKILL.md",
+        "compatibleClients": [
+          "windsurf"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 14,
+          "fullTokens": 26,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#9",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#10",
+          "mountCount": 1
+        },
+        "id": "skill-#4",
+        "identity": {
+          "compatibleClients": [
+            "windsurf"
+          ],
+          "discoveredBy": [
+            "windsurf"
+          ],
+          "nativeClient": "windsurf",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "windsurf-global",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.codeium/windsurf/skills/windsurf-global/SKILL.md",
+        "primaryClient": "windsurf",
+        "scope": "global",
+        "sourceHint": "Windsurf user skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic windsurf-global fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.windsurf/skills/windsurf-workspace/SKILL.md",
+        "compatibleClients": [
+          "windsurf"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 16,
+          "fullTokens": 28,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#11",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#12",
+          "mountCount": 1
+        },
+        "id": "skill-#5",
+        "identity": {
+          "compatibleClients": [
+            "windsurf"
+          ],
+          "discoveredBy": [
+            "windsurf"
+          ],
+          "nativeClient": "windsurf",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "windsurf-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.windsurf/skills/windsurf-workspace/SKILL.md",
+        "primaryClient": "windsurf",
+        "scope": "workspace",
+        "sourceHint": "windsurf workspace skills",
+        "sourcePrecedence": 0,
+        "status": "available",
+        "summary": "Synthetic windsurf-workspace fixture skill.",
+        "workspaceName": "workspace"
+      }
+    ],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.codeium/windsurf/mcp_config.json",
+        "client": "windsurf",
+        "hint": "Windsurf MCP config",
+        "id": "source-#13",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.codeium/windsurf/mcp_config.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.codeium/windsurf/skills",
+        "client": "windsurf",
+        "hint": "Windsurf user skills",
+        "id": "source-#14",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.codeium/windsurf/skills",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.windsurf/skills",
+        "client": "windsurf",
+        "hint": "windsurf workspace skills",
+        "id": "source-#15",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.windsurf/skills",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

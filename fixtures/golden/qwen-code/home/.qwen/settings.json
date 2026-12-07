@@ -1,0 +1,23 @@
+{
+  "theme": "dark",
+  "mcpServers": {
+    "qwen-stdio": {
+      "command": "fixture-server",
+      "args": [
+        "--stdio"
+      ],
+      "env": {
+        "API_TOKEN": "sk-test-REDACT-ME"
+      }
+    },
+    "qwen-http": {
+      "httpUrl": "https://example.test/mcp",
+      "headers": {
+        "Authorization": "Bearer sk-test-REDACT-ME"
+      }
+    },
+    "qwen-sse": {
+      "url": "https://example.test/sse?token=sk-test-REDACT-ME"
+    }
+  }
+}
