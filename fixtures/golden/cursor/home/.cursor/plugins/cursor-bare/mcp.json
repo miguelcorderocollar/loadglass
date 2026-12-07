@@ -1,0 +1,6 @@
+{
+  "cursor-plugin-http": {
+    "type": "http",
+    "url": "https://example.test/plugin-mcp"
+  }
+}

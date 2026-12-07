@@ -1106,6 +1106,12 @@ mod tests {
         skill(".claude/skills/mine", "mine");
         skill(".claude/skills/.trash/123/old", "old");
         skill(".claude/skills/synced/account/synced-one", "synced-one");
+        skill(".claude/skills/synced/account/vendor-one", "vendor-one");
+        write(
+            home.join(".claude/skills/synced/account/manifest.json"),
+            r#"{"skills":[{"name":"synced-one","source":"user"},{"name":"vendor-one","source":"anthropic-example"},{"name":"../escape","source":"anthropic"}]}"#,
+        )
+        .unwrap();
         skill(
             ".claude/skills/synced/account/.staging/1/tmp",
             "staging-copy",
@@ -1123,17 +1129,38 @@ mod tests {
             ".claude/plugins/cache/mkt/stale/1.0.0/skills/from-stale",
             "from-stale",
         );
+        // A second cached version of the stale plugin folds into one record.
+        manifest(
+            ".claude/plugins/cache/mkt/stale/0.9.0",
+            ".claude-plugin",
+            "stale",
+        );
+        skill(
+            ".claude/plugins/cache/mkt/stale/0.9.0/skills/from-stale",
+            "from-stale",
+        );
+        // A `strict: false` language-server plugin: no plugin.json, only
+        // its marketplace entry.
+        let lsp = ".claude/plugins/cache/mkt/ts-lsp/1.0.0";
+        create_dir_all(home.join(lsp)).unwrap();
+        create_dir_all(home.join(".claude/plugins/marketplaces/mkt/.claude-plugin")).unwrap();
+        write(
+            home.join(".claude/plugins/marketplaces/mkt/.claude-plugin/marketplace.json"),
+            r#"{"name":"mkt","plugins":[{"name":"ts-lsp","description":"TypeScript language server","strict":false,"lspServers":{"typescript":{"command":"typescript-language-server"}}}]}"#,
+        )
+        .unwrap();
         write(
             home.join(".claude/plugins/installed_plugins.json"),
             format!(
-                "{{\"version\":2,\"plugins\":{{\"good@mkt\":[{{\"installPath\":\"{}\"}}]}}}}",
-                home.join(good).display()
+                "{{\"version\":2,\"plugins\":{{\"good@mkt\":[{{\"installPath\":\"{}\"}}],\"ts-lsp@mkt\":[{{\"installPath\":\"{}\",\"version\":\"1.0.0\"}}]}}}}",
+                home.join(good).display(),
+                home.join(lsp).display()
             ),
         )
         .unwrap();
         write(
             home.join(".claude/settings.json"),
-            r#"{"enabledPlugins":{"good@mkt":false},"permissions":{"deny":["Skill(mine)"]}}"#,
+            r#"{"enabledPlugins":{"good@mkt":false,"ts-lsp@mkt":true},"permissions":{"deny":["Skill(mine)"]}}"#,
         )
         .unwrap();
         // Codex: built-in skill, a user skill disabled by name, bundled and
@@ -1194,6 +1221,12 @@ mod tests {
         assert!(mine.how.unwrap().contains("Skill(mine)"));
 
         assert_eq!(skill_control("synced-one").installed_by, "sync");
+        // claude.ai pushes Anthropic's skills to every account: built in, not yours.
+        let vendor = skill_control("vendor-one");
+        assert_eq!(
+            (vendor.installed_by.as_str(), vendor.installer.as_deref()),
+            ("harness", Some("claude.ai"))
+        );
 
         let good = plugin("good");
         assert!(good.is_installed);
@@ -1207,8 +1240,27 @@ mod tests {
 
         let stale = plugin("stale");
         assert!(!stale.is_installed);
-        assert_eq!(stale.control.unwrap().state, "inactive");
+        let stale_control = stale.control.unwrap();
+        assert_eq!(stale_control.state, "inactive");
+        assert!(stale_control.how.unwrap().starts_with("2 cached versions"));
         assert_eq!(skill_control("from-stale").state, "inactive");
+        let count = |name: &str| snapshot.plugins.iter().filter(|p| p.name == name).count();
+        assert_eq!(count("stale"), 1, "old cached versions fold into one");
+        assert_eq!(
+            snapshot
+                .skills
+                .iter()
+                .filter(|s| s.name == "from-stale")
+                .count(),
+            1
+        );
+
+        let lsp = plugin("ts-lsp");
+        assert!(lsp.is_installed);
+        assert_eq!(lsp.summary.as_deref(), Some("TypeScript language server"));
+        assert_eq!(lsp.capabilities, vec!["LSP servers".to_owned()]);
+        assert_eq!(lsp.control.unwrap().state, "active");
+        assert_eq!(count("ts-lsp"), 1);
 
         let builtin = skill_control("builtin");
         assert_eq!(builtin.installed_by, "harness");

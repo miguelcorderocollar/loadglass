@@ -843,8 +843,154 @@ fn scan_plugin_source(walk: &mut WalkContext, spec: &SourceSpec) {
             manifests_by_root.insert(key, path);
         }
     }
+    let covered: HashSet<PathBuf> = manifests_by_root
+        .values()
+        .filter_map(|path| plugin_root_for_manifest(spec, path))
+        .map(|root| fs::canonicalize(&root).unwrap_or(root))
+        .collect();
     for path in manifests_by_root.into_values() {
         parse_plugin_manifest(walk, spec, &path);
+    }
+    if spec.client == "claude" && spec.origin == "plugin" {
+        add_manifestless_claude_plugins(walk, spec, &covered);
+    }
+}
+
+/// Claude Code plugins installed from a marketplace entry with
+/// `"strict": false` need no `plugin.json`: the marketplace entry is the
+/// manifest (https://code.claude.com/docs/en/plugin-marketplaces). Language
+/// server plugins such as `typescript-lsp` ship this way. List every
+/// `installed_plugins.json` entry whose install directory has no manifest,
+/// using the marketplace entry for its description, version, and parts.
+fn add_manifestless_claude_plugins(
+    walk: &mut WalkContext,
+    spec: &SourceSpec,
+    covered: &HashSet<PathBuf>,
+) {
+    let registry_path = spec.path.join("installed_plugins.json");
+    let Some(registry) = read_small_json(&registry_path, walk.options.limits.max_file_bytes) else {
+        return;
+    };
+    let Some(entries) = registry.get("plugins").and_then(Value::as_object) else {
+        return;
+    };
+    let cache_root = fs::canonicalize(spec.path.join("cache")).unwrap_or(spec.path.join("cache"));
+    for (key, installs) in entries {
+        let Some((name, market)) = key.rsplit_once('@') else {
+            continue;
+        };
+        for install in installs.as_array().into_iter().flatten() {
+            let Some(install_path) = install.get("installPath").and_then(Value::as_str) else {
+                continue;
+            };
+            let root =
+                fs::canonicalize(install_path).unwrap_or_else(|_| PathBuf::from(install_path));
+            // Only directories inside this Claude config's own plugin cache.
+            if covered.contains(&root) || !root.starts_with(&cache_root) || !root.is_dir() {
+                continue;
+            }
+            let entry = claude_marketplace_entry(
+                &spec.path,
+                market,
+                name,
+                walk.options.limits.max_file_bytes,
+            );
+            let field = |key: &str| {
+                entry
+                    .as_ref()
+                    .and_then(|entry| entry.get(key))
+                    .and_then(Value::as_str)
+                    .map(sanitize_text)
+            };
+            let mut capabilities = plugin_capabilities(&root);
+            if let Some(entry) = &entry {
+                add_declared_capabilities(entry, &mut capabilities);
+            }
+            walk.plugins.push(PluginRecord {
+                id: stable_id(
+                    "plugin",
+                    &format!("{}|{}|{}", spec.client, spec.scope, root.display()),
+                ),
+                name: sanitize_text(name),
+                summary: field("description"),
+                version: install
+                    .get("version")
+                    .and_then(Value::as_str)
+                    .map(sanitize_text)
+                    .or_else(|| field("version")),
+                client: spec.client.clone(),
+                scope: spec.scope.clone(),
+                status: "available".into(),
+                path: root.display().to_string(),
+                origin: spec.origin.clone(),
+                source_precedence: spec.precedence,
+                fingerprint: stable_id("plugin-fingerprint", &root.display().to_string()),
+                compatible_clients: compatible_clients_for(&spec.client, &spec.scope, true),
+                manifest_path: None,
+                workspace_name: spec.workspace_name.clone(),
+                marketplace_name: Some(sanitize_text(market)),
+                source: None,
+                source_kind: None,
+                capabilities,
+                enabled: None,
+                is_installed: true,
+                control: None,
+            });
+            scan_plugin_root_children(walk, spec, &root, None);
+        }
+    }
+}
+
+/// The `plugins[]` entry named `name` in a cloned Claude marketplace.
+fn claude_marketplace_entry(
+    plugins_dir: &Path,
+    market: &str,
+    name: &str,
+    max_bytes: u64,
+) -> Option<Value> {
+    if market.is_empty() || market.contains(['/', '\\']) || market.starts_with('.') {
+        return None;
+    }
+    let catalog = read_small_json(
+        &plugins_dir
+            .join("marketplaces")
+            .join(market)
+            .join(".claude-plugin/marketplace.json"),
+        max_bytes,
+    )?;
+    catalog
+        .get("plugins")?
+        .as_array()?
+        .iter()
+        .find(|entry| entry.get("name").and_then(Value::as_str) == Some(name))
+        .cloned()
+}
+
+fn read_small_json(path: &Path, max_bytes: u64) -> Option<Value> {
+    let metadata = fs::metadata(path).ok()?;
+    if !metadata.is_file() || metadata.len() > max_bytes {
+        return None;
+    }
+    serde_json::from_str(&strip_jsonc(&fs::read_to_string(path).ok()?)).ok()
+}
+
+/// Parts a manifest or marketplace entry declares inline rather than as
+/// folders: `mcpServers`, `lspServers`, `commands`, `agents`, `hooks`.
+fn add_declared_capabilities(manifest: &Value, capabilities: &mut Vec<String>) {
+    for (key, capability) in [
+        ("skills", "Skills"),
+        ("mcpServers", "MCP servers"),
+        ("lspServers", "LSP servers"),
+        ("agents", "Agents"),
+        ("commands", "Commands"),
+        ("hooks", "Hooks"),
+    ] {
+        let declared = manifest
+            .get(key)
+            .is_some_and(|value| !value.is_null() && value != &Value::Bool(false));
+        if declared && !capabilities.iter().any(|existing| existing == capability) {
+            capabilities.push(capability.into());
+        }
     }
 }
 
@@ -1114,7 +1260,11 @@ fn parse_plugin_manifest(walk: &mut WalkContext, spec: &SourceSpec, path: &Path)
         marketplace_name,
         source_kind: source.as_deref().map(classify_plugin_source),
         source,
-        capabilities: plugin_capabilities(&plugin_root),
+        capabilities: {
+            let mut capabilities = plugin_capabilities(&plugin_root);
+            add_declared_capabilities(&value, &mut capabilities);
+            capabilities
+        },
         // Enabled state is filled from client configuration evidence by the
         // control pass; a manifest on disk does not prove it is enabled.
         enabled: None,
@@ -1146,8 +1296,40 @@ fn scan_plugin_children(walk: &mut WalkContext, spec: &SourceSpec, manifest_path
                 hint: Some("Gemini CLI extension MCP servers".into()),
             },
         );
+        scan_plugin_root_children(walk, spec, &plugin_root, None);
+        return;
     }
+    let manifest = read_small_json(manifest_path, walk.options.limits.max_file_bytes);
+    let declared = manifest
+        .as_ref()
+        .and_then(|manifest| manifest.get("mcpServers"));
+    let mcp_file = match declared {
+        // Inline servers live in the manifest itself.
+        Some(Value::Object(_)) => Some(manifest_path.to_path_buf()),
+        // A path relative to the plugin root, e.g. Cursor's "./mcp.json".
+        Some(Value::String(relative)) => contained_file(&plugin_root, relative),
+        _ => None,
+    };
+    scan_plugin_root_children(walk, spec, &plugin_root, mcp_file);
+}
 
+/// `relative` resolved under `root`, if it names a file that stays inside it.
+fn contained_file(root: &Path, relative: &str) -> Option<PathBuf> {
+    let root = fs::canonicalize(root).ok()?;
+    let path = fs::canonicalize(root.join(relative)).ok()?;
+    (path.starts_with(&root) && path.is_file()).then_some(path)
+}
+
+/// Skills and MCP servers inside one plugin directory. MCP servers come from
+/// the file the manifest names, else the conventional `.mcp.json` (Claude
+/// Code, Codex) or `mcp.json` (Cursor) at the plugin root.
+fn scan_plugin_root_children(
+    walk: &mut WalkContext,
+    spec: &SourceSpec,
+    plugin_root: &Path,
+    declared_mcp: Option<PathBuf>,
+) {
+    let plugin_root = plugin_root.to_path_buf();
     let skill_spec = SourceSpec {
         client: spec.client.clone(),
         scope: spec.scope.clone(),
@@ -1160,10 +1342,14 @@ fn scan_plugin_children(walk: &mut WalkContext, spec: &SourceSpec, manifest_path
     };
     scan_skill_source(walk, &skill_spec);
 
-    let mcp_path = plugin_root.join(".mcp.json");
-    if !mcp_path.is_file() {
+    let Some(mcp_path) = declared_mcp.or_else(|| {
+        [".mcp.json", "mcp.json"]
+            .iter()
+            .map(|name| plugin_root.join(name))
+            .find(|path| path.is_file())
+    }) else {
         return;
-    }
+    };
     let mcp_spec = SourceSpec {
         client: spec.client.clone(),
         scope: spec.scope.clone(),
@@ -1393,11 +1579,20 @@ fn plugin_capabilities(root: &Path) -> Vec<String> {
         ("hooks", "Hooks"),
         ("apps", "Apps"),
         ("app-templates", "App templates"),
+        (".mcp.json", "MCP servers"),
+        ("mcp.json", "MCP servers"),
+        (".lsp.json", "LSP servers"),
+        ("hooks.json", "Hooks"),
     ]
     .iter()
-    .filter(|(directory, _)| root.join(directory).exists())
-    .map(|(_, capability)| (*capability).into())
-    .collect()
+    .filter(|(entry, _)| root.join(entry).exists())
+    .map(|(_, capability)| (*capability).to_owned())
+    .fold(Vec::new(), |mut found, capability| {
+        if !found.contains(&capability) {
+            found.push(capability);
+        }
+        found
+    })
 }
 
 fn walk_files(

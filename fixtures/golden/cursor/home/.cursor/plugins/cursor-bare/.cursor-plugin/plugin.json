@@ -1,0 +1,5 @@
+{
+  "name": "cursor-bare",
+  "description": "Plugin whose mcp.json is a bare map of servers",
+  "mcpServers": "./mcp.json"
+}

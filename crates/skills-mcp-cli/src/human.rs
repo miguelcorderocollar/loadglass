@@ -627,15 +627,45 @@ fn ls_plugins(
                     24 + style_overhead(style, "2")
                 ),
                 style.dim(&format!(
-                    "{}, {} · {state}",
-                    plural(skills, "skill"),
-                    plural(mcps, "MCP server")
+                    "{} · {state}",
+                    plugin_contents(skills, mcps, &plugin.capabilities)
                 )),
             );
         }
         out!();
     }
     Ok(())
+}
+
+/// What a plugin brings, for one line: scanned skills and MCP servers by
+/// count, then the other parts its folders or manifest declare
+/// ("LSP servers", "commands", ...), which the scanner does not itemize.
+pub(crate) fn plugin_contents(skills: usize, mcps: usize, capabilities: &[String]) -> String {
+    let mut parts = Vec::new();
+    if skills > 0 {
+        parts.push(plural(skills, "skill"));
+    }
+    if mcps > 0 {
+        parts.push(plural(mcps, "MCP server"));
+    }
+    for capability in capabilities {
+        if matches!(capability.as_str(), "Skills" | "MCP servers") {
+            continue;
+        }
+        let label = if capability.starts_with("LSP") {
+            capability.clone()
+        } else {
+            capability.to_lowercase()
+        };
+        if !parts.contains(&label) {
+            parts.push(label);
+        }
+    }
+    if parts.is_empty() {
+        "no skills or MCP servers found".into()
+    } else {
+        parts.join(", ")
+    }
 }
 
 fn plugin_group(plugin: &PluginRecord) -> &'static str {
@@ -847,6 +877,37 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
         }
         if let Some(market) = &plugin.marketplace_name {
             field(&style, "Marketplace", market);
+        }
+        let owned = |control: Option<&ControlRecord>| {
+            control.and_then(|c| c.plugin_id.as_deref()) == Some(plugin.id.as_str())
+        };
+        let mut skills: Vec<&str> = snapshot
+            .skills
+            .iter()
+            .filter(|skill| owned(skill.control.as_ref()))
+            .map(|skill| skill.name.as_str())
+            .collect();
+        let mut mcps: Vec<&str> = snapshot
+            .mcps
+            .iter()
+            .filter(|mcp| owned(mcp.control.as_ref()))
+            .map(|mcp| mcp.name.as_str())
+            .collect();
+        skills.sort_unstable();
+        skills.dedup();
+        mcps.sort_unstable();
+        mcps.dedup();
+        field(
+            &style,
+            "Contains",
+            &plugin_contents(skills.len(), mcps.len(), &plugin.capabilities),
+        );
+        let room = width().saturating_sub(17).max(20);
+        if !skills.is_empty() {
+            field(&style, "  Skills", &truncate(&skills.join(", "), room));
+        }
+        if !mcps.is_empty() {
+            field(&style, "  MCP", &truncate(&mcps.join(", "), room));
         }
         field(&style, "Path", &plugin.path);
         out!();

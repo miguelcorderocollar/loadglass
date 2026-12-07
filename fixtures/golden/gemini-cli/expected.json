@@ -291,6 +291,9 @@
     ],
     "plugins": [
       {
+        "capabilities": [
+          "MCP servers"
+        ],
         "client": "gemini-cli",
         "compatibleClients": [
           "gemini-cli"

@@ -27,6 +27,10 @@ struct ClientState {
     claude_registry: Option<BTreeMap<String, Vec<PathBuf>>>,
     claude_enabled: BTreeMap<String, bool>,
     claude_denied_skills: BTreeSet<String>,
+    /// Account-synced skill folder → the `source` claude.ai recorded for it
+    /// in `skills/synced/<bucket>/manifest.json` (`anthropic`,
+    /// `anthropic-example`, or the user's own upload).
+    claude_synced_sources: BTreeMap<PathBuf, String>,
     codex_home: PathBuf,
     codex_config: PathBuf,
     codex_plugins: BTreeMap<String, bool>,
@@ -61,6 +65,74 @@ pub(crate) fn apply(walk: &mut WalkContext) {
     for mcp in &mut walk.mcps {
         mcp.control = Some(mcp_control(&state, &plugins, mcp));
     }
+    fold_stale_versions(walk);
+}
+
+/// Clients keep every version they ever downloaded in their plugin cache
+/// (`cache/<market>/<plugin>/<version>`). Versions nothing loads add only
+/// noise, so keep one inactive record per plugin, say how many versions are
+/// on disk, and drop the skills and MCP servers of the folded copies.
+fn fold_stale_versions(walk: &mut WalkContext) {
+    let mut newest: BTreeMap<(String, String, String, String), (std::time::SystemTime, String)> =
+        BTreeMap::new();
+    let mut counts: BTreeMap<(String, String, String, String), usize> = BTreeMap::new();
+    let key = |plugin: &PluginRecord| {
+        (
+            plugin.client.clone(),
+            plugin.scope.clone(),
+            plugin.marketplace_name.clone().unwrap_or_default(),
+            plugin.name.clone(),
+        )
+    };
+    for plugin in walk
+        .plugins
+        .iter()
+        .filter(|p| plugin_is_stale(p) && p.marketplace_name.is_some())
+    {
+        let modified = fs::metadata(&plugin.path)
+            .and_then(|metadata| metadata.modified())
+            .unwrap_or(std::time::UNIX_EPOCH);
+        let k = key(plugin);
+        *counts.entry(k.clone()).or_default() += 1;
+        let candidate = (modified, plugin.id.clone());
+        let entry = newest.entry(k).or_insert_with(|| candidate.clone());
+        if candidate > *entry {
+            *entry = candidate;
+        }
+    }
+    let mut folded = BTreeSet::new();
+    for plugin in &mut walk.plugins {
+        if !plugin_is_stale(plugin) || plugin.marketplace_name.is_none() {
+            continue;
+        }
+        let k = key(plugin);
+        let count = counts.get(&k).copied().unwrap_or(1);
+        if count < 2 {
+            continue;
+        }
+        if newest.get(&k).is_some_and(|(_, id)| *id == plugin.id) {
+            if let Some(control) = plugin.control.as_mut() {
+                let how = control.how.take().unwrap_or_default();
+                control.how = Some(format!(
+                    "{count} cached versions are on disk; this is the newest. {how}"
+                ));
+            }
+        } else {
+            folded.insert(plugin.id.clone());
+        }
+    }
+    if folded.is_empty() {
+        return;
+    }
+    let owned_by_folded = |control: &Option<ControlRecord>| {
+        control
+            .as_ref()
+            .and_then(|c| c.plugin_id.as_ref())
+            .is_some_and(|id| folded.contains(id))
+    };
+    walk.plugins.retain(|plugin| !folded.contains(&plugin.id));
+    walk.skills.retain(|skill| !owned_by_folded(&skill.control));
+    walk.mcps.retain(|mcp| !owned_by_folded(&mcp.control));
 }
 
 fn plugin_is_stale(plugin: &PluginRecord) -> bool {
@@ -120,6 +192,29 @@ fn load_state(walk: &WalkContext) -> ClientState {
             {
                 state.claude_denied_skills.insert(name.trim().to_owned());
             }
+        }
+    }
+
+    let synced_root = state.claude_dir.join("skills/synced");
+    for bucket in fs::read_dir(&synced_root).into_iter().flatten().flatten() {
+        let Some(manifest) = read_json(&bucket.path().join("manifest.json")) else {
+            continue;
+        };
+        let skills = manifest.get("skills").and_then(Value::as_array);
+        for entry in skills.into_iter().flatten() {
+            let (Some(name), Some(source)) = (
+                entry.get("name").and_then(Value::as_str),
+                entry.get("source").and_then(Value::as_str),
+            ) else {
+                continue;
+            };
+            // Only a plain folder name can name a skill directory.
+            if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
+                continue;
+            }
+            state
+                .claude_synced_sources
+                .insert(canonical(&bucket.path().join(name)), source.to_owned());
         }
     }
 
@@ -444,7 +539,16 @@ fn skill_control(
         control.installed_by = "skills-cli".into();
         control.installer = Some("skills".into());
     } else if path.starts_with(state.claude_dir.join("skills/synced")) {
-        control.installed_by = "sync".into();
+        let source = path
+            .parent()
+            .and_then(|dir| state.claude_synced_sources.get(&canonical(dir)));
+        // claude.ai pushes Anthropic's own skills to every account; only a
+        // skill the user uploaded is theirs.
+        control.installed_by = if source.is_some_and(|source| source.starts_with("anthropic")) {
+            "harness".into()
+        } else {
+            "sync".into()
+        };
         control.installer = Some("claude.ai".into());
         control.can_remove = "via-owner".into();
     }

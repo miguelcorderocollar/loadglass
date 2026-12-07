@@ -176,11 +176,20 @@ fn json_containers(client: &str) -> &'static [&'static str] {
 /// a bare top-level map whose keys are server names:
 /// https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers#adding-per-repository-mcp-servers
 fn allows_bare_map(client: &str, path: &Path) -> bool {
-    client == "copilot"
-        && matches!(
-            path.file_name().and_then(|name| name.to_str()),
-            Some(".mcp.json" | "mcp.json")
-        )
+    let file = path.file_name().and_then(|name| name.to_str());
+    match client {
+        "copilot" => matches!(file, Some(".mcp.json" | "mcp.json")),
+        // Cursor plugins ship `mcp.json` both wrapped and as a bare map of
+        // servers (the official notion-workspace plugin uses the bare form).
+        // The user's own ~/.cursor/mcp.json keeps the `mcpServers` wrapper.
+        "cursor" => {
+            file == Some("mcp.json")
+                && path
+                    .components()
+                    .any(|component| component.as_os_str() == "plugins")
+        }
+        _ => false,
+    }
 }
 
 /// A file whose only job is MCP configuration, as opposed to a general

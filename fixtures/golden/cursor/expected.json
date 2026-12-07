@@ -12,6 +12,15 @@
     {
       "id": "mcp-#2",
       "kind": "mcp",
+      "name": "cursor-plugin-http",
+      "path": "~/.cursor/plugins/cursor-bare/mcp.json",
+      "reason": "effective · via plugin cursor-bare",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "id": "mcp-#3",
+      "kind": "mcp",
       "name": "cursor-stdio",
       "path": "~/.cursor/mcp.json",
       "reason": "effective",
@@ -19,7 +28,7 @@
       "status": "effective"
     },
     {
-      "id": "mcp-#3",
+      "id": "mcp-#4",
       "kind": "mcp",
       "name": "cursor-workspace",
       "path": "workspace/.cursor/mcp.json",
@@ -31,7 +40,7 @@
   "lsForSkills": [
     {
       "alwaysOnTokens": 13,
-      "id": "skill-#4",
+      "id": "skill-#5",
       "kind": "skill",
       "name": "cursor-global",
       "path": "~/.cursor/skills/cursor-global/SKILL.md",
@@ -41,7 +50,7 @@
     },
     {
       "alwaysOnTokens": 15,
-      "id": "skill-#5",
+      "id": "skill-#6",
       "kind": "skill",
       "name": "cursor-workspace",
       "path": "workspace/.cursor/skills/cursor-workspace/SKILL.md",
@@ -57,6 +66,42 @@
       {
         "client": "cursor",
         "control": {
+          "canDisable": "via-plugin",
+          "canRemove": "via-plugin",
+          "how": "Comes with the cursor-bare plugin; disable or uninstall that plugin",
+          "installedBy": "plugin",
+          "installer": "cursor-bare",
+          "pluginId": "plugin-#7",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/plugin-mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#2",
+        "identity": {
+          "compatibleClients": [
+            "cursor"
+          ],
+          "discoveredBy": [
+            "cursor"
+          ],
+          "nativeClient": "cursor",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "cursor-plugin-http",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/.cursor/plugins/cursor-bare/mcp.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "cursor",
+        "control": {
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.cursor/mcp.json",
@@ -66,7 +111,7 @@
         },
         "endpoint": "https://example.test/mcp",
         "environmentKeys": [],
-        "fingerprint": "mcp-fingerprint-#6",
+        "fingerprint": "mcp-fingerprint-#9",
         "hasSecretRisk": true,
         "headerKeys": [
           "Authorization"
@@ -105,10 +150,10 @@
         "environmentKeys": [
           "API_TOKEN"
         ],
-        "fingerprint": "mcp-fingerprint-#7",
+        "fingerprint": "mcp-fingerprint-#10",
         "hasSecretRisk": true,
         "headerKeys": [],
-        "id": "mcp-#2",
+        "id": "mcp-#3",
         "identity": {
           "compatibleClients": [
             "cursor"
@@ -140,10 +185,10 @@
         },
         "endpoint": "workspace-server",
         "environmentKeys": [],
-        "fingerprint": "mcp-fingerprint-#8",
+        "fingerprint": "mcp-fingerprint-#11",
         "hasSecretRisk": false,
         "headerKeys": [],
-        "id": "mcp-#3",
+        "id": "mcp-#4",
         "identity": {
           "compatibleClients": [
             "cursor"
@@ -167,6 +212,9 @@
     ],
     "plugins": [
       {
+        "capabilities": [
+          "MCP servers"
+        ],
         "client": "cursor",
         "compatibleClients": [
           "cursor"
@@ -177,8 +225,31 @@
           "installedBy": "user",
           "state": "installed"
         },
-        "fingerprint": "plugin-fingerprint-#9",
-        "id": "plugin-#10",
+        "fingerprint": "plugin-fingerprint-#12",
+        "id": "plugin-#7",
+        "isInstalled": true,
+        "manifestPath": "<FIXTURE>/home/.cursor/plugins/cursor-bare/.cursor-plugin/plugin.json",
+        "name": "cursor-bare",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/.cursor/plugins/cursor-bare",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Plugin whose mcp.json is a bare map of servers"
+      },
+      {
+        "client": "cursor",
+        "compatibleClients": [
+          "cursor"
+        ],
+        "control": {
+          "canDisable": "unknown",
+          "canRemove": "yes",
+          "installedBy": "user",
+          "state": "installed"
+        },
+        "fingerprint": "plugin-fingerprint-#13",
+        "id": "plugin-#14",
         "isInstalled": true,
         "manifestPath": "<FIXTURE>/home/.cursor/plugins/cursor-demo/.cursor-plugin/plugin.json",
         "name": "cursor-demo",
@@ -233,14 +304,14 @@
           "installedBy": "user",
           "state": "active"
         },
-        "fingerprint": "skill-fingerprint-#11",
+        "fingerprint": "skill-fingerprint-#15",
         "group": {
           "copyCount": 1,
           "drift": "none",
-          "id": "skill-group-#12",
+          "id": "skill-group-#16",
           "mountCount": 1
         },
-        "id": "skill-#4",
+        "id": "skill-#5",
         "identity": {
           "compatibleClients": [
             "cursor"
@@ -280,14 +351,14 @@
           "installedBy": "user",
           "state": "active"
         },
-        "fingerprint": "skill-fingerprint-#13",
+        "fingerprint": "skill-fingerprint-#17",
         "group": {
           "copyCount": 1,
           "drift": "none",
-          "id": "skill-group-#14",
+          "id": "skill-group-#18",
           "mountCount": 1
         },
-        "id": "skill-#5",
+        "id": "skill-#6",
         "identity": {
           "compatibleClients": [
             "cursor",
@@ -317,7 +388,7 @@
         "canonicalPath": "<FIXTURE>/home/.cursor/mcp.json",
         "client": "cursor",
         "hint": "Cursor global MCP config",
-        "id": "source-#15",
+        "id": "source-#19",
         "kind": "mcp",
         "origin": "native",
         "path": "<FIXTURE>/home/.cursor/mcp.json",
@@ -329,7 +400,7 @@
         "canonicalPath": "<FIXTURE>/home/.cursor/plugins",
         "client": "cursor",
         "hint": "installed plugin manifests",
-        "id": "source-#16",
+        "id": "source-#20",
         "kind": "plugin",
         "origin": "plugin",
         "path": "<FIXTURE>/home/.cursor/plugins",
@@ -341,7 +412,7 @@
         "canonicalPath": "<FIXTURE>/home/.cursor/skills",
         "client": "cursor",
         "hint": "Cursor user skills",
-        "id": "source-#17",
+        "id": "source-#21",
         "kind": "skill",
         "origin": "native",
         "path": "<FIXTURE>/home/.cursor/skills",
@@ -353,7 +424,7 @@
         "canonicalPath": "<FIXTURE>/workspace/.cursor/mcp.json",
         "client": "cursor",
         "hint": "cursor workspace configuration",
-        "id": "source-#18",
+        "id": "source-#22",
         "kind": "mcp",
         "origin": "native",
         "path": "<FIXTURE>/workspace/.cursor/mcp.json",
@@ -366,7 +437,7 @@
         "canonicalPath": "<FIXTURE>/workspace/.cursor/skills",
         "client": "cursor",
         "hint": "cursor workspace skills",
-        "id": "source-#19",
+        "id": "source-#23",
         "kind": "skill",
         "origin": "native",
         "path": "<FIXTURE>/workspace/.cursor/skills",

@@ -418,7 +418,8 @@
     "plugins": [
       {
         "capabilities": [
-          "Skills"
+          "Skills",
+          "MCP servers"
         ],
         "client": "claude",
         "compatibleClients": [
