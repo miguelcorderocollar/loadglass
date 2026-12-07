@@ -57,13 +57,17 @@ The inspector shows the state pill, the full description, an **Ownership**
 block (installed by, can disable, can remove), the exact disable instruction in
 a copyable card, the config file that controls it, connection details for MCP
 servers (with a warning when a literal secret is present — the value is never
-shown), clients, and every location with symlink targets. Records with a source
+shown), clients, and every location with symlink targets. Plugins are the
+owner and the on/off switch for what they bring: a plugin's **Contents** lists
+its skills and MCP servers as links (plus LSP servers, commands, agents, and
+hooks it declares), and each of those links back with **Part of**. Items are
+related only by real containment, never by matching names. Records with a source
 path expose copy/open actions; these pass the path as a direct argument and
 never evaluate it as shell code. Keys: `↑↓`/`j k` move, `←→`/`f`/`Tab` switch
 type, `o`/`i` switch owner, `c`/`s` cycle client/scope facets, `x` clear,
 `/` search, `y` copy, `e` open, `t` open the record in the terminal UI
 (`skills-mcp-visualizer-tui --kind … --owner … --select <id>`, found next to
-`cliPath` or on `PATH`), `r` rescan, `Esc` close. The footer always shows
+`cliPath` or on `PATH`), `p` jump to the selected item's plugin, `r` rescan, `Esc` close. The footer always shows
 the scan step with a spinner while scanning (for example
 `Reading sources 3/19 · ~/.codex/skills`) and the scan time and counts after.
 Cross-surface

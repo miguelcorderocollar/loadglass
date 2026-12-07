@@ -146,6 +146,47 @@ QtObject {
     root.recordsRevision++
   }
 
+  // What a plugin brings: scanned skills and MCP servers by count, then the
+  // parts its folders or manifest declare that are not itemized (LSP
+  // servers, commands, agents, hooks). Mirrors the CLI's plugin_contents.
+  function pluginParts(record) {
+    if (!record || record.kind !== "plugin") return []
+    var parts = []
+    if (record.childSkills > 0) parts.push(record.childSkills + (record.childSkills === 1 ? " skill" : " skills"))
+    if (record.childMcps > 0) parts.push(record.childMcps + (record.childMcps === 1 ? " MCP server" : " MCP servers"))
+    var capabilities = record.capabilities || []
+    for (var i = 0; i < capabilities.length; i++) {
+      var capability = String(capabilities[i])
+      if (capability === "Skills" || capability === "MCP servers") continue
+      var label = capability.indexOf("LSP") === 0 ? capability : capability.toLowerCase()
+      if (parts.indexOf(label) < 0) parts.push(label)
+    }
+    return parts
+  }
+
+  // Skills and MCP servers a plugin record contains, skills first.
+  function pluginChildren(record) {
+    if (!record || record.kind !== "plugin" || record.id === "") return []
+    var children = []
+    for (var i = 0; i < root.records.length; i++) {
+      var candidate = root.records[i]
+      if ((candidate.kind === "skill" || candidate.kind === "mcp") && candidate.pluginId === record.id)
+        children.push(candidate)
+    }
+    children.sort(function(a, b) {
+      return a.kind === b.kind ? a.name.localeCompare(b.name) : (a.kind === "skill" ? -1 : 1)
+    })
+    return children
+  }
+
+  // The plugin record a skill or MCP server came with, or null.
+  function pluginOf(record) {
+    if (!record || record.pluginId === "" || record.kind === "plugin") return null
+    for (var i = 0; i < root.records.length; i++)
+      if (root.records[i].kind === "plugin" && root.records[i].id === record.pluginId) return root.records[i]
+    return null
+  }
+
   function recordMatchesQuery(record, query) {
     return [record.name, record.summary, record.client, (record.clients || []).join(" "),
       record.installer, record.path, record.locationsText, record.endpoint]
@@ -379,6 +420,7 @@ QtObject {
       how: control ? String(control.how || "") : "",
       configPath: control ? String(control.configPath || "") : "",
       pluginId: control ? String(control.pluginId || "") : "",
+      capabilities: Array.isArray(record.capabilities) ? record.capabilities.map(String) : [],
       workspace: String(workspace || ""),
       transport: String(transport || ""),
       path: String(path || ""),

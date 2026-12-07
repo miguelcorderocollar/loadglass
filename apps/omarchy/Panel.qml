@@ -177,6 +177,38 @@ Panel {
   function kindLabel(kind) { return inventoryModel.kindLabel(kind) }
   function shortPath(path) { return inventoryModel.shortPath(path) }
   function copyRoot(path) { return inventoryModel.copyRoot(path) }
+  function pluginParts(record) { return inventoryModel.pluginParts(record) }
+  function pluginChildren(record) { return inventoryModel.pluginChildren(record) }
+  function pluginOf(record) { return inventoryModel.pluginOf(record) }
+
+  // Jump to another record (a plugin's skill, or a skill's plugin): switch to
+  // its kind and owner tab, clear the search, and select it. Filters that
+  // would hide it are cleared too, so the jump always lands.
+  function reveal(target) {
+    if (!target) return
+    var find = function() {
+      var list = inventoryModel.visibleRecords
+      for (var i = 0; i < list.length; i++)
+        if (list[i].kind === target.kind && list[i].id === target.id) return i
+      return -1
+    }
+    root.kindFilter = target.kind
+    root.evidenceModeOverride = target.owner === "inactive" ? "inactive" : "all"
+    root.searchText = ""
+    compactSurface.setSearch("")
+    windowContent.setSearch("")
+    inventoryModel.rebuildVisibleRecords()
+    var index = find()
+    if (index < 0) {
+      root.clientFilter = ""
+      root.scopeFilter = ""
+      root.originFilter = ""
+      inventoryModel.rebuildVisibleRecords()
+      index = find()
+    }
+    root.selectedIndex = Math.max(0, index)
+    root.touchBrowseState()
+  }
   function setKind(kind) {
     root.kindFilter = kind
     inventoryModel.rebuildVisibleRecords()

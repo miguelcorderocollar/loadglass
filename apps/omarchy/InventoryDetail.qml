@@ -83,6 +83,40 @@ Item {
     }
   }
 
+  // A record name that jumps to that record when clicked.
+  component LinkChip: Rectangle {
+    id: chip
+    property var target: null
+    property string prefix: ""
+    implicitWidth: chipText.implicitWidth + Style.space(16)
+    implicitHeight: chipText.implicitHeight + Style.space(8)
+    radius: Style.space(4)
+    color: chipMouse.containsMouse ? Qt.alpha(Color.accent, 0.18) : Qt.alpha(detail.foreground, 0.06)
+    border.width: 1
+    border.color: chipMouse.containsMouse ? Color.accent : Qt.alpha(detail.foreground, 0.14)
+    Accessible.role: Accessible.Link
+    Accessible.name: chip.target ? "Show " + chip.target.name : ""
+
+    Text {
+      id: chipText
+      anchors.centerIn: parent
+      textFormat: Text.PlainText
+      text: chip.target ? chip.prefix + chip.target.name : ""
+      color: chipMouse.containsMouse ? Color.accent : detail.foreground
+      opacity: chip.target && chip.target.state === "inactive" ? 0.55 : 1
+      font.family: detail.fontFamily
+      font.pixelSize: Style.font.caption
+    }
+
+    MouseArea {
+      id: chipMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: detail.modelRoot.reveal(chip.target)
+    }
+  }
+
   // Placeholder when nothing is selected.
   Text {
     anchors.centerIn: parent
@@ -306,6 +340,33 @@ Item {
           wrap: false
         }
 
+        // A plugin's skill or MCP server links back to the plugin that
+        // turns it on and off.
+        Item {
+          id: partOf
+          readonly property var plugin: detail.modelRoot.pluginOf(detail.record)
+          width: parent.width
+          visible: !!plugin
+          height: visible ? partOfChip.implicitHeight : 0
+
+          Text {
+            width: Style.space(96)
+            anchors.verticalCenter: partOfChip.verticalCenter
+            textFormat: Text.PlainText
+            text: "Part of"
+            color: detail.foreground
+            opacity: 0.5
+            font.family: detail.fontFamily
+            font.pixelSize: Style.font.caption
+          }
+          LinkChip {
+            id: partOfChip
+            x: Style.space(106)
+            target: partOf.plugin
+            prefix: "\u{F0431} "
+          }
+        }
+
         // Skills the skills CLI installed can be updated or removed through
         // it. The terminal shows the exact command and asks before running.
         Item {
@@ -435,19 +496,47 @@ Item {
           valueColor: detail.record && detail.record.drift !== "none" ? detail.warnColor : detail.foreground
         }
         Field {
-          label: "Contains"
-          value: {
-            const r = detail.record
-            if (!r || r.kind !== "plugin") return ""
-            const parts = []
-            if (r.childSkills > 0) parts.push(r.childSkills + (r.childSkills === 1 ? " skill" : " skills"))
-            if (r.childMcps > 0) parts.push(r.childMcps + (r.childMcps === 1 ? " MCP server" : " MCP servers"))
-            return parts.length ? parts.join(", ") : "No skills or MCP servers"
-          }
-        }
-        Field {
           label: "Marketplace"
           value: detail.record ? detail.record.marketplaceName : ""
+        }
+      }
+
+      // What a plugin brings. Turning the plugin off turns all of it off.
+      Column {
+        id: contents
+        readonly property var childRecords: detail.modelRoot.pluginChildren(detail.record)
+        readonly property var parts: detail.modelRoot.pluginParts(detail.record)
+        width: parent.width
+        spacing: Style.space(6)
+        visible: !!detail.record && detail.record.kind === "plugin"
+
+        SectionLabel { text: "CONTENTS" }
+        Text {
+          width: parent.width
+          textFormat: Text.PlainText
+          text: contents.parts.length > 0
+            ? contents.parts.join(" · ") + (contents.childRecords.length > 0
+              ? ". Disabling the plugin turns all of these off." : "")
+            : "No skills, MCP servers, or other parts were found in this plugin."
+          color: detail.foreground
+          opacity: 0.85
+          font.family: detail.fontFamily
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+        }
+        Flow {
+          width: parent.width
+          spacing: Style.space(6)
+          visible: contents.childRecords.length > 0
+          Repeater {
+            model: contents.childRecords
+            delegate: LinkChip {
+              required property var modelData
+              target: modelData
+              // Nerd Font marks: skill (open book), MCP server (plug).
+              prefix: modelData.kind === "mcp" ? "\u{F06A5} " : "\u{F05DA} "
+            }
+          }
         }
       }
 

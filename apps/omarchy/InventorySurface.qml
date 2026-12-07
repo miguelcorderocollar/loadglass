@@ -57,6 +57,8 @@ Item {
         modelRoot.openSelectedPath()
       } else if (text === "t" || text === "T") {
         modelRoot.openInTerminal()
+      } else if (text === "p" || text === "P") {
+        modelRoot.reveal(modelRoot.pluginOf(modelRoot.selectedRecord))
       } else if (text === "j") {
         modelRoot.moveSelection(1)
       } else if (text === "k") {
@@ -171,6 +173,7 @@ Item {
           text: "↑↓ move   ←→ kind   o owner   / search   "
             + (surface.modelRoot.selectedRecord && surface.modelRoot.selectedRecord.path !== ""
               ? "y copy   e open   t terminal   " : "")
+            + (surface.modelRoot.pluginOf(surface.modelRoot.selectedRecord) ? "p plugin   " : "")
             + "r rescan   esc close"
           color: surface.foreground
           opacity: 0.45

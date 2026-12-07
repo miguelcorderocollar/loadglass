@@ -91,9 +91,7 @@ Item {
   function subtitle(record) {
     if (!record) return ""
     if (record.kind === "plugin") {
-      var parts = []
-      if (record.childSkills > 0) parts.push(record.childSkills + (record.childSkills === 1 ? " skill" : " skills"))
-      if (record.childMcps > 0) parts.push(record.childMcps + (record.childMcps === 1 ? " MCP server" : " MCP servers"))
+      var parts = inventoryList.modelRoot.pluginParts(record).slice()
       if (record.marketplaceName !== "") parts.push(record.marketplaceName)
       var head = parts.join(" · ")
       return head !== "" ? head + (record.summary !== "" ? " — " + record.summary : "") : record.summary
