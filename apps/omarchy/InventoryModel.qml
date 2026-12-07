@@ -97,6 +97,22 @@ QtObject {
     }
   }
 
+  // Keep the ownership policy in one place so a future control.installedBy
+  // snapshot field can replace this origin-based fallback without view edits.
+  function ownerGroup(record) {
+    if (!record) return "Built-in"
+    var installedBy = String(record.installedBy || "").toLowerCase()
+    if (installedBy !== "") {
+      if (installedBy === "user" || installedBy === "mine") return "Mine"
+      if (installedBy === "plugin" || installedBy === "managed") return "Plugins"
+      if (installedBy === "system" || installedBy === "builtin") return "Built-in"
+    }
+    var origin = String(record.origin || "").toLowerCase()
+    if (["native", "installer", "shared"].indexOf(origin) !== -1) return "Mine"
+    if (["plugin", "managed"].indexOf(origin) !== -1) return "Plugins"
+    return "Built-in"
+  }
+
   function identityLabel(record) {
     if (!record) return ""
     var client = String(record.client || "").toLowerCase()
@@ -273,6 +289,7 @@ QtObject {
       scope: String(scope || ""),
       status: String(status || ""),
       origin: String(origin || ""),
+      ownerGroup: root.ownerGroup({ origin: origin, installedBy: record.installedBy }),
       workspace: String(workspace || ""),
       transport: String(transport || ""),
       path: String(path || ""),
