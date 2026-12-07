@@ -1,18 +1,18 @@
-  ✦ Skills & MCP        Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded
-  Skills 2    MCP 1    Plugins 1    Catalogs 0    Issues 1
-  Yours 1   Built-in 1   Inactive 1   All 2
-  ⌕ Search names, descriptions, paths…   /
-────────╭──────────────────────────────────────────────────────────────╮────────
+  ✦ Skills & MCP   ⌕ Search   /                            [+ Add]   [Rescan]
+
+  Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1
+  ▔▔▔▔▔▔▔▔
+  Yours ╭──────────────────────────────────────────────────────────────╮
         │ Install skill                                                │
-  INSTAL│ Runs `manage skills add … --global` for the clients below;   │
-▌ ● depl│ you see the plan first.                                      │   CX
-▌   depl│                                                              │
-        │ Source                                                       │
-  BUILT │  acme/skills█                                                │
-  ● imag│                                                              │
-        │ Clients  ·  Space toggles, a all                             │
-        │   [x] Claude Code                                            │
-        │   [x] Codex                                                  │
+  All cl│ Runs `manage skills add … --global` for the clients below;   │
+        │ you see the plan first.                                      │
+    INST│                                                              │
+  ▎● dep│ Source                                                       │CL CX
+  ▎   de│  acme/skills█                                                │
+        │                                                              │
+    BUIL│ Clients  ·  Space toggles, a all                             │
+   ● ima│   [x] Claude Code                                            │   CX
+      im│   [x] Codex                                                  │
         │   [x] Cursor / Grok Build                                    │
         │                                                              │
         │ Enter shows the plan · Esc cancels                           │
@@ -20,5 +20,5 @@
 
 
 
-
+  Scanned 00:00 UTC · 2 shown
   Enter show plan   Tab ↑↓ next field   a all clients   Esc cancel

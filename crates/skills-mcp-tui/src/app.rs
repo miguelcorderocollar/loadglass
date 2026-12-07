@@ -10,7 +10,7 @@ use crate::model::{
 use crate::runner::{ScanEvent, ScanHandle, ScanResult, spawn_scan};
 use crate::theme::Palette;
 use inventory_core::{InventorySnapshot, ProgressEvent};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::PathBuf;
@@ -76,6 +76,10 @@ pub struct App {
     pub form: Option<Form>,
     /// Outcome of the last manage action, kept through the rescan it starts.
     pub manage_outcome: Option<String>,
+    /// Client logos as terminal images; `None` draws letter badges.
+    pub logos: Option<crate::logos::Logos>,
+    /// Clickable regions of the last frame, for the mouse.
+    pub hits: RefCell<Vec<(ratatui::layout::Rect, crate::ui::Hit)>>,
     /// `--select` value waiting for the first snapshot.
     pending_select: Option<String>,
     cli: String,
@@ -111,6 +115,8 @@ impl App {
             picker: None,
             form: None,
             manage_outcome: None,
+            logos: None,
+            hits: RefCell::new(Vec::new()),
             all_rows: Vec::new(),
             visible_rows: Vec::new(),
             selected: 0,
@@ -359,6 +365,35 @@ impl App {
         self.owner = owner;
         self.selected = 0;
         self.rebuild_rows();
+    }
+
+    /// Clicking an owner tab.
+    pub fn set_owner(&mut self, owner: Owner) {
+        if self.owner == owner {
+            return;
+        }
+        self.owner = owner;
+        self.selected = 0;
+        self.rebuild_rows();
+    }
+
+    /// Clicking a client chip: choose that client, or clear the client
+    /// facet when it is already chosen (or for "All clients").
+    pub fn set_client_filter(&mut self, client: Option<String>) {
+        let same = match (&self.filters.client, &client) {
+            (Some(current), Some(next)) => current.eq_ignore_ascii_case(next),
+            _ => false,
+        };
+        self.filters.client = if same { None } else { client };
+        self.selected = 0;
+        self.rebuild_rows();
+    }
+
+    /// Clicking a row selects it.
+    pub fn select_row(&mut self, index: usize) {
+        if index < self.visible_rows.len() {
+            self.selected = index;
+        }
     }
 
     /// `f`: cycle the record kinds that carry owners, like the plugin.

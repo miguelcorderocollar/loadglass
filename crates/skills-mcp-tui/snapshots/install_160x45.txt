@@ -1,45 +1,45 @@
-  ✦ Skills & MCP                                                                                        Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded
-  Skills 2    MCP 1    Plugins 1    Catalogs 0    Issues 1                                                           Yours 1   Built-in 1   Inactive 1   All 2
-  ⌕ Search names, descriptions, paths…   /
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                                                                          │
-  INSTALLED BY YOU                                                                        │  deploy  Active
-▌ ● deploy                                                                 ×2   CL   CX   │  Skill  ·  Installed by you
-▌   deploy summary                                                                        │
-                                                                                          │  deploy summary
-  BUILT INTO CLIENTS                                                                      │
-  ● imagegen  ~/.codex/skills                                            ×2 ≠   CX        │  OWNERSHIP
-                                                                                          │  Installed by    You
-                                                                                          │  State           Active
-                                                                                          │  Can disable     Yes
-                                                                                          │  Can remove      Yes
-                                                ╭──────────────────────────────────────────────────────────────╮ink to client
-                                                │ Install skill                                                │
-                                                │ Runs `manage skills add … --global` for the clients below;   │
-                                                │ you see the plan first.                                      │ude Code, Codex
-                                                │                                                              │ tokens always loaded · ~910 when used
-                                                │ Source                                                       │ps://github.com/acme/skills
-                                                │  acme/skills█                                                │agents/.skill-lock.json · matches the lock
-                                                │                                                              │h
-                                                │ Clients  ·  Space toggles, a all                             │
-                                                │   [x] Claude Code                                            │KS TO ONE FILE
-                                                │   [x] Codex                                                  │ploy/SKILL.md
-                                                │   [x] Cursor / Grok Build                                    │ploy/SKILL.md  link
-                                                │                                                              │agents/skills/deploy/SKILL.md
-                                                │ Enter shows the plan · Esc cancels                           │
-                                                ╰──────────────────────────────────────────────────────────────╯· values redacted
-                                                                                          │
-                                                                                          │
-                                                                                          │
-                                                                                          │
-                                                                                          │
-                                                                                          │
-                                                                                          │
-                                                                                          │
-                                                                                          │
-                                                                                          │
-                                                                                          │
-                                                                                          │
-                                                                                          │
-                                                                                          │
-  Enter show plan   Tab ↑↓ next field   Space toggle client   a all clients   Esc cancel
+
+                  ╭─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮ ╭───────╮ ╭────────╮
+  ✦ Skills & MCP  │ ⌕ Search names, descriptions, paths…   /                                                                            │ │ + Add │ │ Rescan │
+                  ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ╰───────╯ ╰────────╯
+
+  Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1                                                              Yours 1   Built-in 1   Inactive 1   All 2
+  ▔▔▔▔▔▔▔▔                                                                                                                                              ▔▔▔▔▔
+  All clients   CL Claude Code   CX Codex
+
+    INSTALLED BY YOU                                                                │  deploy
+                                                                                    │  Active  Skill  ·  Installed by you
+  ▎● deploy                                                              ×2  CL CX  │
+  ▎   deploy summary                                                                │  deploy summary
+                                                                                    │
+    BUILT INTO CLIENTS                                                              │  OWNERSHIP
+                                                ╭──────────────────────────────────────────────────────────────╮
+   ● imagegen  ~/.codex/skills                  │ Install skill                                                │
+      imagegen summary                          │ Runs `manage skills add … --global` for the clients below;   │
+                                                │ you see the plan first.                                      │
+                                                │                                                              │ client
+                                                │ Source                                                       │
+                                                │  acme/skills█                                                │
+                                                │                                                              │ Code   CX Codex
+                                                │ Clients  ·  Space toggles, a all                             │s always loaded · ~910 when used
+                                                │   [x] Claude Code                                            │ithub.com/acme/skills
+                                                │   [x] Codex                                                  │/.skill-lock.json · matches the lock hash
+                                                │   [x] Cursor / Grok Build                                    │
+                                                │                                                              │ONE FILE
+                                                │ Enter shows the plan · Esc cancels                           │KILL.md
+                                                ╰──────────────────────────────────────────────────────────────╯KILL.md  link
+                                                                                    │  Points to       ~/.agents/skills/deploy/SKILL.md
+                                                                                    │
+                                                                                    │  Read-only evidence · values redacted
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+  Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded                Enter show plan   Tab ↑↓ next field   Space toggle client   a all clients   Esc cancel

@@ -4,6 +4,7 @@ mod effective;
 #[cfg(test)]
 mod fixture;
 mod forms;
+mod logos;
 mod manage;
 mod model;
 mod runner;
@@ -13,7 +14,10 @@ mod ui;
 use app::App;
 use args::Args;
 use clap::Parser;
-use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyModifiers,
+    MouseButton, MouseEvent, MouseEventKind,
+};
 use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -27,23 +31,67 @@ use std::time::Duration;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args = Args::parse();
+    install_panic_hook();
     let mut terminal = setup_terminal()?;
     let result = run_app(&mut terminal, args);
+    let _ = logos::Logos::delete(terminal.backend_mut());
     restore_terminal(&mut terminal)?;
     result.map_err(Into::into)
+}
+
+/// Puts the terminal back (raw mode, mouse, alternate screen, cursor)
+/// before a panic message is printed.
+fn install_panic_hook() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let mut stdout = io::stdout();
+        let _ = logos::Logos::delete(&mut stdout);
+        let _ = disable_raw_mode();
+        let _ = execute!(
+            stdout,
+            DisableMouseCapture,
+            LeaveAlternateScreen,
+            crossterm::cursor::Show
+        );
+        default(info);
+    }));
 }
 
 fn setup_terminal() -> io::Result<Terminal<CrosstermBackend<io::Stdout>>> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen)?;
+    execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
     Terminal::new(CrosstermBackend::new(stdout))
 }
 
 fn restore_terminal(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io::Result<()> {
     disable_raw_mode()?;
-    execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
+    execute!(
+        terminal.backend_mut(),
+        DisableMouseCapture,
+        LeaveAlternateScreen
+    )?;
     terminal.show_cursor()
+}
+
+/// Turns client logos on when the palette is truecolor and the terminal
+/// shows Kitty images (`SMV_TUI_IMAGES` overrides the check), and uploads
+/// them; letter badges otherwise.
+fn setup_logos(
+    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    app: &mut App,
+    allowed: bool,
+) -> io::Result<()> {
+    app.logos = None;
+    if !allowed || !app.palette.filled() {
+        return Ok(());
+    }
+    if let Some(cell) = logos::cell_size() {
+        let logos = logos::Logos::new(cell, app.palette.base_bg);
+        logos.upload(terminal.backend_mut())?;
+        app.logos = Some(logos);
+    }
+    Ok(())
 }
 
 fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, args: Args) -> io::Result<()> {
@@ -56,22 +104,114 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, args: Args) ->
     });
     let no_color = std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty());
     let mut app = App::with_launch(args.cli, args.input, launch);
-    app.palette = theme::Palette::detect(no_color, theme);
+    let rounded = logos::candidate_terminal();
+    app.palette = theme::Palette::detect(no_color, theme).with_rounded(rounded);
     app.utc_offset = local_utc_offset();
+    let images = app.palette.filled()
+        && logos::wanted().unwrap_or_else(|| {
+            logos::candidate_terminal() && logos::query_support(Duration::from_millis(500))
+        });
+    setup_logos(terminal, &mut app, images)?;
+    let mut watcher = theme::ThemeWatcher::new(no_color, theme);
     while !app.should_quit {
         app.poll_events();
         terminal.draw(|frame| ui::draw(frame, &app))?;
         if event::poll(Duration::from_millis(100))? {
-            if let Event::Key(key) = event::read()? {
-                handle_key(&mut app, key);
+            match event::read()? {
+                Event::Key(key) => handle_key(&mut app, key),
+                Event::Mouse(mouse) => {
+                    let split = terminal.size()?.width >= ui::SPLIT_WIDTH;
+                    handle_mouse(&mut app, mouse, split);
+                }
+                Event::Resize(..) => {
+                    // A font zoom changes the cell size the logos were drawn at.
+                    let cell = logos::cell_size();
+                    if app.logos.as_ref().is_some_and(|l| Some(l.cell()) != cell) {
+                        setup_logos(terminal, &mut app, images)?;
+                    }
+                }
+                _ => {}
             }
         }
         if let Some(request) = app.pending_manage.take() {
             run_manage(terminal, &mut app, &request)?;
+            setup_logos(terminal, &mut app, images)?;
+        }
+        if let Some(palette) = watcher.poll() {
+            app.palette = palette.with_rounded(rounded);
+            setup_logos(terminal, &mut app, images)?;
+            terminal.clear()?;
         }
         app.tick();
     }
     Ok(())
+}
+
+/// Clicks select rows, tabs, client chips, and buttons; the wheel moves the
+/// selection (or scrolls the full-screen inspector). Open overlays keep
+/// their keys: a click outside help or the views menu closes it.
+fn handle_mouse(app: &mut App, mouse: MouseEvent, split: bool) {
+    use ui::Hit;
+    let target = ui::hit_at(app, mouse.column, mouse.row);
+    match mouse.kind {
+        MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+            if app.form.is_some() || app.picker.is_some() || app.help_open || app.views_open {
+                return;
+            }
+            let delta = if mouse.kind == MouseEventKind::ScrollUp {
+                -1
+            } else {
+                1
+            };
+            if app.detail_open && !split {
+                app.scroll_detail(delta * 2);
+            } else if matches!(target, Some(Hit::List | Hit::Row(_))) {
+                app.move_selection(delta);
+            }
+        }
+        MouseEventKind::Down(MouseButton::Left) => {
+            if app.form.is_some() || app.picker.is_some() {
+                return;
+            }
+            if app.help_open || app.views_open {
+                if target != Some(Hit::Overlay) {
+                    app.help_open = false;
+                    app.views_open = false;
+                }
+                return;
+            }
+            if app.search_mode && target != Some(Hit::Search) {
+                app.commit_search();
+            }
+            match target {
+                Some(Hit::Row(index)) => {
+                    // A second click on the selection opens the inspector
+                    // on narrow terminals.
+                    if !split && index == app.selected {
+                        app.toggle_detail();
+                    } else {
+                        app.select_row(index);
+                    }
+                }
+                Some(Hit::Kind(page)) => {
+                    app.detail_open = false;
+                    app.set_page(page);
+                }
+                Some(Hit::Owner(owner)) => app.set_owner(owner),
+                Some(Hit::Client(client)) => app.set_client_filter(client),
+                Some(Hit::ClearFacets) => app.clear_filters(),
+                Some(Hit::Search) if !app.search_mode => app.begin_search(),
+                Some(Hit::Add) => app.open_form(if app.page == Page::Mcps {
+                    forms::FormKind::AddMcp
+                } else {
+                    forms::FormKind::InstallSkill
+                }),
+                Some(Hit::Rescan) => app.refresh(),
+                _ => {}
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Leaves the alternate screen, runs the manage plan in the normal terminal,
@@ -383,5 +523,138 @@ mod tests {
             app.pending_manage.take().map(|request| request.label),
             Some("check skills for updates".into())
         );
+    }
+
+    fn click(app: &mut App, x: u16, y: u16, split: bool) {
+        handle_mouse(
+            app,
+            MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: x,
+                row: y,
+                modifiers: KeyModifiers::NONE,
+            },
+            split,
+        );
+    }
+
+    fn wheel(app: &mut App, kind: MouseEventKind, x: u16, y: u16) {
+        handle_mouse(
+            app,
+            MouseEvent {
+                kind,
+                column: x,
+                row: y,
+                modifiers: KeyModifiers::NONE,
+            },
+            true,
+        );
+    }
+
+    /// Draws a frame so the hit map is filled, then finds `needle`.
+    fn locate(app: &App, needle: &str) -> (u16, u16) {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(160, 45)).expect("terminal");
+        terminal.draw(|frame| ui::draw(frame, app)).expect("draw");
+        let buffer = terminal.backend().buffer();
+        for y in 0..buffer.area.height {
+            let line = (0..buffer.area.width)
+                .map(|x| buffer[(x, y)].symbol())
+                .collect::<String>();
+            if let Some(at) = line.find(needle) {
+                return (line[..at].chars().count() as u16, y);
+            }
+        }
+        panic!("{needle} not on screen");
+    }
+
+    fn loaded_app() -> App {
+        let mut app = App::with_launch(
+            "definitely-not-installed-skills-cli".into(),
+            None,
+            args::Launch {
+                owner: model::Owner::All,
+                ..args::Launch::default()
+            },
+        );
+        app.apply_test_result(runner::ScanResult {
+            snapshot: Some(fixture::snapshot("complete")),
+            warning: None,
+            error: None,
+        });
+        app
+    }
+
+    #[test]
+    fn mouse_clicks_tabs_chips_rows_and_buttons() {
+        let mut app = loaded_app();
+        let (x, y) = locate(&app, "imagegen");
+        click(&mut app, x, y, true);
+        assert_eq!(app.selected, 1, "row click selects");
+
+        let (x, y) = locate(&app, "Built-in 1");
+        click(&mut app, x, y, true);
+        assert_eq!(app.owner, model::Owner::Harness);
+
+        let (x, y) = locate(&app, "All 2");
+        click(&mut app, x, y, true);
+        let (x, y) = locate(&app, "CX Codex");
+        click(&mut app, x, y, true);
+        assert_eq!(app.filters.client.as_deref(), Some("codex"));
+        let (x, y) = locate(&app, "CX Codex");
+        click(&mut app, x, y, true);
+        assert_eq!(app.filters.client, None, "a second click clears it");
+
+        let (x, y) = locate(&app, "MCP 1");
+        click(&mut app, x, y, true);
+        assert_eq!(app.page, Page::Mcps);
+
+        let (x, y) = locate(&app, "+ Add");
+        click(&mut app, x, y, true);
+        assert_eq!(
+            app.form.as_ref().map(|form| form.kind),
+            Some(forms::FormKind::AddMcp),
+            "Add on the MCP tab adds an MCP server"
+        );
+        app.form = None;
+
+        let (x, y) = locate(&app, "Search names");
+        click(&mut app, x, y, true);
+        assert!(app.search_mode);
+        let (x, y) = locate(&app, "Skills 2");
+        click(&mut app, x, y, true);
+        assert!(!app.search_mode, "clicking elsewhere ends the search edit");
+        assert_eq!(app.page, Page::Skills);
+    }
+
+    #[test]
+    fn wheel_moves_the_selection_and_clicks_close_help() {
+        let mut app = loaded_app();
+        let (x, y) = locate(&app, "● deploy");
+        wheel(&mut app, MouseEventKind::ScrollDown, x, y);
+        assert_eq!(app.selected, 1);
+        wheel(&mut app, MouseEventKind::ScrollUp, x, y);
+        assert_eq!(app.selected, 0);
+        let (hx, hy) = locate(&app, "Rescan");
+        wheel(&mut app, MouseEventKind::ScrollDown, hx, hy);
+        assert_eq!(app.selected, 0, "the wheel only scrolls over the list");
+
+        app.toggle_help();
+        let (kx, ky) = locate(&app, "Keys");
+        click(&mut app, kx, ky, true);
+        assert!(app.help_open, "clicks inside help keep it open");
+        click(&mut app, 0, 0, true);
+        assert!(!app.help_open, "clicks outside close it");
+    }
+
+    #[test]
+    fn second_click_opens_the_inspector_on_narrow_terminals() {
+        let mut app = loaded_app();
+        let (x, y) = locate(&app, "● deploy");
+        click(&mut app, x, y, false);
+        assert!(app.detail_open);
+        let mut app = loaded_app();
+        click(&mut app, x, y, true);
+        assert!(!app.detail_open, "the inspector is always open when wide");
     }
 }

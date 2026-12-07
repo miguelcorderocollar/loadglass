@@ -46,59 +46,68 @@ tab and clears the search; if nothing matches, the status line says so.
 
 ## Layout
 
-The screen follows the Omarchy plugin. There is no box drawing: with an
-Omarchy theme the header and footer sit on a darker strip, the list on the
-theme background, and the inspector on a lighter pane (see Themes below).
+The screen follows the Omarchy plugin: one theme background everywhere,
+rounded hairline boxes for the search field and buttons, raised fills for
+the selected tab, chips, keycaps, and cards (see Themes below).
 
-- **Title line**: `✦ Skills & MCP`, and on the right either a spinner while
-  scanning (`Scanning…` on the first scan, whose step is shown in the
-  middle of the screen; `Rescanning · Step 3 of 40 · ~/…` when a list is
-  already shown), or `Scanned HH:MM · N shown · M active · ~T tokens always
-  loaded` (`M active` only when it differs from what is shown; `M loaded by
-  <client>` with a client facet; the token estimate is dropped on narrow
-  terminals; plus `some sources had issues` for a partial scan).
+- **Header**: `✦ Skills & MCP`, a rounded search field (`⌕ Search names,
+  descriptions, paths…   /`), and `+ Add` / `Rescan` buttons (`Rescan`
+  turns into a spinner while scanning). Below 30 rows the header is one row.
 - **Kind tabs**: Skills / MCP / Plugins / Catalogs / Issues with counts
-  (`←→`, `Tab`, or `1`–`5`). While a search or facet hides records, counts
+  (`←→`, `Tab`, `1`–`5`, or a click); the selected tab is raised with an
+  accent underline. While a search or facet hides records, counts
   read `matches/total` (`Skills 0/21`).
 - **Owner tabs** on owned kinds: Yours / From plugins / Built-in / Distro /
   Other / Inactive / All with counts; groups with no records are hidden
-  except Yours and All (`o`/`i` forward, `I` back). The TUI opens on Skills +
-  Yours.
-- **Search and facets**: `/ query`, active facets as chips (`x` clears), and
-  the latest message.
-- **List**: one line per record. A state mark (`●` loaded, `○` disabled, `◌`
+  except Yours and All (`o`/`i` forward, `I` back, or a click), right-aligned
+  beside the kind tabs when they fit. The TUI opens on Skills + Yours.
+- **Client bar**: `All clients` and one chip per installed client (logo and
+  name, or the logo only when the row is narrow); a click filters by that
+  client (like `c`), a second click clears it. Other facets show on the
+  right with `x clears`.
+- **List**: two lines per record, the name and the description below it
+  (spaced out on tall terminals). A state mark (`●` loaded, `○` disabled, `◌`
   inactive or not loaded), the name, then right-aligned columns and client
-  monograms (`CL`, `CX`, `CP`…; at most three plus `+N`). The columns use
+  logos (at most four plus `+N`). The columns use
   the glossary shared with the Omarchy panel and appear only when something
   is notable: the state word (`disabled`, `inactive`, `not loaded` with a
   client facet, `shadowed`; loaded records have none, and the Inactive tab
   does not repeat `inactive`), the warning (`⚠ secret` in the warning
   colour, never shared with `disabled`), and copies (`×N` for several paths
   to one skill, `×N ≠` when the copies' content differs; those rows also
-  show the folder each copy lives in). Client marks are small chips in a
-  stable colour per client (Claude orange, the rest from the theme). The
-  selected row is a full-width `selection`-coloured bar with an accent `▌`
-  on its left edge and normal text; wide terminals add a dim summary under
-  it. A heading names the owner group, except on All, where the group
-  headers already do.
-- **Inspector**: the name with a state pill, then OWNERSHIP (Installed by,
-  State, Can disable, Can remove, Controlled in, `Manage: L link to client
-  · u update · U unlink · D remove`, ordered safe to destructive, and the How
-  instruction in a subtle card), CONNECTION for MCP servers (transport,
+  show the folder each copy lives in). Logos are the plugin's SVGs as real
+  images in Kitty and Ghostty (see Client logos); elsewhere they are
+  two-letter badges in a stable colour per client (`CL`, `CX`, `CP`…;
+  Claude orange). The selected record is a full-width `selection`-coloured
+  bar with a thin accent `▎` on its left edge. On All, group headers
+  (`INSTALLED BY YOU`…) separate the owner groups.
+- **Inspector**: the name, a state pill (accent-tinted while active) with the
+  kind and owner, then OWNERSHIP (Installed by, Can disable, Can remove, the
+  `TO DISABLE · <config file>` card on `lighter_background`, and `Manage`
+  keycaps `L link to client  u update  U unlink  D remove`, ordered safe to
+  destructive; without a theme there is a State and a Controlled in row and
+  the instruction is a `│` quote), CONNECTION for MCP servers (transport,
   endpoint, env key names, `⚠ Secret` warning; values are never shown),
   CLIENTS, and LOCATION(S). CLIENTS always lists `Read by` (installed
-  clients that read the record), then `Placed for: X (not installed)`, and
+  clients that read the record, as logo + name chips), then `Placed for: X (not installed)`, and
   adds, when they apply: `For <client>` (the effective
   view below), `Context` (`~N tokens always loaded · ~M when used`),
   `Source` and `Lockfile` from the skills lockfile, and `Copies` with drift.
   Paths use `~` for the scanned home, `<project>/…` for scanned workspaces,
   and shorten long hash folders in plugin caches to `3f9a1c…e2d0`; MCP
   commands, scan steps, fix hints, and messages also show the home as `~`.
-- **Footer**: six to eight hints for the current context. `?` opens the full
-  keymap.
+- **Footer**: the scan status on the left (spinner and step while scanning,
+  `Scanned HH:MM · N shown · M active · ~T tokens always loaded` after;
+  `M loaded by <client>` with a client facet; `some sources had issues` for
+  a partial scan; the latest message first) and six to eight keycaps for the
+  current context on the right (two rows when they do not fit). `?` opens
+  the full keymap.
+- **Overlays** (help, views, link picker, add forms) are raised sheets with
+  an accent border; the page behind them fades.
 
-Empty lists explain themselves: scanning (spinner and `Step 3 of 40 ·
-~/.claude/skills`, shown only here), a failed scan (with the error and what
+Empty lists explain themselves, centred with a glyph, a headline, and hints:
+scanning (spinner, `Step 3 of 40 · ~/.claude/skills` shown only here, and a
+sliding progress bar), a failed scan (with the error and what
 to do), a search or facet with no match, naming it (`Nothing matches “x”
 for Claude Code.` with `x clears filters`, and `Found elsewhere: 2 skills.`
 when it matches another kind or owner group), an empty Issues tab (`No
@@ -140,18 +149,45 @@ Below 100 columns the inspector collapses: `Enter` opens it full screen
 On Omarchy the TUI reads the current theme's
 `$XDG_STATE_HOME/omarchy/current/theme/colors.toml` (default
 `~/.local/state/omarchy/current/theme/colors.toml`), the same palette the
-plugin uses, and renders in truecolor: `background` for the list,
-`dark_background` for the header and footer strips, `lighter_background` for
-the inspector, `selection` for the selected row and overlays, `accent`,
-`muted`, `foreground`, and `red` / `yellow` / `orange` for errors, warnings,
-and Claude. The file is read once at start, must be under 64 KiB, and
-invalid colour values fall back to related keys.
+plugin uses, and paints the whole screen in truecolor: `background`
+everywhere, `dark_background` inside the search field, `lighter_background`
+for cards, keycaps, the selected tab, and overlays, `selection` for the
+selected row, an accent tint for the state pill and the selected client
+chip, `accent`, `muted`, `foreground`, and `red` / `yellow` / `orange` for
+errors, warnings, and Claude. The file must be under 64 KiB, and invalid
+colour values fall back to related keys. It is checked about once a second,
+so switching the Omarchy theme repaints the running TUI.
 
-Without that file, or with `--theme ansi` (also `SMV_TUI_THEME=ansi`), the TUI
-uses only the terminal's ANSI slots (accent cyan, warnings yellow, errors
-red, muted dark gray) and paints no backgrounds, so it follows the terminal
-theme; panes are separated by thin rules instead. `NO_COLOR` always wins and
-leaves only bold, dim, and reverse.
+Truecolor terminals without that file (`COLORTERM=truecolor`, Kitty,
+Ghostty, WezTerm, iTerm2) get a built-in palette in the default Omarchy
+style. Otherwise, or with `--theme ansi` (also `SMV_TUI_THEME=ansi`), the
+TUI uses only the terminal's ANSI slots (accent cyan, warnings yellow,
+errors red, muted dark gray) and paints no backgrounds, so it follows the
+terminal theme. `NO_COLOR` always wins and leaves only bold, dim, and
+reverse. In Kitty and Ghostty keycaps and pills get rounded ends.
+
+### Client logos
+
+The client logos in `apps/omarchy/assets/clients/` are embedded in the
+binary, rasterised with resvg at the terminal's cell size (a round chip in
+the theme background, like the plugin), and sent once with the Kitty
+graphics protocol as virtual placements; the screen then shows them through
+Unicode placeholder cells, so they redraw and scroll like text. At start
+the TUI asks the terminal whether it supports the protocol (only in Kitty or
+Ghostty, never inside tmux or screen; half a second at most).
+`SMV_TUI_IMAGES=0` turns logos off and `=1` skips the check. Without
+support, without a truecolor theme, and in tests, logos are two-letter
+badges. Images are freed on exit.
+
+### Mouse
+
+Clicks select rows, kind and owner tabs, client chips, `x clears`, the
+search field, and the `+ Add` (skill, or MCP server on the MCP tab) and
+`Rescan` buttons. The wheel moves the selection over the list (and scrolls
+the full-screen inspector on narrow terminals); a second click on the
+selected row opens that inspector. A click outside help or the views menu
+closes it; forms and pickers keep keyboard-only input. The terminal is
+restored on exit and on a panic.
 
 ### Update or remove skills
 
@@ -196,6 +232,7 @@ previous snapshot and say so.
 | `K`, `A` | Check skills for updates; update all global skills |
 | `r` | Rescan |
 | `g`, `?`, `q` | Other views, help, quit |
+| Click, wheel | Select rows, tabs, client chips, buttons; move the selection |
 
 Apart from the confirmed manage actions, the TUI is read-only; it never
 executes discovered MCP commands or contacts endpoints. The default CLI name is resolved through `PATH`; pass `--cli` for
@@ -207,7 +244,9 @@ The TUI does not require a graphical desktop, Omarchy, or the macOS app.
 
 `cargo test -p skills-mcp-visualizer-tui` renders the list, inspector, help
 overlay, empty search, and scanning states into a `TestBackend` at 160x45 and
-80x24 and compares them with `snapshots/*.txt`. After an intended change,
+80x24 and compares them with `snapshots/*.txt` (logos are always badges
+there), and checks theme parsing and fallback, keycaps, mouse hit-testing,
+and logo placeholders. After an intended change,
 rerun with `UPDATE_SNAPSHOTS=1` and review the diff.
 
 ## Framework decision

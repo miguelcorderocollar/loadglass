@@ -1,9 +1,7 @@
-  ✦ Skills & MCP                                                   ⠋ Scanning…
-  Skills 0    MCP 0    Plugins 0    Catalogs 0    Issues 0     Yours 0   All 0
-  ⌕ Search names, descriptions, paths…   /
-────────────────────────────────────────────────────────────────────────────────
+  ✦ Skills & MCP   ⌕ Search   /                            [+ Add]   [⠋ Scan]
 
-  INSTALLED BY YOU
+  Skills 0   MCP 0   Plugins 0   Catalogs 0   Issues 0        Yours 0   All 0
+  ▔▔▔▔▔▔▔▔                                                    ▔▔▔▔▔▔▔
 
 
 
@@ -15,10 +13,12 @@
                  Scanning your skills, MCP servers, and plugins…
                          Step 3 of 40 · ~/.claude/skills
 
+                        ━━━━━━━━────────────────────────
 
 
 
 
 
 
+  ⠋ Scanning…
   Esc cancel scan   ↑↓ move   ←→ kind   o owner   / search   ? help   q quit

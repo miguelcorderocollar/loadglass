@@ -1,20 +1,28 @@
 //! Rendering. Layout and wording follow the Omarchy plugin
-//! (`apps/omarchy/Inventory*.qml`): a header strip with the scan status,
-//! kind and owner tabs with counts, a search field, one line per record, and
-//! an inspector pane with OWNERSHIP / CLIENTS / LOCATION sections.
+//! (`apps/omarchy/Inventory*.qml`): a header with the title, a rounded
+//! search field and `+ Add` / `Rescan` buttons; kind tabs and owner tabs
+//! with counts and an accent underline; a bar of client chips; two-line
+//! list rows (name, then the description) with a full-width selection bar;
+//! an inspector with a state pill and OWNERSHIP / CLIENTS / LOCATION
+//! sections; and a footer of keycaps next to the scan status.
 //!
-//! With an Omarchy theme the panes are filled with the theme's backgrounds
-//! (no box drawing) and the selected row is a `selection` bar with an accent
-//! marker. With the ANSI palette nothing is filled, so the terminal's own
-//! background shows; `NO_COLOR` uses only bold, dim, and reverse.
+//! With a truecolor theme (Omarchy's `colors.toml`, or the built-in one) the
+//! whole screen is painted in the theme's colours and client logos are real
+//! images where the terminal supports them ([`crate::logos`]). With the ANSI
+//! palette nothing is filled, so the terminal's own background shows;
+//! `NO_COLOR` uses only bold, dim, and reverse.
+//!
+//! Every clickable element registers a [`Hit`] while it is drawn, so mouse
+//! clicks resolve against exactly what is on screen.
 
 use crate::app::{App, AppStatus};
 use crate::effective::Effective;
 use crate::forms::{Form, FormKind, Picker};
+use crate::logos::{LOGO_COLS, Logos};
 use crate::manage;
 use crate::model::{
-    Owner, Page, PathContext, Row, client_label, disable_sentence, has_owner, kind_label,
-    owner_sentence, remove_sentence, state_label,
+    Facet, Owner, Page, PathContext, Row, client_label, disable_sentence, facet_values, has_owner,
+    kind_label, owner_sentence, remove_sentence, state_label,
 };
 use crate::theme::Palette;
 use ratatui::Frame;
@@ -26,11 +34,19 @@ use ratatui::widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph, Wr
 use std::collections::BTreeSet;
 
 /// Wide enough for the list and inspector side by side.
-const SPLIT_WIDTH: u16 = 100;
+pub const SPLIT_WIDTH: u16 = 100;
+/// Tall enough for the boxed search field and roomy list rows.
+const TALL_HEIGHT: u16 = 30;
 /// Width of the label column in the inspector.
 const LABEL_WIDTH: usize = 16;
-/// Horizontal padding inside strips and panes.
+/// Horizontal padding inside panes and overlays.
 const PAD: u16 = 2;
+/// Left and right margin of the whole screen.
+const MARGIN: u16 = 2;
+
+/// Rounded pill ends (Powerline half circles).
+const ROUND_LEFT: &str = "\u{e0b6}";
+const ROUND_RIGHT: &str = "\u{e0b4}";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tone {
@@ -49,10 +65,50 @@ fn tone(p: Palette, tone: Tone) -> Style {
     }
 }
 
+/// A clickable region of the last frame.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Hit {
+    /// A record in the list (any of its lines).
+    Row(usize),
+    /// The list pane (wheel scrolls the selection).
+    List,
+    /// The inspector pane (wheel scrolls it on narrow terminals).
+    Detail,
+    Kind(Page),
+    Owner(Owner),
+    /// A client chip; `None` is "All clients".
+    Client(Option<String>),
+    /// "x clears" next to the facet chips.
+    ClearFacets,
+    Search,
+    Add,
+    Rescan,
+    /// Inside an open overlay; clicks there do not fall through.
+    Overlay,
+}
+
+fn hit(app: &App, area: Rect, target: Hit) {
+    if area.width > 0 && area.height > 0 {
+        app.hits.borrow_mut().push((area, target));
+    }
+}
+
+/// The topmost clickable element at a cell of the last frame.
+pub fn hit_at(app: &App, x: u16, y: u16) -> Option<Hit> {
+    app.hits
+        .borrow()
+        .iter()
+        .rev()
+        .find(|(area, _)| {
+            x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height
+        })
+        .map(|(_, target)| target.clone())
+}
+
 // ------------------------------------------------------------------ helpers
 
 fn width_of(spans: &[Span<'_>]) -> usize {
-    spans.iter().map(|span| span.content.chars().count()).sum()
+    spans.iter().map(|span| span.width()).sum()
 }
 
 fn truncate(text: &str, max: usize) -> String {
@@ -67,7 +123,8 @@ fn truncate(text: &str, max: usize) -> String {
     out
 }
 
-/// Cuts spans to `max` characters, ending with `…` when something was cut.
+/// Cuts spans to `max` columns, ending with `…` when something was cut.
+/// Logo spans are never split: they are dropped whole.
 fn fit(spans: Vec<Span<'static>>, max: usize) -> Vec<Span<'static>> {
     if width_of(&spans) <= max {
         return spans;
@@ -75,16 +132,22 @@ fn fit(spans: Vec<Span<'static>>, max: usize) -> Vec<Span<'static>> {
     let mut out = Vec::new();
     let mut left = max;
     for span in spans {
-        let len = span.content.chars().count();
+        let len = span.width();
         if len < left {
             left -= len;
             out.push(span);
         } else {
-            out.push(Span::styled(truncate(&span.content, left), span.style));
+            if !is_logo(&span) {
+                out.push(Span::styled(truncate(&span.content, left), span.style));
+            }
             break;
         }
     }
     out
+}
+
+fn is_logo(span: &Span<'_>) -> bool {
+    span.content.starts_with('\u{10EEEE}')
 }
 
 /// `left` flush left and `right` flush right on one line of `width`.
@@ -102,10 +165,17 @@ fn spread(left: Vec<Span<'static>>, right: Vec<Span<'static>>, width: usize) -> 
     Line::from(spans)
 }
 
+/// Text of a line with logo images shown as `[]`.
 fn plain(line: &Line<'_>) -> String {
     line.spans
         .iter()
-        .map(|span| span.content.as_ref())
+        .map(|span| {
+            if is_logo(span) {
+                "[]".to_owned()
+            } else {
+                span.content.to_string()
+            }
+        })
         .collect()
 }
 
@@ -171,30 +241,104 @@ fn fill(frame: &mut Frame<'_>, area: Rect, style: Style) {
     frame.render_widget(Block::default().style(style), area);
 }
 
-/// Overlay or card container: a filled pane with a theme, else a rounded
-/// border in the muted colour.
+/// Draws `spans` at `(x, y)` within `max` columns; returns the drawn area.
+fn put(buffer: &mut Buffer, x: u16, y: u16, spans: Vec<Span<'static>>, max: u16) -> Rect {
+    let line = Line::from(fit(spans, usize::from(max)));
+    let width = (line.width() as u16).min(max);
+    buffer.set_line(x, y, &line, max);
+    Rect::new(x, y, width, 1)
+}
+
+/// Overview cards: a rounded hairline border, filled in a theme.
 fn card(p: Palette) -> Block<'static> {
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(p.line())
+        .padding(Padding::horizontal(1));
     if p.filled() {
-        Block::default()
-            .style(p.bg(p.panel_bg))
-            .padding(Padding::new(PAD, PAD, 1, 1))
+        block.style(p.bg(p.base_bg))
     } else {
-        Block::default()
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
+        block
+    }
+}
+
+/// Help, views, and manage overlays: a raised sheet with a rounded border.
+fn overlay(p: Palette) -> Block<'static> {
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .padding(Padding::new(PAD, PAD, 1, 1));
+    if p.filled() {
+        block
+            .border_style(p.fg(p.accent_color()).patch(p.bg(p.panel_bg)))
+            .style(p.bg(p.panel_bg))
+    } else {
+        block
             .border_style(p.muted())
             .padding(Padding::horizontal(1))
     }
 }
 
-/// Help and views overlays: one step lighter than the inspector so they
-/// stand apart from it.
-fn overlay(p: Palette) -> Block<'static> {
-    if p.filled() {
-        card(p).style(p.bg(p.selection_bg))
-    } else {
-        card(p)
+/// Fades everything already drawn so an overlay stands out (logo cells keep
+/// their colour: it is their image id).
+fn scrim(buffer: &mut Buffer, p: Palette) {
+    if !p.filled() {
+        return;
     }
+    let muted = p.muted().fg;
+    for cell in buffer.content.iter_mut() {
+        if cell.symbol().starts_with('\u{10EEEE}') {
+            continue;
+        }
+        if let Some(color) = muted {
+            cell.set_fg(crate::theme::mix(cell.fg, color, 0.6));
+        }
+        cell.set_bg(crate::theme::mix(cell.bg, p.strip_bg, 0.5));
+    }
+}
+
+/// A key drawn as a small keycap: a pill on the card colour in a theme,
+/// bold accent text otherwise.
+fn keycap(key: &str, p: Palette) -> Vec<Span<'static>> {
+    if !p.filled() {
+        return vec![Span::styled(
+            key.to_owned(),
+            p.accent().add_modifier(Modifier::BOLD),
+        )];
+    }
+    pill(key, p.text().add_modifier(Modifier::BOLD), p.card_bg, p)
+}
+
+/// `text` on a `bg` pill, with rounded ends where the terminal draws them.
+fn pill(text: &str, style: Style, bg: ratatui::style::Color, p: Palette) -> Vec<Span<'static>> {
+    let body = style.patch(p.bg(bg));
+    if p.rounded {
+        let edge = p.fg(bg);
+        vec![
+            Span::styled(ROUND_LEFT, edge),
+            Span::styled(text.to_owned(), body),
+            Span::styled(ROUND_RIGHT, edge),
+        ]
+    } else {
+        vec![Span::styled(format!(" {text} "), body)]
+    }
+}
+
+/// A client's logo: the bundled image when the terminal shows images, else
+/// its two-letter monogram in the client's colour.
+fn logo(app_logos: Option<&Logos>, client: &str, p: Palette) -> Span<'static> {
+    if let Some(span) = app_logos.and_then(|logos| logos.span(client)) {
+        return span;
+    }
+    let mark = client_mark(client);
+    let style = p.client(client).add_modifier(Modifier::BOLD);
+    let style = if p.filled() {
+        style.patch(p.bg(p.card_bg))
+    } else {
+        style
+    };
+    Span::styled(format!("{mark:<width$}", width = LOGO_COLS as usize), style)
 }
 
 /// `HH:MM` of an RFC 3339 timestamp, shifted to local time when the offset
@@ -221,120 +365,243 @@ pub(crate) fn scan_time(completed_at: &str, utc_offset: Option<i32>) -> String {
 // ------------------------------------------------------------------ frame
 
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
+    app.hits.borrow_mut().clear();
     let p = app.palette;
     let area = frame.area();
     fill(frame, area, p.bg(p.base_bg).patch(p.text()));
-    let content_width = area.width.saturating_sub(PAD * 2) as usize;
-    let header = header_lines(app, p, content_width);
-    let header_height = header.len() as u16 + if p.filled() { 2 } else { 1 };
-    let vertical = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(header_height),
-            Constraint::Min(3),
-            Constraint::Length(1),
-        ])
-        .split(area);
-    draw_header(frame, vertical[0], header, p);
-    if app.page == Page::Overview {
-        draw_overview(frame, vertical[1], app, p);
-    } else {
-        draw_inventory(frame, vertical[1], app, p);
+    if area.width < 20 || area.height < 8 {
+        return;
     }
-    fill(frame, vertical[2], p.bg(p.strip_bg));
-    frame.render_widget(
-        Paragraph::new(footer_line(app, p, content_width)),
-        inset(vertical[2], PAD, 0),
-    );
+    let tall = area.height >= TALL_HEIGHT;
+    let inner_width = area.width.saturating_sub(MARGIN * 2);
+    let split_tabs = tabs_split(app, p, inner_width);
+    let bar = client_bar_visible(app);
+    let footer = footer_height(app, p, inner_width);
+    let mut constraints = vec![];
+    if tall {
+        constraints.push(Constraint::Length(1)); // top margin
+    }
+    constraints.push(Constraint::Length(if tall { 3 } else { 1 })); // header
+    constraints.push(Constraint::Length(1)); // gap
+    constraints.push(Constraint::Length(if split_tabs { 4 } else { 2 })); // tabs
+    if bar {
+        constraints.push(Constraint::Length(1));
+    }
+    constraints.push(Constraint::Length(1)); // gap
+    constraints.push(Constraint::Min(3)); // body
+    constraints.push(Constraint::Length(footer));
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints(constraints)
+        .split(area);
+    let mut next = rows.iter().copied();
+    if tall {
+        next.next();
+    }
+    let header = next.next().unwrap_or_default();
+    next.next();
+    let tabs = next.next().unwrap_or_default();
+    let bar_area = if bar { next.next() } else { None };
+    next.next();
+    let body = next.next().unwrap_or_default();
+    let footer_area = next.next().unwrap_or_default();
+    let margin = |rect: Rect| Rect {
+        x: rect.x + MARGIN,
+        width: rect.width.saturating_sub(MARGIN * 2),
+        ..rect
+    };
+    draw_header(frame, margin(header), app, p);
+    // Tabs and chips have a one-column pad; pull them left so their text
+    // lines up with the title.
+    let outdent = |rect: Rect| Rect {
+        x: rect.x.saturating_sub(1),
+        width: rect.width + 1,
+        ..rect
+    };
+    draw_tabs(frame, outdent(margin(tabs)), app, p, split_tabs);
+    if let Some(bar_area) = bar_area {
+        draw_client_bar(frame, outdent(margin(bar_area)), app, p);
+    }
+    if app.page == Page::Overview {
+        draw_overview(frame, margin(body), app, p);
+    } else {
+        draw_inventory(frame, margin(body), app, p);
+    }
+    draw_footer(frame, margin(footer_area), app, p);
+    let open = app.views_open || app.help_open || app.picker.is_some() || app.form.is_some();
+    if open {
+        scrim(frame.buffer_mut(), p);
+    }
     if app.views_open {
         draw_views_menu(frame, area, app, p);
     }
     if app.help_open {
-        draw_help(frame, area, p);
+        draw_help(frame, area, app, p);
     }
     if let Some(picker) = &app.picker {
-        draw_picker(frame, area, picker, p);
+        draw_picker(frame, area, app, picker, p);
     }
     if let Some(form) = &app.form {
-        draw_form(frame, area, form, p);
+        draw_form(frame, area, app, form, p);
     }
 }
 
 // ------------------------------------------------------------------ header
 
-fn draw_header(frame: &mut Frame<'_>, area: Rect, lines: Vec<Line<'static>>, p: Palette) {
-    fill(frame, area, p.bg(p.strip_bg));
-    let inner = if p.filled() {
-        inset(area, PAD, 1)
-    } else {
-        Rect {
-            height: area.height.saturating_sub(1),
-            ..inset(area, PAD, 0)
+/// Title, search field, and buttons. On tall terminals the field and the
+/// buttons are rounded boxes three rows high; otherwise one row.
+fn draw_header(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
+    let tall = area.height >= 3;
+    let mid = area.y + area.height / 2;
+    let show_title = area.width >= 56;
+    let show_buttons = area.width >= 64;
+    let mut x = area.x;
+    if show_title {
+        let mut title = vec![
+            Span::styled("✦ ", p.accent()),
+            Span::styled("Skills & MCP", p.text().add_modifier(Modifier::BOLD)),
+        ];
+        if !app.page.is_kind() {
+            title.push(Span::styled(
+                format!("  ·  {}", app.page.label()),
+                p.muted(),
+            ));
         }
-    };
-    // The search field is the last header line; give it its own fill.
-    if let Some(last) = inner.height.checked_sub(1) {
-        let field = Rect {
-            x: inner.x.saturating_sub(1),
-            y: inner.y + last,
-            width: inner.width + 2,
-            height: 1,
-        };
-        fill(frame, field, p.bg(p.panel_bg));
+        let title_width = width_of(&title) as u16;
+        let drawn = put(frame.buffer_mut(), x, mid, title, title_width);
+        x = drawn.x + drawn.width + 2;
     }
-    frame.render_widget(Paragraph::new(lines), inner);
-    if !p.filled() {
-        let rule = Rect {
-            y: area.y + area.height.saturating_sub(1),
+    let scanning = app.is_scanning();
+    let rescan_label = if scanning {
+        format!("{} Scan", app.spinner())
+    } else {
+        "Rescan".to_owned()
+    };
+    let buttons: Vec<(Hit, Vec<Span<'static>>)> = vec![
+        (
+            Hit::Add,
+            vec![
+                Span::styled("+", p.accent().add_modifier(Modifier::BOLD)),
+                Span::styled(" Add", p.text()),
+            ],
+        ),
+        (
+            Hit::Rescan,
+            vec![Span::styled(
+                rescan_label,
+                if scanning { p.accent() } else { p.text() },
+            )],
+        ),
+    ];
+    let buttons_width: u16 = if show_buttons {
+        buttons
+            .iter()
+            .map(|(_, label)| width_of(label) as u16 + 4 + 1)
+            .sum()
+    } else {
+        0
+    };
+    let right = area.x + area.width;
+    let search = Rect {
+        x,
+        y: area.y,
+        width: right.saturating_sub(x + buttons_width),
+        height: area.height,
+    };
+    draw_search(frame, search, app, p, tall);
+    if show_buttons {
+        let mut bx = search.x + search.width + 1;
+        for (target, label) in buttons {
+            let width = width_of(&label) as u16 + 4;
+            let rect = Rect::new(bx, area.y, width, area.height);
+            if tall {
+                frame.render_widget(
+                    Paragraph::new(Line::from(label)).block(
+                        Block::bordered()
+                            .border_type(BorderType::Rounded)
+                            .border_style(p.line())
+                            .padding(Padding::horizontal(1)),
+                    ),
+                    rect,
+                );
+            } else if p.filled() {
+                let mut spans = vec![Span::styled(" ", p.bg(p.card_bg))];
+                spans.extend(label.into_iter().map(|s| {
+                    let style = s.style.patch(p.bg(p.card_bg));
+                    s.style(style)
+                }));
+                spans.push(Span::styled(" ", p.bg(p.card_bg)));
+                put(frame.buffer_mut(), bx + 1, mid, spans, width - 1);
+            } else {
+                let mut spans = vec![Span::styled("[", p.line())];
+                spans.extend(label);
+                spans.push(Span::styled("]", p.line()));
+                put(frame.buffer_mut(), bx + 1, mid, spans, width - 1);
+            }
+            hit(app, rect, target);
+            bx += width + 1;
+        }
+    }
+}
+
+fn draw_search(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette, tall: bool) {
+    if area.width < 8 {
+        return;
+    }
+    hit(app, area, Hit::Search);
+    let border = if app.search_mode {
+        p.accent()
+    } else {
+        p.line()
+    };
+    let field_bg = p.bg(p.strip_bg);
+    let inner = if tall {
+        frame.render_widget(
+            Block::bordered()
+                .border_type(BorderType::Rounded)
+                .border_style(border)
+                .style(field_bg),
+            area,
+        );
+        inset(area, 2, 1)
+    } else {
+        let row = Rect {
+            y: area.y + area.height / 2,
             height: 1,
             ..area
         };
-        frame.render_widget(
-            Paragraph::new(Span::styled("─".repeat(rule.width as usize), p.muted())),
-            rule,
-        );
+        fill(frame, row, field_bg);
+        inset(row, 1, 0)
+    };
+    let width = usize::from(inner.width);
+    let mut spans = search_spans(app, p);
+    if !app.search_mode && app.search.is_empty() && width_of(&spans) > width {
+        spans = vec![
+            Span::styled("⌕ ", p.muted()),
+            Span::styled("Search   /", p.muted()),
+        ];
     }
+    let line = spread(spans, search_hint(app, p), width);
+    frame.render_widget(Paragraph::new(line), inner);
 }
 
-fn header_lines(app: &App, p: Palette, width: usize) -> Vec<Line<'static>> {
-    let mut title = vec![
-        Span::styled("✦ ", p.accent()),
-        Span::styled("Skills & MCP", p.text().add_modifier(Modifier::BOLD)),
-    ];
-    if !app.page.is_kind() {
-        title.push(Span::styled(
-            format!("  ·  {}", app.page.label()),
-            p.muted(),
-        ));
-    }
-    let mut status = status_spans(app, p, false);
-    if width_of(&title) + width_of(&status) + 2 > width {
-        status = status_spans(app, p, true);
-    }
-    let mut lines = vec![spread(title, status, width)];
-
-    let kinds = kind_tabs(app, p);
+/// Whether owner tabs go on their own row (they do not fit beside the
+/// kind tabs).
+fn tabs_split(app: &App, p: Palette, width: u16) -> bool {
     let owners = owner_tabs(app, p);
-    if owners.is_empty() {
-        lines.push(Line::from(fit(kinds, width)));
-    } else if width_of(&kinds) + width_of(&owners) + 4 <= width {
-        lines.push(spread(kinds, owners, width));
-    } else {
-        lines.push(Line::from(fit(kinds, width)));
-        lines.push(Line::from(fit(owners, width)));
-    }
-    lines.push(spread(search_spans(app, p), notice_spans(app, p), width));
-    lines
+    !owners.is_empty()
+        && tabs_width(&kind_tabs(app, p)) + tabs_width(&owners) + 4 > usize::from(width)
 }
 
-/// Whether the scan step is shown in the middle of the screen (first scan,
-/// nothing to list yet); the header and inspector then show only a spinner.
+/// Whether the screen is drawn without a header status line: the scan step
+/// is shown in the middle of the screen (first scan, nothing to list yet).
 fn scan_in_centre(app: &App) -> bool {
     app.status == AppStatus::Scanning && app.records.is_empty()
 }
 
-/// Right side of the title line: scan status, then what the list shows.
-/// `compact` leaves out the context estimate on narrow terminals.
+/// Scan status for the footer: spinner and step while scanning, then the
+/// scan time and what the list shows. `compact` leaves out the context
+/// estimate.
 fn status_spans(app: &App, p: Palette, compact: bool) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
     match app.status {
@@ -408,77 +675,144 @@ fn tab_count(count: usize, total: usize, filtering: bool) -> String {
     }
 }
 
-/// A text tab like the plugin's: bold with an accent underline when active,
-/// the count dimmed.
-fn tab(label: &str, count: String, selected: bool, dim: bool, p: Palette) -> Vec<Span<'static>> {
-    let style = if selected {
-        let style = p.text().add_modifier(Modifier::BOLD | Modifier::UNDERLINED);
-        match p.accent().fg {
-            Some(color) => style.underline_color(color),
-            None => style,
-        }
-    } else if dim {
-        p.muted()
-    } else {
-        p.text()
-    };
-    vec![
-        Span::styled(label.to_owned(), style),
-        Span::styled(
-            format!(" {count}"),
-            if selected { p.accent() } else { p.muted() },
-        ),
-    ]
+/// A tab like the plugin's: the label with its count dimmed; the selected
+/// tab is bold on a raised fill with an accent underline (drawn by
+/// [`draw_tab_row`]).
+struct Tab {
+    target: Hit,
+    label: String,
+    count: String,
+    selected: bool,
+    dim: bool,
 }
 
-fn kind_tabs(app: &App, p: Palette) -> Vec<Span<'static>> {
+impl Tab {
+    fn width(&self) -> usize {
+        self.label.chars().count() + 1 + self.count.chars().count() + 2
+    }
+
+    fn spans(&self, p: Palette) -> Vec<Span<'static>> {
+        let (label, count) = if self.selected {
+            (
+                p.text().add_modifier(Modifier::BOLD),
+                p.accent().add_modifier(Modifier::BOLD),
+            )
+        } else if self.dim {
+            (p.muted(), p.muted())
+        } else {
+            (p.text(), p.muted())
+        };
+        let bg = if self.selected && p.filled() {
+            p.bg(p.card_bg)
+        } else {
+            Style::default()
+        };
+        vec![
+            Span::styled(" ", bg),
+            Span::styled(self.label.clone(), label.patch(bg)),
+            Span::styled(format!(" {}", self.count), count.patch(bg)),
+            Span::styled(" ", bg),
+        ]
+    }
+}
+
+fn tabs_width(tabs: &[Tab]) -> usize {
+    tabs.iter().map(Tab::width).sum::<usize>() + tabs.len().saturating_sub(1)
+}
+
+fn kind_tabs(app: &App, _p: Palette) -> Vec<Tab> {
     let filtering = app.is_filtering();
     let totals = app.kind_totals();
-    let mut spans = Vec::new();
-    for (index, (page, count)) in app.kind_counts().into_iter().enumerate() {
-        if index > 0 {
-            spans.push(Span::raw("    "));
-        }
-        let total = totals.get(index).map_or(count, |(_, total)| *total);
-        spans.extend(tab(
-            page.label(),
-            tab_count(count, total, filtering),
-            page == app.page,
-            count == 0,
-            p,
-        ));
-    }
-    spans
+    app.kind_counts()
+        .into_iter()
+        .enumerate()
+        .map(|(index, (page, count))| {
+            let total = totals.get(index).map_or(count, |(_, total)| *total);
+            Tab {
+                target: Hit::Kind(page),
+                label: page.label().to_owned(),
+                count: tab_count(count, total, filtering),
+                selected: page == app.page,
+                dim: count == 0,
+            }
+        })
+        .collect()
 }
 
 /// Owner tabs: empty groups are hidden except Yours, All and the current one,
 /// like the plugin. A group stays visible while a search hides its records,
 /// so the tabs do not jump while typing.
-fn owner_tabs(app: &App, p: Palette) -> Vec<Span<'static>> {
+fn owner_tabs(app: &App, _p: Palette) -> Vec<Tab> {
     if !app.page.has_owners() {
         return Vec::new();
     }
     let filtering = app.is_filtering();
     let totals = app.owner_totals();
-    let mut spans = Vec::new();
-    for (index, (owner, count)) in app.owner_counts().into_iter().enumerate() {
-        let total = totals.get(index).map_or(count, |(_, total)| *total);
-        let shown = total > 0 || matches!(owner, Owner::Mine | Owner::All) || owner == app.owner;
-        if !shown {
-            continue;
-        }
-        if !spans.is_empty() {
-            spans.push(Span::raw("   "));
-        }
-        spans.extend(tab(
-            owner.label(),
-            tab_count(count, total, filtering),
-            owner == app.owner,
-            owner == Owner::Inactive || count == 0,
-            p,
-        ));
+    app.owner_counts()
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, (owner, count))| {
+            let total = totals.get(index).map_or(count, |(_, total)| *total);
+            let shown =
+                total > 0 || matches!(owner, Owner::Mine | Owner::All) || owner == app.owner;
+            shown.then(|| Tab {
+                target: Hit::Owner(owner),
+                label: owner.label().to_owned(),
+                count: tab_count(count, total, filtering),
+                selected: owner == app.owner,
+                dim: owner == Owner::Inactive || count == 0,
+            })
+        })
+        .collect()
+}
+
+/// Kind tabs on the left and owner tabs on the right (or on the next row
+/// pair when they do not fit), each row with its underline row below.
+fn draw_tabs(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette, split: bool) {
+    let kinds = kind_tabs(app, p);
+    let owners = owner_tabs(app, p);
+    draw_tab_row(frame, area.x, area.y, area.width, &kinds, app, p);
+    if owners.is_empty() {
+        return;
     }
-    spans
+    if split {
+        draw_tab_row(frame, area.x, area.y + 2, area.width, &owners, app, p);
+    } else {
+        let width = tabs_width(&owners) as u16;
+        let x = area.x + area.width.saturating_sub(width);
+        draw_tab_row(frame, x, area.y, width, &owners, app, p);
+    }
+}
+
+fn draw_tab_row(
+    frame: &mut Frame<'_>,
+    x: u16,
+    y: u16,
+    max: u16,
+    tabs: &[Tab],
+    app: &App,
+    p: Palette,
+) {
+    let right = x + max;
+    let mut cx = x;
+    for tab in tabs {
+        if cx >= right {
+            break;
+        }
+        let room = right - cx;
+        let drawn = put(frame.buffer_mut(), cx, y, tab.spans(p), room);
+        hit(app, Rect { height: 2, ..drawn }, tab.target.clone());
+        if tab.selected {
+            let under = drawn.width.saturating_sub(2);
+            frame.buffer_mut().set_string(
+                drawn.x + 1,
+                y + 1,
+                "▔".repeat(usize::from(under)),
+                p.accent(),
+            );
+        }
+        cx += drawn.width + 1;
+    }
 }
 
 fn search_spans(app: &App, p: Palette) -> Vec<Span<'static>> {
@@ -498,82 +832,173 @@ fn search_spans(app: &App, p: Palette) -> Vec<Span<'static>> {
         vec![
             Span::styled("⌕ ", p.accent()),
             Span::styled(app.search.clone(), p.text()),
-            Span::styled("   Esc clears", p.muted()),
         ]
     }
 }
 
-/// Active facets as chips, then the latest message.
-fn notice_spans(app: &App, p: Palette) -> Vec<Span<'static>> {
-    let mut spans = Vec::new();
-    if let Some(message) = &app.message {
-        let style = if app.status == AppStatus::Error {
-            p.error()
-        } else {
-            p.warn()
-        };
-        spans.push(Span::styled(app.paths.text(message), style));
-        spans.push(Span::raw("   "));
+/// Right end of the search field: how to leave or clear it.
+fn search_hint(app: &App, p: Palette) -> Vec<Span<'static>> {
+    if app.search_mode {
+        vec![Span::styled("Enter apply · Esc cancel", p.muted())]
+    } else if !app.search.is_empty() {
+        vec![Span::styled("Esc clears  ✕", p.muted())]
+    } else {
+        Vec::new()
     }
+}
+
+// ------------------------------------------------------------------ client bar
+
+/// Client filter values offered on this page.
+fn client_choices(app: &App) -> Vec<String> {
+    let mut values = facet_values(&app.all_rows, Facet::Client);
+    if let Some(current) = &app.filters.client {
+        if !values
+            .iter()
+            .any(|value| value.eq_ignore_ascii_case(current))
+        {
+            values.push(current.clone());
+        }
+    }
+    values
+}
+
+/// Other facets than the client one, as `(name, value)`.
+fn other_facets(app: &App) -> Vec<(&'static str, String)> {
     let filters = &app.filters;
-    for (label, value) in [
-        ("client", filters.client.as_deref().map(client_label)),
+    [
         ("scope", filters.scope.clone()),
         ("origin", filters.origin.clone()),
         ("status", filters.status.clone()),
         ("transport", filters.transport.clone()),
-    ] {
-        if let Some(value) = value {
-            spans.push(Span::styled(format!("{label} "), p.muted()));
-            spans.push(Span::styled(value, p.accent()));
-            spans.push(Span::raw("  "));
+    ]
+    .into_iter()
+    .filter_map(|(label, value)| value.map(|value| (label, value)))
+    .collect()
+}
+
+fn client_bar_visible(app: &App) -> bool {
+    (app.page.has_owners() && !client_choices(app).is_empty()) || app.filters.active_count() > 0
+}
+
+/// "All clients" and one chip per installed client (logo, and the name when
+/// the row has room), like the plugin's filter bar; other facets on the
+/// right with "x clears".
+fn draw_client_bar(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
+    let logos = app.logos.as_ref();
+    let mut right = Vec::new();
+    for (label, value) in other_facets(app) {
+        right.push(Span::styled(format!("{label} "), p.muted()));
+        right.push(Span::styled(value, p.accent()));
+        right.push(Span::raw("  "));
+    }
+    if app.filters.active_count() > 0 {
+        right.push(Span::styled("x clears", p.muted()));
+    }
+    let right_width = width_of(&right) as u16;
+    let right_x = area.x + area.width.saturating_sub(right_width);
+    if !right.is_empty() {
+        let drawn = put(frame.buffer_mut(), right_x, area.y, right, right_width);
+        let clear_width = 8.min(drawn.width);
+        hit(
+            app,
+            Rect::new(drawn.x + drawn.width - clear_width, area.y, clear_width, 1),
+            Hit::ClearFacets,
+        );
+    }
+    let room = area.width.saturating_sub(right_width + 2);
+    let choices = if app.page.has_owners() {
+        client_choices(app)
+    } else {
+        Vec::new()
+    };
+    if choices.is_empty() {
+        return;
+    }
+    let selected = app.filters.client.as_deref();
+    let chip = |label: Option<&str>, client: Option<&str>, on: bool| {
+        let bg = if on && p.filled() {
+            p.bg(p.tint_bg)
+        } else {
+            Style::default()
+        };
+        let text = if on {
+            p.text().add_modifier(Modifier::BOLD)
+        } else {
+            p.text()
+        };
+        let mut spans = vec![Span::styled(" ", bg)];
+        if let Some(client) = client {
+            spans.push(logo(logos, client, p));
+            if label.is_some() {
+                spans.push(Span::styled(" ", bg));
+            }
         }
+        if let Some(label) = label {
+            spans.push(Span::styled(label.to_owned(), text.patch(bg)));
+        }
+        if on && client.is_some() {
+            spans.push(Span::styled("  ✕", p.muted().patch(bg)));
+        }
+        spans.push(Span::styled(" ", bg));
+        spans
+    };
+    let labels = choices.iter().map(|c| client_label(c)).collect::<Vec<_>>();
+    let labelled_width = 13
+        + choices
+            .iter()
+            .zip(&labels)
+            .map(|(_, label)| label.chars().count() + 2 + 1 + 2 + 1)
+            .sum::<usize>();
+    let labelled = labelled_width <= usize::from(room);
+    let mut x = area.x;
+    let end = area.x + room;
+    let all = chip(Some("All clients"), None, selected.is_none());
+    let drawn = put(frame.buffer_mut(), x, area.y, all, end.saturating_sub(x));
+    hit(app, drawn, Hit::Client(None));
+    x += drawn.width + 1;
+    for (client, label) in choices.iter().zip(&labels) {
+        let on = selected.is_some_and(|s| s.eq_ignore_ascii_case(client));
+        let spans = chip((labelled || on).then_some(label.as_str()), Some(client), on);
+        let width = width_of(&spans) as u16;
+        if x + width > end {
+            break;
+        }
+        let drawn = put(frame.buffer_mut(), x, area.y, spans, width);
+        hit(app, drawn, Hit::Client(Some(client.clone())));
+        x += drawn.width + 1;
     }
-    if filters.active_count() > 0 {
-        spans.push(Span::styled("x clears", p.muted()));
-    } else if spans
-        .last()
-        .is_some_and(|last| last.content.trim().is_empty())
-    {
-        spans.pop();
-    }
-    spans
 }
 
 // ------------------------------------------------------------------ body
 
 fn draw_inventory(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
-    if area.width >= SPLIT_WIDTH {
-        let horizontal = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(56), Constraint::Percentage(44)])
-            .split(area);
-        draw_list(frame, horizontal[0], app, p);
-        draw_detail(frame, horizontal[1], app, p, false);
+    // Like the plugin: with nothing to inspect, the empty state gets the
+    // whole width instead of sharing it with an idle inspector.
+    if app.visible_rows.is_empty() {
+        draw_list(frame, area, app, p);
+    } else if area.width + MARGIN * 2 >= SPLIT_WIDTH {
+        let list_width = area.width * 52 / 100;
+        let list = Rect {
+            width: list_width,
+            ..area
+        };
+        let divider = Rect::new(area.x + list_width + 1, area.y, 1, area.height);
+        let detail = Rect {
+            x: divider.x + 1,
+            width: area.width.saturating_sub(list_width + 2),
+            ..area
+        };
+        draw_list(frame, list, app, p);
+        for y in divider.y..divider.y + divider.height {
+            frame.buffer_mut().set_string(divider.x, y, "│", p.line());
+        }
+        draw_detail(frame, detail, app, p, false);
     } else if app.detail_open && app.selected_row().is_some() {
         draw_detail(frame, area, app, p, true);
     } else {
         draw_list(frame, area, app, p);
     }
-}
-
-/// Heading above the list, or `None` when the section headers already name
-/// the owner groups (the All tab). Counts live in the title line.
-fn list_title(app: &App, p: Palette) -> Option<Line<'static>> {
-    let sectioned =
-        app.owner == Owner::All && app.visible_rows.iter().any(|row| !row.section.is_empty());
-    if sectioned {
-        return None;
-    }
-    let heading = if app.page.is_kind() && app.page.has_owners() {
-        app.owner.title()
-    } else {
-        app.page.label()
-    };
-    Some(Line::from(Span::styled(
-        heading.to_uppercase(),
-        p.muted().add_modifier(Modifier::BOLD),
-    )))
 }
 
 /// One rendered list line; `row` is the index of the record it belongs to.
@@ -583,38 +1008,16 @@ struct ListLine {
 }
 
 fn draw_list(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
-    // Column 0 holds the selection marker; text starts after the padding.
-    let content = Rect {
-        x: area.x + PAD,
-        y: area.y + 1,
-        width: area.width.saturating_sub(PAD * 2),
-        height: area.height.saturating_sub(1),
-    };
-    if content.height < 3 || content.width < 10 {
+    if area.height < 3 || area.width < 16 {
         return;
     }
-    let body = match list_title(app, p) {
-        Some(title) => {
-            frame.render_widget(
-                Paragraph::new(title),
-                Rect {
-                    height: 1,
-                    ..content
-                },
-            );
-            Rect {
-                y: content.y + 2,
-                height: content.height.saturating_sub(2),
-                ..content
-            }
-        }
-        None => content,
-    };
+    hit(app, area, Hit::List);
     if app.visible_rows.is_empty() {
-        draw_empty_state(frame, body, app, p);
+        draw_empty_state(frame, area, app, p);
         return;
     }
-    let lines = list_lines(app, p, body.width as usize);
+    let roomy = area.height >= 20;
+    let lines = list_lines(app, p, usize::from(area.width), roomy);
     let selected = lines
         .iter()
         .enumerate()
@@ -623,14 +1026,14 @@ fn draw_list(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
         .collect::<Vec<_>>();
     let first = selected.first().copied().unwrap_or(0);
     let last = selected.last().copied().unwrap_or(0);
-    let height = body.height as usize;
+    // One blank line between the last row and the footer.
+    let height = usize::from(area.height.saturating_sub(1)).max(1);
     let mut offset = app.list_offset.get();
     // Keep a section header above the first row of a section in view.
-    let lead = if first > 0 && lines[first - 1].row.is_none() {
-        first - 1
-    } else {
-        first
-    };
+    let mut lead = first;
+    while lead > 0 && lines[lead - 1].row.is_none() && first - lead < 3 {
+        lead -= 1;
+    }
     if lead < offset {
         offset = lead;
     }
@@ -640,32 +1043,39 @@ fn draw_list(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
     offset = offset.min(lines.len().saturating_sub(height));
     app.list_offset.set(offset);
 
-    let buffer = frame.buffer_mut();
     for (index, line) in lines.iter().enumerate().skip(offset).take(height) {
-        let y = body.y + (index - offset) as u16;
+        let y = area.y + (index - offset) as u16;
         let is_selected = line.row == Some(app.selected);
+        let rect = Rect::new(area.x, y, area.width, 1);
+        let buffer = frame.buffer_mut();
         if is_selected {
-            paint_selection(buffer, Rect::new(area.x, y, area.width, 1), p);
+            paint_selection(buffer, rect, p);
         }
-        buffer.set_line(body.x, y, &line.line, body.width);
+        buffer.set_line(area.x + 1, y, &line.line, area.width.saturating_sub(1));
         if is_selected && p.is_plain() {
             buffer.set_style(
-                Rect::new(body.x, y, body.width, 1),
+                Rect::new(area.x + 1, y, area.width.saturating_sub(1), 1),
                 Style::default().add_modifier(Modifier::REVERSED),
             );
         }
+        if let Some(row) = line.row {
+            hit(app, rect, Hit::Row(row));
+        }
     }
 }
 
-/// Full-width selection bar with a one-column accent marker on its left.
+/// Full-width selection bar with a thin accent bar on its left.
 fn paint_selection(buffer: &mut Buffer, row: Rect, p: Palette) {
     buffer.set_style(row, p.bg(p.selection_bg));
     if row.width > 0 {
-        buffer.set_string(row.x, row.y, "▌", p.accent());
+        buffer.set_string(row.x, row.y, "▎", p.accent());
     }
 }
 
-fn list_lines(app: &App, p: Palette, width: usize) -> Vec<ListLine> {
+fn list_lines(app: &App, p: Palette, width: usize, roomy: bool) -> Vec<ListLine> {
+    // Text starts one column in, after the selection bar.
+    let width = width.saturating_sub(2);
+    let logos = app.logos.as_ref();
     let badges = app
         .visible_rows
         .iter()
@@ -690,12 +1100,11 @@ fn list_lines(app: &App, p: Palette, width: usize) -> Vec<ListLine> {
         column(|b| &b.copies),
     ];
     let marks_width = marks.iter().map(|m| chips_width(m)).max().unwrap_or(0);
-    let show_summary = width >= 60;
     let mut lines = Vec::new();
     for (index, row) in app.visible_rows.iter().enumerate() {
         let previous = index.checked_sub(1).and_then(|i| app.visible_rows.get(i));
         if !row.section.is_empty() && previous.is_none_or(|prev| prev.section != row.section) {
-            if !lines.is_empty() {
+            if !lines.is_empty() && !roomy {
                 lines.push(ListLine {
                     line: Line::from(""),
                     row: None,
@@ -703,11 +1112,17 @@ fn list_lines(app: &App, p: Palette, width: usize) -> Vec<ListLine> {
             }
             lines.push(ListLine {
                 line: Line::from(Span::styled(
-                    row.section.to_uppercase(),
+                    format!(" {}", row.section.to_uppercase()),
                     p.muted().add_modifier(Modifier::BOLD),
                 )),
                 row: None,
             });
+            if roomy {
+                lines.push(ListLine {
+                    line: Line::from(""),
+                    row: None,
+                });
+            }
         }
         let selected = index == app.selected;
         lines.push(ListLine {
@@ -723,21 +1138,27 @@ fn list_lines(app: &App, p: Palette, width: usize) -> Vec<ListLine> {
                     marks_width,
                 },
                 selected,
+                logos,
                 p,
             ),
             row: Some(index),
         });
-        if selected && show_summary {
-            let subtitle = subtitle(row, &app.paths);
-            if !subtitle.is_empty() {
-                lines.push(ListLine {
-                    line: Line::from(Span::styled(
-                        format!("  {}", truncate(&subtitle, width.saturating_sub(4))),
-                        p.muted(),
-                    )),
-                    row: Some(index),
-                });
-            }
+        let subtitle = subtitle(row, &app.paths);
+        lines.push(ListLine {
+            line: Line::from(Span::styled(
+                format!(
+                    "   {}",
+                    truncate(&subtitle, width.saturating_sub(marks_width + 6))
+                ),
+                p.muted(),
+            )),
+            row: Some(index),
+        });
+        if roomy {
+            lines.push(ListLine {
+                line: Line::from(""),
+                row: None,
+            });
         }
     }
     lines
@@ -752,8 +1173,9 @@ struct RowLayout {
     marks_width: usize,
 }
 
-/// One line per record: state mark and name, then right-aligned badge and
-/// client chips.
+/// The first line of a record: state mark and name, then right-aligned
+/// badges and client logos.
+#[allow(clippy::too_many_arguments)]
 fn row_line(
     row: &Row,
     effective: Option<&Effective>,
@@ -761,6 +1183,7 @@ fn row_line(
     marks: &[(String, String)],
     layout: &RowLayout,
     selected: bool,
+    logos: Option<&Logos>,
     p: Palette,
 ) -> Line<'static> {
     let faded = row.state == "inactive"
@@ -791,10 +1214,9 @@ fn row_line(
         right.push(Span::styled(format!("{text:>width$}"), tone(p, badge_tone)));
     }
     if layout.marks_width > 0 {
-        right.push(Span::raw("  "));
-        right.extend(chip_spans(marks, selected, p));
         let used = chips_width(marks);
-        right.push(Span::raw(" ".repeat(layout.marks_width - used)));
+        right.push(Span::raw(" ".repeat(2 + layout.marks_width - used)));
+        right.extend(chip_spans(marks, logos, p));
     }
     let right_width = width_of(&right);
     let name_room = layout.width.saturating_sub(right_width + 4);
@@ -819,7 +1241,6 @@ fn row_line(
     spans.extend(right);
     Line::from(spans)
 }
-
 fn state_mark(row: &Row, effective: Option<&Effective>, p: Palette) -> (&'static str, Style) {
     if row.kind == "diagnostic" {
         return if row.status == "error" {
@@ -923,14 +1344,15 @@ fn client_marks(row: &Row) -> Vec<(String, String)> {
     if marks.is_empty() && (row.client == "shared" || row.clients.iter().any(|c| c == "shared")) {
         marks.push(("SH".into(), "shared".into()));
     }
-    if marks.len() > 3 {
-        let extra = marks.len() - 3;
-        marks.truncate(3);
+    if marks.len() > 4 {
+        let extra = marks.len() - 4;
+        marks.truncate(4);
         marks.push((format!("+{extra}"), String::new()));
     }
     marks
 }
 
+/// Width of a row's logo chips: two columns each, a space between.
 fn chips_width(marks: &[(String, String)]) -> usize {
     marks
         .iter()
@@ -938,17 +1360,16 @@ fn chips_width(marks: &[(String, String)]) -> usize {
             if client.is_empty() {
                 mark.chars().count()
             } else {
-                mark.chars().count() + 2
+                LOGO_COLS as usize
             }
         })
         .sum::<usize>()
         + marks.len().saturating_sub(1)
 }
 
-/// Small coloured chips: the client's colour on a slightly different
-/// background; `+N` stays plain.
-fn chip_spans(marks: &[(String, String)], selected: bool, p: Palette) -> Vec<Span<'static>> {
-    let chip_bg = p.bg(if selected { p.strip_bg } else { p.panel_bg });
+/// Client logos side by side, like the plugin's logo stack; `+N` stays
+/// plain text.
+fn chip_spans(marks: &[(String, String)], logos: Option<&Logos>, p: Palette) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
     for (index, (mark, client)) in marks.iter().enumerate() {
         if index > 0 {
@@ -957,10 +1378,7 @@ fn chip_spans(marks: &[(String, String)], selected: bool, p: Palette) -> Vec<Spa
         if client.is_empty() {
             spans.push(Span::styled(mark.clone(), p.muted()));
         } else {
-            spans.push(Span::styled(
-                format!(" {mark} "),
-                p.client(client).patch(chip_bg),
-            ));
+            spans.push(logo(logos, client, p));
         }
     }
     spans
@@ -1002,13 +1420,32 @@ fn subtitle(row: &Row, paths: &PathContext) -> String {
     }
 }
 
-/// Explains an empty list: scanning, failed, no search match (and where it
-/// does match), or an empty owner group.
+/// An indeterminate progress bar: an accent segment sliding along a
+/// hairline track, advanced by the event loop's tick.
+fn progress_bar(tick: usize, width: usize, p: Palette) -> Line<'static> {
+    let segment = (width / 4).max(3);
+    let travel = width.saturating_sub(segment).max(1);
+    let step = tick % (travel * 2);
+    let start = if step <= travel {
+        step
+    } else {
+        travel * 2 - step
+    };
+    Line::from(vec![
+        Span::styled("─".repeat(start), p.line()),
+        Span::styled("━".repeat(segment), p.accent()),
+        Span::styled("─".repeat(width - start - segment), p.line()),
+    ])
+}
+
+/// Explains an empty list, centred like the plugin: a glyph, a headline,
+/// and hints. Scanning, failed, no search match (and where it does match),
+/// or an empty owner group.
 fn draw_empty_state(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
     let has_records = !app.records.is_empty();
     let query = app.search.trim();
-    let (glyph, glyph_style, headline, hint) = if app.status == AppStatus::Scanning && !has_records
-    {
+    let scanning = app.status == AppStatus::Scanning && !has_records;
+    let (glyph, glyph_style, headline, hint) = if scanning {
         (
             app.spinner().to_owned(),
             p.accent(),
@@ -1068,15 +1505,25 @@ fn draw_empty_state(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
             },
         )
     };
+    let width = area.width.min(84);
     let mut lines = vec![
-        Line::from(Span::styled(glyph, glyph_style)),
+        Line::from(Span::styled(
+            glyph,
+            glyph_style.add_modifier(Modifier::BOLD),
+        )),
         Line::from(""),
-        Line::from(Span::styled(headline, p.text())),
+        Line::from(Span::styled(
+            headline,
+            p.text().add_modifier(Modifier::BOLD),
+        )),
     ];
     for hint in hint.lines().filter(|line| !line.is_empty()) {
         lines.push(Line::from(Span::styled(hint.to_owned(), p.muted())));
     }
-    let width = area.width.min(84);
+    if scanning {
+        lines.push(Line::from(""));
+        lines.push(progress_bar(app.tick, usize::from(width.min(32)), p));
+    }
     let text_height = lines
         .iter()
         .map(|line| (plain(line).chars().count().max(1) as u16).div_ceil(width.max(1)))
@@ -1091,19 +1538,17 @@ fn draw_empty_state(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
 }
 
 fn draw_detail(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette, full: bool) {
-    fill(frame, area, p.bg(p.panel_bg));
-    if !p.filled() && !full {
-        let rule = Rect { width: 1, ..area };
-        frame.render_widget(
-            Paragraph::new(
-                (0..rule.height)
-                    .map(|_| Line::from(Span::styled("│", p.muted())))
-                    .collect::<Vec<_>>(),
-            ),
-            rule,
-        );
-    }
-    let inner = inset(area, PAD + 1, 1);
+    hit(app, area, Hit::Detail);
+    let inner = if full {
+        inset(area, 1, 1)
+    } else {
+        Rect {
+            x: area.x + PAD,
+            y: area.y,
+            width: area.width.saturating_sub(PAD + 1),
+            height: area.height,
+        }
+    };
     let width = inner.width as usize;
     let mut lines = if let Some(row) = app.selected_row() {
         let effective = app
@@ -1115,10 +1560,11 @@ fn draw_detail(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette, full: b
             plugin: app.plugin_of(row),
             children: app.plugin_children(row),
             keys: app.snapshot_keys(row),
+            logos: app.logos.as_ref(),
         };
         detail_lines(row, &app.paths, effective, &related, p, width)
     } else if app.status == AppStatus::Scanning {
-        // The step is shown once, in the list or the title line.
+        // The step is shown once, in the list or the status line.
         vec![Line::from(vec![
             Span::styled(format!("{} ", app.spinner()), p.accent()),
             Span::styled("Scanning…", p.muted()),
@@ -1133,10 +1579,9 @@ fn draw_detail(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette, full: b
         .collect()
     };
     if full {
-        lines.insert(
-            0,
-            Line::from(Span::styled("Enter back to the list", p.muted())),
-        );
+        let mut back = keycap("Enter", p);
+        back.push(Span::styled(" back to the list", p.muted()));
+        lines.insert(0, Line::from(back));
         lines.insert(1, Line::from(""));
     }
     let scroll = if full { app.detail_scroll } else { 0 };
@@ -1177,8 +1622,9 @@ fn section(text: &str, p: Palette) -> [Line<'static>; 2] {
     ]
 }
 
-/// A subtle inset card (the "How" instruction).
-fn card_lines(text: &str, p: Palette, width: usize) -> Vec<Line<'static>> {
+/// The "TO DISABLE" card: a raised panel with a small uppercase heading
+/// and the instruction, like the plugin's.
+fn card_lines(heading: &str, text: &str, p: Palette, width: usize) -> Vec<Line<'static>> {
     if !p.filled() {
         return wrap(text, width.saturating_sub(2))
             .into_iter()
@@ -1193,7 +1639,18 @@ fn card_lines(text: &str, p: Palette, width: usize) -> Vec<Line<'static>> {
     let inner = width.saturating_sub(4).max(8);
     let card_bg = p.bg(p.card_bg);
     let blank = Line::from(Span::styled(" ".repeat(width), card_bg));
-    let mut lines = vec![blank.clone()];
+    let heading = truncate(heading, inner);
+    let mut lines = vec![
+        blank.clone(),
+        Line::from(vec![
+            Span::styled("  ", card_bg),
+            Span::styled(heading.clone(), p.muted().patch(card_bg)),
+            Span::styled(
+                " ".repeat(width.saturating_sub(heading.chars().count() + 2)),
+                card_bg,
+            ),
+        ]),
+    ];
     for chunk in wrap(text, inner) {
         let pad = width.saturating_sub(chunk.chars().count() + 2);
         lines.push(Line::from(vec![
@@ -1203,6 +1660,41 @@ fn card_lines(text: &str, p: Palette, width: usize) -> Vec<Line<'static>> {
         ]));
     }
     lines.push(blank);
+    lines
+}
+
+/// `label  [logo] Name  [logo] Name`, wrapping under the value column.
+fn logo_chip_lines(
+    label: &str,
+    clients: &std::collections::BTreeMap<String, String>,
+    logos: Option<&Logos>,
+    p: Palette,
+    width: usize,
+) -> Vec<Line<'static>> {
+    let room = width.saturating_sub(LABEL_WIDTH).max(12);
+    let mut lines = Vec::new();
+    let mut spans: Vec<Span<'static>> =
+        vec![Span::styled(format!("{label:<LABEL_WIDTH$}"), p.muted())];
+    let mut used = 0;
+    for (name, client) in clients {
+        let chip = vec![
+            logo(logos, client, p),
+            Span::styled(format!(" {name}"), p.text()),
+        ];
+        let chip_width = width_of(&chip);
+        if used > 0 && used + 3 + chip_width > room {
+            lines.push(Line::from(std::mem::take(&mut spans)));
+            spans.push(Span::raw(" ".repeat(LABEL_WIDTH)));
+            used = 0;
+        }
+        if used > 0 {
+            spans.push(Span::raw("   "));
+            used += 3;
+        }
+        spans.extend(chip);
+        used += chip_width;
+    }
+    lines.push(Line::from(spans));
     lines
 }
 
@@ -1220,6 +1712,8 @@ pub(crate) struct Related<'a> {
     pub children: Vec<&'a Row>,
     /// Manage keys that depend on the snapshot (`L` link, `U` unlink).
     pub keys: Vec<(&'static str, &'static str)>,
+    /// Client logos, when the terminal shows images.
+    pub logos: Option<&'a Logos>,
 }
 
 /// Inspector. `effective` is the client facet and what that client does with
@@ -1319,24 +1813,28 @@ fn owned_detail_lines(
         _ => p.accent(),
     };
     let owner = Owner::from_id(&row.owner).map_or("", Owner::title);
-    let pill = if p.filled() {
-        Span::styled(
-            format!(" {state} "),
-            state_style.patch(p.bg(p.selection_bg)),
-        )
+    // State pill, like the plugin's: accent-tinted while active.
+    let mut head = if p.filled() {
+        let bg = if row.state.as_str() == "active" || row.state.is_empty() {
+            p.tint_bg
+        } else {
+            p.card_bg
+        };
+        pill(state, state_style.add_modifier(Modifier::BOLD), bg, p)
     } else {
-        Span::styled(state.to_owned(), state_style)
+        vec![Span::styled(state.to_owned(), state_style)]
     };
+    let mut kind = kind_label(&row.kind).to_owned();
+    if row.kind == "mcp" && !row.transport.is_empty() {
+        kind.push_str(&format!("  ·  {}", row.transport));
+    }
+    head.push(Span::styled(format!("  {kind}  ·  {owner}"), p.muted()));
     let mut lines = vec![
-        Line::from(vec![
-            Span::styled(row.name.clone(), p.text().add_modifier(Modifier::BOLD)),
-            Span::raw("  "),
-            pill,
-        ]),
         Line::from(Span::styled(
-            format!("{}  ·  {owner}", kind_label(&row.kind)),
-            p.muted(),
+            row.name.clone(),
+            p.text().add_modifier(Modifier::BOLD),
         )),
+        Line::from(head),
     ];
     if row.kind != "mcp" && !row.summary.is_empty() {
         lines.push(Line::from(""));
@@ -1352,7 +1850,10 @@ fn owned_detail_lines(
             p,
             width,
         ));
-        lines.extend(field_lines("State", state, state_style, p, width));
+        // The pill already shows the state in a theme.
+        if !p.filled() {
+            lines.extend(field_lines("State", state, state_style, p, width));
+        }
         lines.extend(field_lines(
             "Can disable",
             disable_sentence(row),
@@ -1367,14 +1868,24 @@ fn owned_detail_lines(
             p,
             width,
         ));
-        if let Some(path) = control.config_path.as_deref().filter(|p| !p.is_empty()) {
-            lines.extend(field_lines(
-                "Controlled in",
-                &paths.display(path),
-                p.text(),
-                p,
-                width,
-            ));
+        let config_path = control
+            .config_path
+            .as_deref()
+            .filter(|path| !path.is_empty())
+            .map(|path| paths.display(path));
+        // In a theme the card names the file; otherwise it is a field.
+        let card = p.filled() && control.how.is_some();
+        if let Some(path) = config_path.as_deref().filter(|_| !card) {
+            lines.extend(field_lines("Controlled in", path, p.text(), p, width));
+        }
+        if let Some(how) = control.how.as_deref() {
+            let heading = match &config_path {
+                Some(path) => format!("TO DISABLE  ·  {path}"),
+                None => "TO DISABLE".to_owned(),
+            };
+            lines.push(Line::from(""));
+            lines.extend(card_lines(&heading, &paths.text(how), p, width));
+            lines.push(Line::from(""));
         }
         if let Some(plugin) = related.plugin {
             lines.push(Line::from(vec![
@@ -1391,18 +1902,15 @@ fn owned_detail_lines(
                 format!("{:<LABEL_WIDTH$}", "Manage"),
                 p.muted(),
             )];
+            let gap = if p.filled() { "   " } else { "  ·  " };
             for (index, (key, label)) in keys.iter().enumerate() {
                 if index > 0 {
-                    spans.push(Span::styled("  ·  ", p.muted()));
+                    spans.push(Span::styled(gap, p.muted()));
                 }
-                spans.push(Span::styled(*key, p.accent().add_modifier(Modifier::BOLD)));
+                spans.extend(keycap(key, p));
                 spans.push(Span::styled(format!(" {label}"), p.text()));
             }
             lines.push(Line::from(spans));
-        }
-        if let Some(how) = control.how.as_deref() {
-            lines.push(Line::from(""));
-            lines.extend(card_lines(&paths.text(how), p, width));
         }
     } else {
         lines.extend(field_lines("State", state, state_style, p, width));
@@ -1463,6 +1971,7 @@ fn owned_detail_lines(
     }
     // Installed readers, always labelled "Read by" (shared glossary), then
     // the clients it was placed for that are not installed.
+    let mut seen = BTreeSet::new();
     let readers = row
         .clients
         .iter()
@@ -1473,19 +1982,28 @@ fn owned_detail_lines(
                 && *client != "omarchy"
                 && !row.absent.contains(client)
         })
-        .map(|client| client_label(client))
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect::<Vec<_>>()
-        .join(", ");
-    let readers = if !readers.is_empty() {
-        readers
-    } else if !row.absent.is_empty() {
-        "No installed client".to_owned()
+        .map(|client| (client_label(client), client.clone()))
+        .filter(|(label, _)| seen.insert(label.clone()))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    if readers.is_empty() {
+        let text = if !row.absent.is_empty() {
+            "No installed client"
+        } else {
+            "Every client that reads the shared ~/.agents folder"
+        };
+        lines.extend(field_lines("Read by", text, p.text(), p, width));
+    } else if p.is_plain() {
+        let text = readers.keys().cloned().collect::<Vec<_>>().join(", ");
+        lines.extend(field_lines("Read by", &text, p.text(), p, width));
     } else {
-        "Every client that reads the shared ~/.agents folder".to_owned()
-    };
-    lines.extend(field_lines("Read by", &readers, p.text(), p, width));
+        lines.extend(logo_chip_lines(
+            "Read by",
+            &readers,
+            related.logos,
+            p,
+            width,
+        ));
+    }
     if !row.absent.is_empty() {
         let absent = row
             .absent
@@ -1738,7 +2256,7 @@ fn draw_overview(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
         }
         for row in rows {
             let mark = client_mark(&row.client);
-            let mut spans = chip_spans(&[(mark, row.client.clone())], false, p);
+            let mut spans = chip_spans(&[(mark, row.client.clone())], app.logos.as_ref(), p);
             spans.push(Span::raw("  "));
             spans.push(Span::styled(
                 format!("{:<16}", client_label(&row.name)),
@@ -1804,8 +2322,69 @@ fn draw_overview(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
 
 // ------------------------------------------------------------------ footer & overlays
 
+/// Space between footer hints.
+const HINT_GAP: &str = "   ";
+
+/// Status and message on the left, keycaps on the right; two rows when
+/// they do not fit side by side.
+fn footer_parts(app: &App, p: Palette, width: usize) -> (Vec<Span<'static>>, Line<'static>) {
+    let mut status = Vec::new();
+    if let Some(message) = &app.message {
+        let style = if app.status == AppStatus::Error {
+            p.error()
+        } else {
+            p.warn()
+        };
+        status.push(Span::styled(app.paths.text(message), style));
+        status.push(Span::styled("  ·  ", p.muted()));
+    }
+    let full = status_spans(app, p, false);
+    let compact = status_spans(app, p, true);
+    let keys = footer_line(app, p, width);
+    if width_of(&status) + width_of(&full) + 4 + keys.width() <= width {
+        status.extend(full);
+    } else {
+        status.extend(compact);
+    }
+    (status, keys)
+}
+
+fn footer_height(app: &App, p: Palette, width: u16) -> u16 {
+    let (status, keys) = footer_parts(app, p, usize::from(width));
+    if width_of(&status) + 4 + keys.width() <= usize::from(width) {
+        1
+    } else {
+        2
+    }
+}
+
+fn draw_footer(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
+    let width = usize::from(area.width);
+    let (status, keys) = footer_parts(app, p, width);
+    let buffer = frame.buffer_mut();
+    if area.height >= 2 {
+        put(buffer, area.x, area.y, status, area.width);
+        buffer.set_line(area.x, area.y + 1, &keys, area.width);
+    } else {
+        let keys_width = keys.width() as u16;
+        buffer.set_line(
+            area.x + area.width.saturating_sub(keys_width),
+            area.y,
+            &keys,
+            keys_width,
+        );
+        put(
+            buffer,
+            area.x,
+            area.y,
+            status,
+            area.width.saturating_sub(keys_width + 4),
+        );
+    }
+}
+
 fn footer_line(app: &App, p: Palette, width: usize) -> Line<'static> {
-    let narrow = width + (PAD as usize * 2) < SPLIT_WIDTH as usize;
+    let narrow = width + (MARGIN as usize * 2) < SPLIT_WIDTH as usize;
     let manage_hint: String;
     let mut hints: Vec<(&str, &str)> = Vec::new();
     if app.form.is_some() {
@@ -1882,12 +2461,9 @@ fn footer_line(app: &App, p: Palette, width: usize) -> Line<'static> {
         let mut spans = Vec::new();
         for (index, (key, label)) in hints.iter().enumerate() {
             if index > 0 {
-                spans.push(Span::raw("   "));
+                spans.push(Span::raw(HINT_GAP));
             }
-            spans.push(Span::styled(
-                (*key).to_owned(),
-                p.text().add_modifier(Modifier::BOLD),
-            ));
+            spans.extend(keycap(key, p));
             spans.push(Span::styled(format!(" {label}"), p.muted()));
         }
         spans
@@ -1952,9 +2528,9 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
     ),
 ];
 
-fn draw_help(frame: &mut Frame<'_>, area: Rect, p: Palette) {
+fn draw_help(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
     let entries = HELP.iter().map(|(_, keys)| keys.len() + 1).sum::<usize>() + 2;
-    let chrome: u16 = 2;
+    let chrome = overlay_chrome(p);
     // Blank lines between groups only when the terminal is tall enough.
     let roomy = usize::from(area.height) >= entries + HELP.len() + 1 + usize::from(chrome) + 2;
     let mut lines = vec![Line::from(vec![
@@ -1986,6 +2562,7 @@ fn draw_help(frame: &mut Frame<'_>, area: Rect, p: Palette) {
     let height = lines.len() as u16 + chrome;
     let target = centered(area, 80, height);
     frame.render_widget(Clear, target);
+    hit(app, target, Hit::Overlay);
     frame.render_widget(
         Paragraph::new(lines)
             .block(overlay(p))
@@ -2007,9 +2584,14 @@ fn overlay_head(title: &str, hint: &str, p: Palette, width: usize) -> Vec<Line<'
     lines
 }
 
+/// Rows an overlay adds around its lines (border, and padding in a theme).
+fn overlay_chrome(p: Palette) -> u16 {
+    if p.filled() { 4 } else { 2 }
+}
+
 /// Inner text width of an overlay of `width` columns.
 fn overlay_inner(width: u16, p: Palette) -> usize {
-    let chrome = if p.filled() { PAD * 2 } else { 4 };
+    let chrome = if p.filled() { PAD * 2 + 2 } else { 4 };
     usize::from(width.saturating_sub(chrome)).max(10)
 }
 
@@ -2025,7 +2607,7 @@ fn choice_line(label: String, focused: bool, p: Palette) -> Line<'static> {
     ])
 }
 
-fn draw_picker(frame: &mut Frame<'_>, area: Rect, picker: &Picker, p: Palette) {
+fn draw_picker(frame: &mut Frame<'_>, area: Rect, app: &App, picker: &Picker, p: Palette) {
     let width = 56;
     let inner = overlay_inner(width, p);
     let mut lines = overlay_head(&picker.title, &picker.hint, p, inner);
@@ -2042,8 +2624,9 @@ fn draw_picker(frame: &mut Frame<'_>, area: Rect, picker: &Picker, p: Palette) {
         "Enter shows the plan; nothing changes until you confirm.",
         p.muted(),
     )));
-    let target = centered(area, width, lines.len() as u16 + 2);
+    let target = centered(area, width, lines.len() as u16 + overlay_chrome(p));
     frame.render_widget(Clear, target);
+    hit(app, target, Hit::Overlay);
     frame.render_widget(
         Paragraph::new(lines)
             .block(overlay(p))
@@ -2052,7 +2635,7 @@ fn draw_picker(frame: &mut Frame<'_>, area: Rect, picker: &Picker, p: Palette) {
     );
 }
 
-fn draw_form(frame: &mut Frame<'_>, area: Rect, form: &Form, p: Palette) {
+fn draw_form(frame: &mut Frame<'_>, area: Rect, app: &App, form: &Form, p: Palette) {
     let width = 64;
     let inner = overlay_inner(width, p);
     let hint = match form.kind {
@@ -2150,8 +2733,9 @@ fn draw_form(frame: &mut Frame<'_>, area: Rect, form: &Form, p: Palette) {
             p.muted(),
         ))),
     }
-    let target = centered(area, width, lines.len() as u16 + 2);
+    let target = centered(area, width, lines.len() as u16 + overlay_chrome(p));
     frame.render_widget(Clear, target);
+    hit(app, target, Hit::Overlay);
     frame.render_widget(Paragraph::new(lines).block(overlay(p)), target);
 }
 
@@ -2175,8 +2759,9 @@ fn draw_views_menu(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
         Span::styled("k  ", p.accent()),
         Span::styled("Back to Skills", p.text()),
     ]));
-    let target = centered(area, 32, lines.len() as u16 + 2);
+    let target = centered(area, 32, lines.len() as u16 + overlay_chrome(p));
     frame.render_widget(Clear, target);
+    hit(app, target, Hit::Overlay);
     frame.render_widget(Paragraph::new(lines).block(overlay(p)), target);
 }
 

@@ -117,7 +117,7 @@ fn one_line_per_record_with_badges_and_marks() {
         .lines()
         .find(|line| line.contains("● deploy"))
         .expect("deploy row");
-    assert!(deploy.contains("×2   CL   CX"), "{deploy}");
+    assert!(deploy.contains("×2  CL CX"), "{deploy}");
     let imagegen = text
         .lines()
         .find(|line| line.contains("● imagegen"))
@@ -161,20 +161,22 @@ fn selected_row_is_an_accent_marked_bar_in_ansi() {
     let app = loaded();
     let buffer = render(&app, WIDE);
     let y = row_of(&buffer, "● deploy");
+    let bar = MARGIN;
     assert_eq!(
-        buffer[(0, y)].symbol(),
-        "▌",
+        buffer[(bar, y)].symbol(),
+        "▎",
         "accent marker on the left edge"
     );
-    assert_eq!(buffer[(0, y)].fg, Color::Cyan);
-    for x in 1..80 {
+    assert_eq!(buffer[(bar, y)].fg, Color::Cyan);
+    assert_eq!(buffer[(bar, y + 1)].symbol(), "▎", "and on the description");
+    for x in 3..80 {
         assert!(
             !buffer[(x, y)].modifier.contains(Modifier::REVERSED),
             "no reversed block"
         );
     }
     let other = row_of(&buffer, "● imagegen");
-    assert_eq!(buffer[(0, other)].symbol(), " ");
+    assert_eq!(buffer[(bar, other)].symbol(), " ");
 }
 
 #[test]
@@ -184,30 +186,50 @@ fn omarchy_theme_fills_panes_and_paints_a_selection_bar() {
     let buffer = render(&app, WIDE);
     let y = row_of(&buffer, "● deploy");
     let selection = Color::Rgb(0x25, 0x2e, 0x56);
-    assert_eq!(buffer[(0, y)].symbol(), "▌");
-    assert_eq!(buffer[(0, y)].fg, Color::Rgb(0x7d, 0x82, 0xd9));
-    for x in 0..60 {
-        let cell = &buffer[(x, y)];
-        assert_eq!(cell.bg, selection, "full-width selection bar at x={x}");
-        assert!(!cell.modifier.contains(Modifier::REVERSED));
+    let background = Color::Rgb(0x06, 0x0b, 0x1e);
+    assert_eq!(buffer[(MARGIN, y)].symbol(), "▎");
+    assert_eq!(buffer[(MARGIN, y)].fg, Color::Rgb(0x7d, 0x82, 0xd9));
+    for row in [y, y + 1] {
+        for x in MARGIN..60 {
+            let cell = &buffer[(x, row)];
+            assert_eq!(cell.bg, selection, "selection bar at x={x}, y={row}");
+            assert!(!cell.modifier.contains(Modifier::REVERSED));
+        }
     }
     let other = row_of(&buffer, "● imagegen");
-    assert_eq!(buffer[(10, other)].bg, Color::Rgb(0x06, 0x0b, 0x1e));
-    // Inspector on lighter_background, header strip on dark_background.
-    assert_eq!(buffer[(150, 20)].bg, Color::Rgb(0x13, 0x1a, 0x3a));
-    assert_eq!(buffer[(150, 0)].bg, Color::Rgb(0x04, 0x08, 0x16));
-    // No box drawing anywhere.
-    let text = screen(&buffer);
-    for glyph in ["╭", "┌", "─", "│"] {
-        assert!(!text.contains(glyph), "found {glyph}:\n{text}");
+    assert_eq!(buffer[(10, other)].bg, background);
+    // One background everywhere, like the plugin: margins, header, inspector.
+    for (x, y) in [(0, 0), (150, 0), (150, 40), (0, 44)] {
+        assert_eq!(buffer[(x, y)].bg, background, "({x}, {y})");
     }
-    // Claude's chip is orange.
+    // Rounded search field and buttons in a hairline colour.
+    let text = screen(&buffer);
+    assert!(text.lines().nth(1).is_some_and(|line| line.contains("╭")));
+    assert!(
+        text.contains("│ + Add │") && text.contains("│ Rescan │"),
+        "{text}"
+    );
+    // The selected kind tab is raised and underlined in the accent.
+    let tabs = row_of(&buffer, "Skills 2");
+    let at = (0..buffer.area.width)
+        .find(|x| buffer[(*x, tabs)].symbol() == "S")
+        .expect("Skills tab");
+    assert_eq!(buffer[(at, tabs)].bg, Color::Rgb(0x13, 0x1a, 0x3a));
+    assert_eq!(buffer[(at, tabs + 1)].symbol(), "▔");
+    assert_eq!(buffer[(at, tabs + 1)].fg, Color::Rgb(0x7d, 0x82, 0xd9));
+    // The "TO DISABLE"-style card and keycaps sit on lighter_background;
+    // Claude's badge is orange.
     let deploy = (0..buffer.area.width)
         .map(|x| buffer[(x, y)].symbol())
         .collect::<String>();
-    let at = deploy.find(" CL ").expect("chip") as u16;
+    let at = deploy.find("CL CX").expect("badges") as u16;
     let at = deploy[..at as usize].chars().count() as u16;
-    assert_eq!(buffer[(at + 1, y)].fg, Color::Rgb(0xeb, 0x8b, 0x54));
+    assert_eq!(buffer[(at, y)].fg, Color::Rgb(0xeb, 0x8b, 0x54));
+    let footer = 44;
+    let key = (0..buffer.area.width)
+        .find(|x| buffer[(*x, footer)].symbol() == "?")
+        .expect("help keycap");
+    assert_eq!(buffer[(key, footer)].bg, Color::Rgb(0x13, 0x1a, 0x3a));
 }
 
 #[test]
@@ -358,7 +380,10 @@ fn client_facet_shows_the_effective_view() {
     app.cycle_facet(Facet::Client); // claude, the first client value
     assert_eq!(app.filters.client.as_deref(), Some("claude"));
     let text = screen(&render(&app, WIDE));
-    assert!(text.contains("client Claude Code"), "facet chip: {text}");
+    assert!(
+        text.contains("CL Claude Code  ✕"),
+        "selected client chip: {text}"
+    );
     assert!(text.contains("1 loaded by Claude Code"), "{text}");
     let row = app.selected_row().expect("deploy").clone();
     assert_eq!(row.name, "deploy");
@@ -453,7 +478,7 @@ fn mcp_detail_uses_plugin_wording_and_hides_secret_values() {
         field_text("Env keys", "GITHUB_TOKEN"),
         "A literal secret is written in this config".to_owned(),
         "⚠ Secret".to_owned(),
-        field_text("Read by", "Claude Code"),
+        field_text("Read by", "CL Claude Code"),
         "~/.claude/plugins/github/.mcp.json".to_owned(),
     ] {
         assert!(text.contains(&expected), "missing `{expected}` in:\n{text}");
@@ -484,7 +509,7 @@ fn skill_detail_shows_control_context_copies_and_provenance() {
     assert!(text.contains(&field_text("Installed by", "You")), "{text}");
     assert!(text.contains("LOCATIONS  ·  2 LINKS TO ONE FILE"));
     assert!(text.contains("~/.claude/skills/deploy/SKILL.md  link"));
-    assert!(text.contains(&field_text("Read by", "Claude Code, Codex")));
+    assert!(text.contains(&field_text("Read by", "CL Claude Code   CX Codex")));
     assert!(!text.contains("Client  "), "one label for readers");
     assert!(text.contains(&field_text(
         "Context",
@@ -564,6 +589,7 @@ fn inspector(app: &App) -> String {
         plugin: app.plugin_of(row),
         children: app.plugin_children(row),
         keys: app.snapshot_keys(row),
+        logos: None,
     };
     text_of(&detail_lines(
         row,
@@ -883,4 +909,108 @@ fn mcp_commands_show_the_home_as_tilde() {
         "{text}"
     );
     assert!(!text.contains(fixture::HOME), "{text}");
+}
+
+#[test]
+fn footer_keys_are_keycaps() {
+    let app = loaded();
+    let line = footer_line(&app, themed(), 160);
+    let cap = line
+        .spans
+        .iter()
+        .find(|span| span.content.trim() == "?")
+        .expect("help key");
+    assert_eq!(cap.content, " ? ", "padded keycap");
+    assert_eq!(cap.style.bg, Some(Color::Rgb(0x13, 0x1a, 0x3a)));
+    let label = line
+        .spans
+        .iter()
+        .find(|span| span.content == " help")
+        .expect("label");
+    assert_eq!(label.style.bg, None, "labels sit on the page");
+
+    let rounded = footer_line(&app, themed().with_rounded(true), 160);
+    let text = plain(&rounded);
+    assert!(text.contains("\u{e0b6}?\u{e0b4} help"), "{text}");
+    assert!(
+        !plain(&footer_line(&app, Palette::ansi(), 160)).contains('\u{e0b6}'),
+        "no Powerline glyphs outside a theme"
+    );
+}
+
+fn hit_of(app: &App, buffer: &Buffer, needle: &str) -> Option<Hit> {
+    let y = row_of(buffer, needle);
+    let line = (0..buffer.area.width)
+        .map(|x| buffer[(x, y)].symbol())
+        .collect::<String>();
+    let at = line.find(needle).expect("needle");
+    let x = line[..at].chars().count() as u16;
+    hit_at(app, x, y)
+}
+
+#[test]
+fn clickable_elements_register_hits() {
+    let app = loaded();
+    let buffer = render(&app, WIDE);
+    assert_eq!(
+        hit_of(&app, &buffer, "Skills 2"),
+        Some(Hit::Kind(Page::Skills))
+    );
+    assert_eq!(hit_of(&app, &buffer, "MCP 1"), Some(Hit::Kind(Page::Mcps)));
+    assert_eq!(
+        hit_of(&app, &buffer, "Built-in 1"),
+        Some(Hit::Owner(Owner::Harness))
+    );
+    assert_eq!(
+        hit_of(&app, &buffer, "All clients"),
+        Some(Hit::Client(None))
+    );
+    assert_eq!(
+        hit_of(&app, &buffer, "CX Codex"),
+        Some(Hit::Client(Some("codex".into())))
+    );
+    assert_eq!(hit_of(&app, &buffer, "deploy summary"), Some(Hit::Row(0)));
+    assert_eq!(hit_of(&app, &buffer, "imagegen  ~"), Some(Hit::Row(1)));
+    assert_eq!(hit_of(&app, &buffer, "+ Add"), Some(Hit::Add));
+    assert_eq!(hit_of(&app, &buffer, "Rescan"), Some(Hit::Rescan));
+    assert_eq!(hit_of(&app, &buffer, "Search names"), Some(Hit::Search));
+    assert_eq!(hit_of(&app, &buffer, "OWNERSHIP"), Some(Hit::Detail));
+
+    // Narrow terminals have the same targets in their one-row header.
+    let narrow = render(&app, NARROW);
+    assert_eq!(
+        hit_of(&app, &narrow, "Yours 1"),
+        Some(Hit::Owner(Owner::Mine))
+    );
+    assert_eq!(hit_of(&app, &narrow, "+ Add"), Some(Hit::Add));
+
+    // An overlay is on top of everything under it.
+    let mut app = loaded();
+    app.toggle_help();
+    let buffer = render(&app, WIDE);
+    assert_eq!(hit_of(&app, &buffer, "Keys"), Some(Hit::Overlay));
+}
+
+#[test]
+fn logo_cells_replace_badges_when_images_are_on() {
+    let mut app = loaded();
+    app.palette = themed();
+    app.logos = Some(crate::logos::Logos::new((10, 20), Color::Rgb(6, 11, 30)));
+    let buffer = render(&app, WIDE);
+    let text = screen(&buffer);
+    assert!(text.contains('\u{10EEEE}'), "placeholders drawn");
+    assert!(!text.contains("CL CX"), "no letter badges");
+    // Overlays fade the page but keep logo colours (they are image ids).
+    let colors = |buffer: &Buffer| {
+        buffer
+            .content()
+            .iter()
+            .filter(|cell| cell.symbol().starts_with('\u{10EEEE}'))
+            .map(|cell| cell.fg)
+            .collect::<Vec<_>>()
+    };
+    let before = colors(&buffer);
+    app.toggle_help();
+    let after = colors(&render(&app, WIDE));
+    assert!(!after.is_empty() && after.iter().all(|color| before.contains(color)));
 }

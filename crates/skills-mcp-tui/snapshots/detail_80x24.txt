@@ -1,13 +1,16 @@
-  ✦ Skills & MCP        Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded
-  Skills 2    MCP 1    Plugins 1    Catalogs 0    Issues 1
+  ✦ Skills & MCP   ⌕ Search   /                            [+ Add]   [Rescan]
+
+  Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1
+  ▔▔▔▔▔▔▔▔
   Yours 1   Built-in 1   Inactive 1   All 2
-  ⌕ Search names, descriptions, paths…   /
-────────────────────────────────────────────────────────────────────────────────
+                                      ▔▔▔▔▔
+  All clients   CL Claude Code   CX Codex
+
 
    Enter back to the list
 
-   deploy  Active
-   Skill  ·  Installed by you
+   deploy
+   Active  Skill  ·  Installed by you
 
    deploy summary
 
@@ -17,8 +20,5 @@
    Can disable     Yes
    Can remove      Yes
 
-   CLIENTS
-   Read by         Claude Code, Codex
-   Context         ~42 tokens always loaded · ~910 when used
-
+  Scanned 00:00 UTC · 2 shown
   ↑↓ scroll   Enter back to list   y copy path   ? help   q quit

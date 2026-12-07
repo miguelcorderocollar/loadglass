@@ -58,7 +58,9 @@ or the client name.
 | Clear facets | `x` | `x` / `Delete` |
 | Refresh | `r` / `Enter` | `r` / `Enter` |
 | Copy path / open path | `y` / `e` | `y` / `e` |
-| Move | `j` / `k` / arrows | `j` / `k` / arrows |
+| Move | `j` / `k` / arrows (wheel) | `j` / `k` / arrows (wheel) |
+| Mouse | Click tabs, owner tabs, rows, client chips (again to clear), `x clears`, the search box, `+ Add`, `Rescan` | Click tabs, chips, rows, buttons |
+| Key hints | Keycaps in the footer | Keycaps in the footer |
 | Cancel scan / close | `Esc` / `q` | `Esc` clears search, then filters; closes the floating window and popup, not the app window |
 | Settings | — | `,` |
 
