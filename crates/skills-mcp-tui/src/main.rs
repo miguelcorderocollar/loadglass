@@ -1,5 +1,6 @@
 mod app;
 mod args;
+mod effective;
 #[cfg(test)]
 mod fixture;
 mod model;
@@ -45,6 +46,8 @@ fn restore_terminal(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io
 fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, args: Args) -> io::Result<()> {
     let launch = args.launch();
     let mut app = App::with_launch(args.cli, args.input, launch);
+    app.color = std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty());
+    app.utc_offset = local_utc_offset();
     while !app.should_quit {
         app.poll_events();
         terminal.draw(|frame| ui::draw(frame, &app))?;
@@ -58,7 +61,33 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, args: Args) ->
     Ok(())
 }
 
+/// Local UTC offset in minutes from `date +%z` (std has no time zone
+/// support); `None` shows scan times in UTC.
+fn local_utc_offset() -> Option<i32> {
+    let output = std::process::Command::new("date")
+        .arg("+%z")
+        .output()
+        .ok()?;
+    let text = String::from_utf8(output.stdout).ok()?;
+    let text = text.trim();
+    if text.len() != 5 {
+        return None;
+    }
+    let sign = match &text[..1] {
+        "+" => 1,
+        "-" => -1,
+        _ => return None,
+    };
+    let hours: i32 = text[1..3].parse().ok()?;
+    let minutes: i32 = text[3..5].parse().ok()?;
+    Some(sign * (hours * 60 + minutes))
+}
+
 fn handle_key(app: &mut App, key: KeyEvent) {
+    if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+        app.quit();
+        return;
+    }
     if app.search_mode {
         match key.code {
             KeyCode::Esc => app.cancel_search(),
@@ -71,13 +100,36 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         }
         return;
     }
-
-    if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
-        app.quit();
+    if app.help_open {
+        match key.code {
+            KeyCode::Char('q') | KeyCode::Char('Q') => app.quit(),
+            _ => app.toggle_help(),
+        }
         return;
     }
+    if app.views_open {
+        match key.code {
+            KeyCode::Char('k') => {
+                app.views_open = false;
+                app.set_page(Page::Skills);
+            }
+            KeyCode::Char(value) => {
+                if let Some(page) = Page::from_view_key(value) {
+                    app.views_open = false;
+                    app.set_page(page);
+                } else if value == 'g' {
+                    app.views_open = false;
+                }
+            }
+            KeyCode::Esc => app.views_open = false,
+            _ => {}
+        }
+        return;
+    }
+
     if let KeyCode::Char(value) = key.code {
         if let Some(page) = Page::from_key(value) {
+            app.detail_open = false;
             app.set_page(page);
             return;
         }
@@ -85,9 +137,12 @@ fn handle_key(app: &mut App, key: KeyEvent) {
 
     match key.code {
         KeyCode::Char('q') | KeyCode::Char('Q') => app.quit(),
-        KeyCode::Esc => app.cancel_scan(),
+        KeyCode::Char('?') => app.toggle_help(),
+        KeyCode::Char('g') => app.toggle_views(),
+        KeyCode::Esc => app.escape(),
         KeyCode::Char('/') => app.begin_search(),
-        KeyCode::Char('r') | KeyCode::Char('R') | KeyCode::Enter => app.refresh(),
+        KeyCode::Char('r') | KeyCode::Char('R') => app.refresh(),
+        KeyCode::Enter => app.toggle_detail(),
         KeyCode::Char('y') => app.copy_selected_path(),
         KeyCode::Char('e') => app.open_selected_path(),
         KeyCode::Char('c') => app.cycle_facet(Facet::Client),
@@ -100,15 +155,21 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Char('t') => app.cycle_facet(Facet::Transport),
         KeyCode::Char('C') => app.clear_search(),
         KeyCode::Char('x') | KeyCode::Char('X') => app.clear_filters(),
-        KeyCode::Tab => app.next_page(1),
-        KeyCode::BackTab => app.next_page(-1),
-        KeyCode::Right | KeyCode::Char('l') => app.next_page(1),
-        KeyCode::Left | KeyCode::Char('h') => app.next_page(-1),
+        KeyCode::Tab | KeyCode::Right | KeyCode::Char('l') => {
+            app.detail_open = false;
+            app.next_page(1);
+        }
+        KeyCode::BackTab | KeyCode::Left | KeyCode::Char('h') => {
+            app.detail_open = false;
+            app.next_page(-1);
+        }
+        KeyCode::Up | KeyCode::Char('k') if app.detail_open => app.scroll_detail(-1),
+        KeyCode::Down | KeyCode::Char('j') if app.detail_open => app.scroll_detail(1),
         KeyCode::Up | KeyCode::Char('k') => app.move_selection(-1),
         KeyCode::Down | KeyCode::Char('j') => app.move_selection(1),
         KeyCode::PageUp => app.move_selection(-10),
         KeyCode::PageDown => app.move_selection(10),
-        KeyCode::Home | KeyCode::Char('g') => app.move_to_start(),
+        KeyCode::Home => app.move_to_start(),
         KeyCode::End | KeyCode::Char('G') => app.move_to_end(),
         _ => {}
     }
@@ -124,7 +185,7 @@ mod tests {
 
         handle_key(
             &mut app,
-            KeyEvent::new(KeyCode::Char('4'), KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::Char('2'), KeyModifiers::NONE),
         );
         assert_eq!(app.page, Page::Mcps);
 
@@ -149,11 +210,20 @@ mod tests {
         let mut app = App::new("definitely-not-installed-skills-cli".into(), None);
         assert_eq!(app.page, Page::Skills);
         assert_eq!(app.owner, model::Owner::Mine);
+        app.apply_test_result(runner::ScanResult {
+            snapshot: Some(fixture::snapshot("complete")),
+            warning: None,
+            error: None,
+        });
         handle_key(
             &mut app,
             KeyEvent::new(KeyCode::Char('o'), KeyModifiers::NONE),
         );
-        assert_eq!(app.owner, model::Owner::Plugin);
+        assert_eq!(
+            app.owner,
+            model::Owner::Harness,
+            "empty Plugins tab is skipped"
+        );
         handle_key(
             &mut app,
             KeyEvent::new(KeyCode::Char('I'), KeyModifiers::SHIFT),
@@ -169,5 +239,23 @@ mod tests {
             KeyEvent::new(KeyCode::Char('O'), KeyModifiers::SHIFT),
         );
         assert_eq!(app.owner, model::Owner::Mine, "O cycles origin, not owner");
+    }
+
+    #[test]
+    fn overlays_and_views_menu_capture_keys() {
+        let mut app = App::new("definitely-not-installed-skills-cli".into(), None);
+        let press =
+            |app: &mut App, code: KeyCode| handle_key(app, KeyEvent::new(code, KeyModifiers::NONE));
+        press(&mut app, KeyCode::Char('?'));
+        assert!(app.help_open);
+        press(&mut app, KeyCode::Char('j'));
+        assert!(!app.help_open, "any key closes help");
+        press(&mut app, KeyCode::Char('g'));
+        assert!(app.views_open);
+        press(&mut app, KeyCode::Char('s'));
+        assert_eq!(app.page, Page::Sources);
+        assert!(!app.views_open);
+        press(&mut app, KeyCode::Right);
+        assert_eq!(app.page, Page::Skills, "arrows return to the kind tabs");
     }
 }

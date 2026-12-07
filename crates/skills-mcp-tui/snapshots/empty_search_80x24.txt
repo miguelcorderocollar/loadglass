@@ -1,0 +1,24 @@
+ ✦ Skills & MCP                                     Scanned 00:00 UTC · 0 shown
+ Skills 1   MCP 0   Plugins 0   Catalogs 0   Issues 0     owner  Yours 0  All 0
+ / deploy   Esc clears
+╭ Everything · 0 shown ────────────────────────────────────────────────────────╮
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                       ∅                                      │
+│                                                                              │
+│                           Nothing matches “deploy”.                          │
+│                           Found elsewhere: 1 skill.                          │
+│              Press ←→ to switch kind or o to switch owner group.             │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ move   ←→ kind   o owner   / search   Enter details   ? help   q quit

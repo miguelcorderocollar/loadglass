@@ -1,0 +1,24 @@
+ ╭ Keys · any key closes ─────────────────────────────────────────────────────╮
+ │ BROWSE                                                                     │
+ │ ↑ ↓  j k    Move; PgUp PgDn by ten, Home End to the ends                   │
+ │ ← →  Tab    Switch kind: Skills, MCP, Plugins, Catalogs, Issues            │
+╭│ 1 – 5       Jump to a kind                                                 │╮
+││ o  I        Next / previous owner group (Yours, Plugins, Built-in…)        ││
+││ f           Cycle Skills → MCP → Plugins                                   ││
+││ Enter       Open the inspector (narrow terminals)                          ││
+││ g           Other views: Overview, All, Sources, Clients, Workspaces       ││
+││                                                                            ││
+││ FILTER                                                                     ││
+││ /           Search names, descriptions, paths; Esc clears                  ││
+││ c           Client facet: shows what that client actually loads            ││
+││ s  O  v  t  Scope, origin, status, transport facets                        ││
+││ x           Clear every facet                                              ││
+││                                                                            ││
+││ ACT                                                                        ││
+││ y  e        Copy / open the selected source path                           ││
+││ r           Rescan; Esc cancels a running scan                             ││
+││ ?  q        This help; quit                                                ││
+││                                                                            ││
+││ Read-only: never runs MCP commands or contacts endpoints.                  ││
+╰╰────────────────────────────────────────────────────────────────────────────╯╯
+ Esc close help

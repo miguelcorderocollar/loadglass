@@ -1,10 +1,12 @@
 use crate::args::Launch;
+use crate::effective::{self, Effective};
 use crate::model::{
-    Facet, Filters, KindFilter, Owner, Page, Row, cycle_facet, filter_rows, owner_counts,
-    rows_for_page,
+    Facet, Filters, KindFilter, Owner, Page, PathContext, Row, active_count, context_summary,
+    cycle_facet, filter_rows, kind_counts, owner_counts, rows_for, rows_for_page, search_elsewhere,
 };
 use crate::runner::{ScanEvent, ScanHandle, ScanResult, spawn_scan};
 use inventory_core::InventorySnapshot;
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -23,6 +25,8 @@ pub enum AppStatus {
 
 pub struct App {
     pub snapshot: Option<InventorySnapshot>,
+    /// Every record in the snapshot (all kinds), for counts and hints.
+    pub records: Vec<Row>,
     pub all_rows: Vec<Row>,
     pub visible_rows: Vec<Row>,
     pub selected: usize,
@@ -38,8 +42,25 @@ pub struct App {
     pub search_mode: bool,
     pub should_quit: bool,
     pub queued_refresh: bool,
-    /// Home directory, shortened to `~` in displayed paths.
+    /// Home directory, shortened to `~` in displayed paths when the
+    /// snapshot does not record the home it scanned.
     pub home: String,
+    /// Home and workspaces used for displayed paths.
+    pub paths: PathContext,
+    /// `?` keymap overlay.
+    pub help_open: bool,
+    /// `g` menu of secondary views.
+    pub views_open: bool,
+    /// Narrow terminals: the inspector replaces the list (Enter toggles).
+    pub detail_open: bool,
+    /// Lines scrolled in the full-screen inspector.
+    pub detail_scroll: u16,
+    /// What the client facet's client loads, by record id.
+    pub effective: BTreeMap<String, Effective>,
+    /// Local offset from UTC in minutes, for "Scanned HH:MM".
+    pub utc_offset: Option<i32>,
+    /// False when `NO_COLOR` is set.
+    pub color: bool,
     /// `--select` value waiting for the first snapshot.
     pending_select: Option<String>,
     cli: String,
@@ -61,6 +82,15 @@ impl App {
         let (sender, receiver) = mpsc::channel();
         let mut app = Self {
             snapshot: None,
+            records: Vec::new(),
+            paths: PathContext::default(),
+            help_open: false,
+            views_open: false,
+            detail_open: false,
+            detail_scroll: 0,
+            effective: BTreeMap::new(),
+            utc_offset: None,
+            color: true,
             all_rows: Vec::new(),
             visible_rows: Vec::new(),
             selected: 0,
@@ -219,8 +249,22 @@ impl App {
             .unwrap_or(0);
     }
 
+    /// Cycles owner tabs, skipping empty ones except Yours and All (the
+    /// plugin hides those tabs too).
     pub fn cycle_owner(&mut self, delta: isize) {
-        self.owner = self.owner.next(delta);
+        let counts = self.owner_counts();
+        let mut owner = self.owner;
+        for _ in 0..Owner::ALL.len() {
+            owner = owner.next(delta);
+            let count = counts
+                .iter()
+                .find(|(candidate, _)| *candidate == owner)
+                .map_or(0, |(_, count)| *count);
+            if count > 0 || matches!(owner, Owner::Mine | Owner::All) {
+                break;
+            }
+        }
+        self.owner = owner;
         self.selected = 0;
         self.rebuild_rows();
     }
@@ -236,7 +280,90 @@ impl App {
     }
 
     pub fn owner_counts(&self) -> Vec<(Owner, usize)> {
-        owner_counts(&self.all_rows)
+        owner_counts(&self.all_rows, &self.search, &self.filters)
+    }
+
+    pub fn kind_counts(&self) -> Vec<(Page, usize)> {
+        kind_counts(&self.records, self.owner, &self.search, &self.filters)
+    }
+
+    /// Records in effect among the visible rows (the list counter).
+    pub fn active_count(&self) -> usize {
+        if self.filters.client.is_some() {
+            let loaded = |row: &Row| {
+                self.effective_of(row)
+                    .is_some_and(|effective| effective.status == "effective")
+            };
+            active_count(&self.visible_rows, Some(&loaded))
+        } else {
+            active_count(&self.visible_rows, None)
+        }
+    }
+
+    /// " · ~N tokens always loaded" for the skills in view.
+    pub fn context_summary(&self) -> String {
+        context_summary(&self.visible_rows)
+    }
+
+    /// Where an empty search does match, in the plugin's wording.
+    pub fn search_elsewhere(&self) -> String {
+        search_elsewhere(
+            &self.records,
+            self.page.kind_id(),
+            self.owner,
+            &self.search,
+            &self.filters,
+        )
+    }
+
+    /// What the client facet's client does with `row`; `None` without a
+    /// client facet or when that client does not read the record.
+    pub fn effective_of(&self, row: &Row) -> Option<&Effective> {
+        self.filters.client.as_ref()?;
+        effective::for_ids(
+            &self.effective,
+            std::iter::once(row.id.as_str())
+                .chain(row.locations.iter().map(|location| location.id.as_str())),
+        )
+    }
+
+    pub fn toggle_help(&mut self) {
+        self.help_open = !self.help_open;
+        self.views_open = false;
+    }
+
+    pub fn toggle_views(&mut self) {
+        self.views_open = !self.views_open;
+        self.help_open = false;
+    }
+
+    pub fn toggle_detail(&mut self) {
+        self.detail_open = !self.detail_open && self.selected_row().is_some();
+        self.detail_scroll = 0;
+    }
+
+    /// ↑↓ in the full-screen inspector scroll it instead of the list.
+    pub fn scroll_detail(&mut self, delta: i32) {
+        self.detail_scroll = self.detail_scroll.saturating_add_signed(delta as i16);
+    }
+
+    /// Esc outside search: close what is open, then cancel a scan, then
+    /// clear the search.
+    pub fn escape(&mut self) {
+        if self.help_open || self.views_open {
+            self.help_open = false;
+            self.views_open = false;
+        } else if self.detail_open {
+            self.detail_open = false;
+        } else if self.scan_handle.is_some() {
+            self.cancel_scan();
+        } else if !self.search.is_empty() {
+            self.clear_search();
+        }
+    }
+
+    pub fn is_scanning(&self) -> bool {
+        self.scan_handle.is_some()
     }
 
     pub fn set_page(&mut self, page: Page) {
@@ -253,6 +380,25 @@ impl App {
     }
 
     pub fn rebuild_rows(&mut self) {
+        self.records = self.snapshot.as_ref().map(rows_for).unwrap_or_default();
+        self.paths = match &self.snapshot {
+            Some(snapshot) => PathContext::new(
+                snapshot
+                    .scan
+                    .home
+                    .as_deref()
+                    .filter(|home| !home.is_empty())
+                    .unwrap_or(&self.home),
+                &snapshot.scan.workspaces,
+            ),
+            None => PathContext::new(&self.home, &[]),
+        };
+        self.effective = match (&self.snapshot, &self.filters.client) {
+            (Some(snapshot), Some(client)) => {
+                effective::resolve(&snapshot.skills, &snapshot.mcps, client, &self.paths)
+            }
+            _ => BTreeMap::new(),
+        };
         self.all_rows = self
             .snapshot
             .as_ref()
@@ -266,6 +412,9 @@ impl App {
             &self.filters,
         );
         self.selected = self.selected.min(self.visible_rows.len().saturating_sub(1));
+        if self.visible_rows.is_empty() {
+            self.detail_open = false;
+        }
     }
 
     pub fn cycle_facet(&mut self, facet: Facet) {
@@ -412,6 +561,11 @@ impl App {
             .map_or(0, |snapshot| rows_for_page(snapshot, page).len())
     }
 
+    #[cfg(test)]
+    pub(crate) fn apply_test_result(&mut self, result: ScanResult) {
+        self.apply_result(result);
+    }
+
     pub fn spinner(&self) -> &'static str {
         ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"][self.tick % 10]
     }
@@ -436,7 +590,7 @@ fn partial_notice(warning: Option<&str>, diagnostics: usize) -> String {
     } else {
         "diagnostics"
     };
-    format!("{lead}; showing it with {diagnostics} {noun} (press 0 to review)")
+    format!("{lead}; showing it with {diagnostics} {noun} (press 5 to review)")
 }
 
 fn clipboard_commands() -> Vec<(&'static str, Vec<&'static str>)> {
@@ -639,6 +793,28 @@ mod tests {
                 .as_deref()
                 .unwrap_or_default()
                 .contains("nope")
+        );
+    }
+
+    #[test]
+    fn displayed_paths_prefer_the_scanned_home() {
+        let mut app = App::new("definitely-not-installed-skills-cli".into(), None);
+        app.home = "/somewhere/else".into();
+        let mut snapshot = crate::fixture::snapshot("complete");
+        snapshot.scan.home = Some(crate::fixture::HOME.into());
+        snapshot.scan.workspaces = vec!["/w/acme-web".into()];
+        app.apply_result(ScanResult {
+            snapshot: Some(snapshot),
+            warning: None,
+            error: None,
+        });
+        assert_eq!(
+            app.paths.short("/home/tester/.claude/skills/x/SKILL.md"),
+            "~/.claude/skills/x/SKILL.md"
+        );
+        assert_eq!(
+            app.paths.short("/w/acme-web/.mcp.json"),
+            "acme-web/.mcp.json"
         );
     }
 }

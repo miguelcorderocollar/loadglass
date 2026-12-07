@@ -1,0 +1,24 @@
+ ✦ Skills & MCP                     ⠋ Step: skills · running — ~/.claude/skills
+ Skills 0   MCP 0   Plugins 0   Catalogs 0   Issues 0     owner  Yours 0  All 0
+ / search names, descriptions, paths
+╭ Installed by you · 0 shown ──────────────────────────────────────────────────╮
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                       ⠋                                      │
+│                                                                              │
+│                Scanning your skills, MCP servers, and plugins…               │
+│                   Step: skills · running — ~/.claude/skills                  │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ Esc cancel scan   ↑↓ move   ←→ kind   o owner   / search   ? help   q quit

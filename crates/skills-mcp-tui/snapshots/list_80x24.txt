@@ -1,0 +1,24 @@
+ ✦ Skills & MCP          Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded
+ Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1
+ owner  Yours 1  Built-in 1  Inactive 1  All 2
+ / search names, descriptions, paths
+╭ Everything · 2 shown · 2 active ─────────────────────────────────────────────╮
+│  INSTALLED BY YOU                                                            │
+│› ● deploy                                                          ×2  CL CX │
+│    deploy summary                                                            │
+│                                                                              │
+│  BUILT INTO CLIENTS                                                          │
+│  ● imagegen  ~/.codex/skills                               2 copies ≠  CX    │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ move   ←→ kind   o owner   / search   Enter details   ? help   q quit

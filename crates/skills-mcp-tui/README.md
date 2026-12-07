@@ -44,62 +44,104 @@ skills-mcp-visualizer-tui --kind mcp --owner plugin --search github --select git
 owner tab or search hides the record, the TUI switches to the record's own owner
 tab and clears the search; if nothing matches, the status line says so.
 
-## Owner groups and inspector
+## Layout
 
-The Skills, MCP, Plugins, and All pages have owner tabs with counts, in the same
-order and with the same labels as the plugin and `skills-mcp-visualizer ls`:
-Yours, Plugins, Built-in, Distro, Other, Inactive, All. The TUI opens on
-Skills + Yours. `o`/`i` cycle the owner forward, `I` backward, and `f` cycles
-Skills → MCP → Plugins. Rows show the state (`● active`, `○ disabled`,
-`◌ inactive`) and the owner. The All tab is sectioned by owner; the Plugins,
-Built-in, and Inactive tabs are sectioned by plugin name and client. Identical
-skill copies are grouped into one record and every location is listed.
+The screen follows the Omarchy plugin:
 
-The inspector matches the plugin's: state, description, OWNERSHIP (Installed
-by, Can disable, Can remove, the exact `How` instruction, Controlled in),
-CONNECTION for MCP servers (transport, endpoint, env key names, and a warning
-when a literal secret is present; the value is never shown), CLIENTS, and
-LOCATIONS with symlinks marked `link`. Paths under your home are shown with `~`.
-See [docs/vocabulary.md](../../docs/vocabulary.md) for the shared terms.
+- **Title line**: `✦ Skills & MCP`, and on the right either a spinner plus
+  the CLI's current step while scanning, or `Scanned HH:MM · N shown · ~T
+  tokens always loaded` (plus `some sources had issues` for a partial scan).
+- **Kind tabs**: Skills / MCP / Plugins / Catalogs / Issues with counts
+  (`←→`, `Tab`, or `1`–`5`).
+- **Owner tabs** on owned kinds: Yours / Plugins / Built-in / Distro / Other /
+  Inactive / All with counts; empty groups are hidden except Yours and All
+  (`o`/`i` forward, `I` back). The TUI opens on Skills + Yours.
+- **Search and facets**: `/ query`, active facets as chips (`x` clears), and
+  the latest message.
+- **List**: one line per record. A state mark (`●` active, `○` disabled, `◌`
+  inactive or not loaded), the name, then right-aligned badges and client
+  monograms (`CL`, `CX`, `CP`…; at most three plus `+N`). Badges appear only
+  when something is notable: `disabled`, `inactive`, `shadowed`, `not
+  loaded`, `secret`, `N copies ≠` (same-named copies whose content differs;
+  those rows also show the folder each copy lives in), `×N` (several paths to
+  one file). The selected row is a single reversed bar; wide terminals add a
+  dim summary under it. The list title counts what is shown and what is
+  actually active, or loaded by the chosen client.
+- **Inspector**: OWNERSHIP (Installed by, State, Can disable, Can remove,
+  How, Controlled in), CONNECTION for MCP servers (transport, endpoint, env
+  key names, literal-secret warning; values are never shown), CLIENTS, and
+  LOCATION(S). CLIENTS adds, when they apply: `For <client>` (the effective
+  view below), `Context` (`~N tokens always loaded · ~M when used`),
+  `Source` and `Lockfile` from the skills lockfile, and `Copies` with drift.
+  Paths use `~` for the scanned home, `<project>/…` for scanned workspaces,
+  and shorten long hash folders in plugin caches to `3f9a1c…e2d0`.
+- **Footer**: six to eight hints for the current context. `?` opens the full
+  keymap.
+
+Empty lists explain themselves: scanning (with spinner and step), a failed
+scan (with the error and what to do), a search with no match (`Found
+elsewhere: 2 skills.` when it matches another kind or owner group), or an
+empty owner group.
+
+### Effective view
+
+Choosing a client with `c` shows what that client actually loads, using the
+same rules as `skills-mcp-visualizer ls --for <client>`: workspace beats
+global, the client's own folder beats the shared `~/.agents` root, disabled
+and stale copies never load, and the rest are shadowed by the winner. Rows
+are badged `shadowed` / `not loaded` / `disabled`, the inspector says
+`For Claude Code  Loaded · from the shared ~/.agents root` (or `Shadowed by
+…`, `Disabled: …`), and the list title counts what is loaded. The resolver
+lives in `src/effective.rs`; the CLI keeps its copy private to its binary, so
+the TUI test mirrors the CLI test case for case.
+
+### Narrow terminals, colour, and themes
+
+Below 100 columns the inspector collapses: `Enter` opens it full screen
+(`↑↓` scroll, `Enter`/`Esc` back). 80x24 stays usable. Colours are only the
+terminal's ANSI slots (accent cyan, warnings yellow, errors red, muted dark
+gray), so the TUI follows the terminal theme; `NO_COLOR` replaces them with
+bold, dim, and reverse.
+
+### Other views
+
+`g` opens a menu of secondary views: `o` Overview, `a` All records, `s`
+Sources, `c` Clients, `w` Workspaces (`k` back to Skills).
 
 ## Scans and partial snapshots
 
 Every scan shows an animated spinner plus the current step reported by the
 CLI. A partial scan (exit 3) is newer evidence, so the TUI shows that partial
-snapshot with a `PARTIAL` notice and its diagnostic count (page `0`) instead of
-falling back to an older complete snapshot. Cancelled, timed-out, and failed
-scans keep the previous snapshot and say so.
+snapshot with a notice and its issue count instead of falling back to an
+older complete snapshot. Cancelled, timed-out, and failed scans keep the
+previous snapshot and say so.
 
-## Pages and keys
+## Keys
 
-The browser is split into Overview, All, Skills, MCP, Plugins, Marketplaces,
-Sources, Clients, Workspaces, and Diagnostics pages. Number keys `1`–`0`
-select pages; the tab bar wraps at narrow terminal widths so every page stays
-discoverable. `Tab`/`Shift-Tab` and `h/l` move between pages. `↑/↓` or `j/k`
-navigate rows, `Home`/`End` jump to the bounds, `/` searches, `o`/`i`/`I`
-cycle owner tabs, `f` cycles kinds, and `c`, `s`, `O`, `v`, and `t` cycle
-client, scope, origin, status, and transport facets.
-`C` clears the search, `x` clears facets, `Enter`/`R` refresh, and `Q`/`Ctrl-C`
-quits. `Esc` cancels an active scan; cancellation and CLI timeouts are shown as
-distinct states while retaining the previous snapshot. Active facets are
-shown as explicit chips, and the selected-item inspector labels its content as
-read-only evidence with redacted values. Rows use stable two-letter client
-monograms (for example `[CX]` for Codex and `[CP]` for Copilot) plus
-brand colors; this gives the same quick client distinction without relying on
-terminal-specific inline image protocols. The status line stays focused on
-scan state; counts live in the page/list and overview contexts where they help
-navigation instead of repeating the same total at the top. When the selected
-record has a source path, `y` copies it through a platform clipboard helper and
-`e` opens it through the host file handler; both actions pass the path as an
-argv/stdin value and remain unavailable for pathless coverage rows. The TUI is
-read-only and never
-executes discovered MCP commands or contacts endpoints.
+| Key | Action |
+| --- | --- |
+| `↑↓` `j` `k`, `PgUp` `PgDn`, `Home` `End`/`G` | Move |
+| `←→` `h` `l` `Tab`, `1`–`5` | Switch kind |
+| `o` `i` / `I`, `f` | Next / previous owner group; cycle Skills → MCP → Plugins |
+| `Enter` | Inspector (narrow terminals) |
+| `/`, `C`, `Esc` | Search; clear search; Esc closes an overlay, cancels a scan, or clears the search |
+| `c` `s` `O` `v` `t`, `x` | Client, scope, origin, status, transport facets; clear facets |
+| `y`, `e` | Copy / open the selected source path (argv/stdin only) |
+| `r` | Rescan |
+| `g`, `?`, `q` | Other views, help, quit |
 
-The default CLI name is resolved through `PATH`; pass `--cli` for a nonstandard
-install such as `$HOME/.local/bin/skills-mcp-visualizer`. Ratatui 0.29 is used
-because it supports the repository's Rust 1.85 minimum, and the lockfile pins
-its transitive proc-macro dependencies to Rust-1.85-compatible releases. The
-TUI does not require a graphical desktop, Omarchy, or the macOS app.
+The TUI is read-only and never executes discovered MCP commands or contacts
+endpoints. The default CLI name is resolved through `PATH`; pass `--cli` for
+a nonstandard install such as `$HOME/.local/bin/skills-mcp-visualizer`.
+Ratatui 0.29 is used because it supports the repository's Rust 1.85 minimum.
+The TUI does not require a graphical desktop, Omarchy, or the macOS app.
+
+## Tests
+
+`cargo test -p skills-mcp-visualizer-tui` renders the list, inspector, help
+overlay, empty search, and scanning states into a `TestBackend` at 160x45 and
+80x24 and compares them with `snapshots/*.txt`. After an intended change,
+rerun with `UPDATE_SNAPSHOTS=1` and review the diff.
 
 ## Framework decision
 
