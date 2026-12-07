@@ -17,6 +17,8 @@ Item {
 
   readonly property bool active: client !== "" && (kind === "skill" || kind === "mcp")
   property var rowsById: ({})
+  // Rows answer the current client and snapshot, not an earlier request.
+  readonly property bool current: active && resolvedKey !== "" && resolvedKey === requestKey
   property int loadedCount: 0
   property bool running: false
   property string error: ""

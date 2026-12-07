@@ -250,6 +250,16 @@ format or location compatibility, and `runtimeAvailability` remains
 `unobserved` in a static scan. Consumers should keep this object separate from
 the physical path, origin, resolution state, and installation state.
 
+`scan.detectedClients` lists the clients installed on the scanned machine:
+every client that owns a present source, plus clients identified by their own
+data folder alone (Grok Bot has no source of its own because it reads
+`~/.cursor`, so `~/.grokbot` or `~/.config/Grok Bot` identifies it). The shared
+`~/.agents` root is a location, not a client, and never appears. Surfaces show
+client icons and offer client filters only for these, so a skill that Amp or
+Crush could read does not show their marks on a machine without them. The
+field is additive; older snapshots omit it, and surfaces fall back to the
+clients of present sources.
+
 ### Ownership and control
 
 Skill, MCP, and plugin records carry an additive `control` object that answers

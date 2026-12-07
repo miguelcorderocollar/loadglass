@@ -60,12 +60,13 @@ Item {
     return ""
   }
 
-  // Shared roots have no native owner; show every installed client that
-  // reads them instead of a "Shared" label.
+  // Only installed clients get an icon. Shared roots have no native owner;
+  // show every installed client that reads them instead of a "Shared" label.
   function clientIdentities(record) {
     var values = []
     var seen = {}
     var available = inventoryList.modelRoot.availableClientIds || {}
+    var hasAvailable = Object.keys(available).length > 0
     // Model data arrives as a QML sequence, not a JS Array, so copy by index.
     var candidates = []
     var listed = record && record.clients ? record.clients : []
@@ -75,6 +76,8 @@ Item {
     for (var c = 0; c < candidates.length; c++) {
       if (String(candidates[c]).toLowerCase() === "shared") shared = true
       var normalized = normalizedClient(candidates[c])
+      // Compatible-but-absent clients (Amp, Crush, …) get no icon here.
+      if (hasAvailable && !available[normalized]) continue
       if (normalized !== "" && !seen[normalized]) {
         seen[normalized] = true
         values.push(normalized)

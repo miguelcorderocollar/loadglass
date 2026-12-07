@@ -261,6 +261,9 @@
     "scan": {
       "completedAt": "<volatile>",
       "cwd": "<FIXTURE>/workspace",
+      "detectedClients": [
+        "crush"
+      ],
       "home": "<FIXTURE>/home",
       "limits": {
         "maxDepth": 16,

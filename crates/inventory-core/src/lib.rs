@@ -80,6 +80,36 @@ mod tests {
     }
 
     #[test]
+    fn detects_clients_from_sources_and_their_own_data_folders() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-detect-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        create_dir_all(root.join("home/.codex/skills/demo")).unwrap();
+        create_dir_all(root.join("home/.agents/skills/shared")).unwrap();
+        create_dir_all(root.join("workspace")).unwrap();
+        write(
+            root.join("home/.codex/skills/demo/SKILL.md"),
+            "---\nname: demo\ndescription: d\n---\n",
+        )
+        .unwrap();
+        write(
+            root.join("home/.agents/skills/shared/SKILL.md"),
+            "---\nname: shared\ndescription: d\n---\n",
+        )
+        .unwrap();
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        // The shared ~/.agents root is a location, never a client.
+        assert_eq!(snapshot.scan.detected_clients, vec!["codex".to_string()]);
+        // Grok Bot has no source of its own; its data folder identifies it.
+        create_dir_all(root.join("home/.config/Grok Bot")).unwrap();
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        assert_eq!(snapshot.scan.detected_clients, vec!["codex", "grok-bot"]);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn estimates_context_cost_from_frontmatter_and_whole_file() {
         let root = std::env::temp_dir().join(format!(
             "skills-mcp-cost-{}",

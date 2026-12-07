@@ -738,7 +738,29 @@ pub fn rows_for(snapshot: &InventorySnapshot) -> Vec<Row> {
             row.recovery = diagnostic.recovery.clone().unwrap_or_default();
         }
     }
+    // Compatible clients that are not installed here get no mark and are
+    // never a filter choice.
+    let installed = installed_clients(snapshot);
+    if !installed.is_empty() {
+        for row in &mut rows {
+            row.compatible.retain(|client| installed.contains(client));
+        }
+    }
     rows
+}
+
+/// Clients installed on this machine: the snapshot's `detectedClients`, or
+/// in older snapshots the clients of present sources. Never `shared`.
+pub fn installed_clients(snapshot: &InventorySnapshot) -> BTreeSet<String> {
+    if !snapshot.scan.detected_clients.is_empty() {
+        return snapshot.scan.detected_clients.iter().cloned().collect();
+    }
+    snapshot
+        .sources
+        .iter()
+        .filter(|source| source.status == "present" && source.client != "shared")
+        .map(|source| source.client.clone())
+        .collect()
 }
 
 fn plural(count: usize, noun: &str) -> String {
@@ -1287,6 +1309,21 @@ impl PathContext {
 }
 
 pub fn facet_values(rows: &[Row], facet: Facet) -> Vec<String> {
+    if facet == Facet::Client {
+        // Every client a row lists (native or a reader of a shared copy);
+        // rows_for already dropped clients that are not installed.
+        let values = rows
+            .iter()
+            .flat_map(|row| {
+                std::iter::once(&row.client)
+                    .chain(&row.clients)
+                    .chain(&row.compatible)
+            })
+            .filter(|client| !client.is_empty() && *client != "shared" && *client != "omarchy")
+            .cloned()
+            .collect::<BTreeSet<_>>();
+        return values.into_iter().collect();
+    }
     let mut values = rows
         .iter()
         .filter_map(|row| {
@@ -1463,6 +1500,27 @@ mod tests {
         assert_eq!(filters.client.as_deref(), Some("codex"));
         cycle_facet(&rows, &mut filters, Facet::Client);
         assert!(filters.client.is_none());
+    }
+
+    #[test]
+    fn only_installed_clients_get_marks_and_filter_choices() {
+        let mut snapshot = crate::fixture::snapshot("complete");
+        for skill in &mut snapshot.skills {
+            skill.compatible_clients.push("amp".into());
+        }
+        // Older snapshots: no detectedClients and no sources, so nothing is
+        // filtered out.
+        let rows = rows_for_page(&snapshot, Page::Skills);
+        assert!(facet_values(&rows, Facet::Client).contains(&"amp".to_string()));
+        snapshot.scan.detected_clients = vec!["claude".into(), "codex".into()];
+        let rows = rows_for_page(&snapshot, Page::Skills);
+        assert!(
+            rows.iter()
+                .all(|row| !row.compatible.contains(&"amp".to_string()))
+        );
+        let clients = facet_values(&rows, Facet::Client);
+        assert!(!clients.contains(&"amp".to_string()));
+        assert!(!clients.contains(&"shared".to_string()));
     }
 
     fn page_rows(page: Page) -> Vec<Row> {

@@ -40,7 +40,8 @@
         "home": { "type": "string", "description": "Home directory user locations were resolved against (--home or the real home)." },
         "workspaces": { "type": "array", "items": { "type": "string" } },
         "limits": { "$ref": "#/$defs/limits" },
-        "scannedSources": { "type": "integer", "minimum": 0 }
+        "scannedSources": { "type": "integer", "minimum": 0 },
+        "detectedClients": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "description": "Clients found on this machine: clients with a present source plus clients identified by their own data folder. Surfaces offer icons and filters only for these." }
       }
     },
     "limits": {

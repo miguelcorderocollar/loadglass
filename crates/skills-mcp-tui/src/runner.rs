@@ -227,6 +227,7 @@ mod tests {
                     timeout_ms: 1,
                 },
                 scanned_sources: 0,
+                detected_clients: Vec::new(),
             },
             sources: Vec::new(),
             skills: Vec::new(),

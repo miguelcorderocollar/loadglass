@@ -172,6 +172,9 @@
     "scan": {
       "completedAt": "<volatile>",
       "cwd": "<FIXTURE>/workspace",
+      "detectedClients": [
+        "junie"
+      ],
       "home": "<FIXTURE>/home",
       "limits": {
         "maxDepth": 16,

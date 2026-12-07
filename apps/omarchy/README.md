@@ -61,7 +61,13 @@ shown), clients, and every location with symlink targets. Plugins are the
 owner and the on/off switch for what they bring: a plugin's **Contents** lists
 its skills and MCP servers as links (plus LSP servers, commands, agents, and
 hooks it declares), and each of those links back with **Part of**. Items are
-related only by real containment, never by matching names. Records with a source
+related only by real containment, never by matching names. Under the tabs, a
+filter bar shows one logo chip per client installed on this machine (the
+snapshot's `detectedClients`) plus a scope toggle when records come from more
+than one scope; picking a client asks the CLI what that client reads
+(`ls --for`), shared-root copies included, and shows a spinner while it
+resolves. Clients that are only compatible, such as Amp on a machine without
+Amp, get neither a chip nor a mark on rows. Records with a source
 path expose copy/open actions; these pass the path as a direct argument and
 never evaluate it as shell code. Keys: `↑↓`/`j k` move, `←→`/`f`/`Tab` switch
 type, `o`/`i` switch owner, `c`/`s` cycle client/scope facets, `x` clear,

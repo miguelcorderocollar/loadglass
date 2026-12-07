@@ -121,6 +121,7 @@ Panel {
     evidenceModeOverride: root.evidenceModeOverride
     selectedIndex: root.selectedIndex
     homePath: Quickshell.env("HOME") || ""
+    effectiveRows: effectiveResolver.current ? effectiveResolver.rowsById : null
   }
 
   EffectiveResolver {
@@ -161,6 +162,8 @@ Panel {
   readonly property int recordsRevision: inventoryModel.recordsRevision
   readonly property var records: inventoryModel.records
   readonly property var availableClientIds: inventoryModel.availableClientIds
+  readonly property var clientChoices: inventoryModel.clientChoices
+  readonly property var scopeChoices: inventoryModel.scopeChoices
   readonly property var visibleRecords: inventoryModel.visibleRecords
   readonly property int secondaryRecordCount: inventoryModel.secondaryRecordCount
   readonly property var selectedRecord: inventoryModel.selectedRecord

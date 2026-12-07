@@ -62,6 +62,9 @@
     "scan": {
       "completedAt": "<volatile>",
       "cwd": "<FIXTURE>/workspace",
+      "detectedClients": [
+        "claude-desktop"
+      ],
       "home": "<FIXTURE>/home",
       "limits": {
         "maxDepth": 16,

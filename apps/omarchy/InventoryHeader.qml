@@ -13,6 +13,8 @@ Column {
   required property string fontFamily
   required property bool expanded
   property Item keyCatcher: null
+  // Logo URL for a client id; the list owns the table.
+  property var iconForClient: function() { return "" }
   property alias searchInput: searchInput
 
   spacing: Style.space(10)
@@ -282,49 +284,154 @@ Column {
     }
   }
 
-  // Active client/scope facets as removable chips, plus the effective-view
-  // status when a client is chosen.
-  Flow {
+  // Filters you can see: one chip per installed client (logo, name on the
+  // selected one) and a scope toggle when records come from more than one
+  // scope. Clients that are only "compatible" never appear here.
+  Item {
+    id: filterBar
     width: parent.width
-    spacing: Style.space(6)
-    visible: header.modelRoot.clientFilter !== "" || header.modelRoot.scopeFilter !== ""
+    height: Math.max(clientRow.implicitHeight, scopeRow.implicitHeight)
 
-    Text {
-      visible: header.modelRoot.effectiveActive
-      height: implicitHeight + Style.space(8)
-      verticalAlignment: Text.AlignVCenter
-      textFormat: Text.PlainText
-      text: header.modelRoot.effectiveRunning
-        ? header.modelRoot.effectiveSpinner + "  Resolving what " + header.modelRoot.facetLabel("client") + " loads…"
-        : header.modelRoot.effectiveError !== ""
-          ? "! " + header.modelRoot.effectiveError
-          : "What " + header.modelRoot.facetLabel("client") + " loads: "
-            + header.modelRoot.effectiveLoadedCount + " loaded · disabled and shadowed copies are dimmed"
-      color: header.modelRoot.effectiveError !== "" ? Color.urgent
-        : header.modelRoot.effectiveRunning ? Color.accent : header.foreground
-      opacity: header.modelRoot.effectiveError !== "" || header.modelRoot.effectiveRunning ? 1 : 0.6
-      font.family: header.fontFamily
-      font.pixelSize: Style.font.caption
+    readonly property var clients: header.modelRoot.clientChoices || []
+    readonly property var scopes: header.modelRoot.scopeChoices || []
+
+    function setFacet(facet, value) {
+      header.modelRoot[facet + "Filter"] = header.modelRoot[facet + "Filter"] === value ? "" : value
+      header.modelRoot.selectedIndex = 0
+      header.modelRoot.touchBrowseState()
     }
 
-    Repeater {
-      model: [
-        { facet: "client", label: "Client", value: header.modelRoot.clientFilter },
-        { facet: "scope", label: "Scope", value: header.modelRoot.scopeFilter }
-      ]
-      delegate: Button {
-        required property var modelData
-        visible: modelData.value !== ""
-        text: modelData.label + ": " + header.modelRoot.facetLabel(modelData.facet) + "  ✕"
-        bordered: true
-        foreground: header.foreground
-        fontFamily: header.fontFamily
-        fontSize: Style.font.caption
-        onClicked: {
-          header.modelRoot[modelData.facet + "Filter"] = ""
-          header.modelRoot.touchBrowseState()
+    Flow {
+      id: clientRow
+      anchors.left: parent.left
+      anchors.right: scopeRow.visible ? scopeRow.left : parent.right
+      anchors.rightMargin: Style.space(12)
+      spacing: Style.space(4)
+
+      TabChip {
+        label: "All clients"
+        selected: header.modelRoot.clientFilter === ""
+        onActivated: filterBar.setFacet("client", "")
+      }
+
+      Repeater {
+        model: filterBar.clients
+        delegate: Item {
+          id: clientChip
+          required property var modelData
+          readonly property string clientId: String(modelData)
+          readonly property bool selected: header.modelRoot.clientFilter === clientId
+          readonly property string label: header.modelRoot.clientLabel(clientId)
+          implicitWidth: clientChipRow.implicitWidth + Style.space(12)
+          implicitHeight: Style.space(30)
+
+          Rectangle {
+            anchors.fill: parent
+            radius: Style.cornerRadius
+            color: clientChip.selected ? Color.accent : header.foreground
+            opacity: clientChip.selected ? 0.16 : clientMouse.containsMouse ? 0.07 : 0
+            Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+          }
+
+          Rectangle {
+            anchors.fill: parent
+            radius: Style.cornerRadius
+            color: "transparent"
+            border.width: 1
+            border.color: Color.accent
+            visible: clientChip.selected
+          }
+
+          Row {
+            id: clientChipRow
+            anchors.centerIn: parent
+            spacing: Style.space(6)
+
+            ClientLogoStack {
+              anchors.verticalCenter: parent.verticalCenter
+              identities: [clientChip.clientId]
+              iconForClient: header.iconForClient
+              foreground: header.foreground
+              fontFamily: header.fontFamily
+              markSize: Style.space(18)
+              opacity: clientChip.selected || clientMouse.containsMouse || header.modelRoot.clientFilter === "" ? 1 : 0.55
+            }
+
+            Text {
+              visible: clientChip.selected
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: clientChip.label + "  ✕"
+              color: header.foreground
+              font.family: header.fontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+          }
+
+          MouseArea {
+            id: clientMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: filterBar.setFacet("client", clientChip.clientId)
+          }
+
+          PanelToolTip {
+            visible: clientMouse.containsMouse && !clientChip.selected
+            text: "Show what " + clientChip.label + " reads (c cycles)"
+          }
+
+          Accessible.role: Accessible.Button
+          Accessible.name: "Filter by " + clientChip.label
+          Accessible.checkable: true
+          Accessible.checked: clientChip.selected
         }
       }
     }
+
+    Row {
+      id: scopeRow
+      anchors.right: parent.right
+      anchors.top: parent.top
+      spacing: Style.space(2)
+      visible: filterBar.scopes.length > 1 || header.modelRoot.scopeFilter !== ""
+
+      TabChip {
+        label: "Any scope"
+        selected: header.modelRoot.scopeFilter === ""
+        onActivated: filterBar.setFacet("scope", "")
+      }
+
+      Repeater {
+        model: filterBar.scopes
+        delegate: TabChip {
+          required property var modelData
+          label: String(modelData).charAt(0).toUpperCase() + String(modelData).slice(1)
+          selected: header.modelRoot.scopeFilter === String(modelData)
+          onActivated: filterBar.setFacet("scope", String(modelData))
+        }
+      }
+    }
+  }
+
+  // What the chosen client loads, resolved by the CLI, with motion while
+  // it runs and the CLI's own error when it fails.
+  Text {
+    width: parent.width
+    visible: header.modelRoot.effectiveActive
+    wrapMode: Text.WordWrap
+    textFormat: Text.PlainText
+    text: header.modelRoot.effectiveRunning
+      ? header.modelRoot.effectiveSpinner + "  Resolving what " + header.modelRoot.facetLabel("client") + " loads…"
+      : header.modelRoot.effectiveError !== ""
+        ? "! " + header.modelRoot.effectiveError
+        : "What " + header.modelRoot.facetLabel("client") + " reads: "
+          + header.modelRoot.effectiveLoadedCount + " loaded · disabled and shadowed copies are dimmed"
+    color: header.modelRoot.effectiveError !== "" ? Color.urgent
+      : header.modelRoot.effectiveRunning ? Color.accent : header.foreground
+    opacity: header.modelRoot.effectiveError !== "" || header.modelRoot.effectiveRunning ? 1 : 0.6
+    font.family: header.fontFamily
+    font.pixelSize: Style.font.caption
   }
 }

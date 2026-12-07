@@ -56,6 +56,16 @@ pub struct ScanMetadata {
     pub limits: ScanLimits,
     #[serde(rename = "scannedSources")]
     pub scanned_sources: usize,
+    /// Clients found on this machine: every client with a present source,
+    /// plus clients whose own data folder exists without a scanned source
+    /// (Grok Bot reads `~/.cursor` but keeps `~/.grokbot`). Surfaces show
+    /// icons and filters only for these. Absent in older snapshots.
+    #[serde(
+        rename = "detectedClients",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub detected_clients: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -125,6 +125,7 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
             completed: Some(specs.len()),
         },
     );
+    let detected_clients = detect_clients(&walk);
     Ok(InventorySnapshot {
         schema_version: SCHEMA_VERSION,
         producer: Producer {
@@ -142,6 +143,7 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
             workspaces: workspace_paths,
             limits: walk.options.limits.clone(),
             scanned_sources: walk.sources.len(),
+            detected_clients,
         },
         sources: walk.sources,
         skills: walk.skills,
@@ -150,6 +152,30 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
         marketplaces: walk.marketplaces,
         diagnostics: walk.diagnostics,
     })
+}
+
+/// Clients present on this machine, sorted: each client that owns a present
+/// source, plus clients identified by their own data folder alone. `shared`
+/// is a location, not a client, so it never appears.
+fn detect_clients(walk: &WalkContext) -> Vec<String> {
+    let context = &walk.options.context;
+    let mut clients: std::collections::BTreeSet<String> = walk
+        .sources
+        .iter()
+        .filter(|source| source.status == "present" && source.client != "shared")
+        .map(|source| source.client.clone())
+        .collect();
+    let config = crate::util::xdg_config(context);
+    let evidence: [(&str, [PathBuf; 2]); 1] = [(
+        "grok-bot",
+        [context.home.join(".grokbot"), config.join("Grok Bot")],
+    )];
+    for (client, paths) in evidence {
+        if paths.iter().any(|path| path.is_dir()) {
+            clients.insert(client.into());
+        }
+    }
+    clients.into_iter().collect()
 }
 
 fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {

@@ -47,7 +47,17 @@ QtObject {
 
   property var records: []
   property var visibleRecords: []
+  // Clients installed on this machine (the snapshot's detectedClients, or
+  // the clients of present sources in older snapshots). Icons and the
+  // client filter only ever offer these.
   property var availableClientIds: ({})
+  // `ls --for <client>` rows keyed by record id once the CLI has resolved
+  // the current client filter; null until then. With rows, the client
+  // filter keeps what that client reads, shared roots included.
+  property var effectiveRows: null
+  // Filter choices for the header, refreshed with the visible records.
+  property var clientChoices: []
+  property var scopeChoices: []
   property var kindCounts: ({})
   property var ownerCounts: ({})
   // When a search finds nothing under the current kind and owner, where it
@@ -70,6 +80,7 @@ QtObject {
   onClientFilterChanged: rebuildVisibleRecords()
   onScopeFilterChanged: rebuildVisibleRecords()
   onOriginFilterChanged: rebuildVisibleRecords()
+  onEffectiveRowsChanged: rebuildVisibleRecords()
   onDefaultKindFilterChanged: rebuildVisibleRecords()
   onDefaultEvidenceModeChanged: rebuildVisibleRecords()
   onEvidenceModeOverrideChanged: rebuildVisibleRecords()
@@ -112,7 +123,7 @@ QtObject {
   function rebuildRecords() {
     var nextRecords = buildRecords(root.snapshot)
     root.records = nextRecords
-    root.availableClientIds = observedClientIds(nextRecords)
+    root.availableClientIds = detectedClientIds(root.snapshot, nextRecords)
     var mine = 0
     var secondary = 0
     for (var i = 0; i < nextRecords.length; i++) {
@@ -142,6 +153,8 @@ QtObject {
     root.kindCounts = kinds
     root.ownerCounts = owners
     root.visibleRecords = filterRecords(root.records)
+    root.clientChoices = facetValues("client")
+    root.scopeChoices = facetValues("scope")
     root.searchElsewhere = root.visibleRecords.length === 0 ? searchElsewhereText(kind, owner) : ""
     root.recordsRevision++
   }
@@ -498,6 +511,47 @@ QtObject {
       record.duplicateKind = Object.keys(canonicalPaths).length === 1 ? "symlink" : "copy"
   }
 
+  function detectedClientIds(value, records) {
+    var result = {}
+    var listed = value && value.scan && Array.isArray(value.scan.detectedClients)
+      ? value.scan.detectedClients : null
+    if (!listed) {
+      listed = []
+      var sources = value && Array.isArray(value.sources) ? value.sources : []
+      for (var s = 0; s < sources.length; s++)
+        if (String(sources[s].status || "") === "present") listed.push(sources[s].client)
+    }
+    for (var i = 0; i < listed.length; i++) {
+      var normalized = normalizedClient(listed[i])
+      if (normalized !== "") result[normalized] = true
+    }
+    return Object.keys(result).length > 0 ? result : observedClientIds(records)
+  }
+
+  // A record's clients that are installed here, in record order.
+  function installedClients(record) {
+    var result = []
+    var listed = record && record.clients ? record.clients : []
+    for (var i = 0; i < (listed.length || 0); i++) {
+      var normalized = normalizedClient(listed[i])
+      if (normalized !== "" && root.availableClientIds[normalized] && result.indexOf(normalized) < 0)
+        result.push(normalized)
+    }
+    return result
+  }
+
+  function clientMatches(record, client) {
+    if (root.effectiveRows && (record.kind === "skill" || record.kind === "mcp")) {
+      var ids = record.occurrenceIds && record.occurrenceIds.length > 0 ? record.occurrenceIds : [record.id]
+      for (var i = 0; i < ids.length; i++)
+        if (root.effectiveRows[String(ids[i])]) return true
+      return false
+    }
+    return (record.clients || [record.client]).some(function(entry) {
+      return String(entry || "").toLowerCase() === client
+    })
+  }
+
   function observedClientIds(value) {
     var result = {}
     for (var i = 0; i < (value || []).length; i++) {
@@ -603,9 +657,7 @@ QtObject {
     var visible = (value || []).filter(function(record) {
       if (record.kind !== kind) return false
       if (!root.ownerMatches(record, owner)) return false
-      if (client !== "" && !(record.clients || [record.client]).some(function(entry) {
-        return String(entry || "").toLowerCase() === client
-      })) return false
+      if (client !== "" && !root.clientMatches(record, client)) return false
       if (scope !== "" && String(record.scope).toLowerCase() !== scope) return false
       if (query === "") return true
       return root.recordMatchesQuery(record, query)
@@ -635,6 +687,15 @@ QtObject {
   function facetValues(facet) {
     var seen = {}
     var result = []
+    // Every installed client is a choice, even one with nothing under the
+    // current tab: picking it shows an honest empty list, not a missing chip.
+    if (facet === "client") {
+      result = Object.keys(root.availableClientIds)
+      result.sort(function(left, right) {
+        return root.clientLabel(left).localeCompare(root.clientLabel(right))
+      })
+      return result
+    }
     var kind = root.currentKindFilter()
     var owner = root.currentEvidenceMode()
     for (var i = 0; i < root.records.length; i++) {

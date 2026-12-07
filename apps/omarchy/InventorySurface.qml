@@ -81,6 +81,7 @@ Item {
         fontFamily: surface.fontFamily
         expanded: surface.expanded
         keyCatcher: surface.keyCatcher
+        iconForClient: list.clientIcon
       }
 
       Item {
