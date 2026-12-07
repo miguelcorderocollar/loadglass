@@ -1,0 +1,7 @@
+{
+  "mcp": { "allowed": ["gemini-sse"] },
+  "mcpServers": {
+    "gemini-sse": { "url": "https://example.test/sse" },
+    "gemini-http": { "httpUrl": "https://example.test/http" }
+  }
+}

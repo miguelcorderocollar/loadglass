@@ -8,8 +8,8 @@ use crate::model::{
     WalkContext, source_kind_name,
 };
 use crate::parser::{
-    compatible_clients, first_content_line, mcp_details, parse_frontmatter, parse_json_mcps,
-    parse_toml_mcps, sanitize_source, sanitize_text, sanitize_url, strip_jsonc,
+    McpDetails, McpIssue, compatible_clients, first_content_line, mcp_details, parse_frontmatter,
+    parse_mcp_config, sanitize_source, sanitize_text, sanitize_url, strip_jsonc,
 };
 use crate::util::{
     absolutize, add_diag, emit, emit_cancelled, env_path, mark_source_status, now_rfc3339,
@@ -630,18 +630,9 @@ fn scan_mcp_source(walk: &mut WalkContext, spec: &SourceSpec) {
             return;
         }
     };
-    let extension = spec
-        .path
-        .extension()
-        .and_then(|x| x.to_str())
-        .unwrap_or_default();
-    let entries = if extension == "toml" {
-        parse_toml_mcps(&text)
-    } else {
-        parse_json_mcps(&text)
-    };
-    let entries = match entries {
-        Ok(v) => v,
+    let is_toml = spec.path.extension().and_then(|x| x.to_str()) == Some("toml");
+    let parsed = match parse_mcp_config(&spec.client, &spec.path, &text) {
+        Ok(parsed) => parsed,
         Err(e) => {
             mark_source_status(walk, spec, "invalid");
             add_diag(
@@ -656,10 +647,24 @@ fn scan_mcp_source(walk: &mut WalkContext, spec: &SourceSpec) {
             return;
         }
     };
-    for (name, value) in entries {
-        let (transport, endpoint, env_keys, header_keys, query_keys, secret_risk, status) =
-            mcp_details(&value);
+    for issue in parsed.issues {
+        add_mcp_issue(walk, spec, issue);
+    }
+    for (name, value) in parsed.entries {
         let name = sanitize_text(&name);
+        let McpDetails {
+            transport,
+            endpoint,
+            env_keys,
+            header_keys,
+            query_keys,
+            secret_risk,
+            status,
+            issues,
+        } = mcp_details(&spec.client, is_toml, &value);
+        for issue in issues {
+            add_mcp_issue(walk, spec, issue.for_entry(&name));
+        }
         let fingerprint = stable_id(
             "mcp-fingerprint",
             &format!(
@@ -706,6 +711,30 @@ fn scan_mcp_source(walk: &mut WalkContext, spec: &SourceSpec) {
             control: None,
         });
     }
+}
+
+/// Report an MCP configuration problem. The id includes the server name and
+/// message so several problems in one file stay distinct and stable.
+fn add_mcp_issue(walk: &mut WalkContext, spec: &SourceSpec, issue: McpIssue) {
+    walk.diagnostics.push(Diagnostic {
+        id: stable_id(
+            "diagnostic",
+            &format!(
+                "{}|{}|{}|{}|{}",
+                issue.code,
+                spec.client,
+                spec.path.display(),
+                issue.entry.as_deref().unwrap_or_default(),
+                issue.message
+            ),
+        ),
+        severity: issue.severity.into(),
+        code: issue.code.into(),
+        client: Some(spec.client.clone()),
+        message: sanitize_text(&issue.message),
+        path: spec.path.display().to_string(),
+        recovery: Some(issue.recovery.into()),
+    });
 }
 
 fn scan_plugin_source(walk: &mut WalkContext, spec: &SourceSpec) {

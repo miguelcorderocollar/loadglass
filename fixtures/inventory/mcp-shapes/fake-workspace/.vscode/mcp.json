@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "wrong-container": { "type": "stdio", "command": "node" }
+  }
+}

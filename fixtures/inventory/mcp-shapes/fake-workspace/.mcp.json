@@ -1,0 +1,5 @@
+{
+  "bare-local": { "type": "local", "command": "node", "args": ["server.js"] },
+  "bare-http": { "type": "http", "url": "https://example.test/mcp?api_key=fixture-secret" },
+  "bare-broken": "not-an-object"
+}

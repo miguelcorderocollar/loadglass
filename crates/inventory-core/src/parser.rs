@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 pub(crate) fn parse_frontmatter(text: &str) -> BTreeMap<String, String> {
     let mut result = BTreeMap::new();
@@ -57,53 +58,292 @@ pub(crate) fn parse_frontmatter(text: &str) -> BTreeMap<String, String> {
     result
 }
 
-pub(crate) fn parse_json_mcps(text: &str) -> Result<Vec<(String, Value)>, String> {
-    let value: Value = serde_json::from_str(&strip_jsonc(text)).map_err(|e| e.to_string())?;
-    let mut out = Vec::new();
-    for container in [
-        value.get("mcpServers"),
-        value.get("servers"),
-        value.get("mcp"),
-        value.get("context_servers"),
-    ] {
-        if let Some(object) = container.and_then(Value::as_object) {
-            let nested = object.get("servers").and_then(Value::as_object);
-            let object = nested.unwrap_or(object);
-            for (name, value) in object {
-                if value.is_object() {
-                    out.push((name.clone(), value.clone()));
-                }
-            }
-            if !out.is_empty() {
-                break;
-            }
-        }
-    }
-    if let Some(projects) = value.get("projects").and_then(Value::as_object) {
-        for project in projects.values() {
-            if let Some(object) = project.get("mcpServers").and_then(Value::as_object) {
-                for (name, value) in object {
-                    out.push((name.clone(), value.clone()));
-                }
-            }
-        }
-    }
-    Ok(out)
+/// A problem found while interpreting an MCP configuration.
+///
+/// Every shape the parser reads but cannot interpret becomes an issue, so the
+/// scanner reports it as a diagnostic instead of silently dropping the entry
+/// (#21). Issues describe static configuration evidence only; they never claim
+/// that a server failed to connect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct McpIssue {
+    /// Server name the issue belongs to, or `None` for a file-level issue.
+    pub entry: Option<String>,
+    /// `error` marks the entry `invalid`; `warning` keeps its status.
+    pub severity: &'static str,
+    pub code: &'static str,
+    pub message: String,
+    pub recovery: &'static str,
 }
 
-pub(crate) fn parse_toml_mcps(text: &str) -> Result<Vec<(String, Value)>, String> {
-    let value: toml::Value = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
-    let Some(table) = value.get("mcp_servers").and_then(toml::Value::as_table) else {
-        return Ok(Vec::new());
+impl McpIssue {
+    /// Attach an entry-level issue from `mcp_details` to its server name.
+    pub(crate) fn for_entry(self, name: &str) -> Self {
+        Self {
+            entry: Some(name.to_owned()),
+            message: format!("MCP server `{name}`: {}", self.message),
+            ..self
+        }
+    }
+
+    fn file(
+        severity: &'static str,
+        code: &'static str,
+        message: String,
+        recovery: &'static str,
+    ) -> Self {
+        Self {
+            entry: None,
+            severity,
+            code,
+            message,
+            recovery,
+        }
+    }
+
+    fn entry(
+        name: &str,
+        severity: &'static str,
+        code: &'static str,
+        message: String,
+        recovery: &'static str,
+    ) -> Self {
+        Self {
+            entry: Some(name.to_owned()),
+            severity,
+            code,
+            message: format!("MCP server `{name}`: {message}"),
+            recovery,
+        }
+    }
+}
+
+/// Server entries read from one MCP configuration file, plus the parts of
+/// the file that could not be interpreted.
+#[derive(Debug, Default)]
+pub(crate) struct ParsedMcps {
+    pub entries: Vec<(String, Value)>,
+    pub issues: Vec<McpIssue>,
+}
+
+/// Every JSON container key the scanner understands.
+const JSON_CONTAINERS: &[&str] = &["mcpServers", "servers", "mcp", "context_servers"];
+
+/// Top-level keys that can sit beside servers without being servers.
+const NON_SERVER_KEYS: &[&str] = &["$schema", "inputs"];
+
+/// The container key(s) a client documents for its MCP servers. Reading only
+/// these keeps unrelated settings (for example Gemini CLI's `mcp.allowed`
+/// list) from being mistaken for servers.
+fn json_containers(client: &str) -> &'static [&'static str] {
+    match client {
+        // https://code.claude.com/docs/en/mcp (`.mcp.json`, `~/.claude.json`)
+        // https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers
+        "claude" | "copilot" | "cursor" | "gemini-cli" | "pi" | "windsurf" | "kiro-cli"
+        | "cline-cli" => &["mcpServers"],
+        // https://code.visualstudio.com/docs/agents/reference/mcp-configuration
+        "vscode" => &["servers"],
+        // https://opencode.ai/v2/docs/mcp-servers/ (`mcp.servers`; v1 used `mcp`)
+        "opencode" => &["mcp"],
+        // https://zed.dev/docs/reference/all-settings#context-servers
+        "zed" => &["context_servers"],
+        // Plugin bundles and clients without a published shape.
+        _ => JSON_CONTAINERS,
+    }
+}
+
+/// GitHub Copilot CLI documents that per-repository `.mcp.json` and
+/// `.github/mcp.json` files may use either a top-level `mcpServers` object or
+/// a bare top-level map whose keys are server names:
+/// https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers#adding-per-repository-mcp-servers
+fn allows_bare_map(client: &str, path: &Path) -> bool {
+    client == "copilot"
+        && matches!(
+            path.file_name().and_then(|name| name.to_str()),
+            Some(".mcp.json" | "mcp.json")
+        )
+}
+
+/// A file whose only job is MCP configuration, as opposed to a general
+/// settings file (`~/.claude.json`, `opencode.json`, Zed `settings.json`)
+/// where the absence of servers is normal.
+fn is_dedicated_mcp_file(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.to_ascii_lowercase().contains("mcp"))
+}
+
+/// Parse one MCP configuration file for `client`. A syntax error is returned
+/// as `Err`; every other problem is reported in `ParsedMcps::issues`.
+pub(crate) fn parse_mcp_config(
+    client: &str,
+    path: &Path,
+    text: &str,
+) -> Result<ParsedMcps, String> {
+    if path.extension().and_then(|ext| ext.to_str()) == Some("toml") {
+        parse_toml_config(text)
+    } else {
+        parse_json_config(client, path, text)
+    }
+}
+
+fn parse_json_config(client: &str, path: &Path, text: &str) -> Result<ParsedMcps, String> {
+    let value: Value = serde_json::from_str(&strip_jsonc(text)).map_err(|e| e.to_string())?;
+    let mut parsed = ParsedMcps::default();
+    let Some(root) = value.as_object() else {
+        parsed.issues.push(McpIssue::file(
+            "error",
+            "mcp-invalid-root",
+            "The top-level value is not a JSON object, so no MCP servers were read".into(),
+            "Wrap the configuration in a JSON object",
+        ));
+        return Ok(parsed);
     };
-    let mut out = Vec::new();
+    let containers = json_containers(client);
+    let mut found = false;
+    for key in containers {
+        let Some(container) = root.get(*key) else {
+            continue;
+        };
+        found = true;
+        let Some(object) = container.as_object() else {
+            parsed.issues.push(McpIssue::file(
+                "error",
+                "mcp-invalid-container",
+                format!("`{key}` is not an object, so its MCP servers were not read"),
+                "Make the container an object keyed by server name",
+            ));
+            continue;
+        };
+        // OpenCode v2 nests servers under `mcp.servers`; v1 put them directly
+        // under `mcp` (https://opencode.ai/v2/docs/mcp-servers/).
+        let object = match object.get("servers") {
+            Some(Value::Object(nested)) => nested,
+            Some(_) => {
+                parsed.issues.push(McpIssue::file(
+                    "error",
+                    "mcp-invalid-container",
+                    format!("`{key}.servers` is not an object, so its MCP servers were not read"),
+                    "Make the container an object keyed by server name",
+                ));
+                continue;
+            }
+            None => object,
+        };
+        collect_json_entries(object, &mut parsed);
+        if !parsed.entries.is_empty() {
+            break;
+        }
+    }
+    if let Some(projects) = root.get("projects").and_then(Value::as_object) {
+        // `~/.claude.json` keeps local-scope servers per project path.
+        for project in projects.values() {
+            match project.get("mcpServers") {
+                Some(Value::Object(object)) => collect_json_entries(object, &mut parsed),
+                Some(_) => parsed.issues.push(McpIssue::file(
+                    "error",
+                    "mcp-invalid-container",
+                    "A project's `mcpServers` is not an object, so its MCP servers were not read"
+                        .into(),
+                    "Make the container an object keyed by server name",
+                )),
+                None => {}
+            }
+        }
+    }
+    if found {
+        return Ok(parsed);
+    }
+    let other: Vec<&str> = JSON_CONTAINERS
+        .iter()
+        .copied()
+        .filter(|key| !containers.contains(key) && root.contains_key(*key))
+        .collect();
+    if allows_bare_map(client, path) && other.is_empty() {
+        let servers: serde_json::Map<String, Value> = root
+            .iter()
+            .filter(|(key, _)| !NON_SERVER_KEYS.contains(&key.as_str()))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        collect_json_entries(&servers, &mut parsed);
+        return Ok(parsed);
+    }
+    if let Some(key) = other.first() {
+        parsed.issues.push(McpIssue::file(
+            "warning",
+            "mcp-unread-container",
+            format!(
+                "MCP servers are under `{key}`, which this client does not read; it reads `{}`",
+                containers.join("` or `")
+            ),
+            "Move the servers under the container this client documents",
+        ));
+    } else if is_dedicated_mcp_file(path)
+        && root
+            .keys()
+            .any(|key| !NON_SERVER_KEYS.contains(&key.as_str()) && key != "projects")
+    {
+        parsed.issues.push(McpIssue::file(
+            "warning",
+            "mcp-unrecognized-shape",
+            format!(
+                "No `{}` container was found, so no MCP servers were read",
+                containers.join("` or `")
+            ),
+            "Put the servers under the container this client documents",
+        ));
+    }
+    Ok(parsed)
+}
+
+fn collect_json_entries(object: &serde_json::Map<String, Value>, parsed: &mut ParsedMcps) {
+    for (name, value) in object {
+        if value.is_object() {
+            parsed.entries.push((name.clone(), value.clone()));
+        } else {
+            parsed.issues.push(McpIssue::entry(
+                &sanitize_text(name),
+                "error",
+                "mcp-invalid-entry",
+                "the entry is not an object, so it was not read".into(),
+                "Describe each server as an object with its transport fields",
+            ));
+        }
+    }
+}
+
+fn parse_toml_config(text: &str) -> Result<ParsedMcps, String> {
+    let value: toml::Value = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    let mut parsed = ParsedMcps::default();
+    // Codex: https://learn.chatgpt.com/docs/extend/mcp?surface=cli
+    let Some(raw) = value.get("mcp_servers") else {
+        return Ok(parsed);
+    };
+    let Some(table) = raw.as_table() else {
+        parsed.issues.push(McpIssue::file(
+            "error",
+            "mcp-invalid-container",
+            "`mcp_servers` is not a table, so its MCP servers were not read".into(),
+            "Declare each server as a `[mcp_servers.<name>]` table",
+        ));
+        return Ok(parsed);
+    };
     for (name, entry) in table {
         let Some(entry) = entry.as_table() else {
+            parsed.issues.push(McpIssue::entry(
+                &sanitize_text(name),
+                "error",
+                "mcp-invalid-entry",
+                "the entry is not a table, so it was not read".into(),
+                "Declare each server as a `[mcp_servers.<name>]` table",
+            ));
             continue;
         };
         let mut object = serde_json::Map::new();
         for (key, value) in entry {
-            if key == "env" || key == "headers" {
+            if matches!(
+                key.as_str(),
+                "env" | "headers" | "http_headers" | "env_http_headers"
+            ) {
                 let mut nested = serde_json::Map::new();
                 if let Some(t) = value.as_table() {
                     for (k, _) in t {
@@ -115,9 +355,14 @@ pub(crate) fn parse_toml_mcps(text: &str) -> Result<Vec<(String, Value)>, String
                 object.insert(key.clone(), toml_to_json(value));
             }
         }
-        out.push((name.clone(), Value::Object(object)));
+        parsed.entries.push((name.clone(), Value::Object(object)));
     }
-    Ok(out)
+    Ok(parsed)
+}
+
+#[cfg(test)]
+pub(crate) fn parse_toml_mcps(text: &str) -> Result<Vec<(String, Value)>, String> {
+    parse_toml_config(text).map(|parsed| parsed.entries)
 }
 
 pub(crate) fn toml_to_json(value: &toml::Value) -> Value {
@@ -138,78 +383,397 @@ pub(crate) fn toml_to_json(value: &toml::Value) -> Value {
     }
 }
 
-pub(crate) fn mcp_details(
-    value: &Value,
-) -> (
-    String,
-    String,
-    Vec<String>,
-    Vec<String>,
-    Vec<String>,
-    bool,
-    String,
-) {
-    let env_keys = key_names(value.get("env").or_else(|| value.get("environment")));
-    let header_keys = key_names(value.get("headers").or_else(|| value.get("header")));
-    let mut query_keys = Vec::new();
-    let mut endpoint = String::new();
-    let transport;
-    if let Some(url_value) = value
-        .get("url")
-        .or_else(|| value.get("serverUrl"))
-        .or_else(|| value.get("httpUrl"))
-        .and_then(Value::as_str)
-    {
-        let (safe, keys) = sanitize_url(url_value);
-        endpoint = safe;
-        query_keys = keys;
-        transport = if value
-            .get("type")
-            .and_then(Value::as_str)
-            .map(|s| s.eq_ignore_ascii_case("sse"))
-            .unwrap_or(false)
-        {
-            "sse"
-        } else if value
-            .get("type")
-            .and_then(Value::as_str)
-            .map(|s| s.eq_ignore_ascii_case("websocket") || s.eq_ignore_ascii_case("webSocket"))
-            .unwrap_or(false)
-        {
-            "webSocket"
-        } else {
-            "http"
-        };
-    } else if value.get("command").is_some() {
-        transport = "stdio";
-        endpoint = sanitize_command(value.get("command"));
-    } else {
-        transport = "unknown";
+/// Redacted, display-ready facts about one MCP server entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct McpDetails {
+    pub transport: String,
+    pub endpoint: String,
+    pub env_keys: Vec<String>,
+    pub header_keys: Vec<String>,
+    pub query_keys: Vec<String>,
+    pub secret_risk: bool,
+    pub status: String,
+    pub issues: Vec<McpIssue>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Transport {
+    Stdio,
+    Http,
+    Sse,
+    WebSocket,
+    /// Claude Code `sdk` servers are registered by an SDK host and skipped
+    /// in configuration files.
+    Sdk,
+}
+
+impl Transport {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Stdio => "stdio",
+            Self::Http => "http",
+            Self::Sse => "sse",
+            Self::WebSocket => "webSocket",
+            Self::Sdk => "unknown",
+        }
     }
-    let disabled = value
-        .get("disabled")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
+}
+
+/// Map a `type` value to a transport. Spellings come from the client docs:
+/// `stdio`/`http`/`streamable-http`/`sse`/`ws`/`sdk` (Claude Code,
+/// https://code.claude.com/docs/en/mcp), `local`/`remote` (OpenCode,
+/// https://opencode.ai/v2/docs/mcp-servers/), `local`/`stdio`/`http`/`sse`
+/// (Copilot CLI), `stdio`/`http`/`sse` (VS Code), and Cline's
+/// `streamableHttp`.
+fn transport_for_type(value: &str) -> Option<Transport> {
+    match value.to_ascii_lowercase().as_str() {
+        "stdio" | "local" => Some(Transport::Stdio),
+        "http" | "streamable-http" | "streamablehttp" | "streamable_http" | "remote" => {
+            Some(Transport::Http)
+        }
+        "sse" => Some(Transport::Sse),
+        "ws" | "websocket" => Some(Transport::WebSocket),
+        "sdk" => Some(Transport::Sdk),
+        _ => None,
+    }
+}
+
+/// The `type` values a client documents, or `None` when it publishes no
+/// closed list (any recognized spelling is then accepted).
+fn documented_types(client: &str) -> Option<&'static [&'static str]> {
+    match client {
+        // https://code.claude.com/docs/en/mcp
+        "claude" => Some(&["stdio", "http", "streamable-http", "sse", "ws", "sdk"]),
+        // https://opencode.ai/v2/docs/mcp-servers/
+        "opencode" => Some(&["local", "remote"]),
+        // https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers
+        "copilot" => Some(&["local", "stdio", "http", "sse"]),
+        // https://code.visualstudio.com/docs/agents/reference/mcp-configuration
+        "vscode" => Some(&["stdio", "http", "sse"]),
+        _ => None,
+    }
+}
+
+/// URL keys in priority order: `url` (most clients), `serverUrl` (Windsurf),
+/// and `httpUrl` (Gemini CLI Streamable HTTP).
+const URL_KEYS: &[&str] = &["url", "serverUrl", "httpUrl"];
+
+/// Interpret one MCP server entry for `client`.
+///
+/// The transport comes from the documented `type` when present and is
+/// otherwise inferred from the fields. Missing required fields, unsupported
+/// `type` values, and contradictory field combinations become issues, and an
+/// `error` issue makes the entry `invalid`. `toml` marks a Codex-style
+/// `config.toml` entry, which has no `type` key.
+pub(crate) fn mcp_details(client: &str, toml: bool, value: &Value) -> McpDetails {
+    let mut issues = Vec::new();
+    let mut env_keys = key_names(value.get("env").or_else(|| value.get("environment")));
+    let mut header_keys = Vec::new();
+    for key in ["headers", "header", "http_headers", "env_http_headers"] {
+        header_keys.extend(key_names(value.get(key)));
+    }
+    header_keys.sort();
+    header_keys.dedup();
+
+    // Endpoint and command fields.
+    let mut query_keys = Vec::new();
+    let mut url_endpoint = None;
+    let url_field = URL_KEYS
+        .iter()
+        .find_map(|key| value.get(*key).map(|v| (*key, v)));
+    if let Some((key, url_value)) = url_field {
+        match url_value.as_str().map(str::trim) {
+            Some(url) if !url.is_empty() => {
+                let (safe, keys) = sanitize_url(url);
+                if !url.contains("://") && !url.contains('{') {
+                    issues.push(McpIssue {
+                        entry: None,
+                        severity: "warning",
+                        code: "mcp-invalid-url",
+                        message: format!("`{key}` is not an absolute URL"),
+                        recovery: "Use an absolute http(s) endpoint URL",
+                    });
+                }
+                url_endpoint = Some(safe);
+                query_keys = keys;
+            }
+            _ => error(
+                &mut issues,
+                "mcp-invalid-url",
+                format!("`{key}` must be a non-empty string"),
+                "Set the endpoint URL as a string",
+            ),
+        }
+    }
+    let command = value.get("command");
+    let mut command_endpoint = None;
+    if let Some(command) = command {
+        let valid = match command {
+            Value::String(s) => !s.trim().is_empty(),
+            Value::Array(items) => {
+                !items.is_empty()
+                    && items.iter().all(Value::is_string)
+                    && items[0].as_str().is_some_and(|s| !s.trim().is_empty())
+            }
+            // Zed's older `command: { path, args, env }` form.
+            Value::Object(object) if client == "zed" => object
+                .get("path")
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.trim().is_empty()),
+            _ => false,
+        };
+        if !valid {
+            error(
+                &mut issues,
+                "mcp-invalid-command",
+                "`command` must be a non-empty string or array of strings".into(),
+                "Set `command` to the executable to launch",
+            );
+        } else if client == "opencode" && !command.is_array() {
+            // OpenCode: "command (array: executable followed by its args)".
+            error(
+                &mut issues,
+                "mcp-invalid-command",
+                "OpenCode expects `command` as an array of the executable and its arguments".into(),
+                "Write `command` as an array, for example [\"npx\", \"-y\", \"server\"]",
+            );
+        }
+        if let Value::Object(object) = command {
+            env_keys.extend(key_names(object.get("env")));
+            env_keys.sort();
+            env_keys.dedup();
+        }
+        command_endpoint = Some(sanitize_command(Some(command)));
+    }
+    let has_url = url_endpoint.is_some();
+    let has_command = command_endpoint.is_some();
+
+    // Declared `type`.
+    let mut declared = None;
+    let mut unknown_type = false;
+    match value.get("type") {
+        // Codex selects the transport from `command` or `url`; its
+        // config.toml has no `type` key
+        // (https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
+        Some(_) if toml => issues.push(McpIssue {
+            entry: None,
+            severity: "warning",
+            code: "mcp-unexpected-field",
+            message:
+                "Codex config.toml has no `type` key; the transport comes from `command` or `url`"
+                    .into(),
+            recovery: "Remove `type`; use `command` for stdio or `url` for HTTP",
+        }),
+        Some(Value::String(raw)) => {
+            let transport = transport_for_type(raw);
+            let documented = documented_types(client);
+            if transport.is_none() || documented.is_some_and(|types| !types.contains(&raw.as_str()))
+            {
+                unknown_type = transport.is_none();
+                let expected = documented
+                    .map(|types| format!(" (expected {})", types.join(", ")))
+                    .unwrap_or_default();
+                error(
+                    &mut issues,
+                    "mcp-unsupported-type",
+                    format!(
+                        "`type` \"{}\" is not a documented value for this client{expected}",
+                        sanitize_text(raw)
+                    ),
+                    "Use a transport type this client documents",
+                );
+            }
+            declared = transport;
+        }
+        Some(_) => {
+            unknown_type = true;
+            error(
+                &mut issues,
+                "mcp-unsupported-type",
+                "`type` must be a string".into(),
+                "Use a transport type this client documents",
+            );
+        }
+        None => {}
+    }
+
+    let mut status_unknown = false;
+    let transport = match declared {
+        Some(Transport::Stdio) => {
+            if !has_command && value.get("command").is_none() {
+                error(
+                    &mut issues,
+                    "mcp-missing-command",
+                    "a stdio/local server needs `command`".into(),
+                    "Add the executable to launch as `command`",
+                );
+            }
+            if has_url {
+                conflict(&mut issues, "a stdio/local server ignores the URL field");
+            }
+            Some(Transport::Stdio)
+        }
+        Some(transport @ (Transport::Http | Transport::Sse | Transport::WebSocket)) => {
+            if url_field.is_none() {
+                error(
+                    &mut issues,
+                    "mcp-missing-url",
+                    "a remote server needs `url`".into(),
+                    "Add the server endpoint as `url`",
+                );
+            }
+            if has_command {
+                conflict(&mut issues, "a remote server ignores `command`");
+            }
+            Some(transport)
+        }
+        Some(Transport::Sdk) => {
+            status_unknown = true;
+            issues.push(McpIssue {
+                entry: None,
+                severity: "warning",
+                code: "mcp-sdk-entry",
+                message: "Claude Code skips `sdk` servers in configuration files; only an SDK host can register them".into(),
+                recovery: "Register the server from the SDK host, or use stdio/http",
+            });
+            Some(Transport::Sdk)
+        }
+        None if unknown_type => None,
+        None => {
+            if value.get("type").is_none() && !toml && client == "opencode" {
+                // The OpenCode field tables mark `type` as required.
+                error(
+                    &mut issues,
+                    "mcp-missing-type",
+                    "OpenCode requires `type` (\"local\" or \"remote\")".into(),
+                    "Add \"type\": \"local\" for `command` or \"type\": \"remote\" for `url`",
+                );
+            }
+            match (url_field.is_some(), value.get("command").is_some()) {
+                // Claude Code reads an entry with no `type` as stdio, so the
+                // URL is ignored (https://code.claude.com/docs/en/mcp).
+                (true, true) if client == "claude" => {
+                    conflict(
+                        &mut issues,
+                        "without `type`, Claude Code starts `command` as stdio and ignores the URL",
+                    );
+                    Some(Transport::Stdio)
+                }
+                (true, true) => {
+                    error(
+                        &mut issues,
+                        "mcp-ambiguous-transport",
+                        "both a URL and `command` are set without a `type`".into(),
+                        "Keep one of `url` or `command`, or set `type`",
+                    );
+                    None
+                }
+                (true, false) => {
+                    if client == "claude" {
+                        error(
+                            &mut issues,
+                            "mcp-missing-type",
+                            "Claude Code reads an entry without `type` as stdio, so this URL-only server cannot load".into(),
+                            "Add \"type\": \"http\" (or \"sse\") next to `url`",
+                        );
+                    }
+                    // Gemini CLI: `url` is an SSE endpoint and `httpUrl` is
+                    // Streamable HTTP
+                    // (https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md).
+                    match url_field {
+                        Some(("url", _)) if client == "gemini-cli" => Some(Transport::Sse),
+                        _ => Some(Transport::Http),
+                    }
+                }
+                (false, true) => Some(Transport::Stdio),
+                (false, false) => {
+                    if client == "zed"
+                        && value.get("source").and_then(Value::as_str) == Some("extension")
+                    {
+                        // A Zed extension supplies the launch command.
+                        status_unknown = true;
+                    } else {
+                        error(
+                            &mut issues,
+                            "mcp-missing-transport",
+                            "neither `command` nor a URL is set, so the transport is unknown"
+                                .into(),
+                            "Add `command` for a local server or `url` for a remote one",
+                        );
+                    }
+                    None
+                }
+            }
+        }
+    };
+
+    let endpoint = match transport {
+        Some(Transport::Stdio) => command_endpoint.unwrap_or_default(),
+        _ => url_endpoint.or(command_endpoint).unwrap_or_default(),
+    };
+    for (key, label) in [("disabled", true), ("enabled", false)] {
+        if value.get(key).is_some_and(|v| !v.is_boolean()) {
+            issues.push(McpIssue {
+                entry: None,
+                severity: "warning",
+                code: "mcp-invalid-flag",
+                message: format!("`{key}` is not a boolean, so it was ignored"),
+                recovery: if label {
+                    "Set `disabled` to true or false"
+                } else {
+                    "Set `enabled` to true or false"
+                },
+            });
+        }
+    }
+    // OpenCode v2 documents `disabled`; Codex and OpenCode v1 use
+    // `enabled = false`.
+    let disabled = value.get("disabled").and_then(Value::as_bool) == Some(true)
         || value.get("enabled").and_then(Value::as_bool) == Some(false);
     let secret_risk = !env_keys.is_empty()
         || !header_keys.is_empty()
         || !query_keys.is_empty()
         || endpoint.contains("[redacted]");
-    (
-        transport.into(),
+    let has_error = issues.iter().any(|issue| issue.severity == "error");
+    let status = if disabled {
+        "disabled"
+    } else if has_error || (transport.is_none() && !status_unknown) {
+        "invalid"
+    } else if status_unknown {
+        "unknown"
+    } else {
+        "configured"
+    };
+    McpDetails {
+        transport: transport.map_or("unknown", Transport::as_str).into(),
         endpoint,
         env_keys,
         header_keys,
         query_keys,
         secret_risk,
-        if disabled {
-            "disabled".into()
-        } else if transport == "unknown" {
-            "invalid".into()
-        } else {
-            "configured".into()
-        },
-    )
+        status: status.into(),
+        issues,
+    }
+}
+
+fn error(issues: &mut Vec<McpIssue>, code: &'static str, message: String, recovery: &'static str) {
+    issues.push(McpIssue {
+        entry: None,
+        severity: "error",
+        code,
+        message,
+        recovery,
+    });
+}
+
+fn conflict(issues: &mut Vec<McpIssue>, message: &str) {
+    issues.push(McpIssue {
+        entry: None,
+        severity: "warning",
+        code: "mcp-conflicting-fields",
+        message: message.into(),
+        recovery: "Remove the field the selected transport does not use",
+    });
 }
 
 pub(crate) fn sanitize_command(value: Option<&Value>) -> String {
@@ -217,6 +781,19 @@ pub(crate) fn sanitize_command(value: Option<&Value>) -> String {
         Some(Value::String(s)) => shell_words(s),
         Some(Value::Array(a)) => a
             .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        // Zed's older `command: { path, args }` form.
+        Some(Value::Object(o)) => o
+            .get("path")
+            .into_iter()
+            .chain(
+                o.get("args")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten(),
+            )
             .filter_map(Value::as_str)
             .map(str::to_owned)
             .collect(),

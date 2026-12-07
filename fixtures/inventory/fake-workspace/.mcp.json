@@ -1,6 +1,7 @@
 {
   "mcpServers": {
     "workspace-http": {
+      "type": "http",
       "url": "https://example.test/workspace"
     }
   }

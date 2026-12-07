@@ -116,7 +116,7 @@ owns them.
 | --- | --- | --- | --- |
 | Claude Code | `~/.claude/skills` | `.claude/skills` | `~/.claude.json`, `.mcp.json` |
 | Codex | `$CODEX_HOME/skills` or `~/.codex/skills` | `.codex/skills`, `.codex/config.toml` | `$CODEX_HOME/config.toml` or `~/.codex/config.toml` |
-| GitHub Copilot | `~/.copilot/skills` | `.github/skills` | `$COPILOT_HOME/mcp-config.json`, `.github/mcp.json` |
+| GitHub Copilot | `~/.copilot/skills` | `.github/skills` | `$COPILOT_HOME/mcp-config.json`, `.mcp.json`, `.github/mcp.json` |
 | Cursor | `~/.cursor/skills` | `.cursor/skills` | `~/.cursor/mcp.json`, `.cursor/mcp.json` |
 | OpenCode | `$XDG_CONFIG_HOME/opencode/skills` | `.opencode/skills` | `$XDG_CONFIG_HOME/opencode/opencode.json` or `opencode.jsonc`, workspace `opencode.json` or `opencode.jsonc` |
 | Gemini CLI | `~/.gemini/skills` (`$GEMINI_CLI_HOME/.gemini/skills` when set) | Shared `.agents/skills` | `~/.gemini/settings.json` (`$GEMINI_CLI_HOME/.gemini/settings.json` when set), `.gemini/settings.json` |
@@ -129,6 +129,28 @@ owns them.
 | VS Code | — | — | Linux `$XDG_CONFIG_HOME/Code/User/mcp.json`, macOS `~/Library/Application Support/Code/User/mcp.json`, `.vscode/mcp.json` |
 
 The added paths follow the [Agent Skills client directory table](https://github.com/vercel-labs/skills/blob/main/docs/agents.md), [Gemini CLI settings documentation](https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md), [Pi configuration documentation](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/configuration.md), [Grok Build configuration documentation](https://docs.grok.com/build/settings/reference), [Kiro CLI configuration table](https://kiro.dev/docs/cli/chat/configuration/), [Zed settings file locations](https://zed.dev/docs/configuring-zed#settings-files), [Zed context server settings](https://zed.dev/docs/reference/all-settings#context-servers), and the [add-mcp supported agent path table](https://github.com/neon-solutions/add-mcp#supported-agents). Zed's `context_servers` object is parsed from its settings file. Pi's MCP path is read as a config file even when the optional `pi-mcp-adapter` is not installed; the scanner does not infer that the MCP entries are active.
+
+#### MCP configuration shapes
+
+Each client's servers are read only from the container it documents:
+`mcpServers` (Claude Code, Copilot CLI, Cursor, Gemini CLI, Pi, Windsurf,
+Kiro, Cline), `servers` (VS Code), `mcp.servers` or v1 `mcp` (OpenCode),
+`context_servers` (Zed), and `[mcp_servers.<name>]` (Codex and Grok Build
+TOML). Copilot per-repository `.mcp.json` and `.github/mcp.json` files may
+also be a bare top-level map of server names, as the
+[Copilot CLI documentation](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers#adding-per-repository-mcp-servers)
+allows.
+
+The transport comes from the documented `type` when present and is otherwise
+inferred from the fields: `command` is stdio, a URL is HTTP, Gemini CLI `url`
+is SSE and `httpUrl` is Streamable HTTP. A `type` value the client does not
+document, a missing `command` or `url` for the declared type, a missing
+`type` where the client requires one (OpenCode, and URL-only entries in
+Claude Code, which reads an untyped entry as stdio), or an unreadable
+container or entry produces a diagnostic, and an `error` diagnostic marks the
+record `invalid`. Contradictory fields produce a warning. `disabled: true` and
+`enabled: false` both mark a record `disabled`. These are static
+configuration checks; they never claim that a server connects or fails.
 
 ### Artifact records
 

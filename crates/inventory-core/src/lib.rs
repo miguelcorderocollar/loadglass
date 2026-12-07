@@ -24,7 +24,7 @@ pub use model::{
 pub use scanner::scan;
 
 #[cfg(test)]
-pub(crate) use parser::{mcp_details, parse_toml_mcps};
+pub(crate) use parser::{mcp_details, parse_mcp_config, parse_toml_mcps};
 #[cfg(test)]
 pub(crate) use util::{now_rfc3339, stable_id};
 
@@ -275,7 +275,7 @@ mod tests {
         let entries = parse_toml_mcps("[mcp_servers.demo]\ncommand = [\"node\", \"server.js\"]\n[mcp_servers.demo.env]\nTOKEN = \"secret\"\n").unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].0, "demo");
-        assert_eq!(mcp_details(&entries[0].1).0, "stdio");
+        assert_eq!(mcp_details("codex", true, &entries[0].1).transport, "stdio");
     }
 
     #[test]
@@ -1404,5 +1404,314 @@ mod tests {
                 .as_ref()
                 .is_some_and(|control| control.installed_by == "user")
         }));
+    }
+
+    fn mcp_shapes_snapshot() -> InventorySnapshot {
+        let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let fixture = repository.join("../../fixtures/inventory/mcp-shapes");
+        let home = fixture.join("fake-home");
+        let workspace = fixture.join("fake-workspace");
+        let context = HostContext {
+            home: home.clone(),
+            cwd: workspace.clone(),
+            env: BTreeMap::from([(
+                "XDG_CONFIG_HOME".into(),
+                home.join(".config").display().to_string(),
+            )]),
+            os: "linux".into(),
+            arch: "test".into(),
+        };
+        let mut options = ScanOptions::new(context);
+        options.workspaces = vec![workspace];
+        scan(options).unwrap()
+    }
+
+    fn mcp<'a>(snapshot: &'a InventorySnapshot, client: &str, name: &str) -> &'a McpRecord {
+        snapshot
+            .mcps
+            .iter()
+            .find(|mcp| mcp.client == client && mcp.name == name)
+            .unwrap_or_else(|| panic!("missing {client} MCP {name}"))
+    }
+
+    fn diagnostic<'a>(
+        snapshot: &'a InventorySnapshot,
+        client: &str,
+        code: &str,
+        needle: &str,
+    ) -> &'a Diagnostic {
+        snapshot
+            .diagnostics
+            .iter()
+            .find(|d| {
+                d.client.as_deref() == Some(client) && d.code == code && d.message.contains(needle)
+            })
+            .unwrap_or_else(|| panic!("missing {client} diagnostic {code} for {needle}"))
+    }
+
+    #[test]
+    fn copilot_bare_map_project_config_is_read_and_bad_entries_are_reported() {
+        let snapshot = mcp_shapes_snapshot();
+        let local = mcp(&snapshot, "copilot", "bare-local");
+        assert_eq!(
+            (local.transport.as_str(), local.status.as_str()),
+            ("stdio", "configured")
+        );
+        let http = mcp(&snapshot, "copilot", "bare-http");
+        assert_eq!(
+            (http.transport.as_str(), http.status.as_str()),
+            ("http", "configured")
+        );
+        assert_eq!(http.endpoint, "https://example.test/mcp?[redacted]");
+        let broken = diagnostic(&snapshot, "copilot", "mcp-invalid-entry", "bare-broken");
+        assert_eq!(broken.severity, "error");
+        assert!(broken.path.ends_with(".mcp.json"));
+        // Claude Code reads only `mcpServers`, so the same file is reported
+        // for Claude instead of silently yielding nothing.
+        assert!(!snapshot.mcps.iter().any(|mcp| mcp.client == "claude"));
+        diagnostic(&snapshot, "claude", "mcp-unrecognized-shape", "mcpServers");
+        let encoded = serde_json::to_string(&snapshot).unwrap();
+        assert!(!encoded.contains("fixture-secret"));
+    }
+
+    #[test]
+    fn transport_type_and_field_combinations_are_validated() {
+        let snapshot = mcp_shapes_snapshot();
+        let sse = mcp(&snapshot, "copilot", "legacy-sse");
+        assert_eq!(
+            (sse.transport.as_str(), sse.status.as_str()),
+            ("sse", "configured")
+        );
+        assert_eq!(mcp(&snapshot, "copilot", "url-as-local").status, "invalid");
+        diagnostic(&snapshot, "copilot", "mcp-missing-command", "url-as-local");
+        diagnostic(
+            &snapshot,
+            "copilot",
+            "mcp-conflicting-fields",
+            "url-as-local",
+        );
+        assert_eq!(mcp(&snapshot, "copilot", "empty-command").status, "invalid");
+        diagnostic(&snapshot, "copilot", "mcp-invalid-command", "empty-command");
+        let pigeon = mcp(&snapshot, "copilot", "carrier-pigeon");
+        assert_eq!(
+            (pigeon.transport.as_str(), pigeon.status.as_str()),
+            ("unknown", "invalid")
+        );
+        diagnostic(
+            &snapshot,
+            "copilot",
+            "mcp-unsupported-type",
+            "carrier-pigeon",
+        );
+        assert_eq!(mcp(&snapshot, "copilot", "no-transport").status, "invalid");
+        diagnostic(
+            &snapshot,
+            "copilot",
+            "mcp-missing-transport",
+            "no-transport",
+        );
+        // VS Code reads `servers`; `mcpServers` there is reported, not read.
+        assert!(
+            !snapshot
+                .mcps
+                .iter()
+                .any(|mcp| mcp.name == "wrong-container")
+        );
+        diagnostic(&snapshot, "vscode", "mcp-unread-container", "`servers`");
+        // Gemini CLI: `url` is SSE, `httpUrl` is Streamable HTTP, and the
+        // `mcp.allowed` setting is not a server container.
+        assert_eq!(mcp(&snapshot, "gemini-cli", "gemini-sse").transport, "sse");
+        assert_eq!(
+            mcp(&snapshot, "gemini-cli", "gemini-http").transport,
+            "http"
+        );
+        assert!(!snapshot.mcps.iter().any(|mcp| mcp.name == "allowed"));
+        assert!(
+            !snapshot
+                .diagnostics
+                .iter()
+                .any(|d| d.client.as_deref() == Some("gemini-cli"))
+        );
+        let ids: BTreeSet<_> = snapshot.diagnostics.iter().map(|d| &d.id).collect();
+        assert_eq!(
+            ids.len(),
+            snapshot.diagnostics.len(),
+            "diagnostic ids are unique"
+        );
+    }
+
+    #[test]
+    fn opencode_v2_servers_disabled_and_documented_types() {
+        let snapshot = mcp_shapes_snapshot();
+        let disabled = mcp(&snapshot, "opencode", "oc-disabled");
+        assert_eq!(
+            (disabled.transport.as_str(), disabled.status.as_str()),
+            ("stdio", "disabled")
+        );
+        let remote = mcp(&snapshot, "opencode", "oc-remote");
+        assert_eq!(
+            (remote.transport.as_str(), remote.status.as_str()),
+            ("http", "configured")
+        );
+        assert_eq!(
+            mcp(&snapshot, "opencode", "oc-wrong-type").status,
+            "invalid"
+        );
+        diagnostic(
+            &snapshot,
+            "opencode",
+            "mcp-unsupported-type",
+            "oc-wrong-type",
+        );
+        assert_eq!(
+            mcp(&snapshot, "opencode", "oc-string-command").status,
+            "invalid"
+        );
+        diagnostic(
+            &snapshot,
+            "opencode",
+            "mcp-invalid-command",
+            "oc-string-command",
+        );
+        assert_eq!(
+            mcp(&snapshot, "opencode", "oc-missing-type").status,
+            "invalid"
+        );
+        diagnostic(&snapshot, "opencode", "mcp-missing-type", "oc-missing-type");
+    }
+
+    #[test]
+    fn client_specific_transport_inference() {
+        let details = |client: &str, toml: bool, json: &str| {
+            mcp_details(client, toml, &serde_json::from_str(json).unwrap())
+        };
+        // Claude Code reads an entry without `type` as stdio.
+        let claude_url = details("claude", false, r#"{"url":"https://example.test/mcp"}"#);
+        assert_eq!(claude_url.status, "invalid");
+        assert_eq!(claude_url.issues[0].code, "mcp-missing-type");
+        let claude_http = details(
+            "claude",
+            false,
+            r#"{"type":"http","url":"https://example.test/mcp"}"#,
+        );
+        assert_eq!(
+            (claude_http.transport.as_str(), claude_http.status.as_str()),
+            ("http", "configured")
+        );
+        assert!(claude_http.issues.is_empty());
+        let claude_ws = details(
+            "claude",
+            false,
+            r#"{"type":"ws","url":"wss://example.test/mcp"}"#,
+        );
+        assert_eq!(claude_ws.transport, "webSocket");
+        let alias = details(
+            "claude",
+            false,
+            r#"{"type":"streamable-http","url":"https://example.test/mcp"}"#,
+        );
+        assert_eq!(
+            (alias.transport.as_str(), alias.status.as_str()),
+            ("http", "configured")
+        );
+        let sdk = details("claude", false, r#"{"type":"sdk","name":"host"}"#);
+        assert_eq!(
+            (sdk.transport.as_str(), sdk.status.as_str()),
+            ("unknown", "unknown")
+        );
+        assert_eq!(sdk.issues[0].code, "mcp-sdk-entry");
+        // Clients without a published closed list still infer from fields.
+        let cursor = details(
+            "cursor",
+            false,
+            r#"{"url":"https://example.test/mcp","command":"x"}"#,
+        );
+        assert_eq!(
+            (cursor.transport.as_str(), cursor.status.as_str()),
+            ("unknown", "invalid")
+        );
+        assert_eq!(cursor.issues[0].code, "mcp-ambiguous-transport");
+        let vscode = details("vscode", false, r#"{"command":"node"}"#);
+        assert_eq!(
+            (vscode.transport.as_str(), vscode.status.as_str()),
+            ("stdio", "configured")
+        );
+        let bad_url = details("cursor", false, r#"{"url":42}"#);
+        assert_eq!(bad_url.status, "invalid");
+        assert_eq!(bad_url.issues[0].code, "mcp-invalid-url");
+        // Codex config.toml has no `type`; `enabled = false` disables.
+        let codex = details(
+            "codex",
+            true,
+            r#"{"type":"sse","url":"https://example.test/mcp","enabled":false}"#,
+        );
+        assert_eq!(
+            (codex.transport.as_str(), codex.status.as_str()),
+            ("http", "disabled")
+        );
+        assert_eq!(codex.issues[0].code, "mcp-unexpected-field");
+        let flag = details("cursor", false, r#"{"command":"x","disabled":"yes"}"#);
+        assert_eq!(
+            (flag.status.as_str(), flag.issues[0].code),
+            ("configured", "mcp-invalid-flag")
+        );
+        // Zed extension-provided servers carry no command of their own.
+        let zed = details("zed", false, r#"{"source":"extension","settings":{}}"#);
+        assert_eq!((zed.status.as_str(), zed.issues.len()), ("unknown", 0));
+        let zed_legacy = details(
+            "zed",
+            false,
+            r#"{"command":{"path":"zed-mcp","args":["--stdio"],"env":{"TOKEN":"x"}}}"#,
+        );
+        assert_eq!(zed_legacy.endpoint, "zed-mcp --stdio");
+        assert_eq!(zed_legacy.env_keys, vec!["TOKEN".to_owned()]);
+    }
+
+    #[test]
+    fn unreadable_mcp_shapes_produce_issues_not_silent_drops() {
+        let codex = Path::new("config.toml");
+        let parsed = parse_mcp_config("codex", codex, "mcp_servers = 3\n").unwrap();
+        assert_eq!(parsed.issues[0].code, "mcp-invalid-container");
+        let parsed = parse_mcp_config("codex", codex, "[mcp_servers]\nbroken = 1\n").unwrap();
+        assert_eq!(parsed.issues[0].code, "mcp-invalid-entry");
+        assert_eq!(parsed.issues[0].entry.as_deref(), Some("broken"));
+        let json = Path::new("mcp.json");
+        let parsed = parse_mcp_config("cursor", json, "[]").unwrap();
+        assert_eq!(parsed.issues[0].code, "mcp-invalid-root");
+        let parsed = parse_mcp_config("cursor", json, r#"{"mcpServers":[]}"#).unwrap();
+        assert_eq!(parsed.issues[0].code, "mcp-invalid-container");
+        let parsed = parse_mcp_config(
+            "opencode",
+            Path::new("opencode.json"),
+            r#"{"mcp":{"servers":[]}}"#,
+        )
+        .unwrap();
+        assert_eq!(parsed.issues[0].code, "mcp-invalid-container");
+        // General settings files without servers are normal, not a problem.
+        let parsed =
+            parse_mcp_config("claude", Path::new(".claude.json"), r#"{"theme":"dark"}"#).unwrap();
+        assert!(parsed.entries.is_empty() && parsed.issues.is_empty());
+        // Empty and VS Code `inputs`-only files are valid.
+        assert!(
+            parse_mcp_config("copilot", Path::new(".mcp.json"), "{}")
+                .unwrap()
+                .issues
+                .is_empty()
+        );
+        assert!(
+            parse_mcp_config("vscode", json, r#"{"inputs":[]}"#)
+                .unwrap()
+                .issues
+                .is_empty()
+        );
+        // Copilot's user config documents only `mcpServers`.
+        let parsed = parse_mcp_config(
+            "copilot",
+            Path::new("mcp-config.json"),
+            r#"{"x":{"command":"y"}}"#,
+        )
+        .unwrap();
+        assert!(parsed.entries.is_empty());
+        assert_eq!(parsed.issues[0].code, "mcp-unrecognized-shape");
     }
 }
