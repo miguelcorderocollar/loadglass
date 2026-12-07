@@ -1,11 +1,14 @@
 use crate::args::Launch;
 use crate::effective::{self, Effective};
+use crate::manage::{self, ManageAction, ManageRequest};
 use crate::model::{
     Facet, Filters, KindFilter, Owner, Page, PathContext, Row, active_count, context_summary,
     cycle_facet, filter_rows, kind_counts, owner_counts, rows_for, rows_for_page, search_elsewhere,
 };
 use crate::runner::{ScanEvent, ScanHandle, ScanResult, spawn_scan};
+use crate::theme::Palette;
 use inventory_core::InventorySnapshot;
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::PathBuf;
@@ -59,8 +62,14 @@ pub struct App {
     pub effective: BTreeMap<String, Effective>,
     /// Local offset from UTC in minutes, for "Scanned HH:MM".
     pub utc_offset: Option<i32>,
-    /// False when `NO_COLOR` is set.
-    pub color: bool,
+    /// Colours: Omarchy theme, ANSI, or none (`NO_COLOR`).
+    pub palette: Palette,
+    /// First visible list line; kept between frames so scrolling is smooth.
+    pub list_offset: Cell<usize>,
+    /// `u`/`D` request, run by the event loop on the normal screen.
+    pub pending_manage: Option<ManageRequest>,
+    /// Outcome of the last manage action, kept through the rescan it starts.
+    pub manage_outcome: Option<String>,
     /// `--select` value waiting for the first snapshot.
     pending_select: Option<String>,
     cli: String,
@@ -90,7 +99,10 @@ impl App {
             detail_scroll: 0,
             effective: BTreeMap::new(),
             utc_offset: None,
-            color: true,
+            palette: Palette::ansi(),
+            list_offset: Cell::new(0),
+            pending_manage: None,
+            manage_outcome: None,
             all_rows: Vec::new(),
             visible_rows: Vec::new(),
             selected: 0,
@@ -168,6 +180,7 @@ impl App {
 
     fn apply_result(&mut self, result: ScanResult) {
         self.scan_handle = None;
+        let outcome = self.manage_outcome.take();
         if let Some(snapshot) = result.snapshot {
             let partial = snapshot.scan.status == "partial" || result.warning.is_some();
             if partial {
@@ -177,12 +190,16 @@ impl App {
                 let diagnostics = snapshot.diagnostics.len();
                 self.snapshot = Some(snapshot);
                 self.status = AppStatus::Partial;
-                self.message = Some(partial_notice(result.warning.as_deref(), diagnostics));
+                let notice = partial_notice(result.warning.as_deref(), diagnostics);
+                self.message = Some(match outcome {
+                    Some(outcome) => format!("{outcome} · {notice}"),
+                    None => notice,
+                });
             } else {
                 self.last_complete = Some(snapshot.clone());
                 self.snapshot = Some(snapshot);
                 self.status = AppStatus::Ready;
-                self.message = None;
+                self.message = outcome;
             }
             self.rebuild_rows();
             self.apply_pending_select();
@@ -360,6 +377,30 @@ impl App {
         } else if !self.search.is_empty() {
             self.clear_search();
         }
+    }
+
+    /// `u` / `D`: queue an update or removal through the skills CLI.
+    pub fn request_manage(&mut self, action: ManageAction) {
+        let Some(row) = self.selected_row() else {
+            return;
+        };
+        if self.scan_handle.is_some() {
+            self.message = Some("Wait for the scan to finish, or press Esc to cancel it".into());
+            return;
+        }
+        match manage::request(row, action) {
+            Some(request) => self.pending_manage = Some(request),
+            None => {
+                self.message = Some(format!(
+                    "Only skills the skills CLI installed can be {}d here",
+                    action.verb()
+                ))
+            }
+        }
+    }
+
+    pub fn cli(&self) -> &str {
+        &self.cli
     }
 
     pub fn is_scanning(&self) -> bool {

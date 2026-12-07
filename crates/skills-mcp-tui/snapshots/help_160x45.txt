@@ -1,45 +1,45 @@
- ✦ Skills & MCP                                                                                          Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded
- Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1                                                             owner  Yours 1  Built-in 1  Inactive 1  All 2
- / search names, descriptions, paths
-╭ Everything · 2 shown · 2 active ─────────────────────────────────────────────────────╮╭ Details ─────────────────────────────────────────────────────────────╮
-│  INSTALLED BY YOU                                                                    ││ deploy  Active                                                       │
-│› ● deploy                                                                  ×2  CL CX ││ Skill  ·  Installed by you                                           │
-│    deploy summary                                                                    ││                                                                      │
-│                                                                                      ││ deploy summary                                                       │
-│  BUILT INTO CLIENTS                                                                  ││                                                                      │
-│  ● imagegen  ~/.codex/skills                                       2 copies ≠  CX    ││ OWNERSHIP                                                            │
-│                                                                                      ││ Installed by  You                                                    │
-│                                        ╭ Keys · any key closes ─────────────────────────────────────────────────────╮                                        │
-│                                        │ BROWSE                                                                     │                                        │
-│                                        │ ↑ ↓  j k    Move; PgUp PgDn by ten, Home End to the ends                   │                                        │
-│                                        │ ← →  Tab    Switch kind: Skills, MCP, Plugins, Catalogs, Issues            │                                        │
-│                                        │ 1 – 5       Jump to a kind                                                 │                                        │
-│                                        │ o  I        Next / previous owner group (Yours, Plugins, Built-in…)        │dex                                     │
-│                                        │ f           Cycle Skills → MCP → Plugins                                   │ys loaded · ~910 when used              │
-│                                        │ Enter       Open the inspector (narrow terminals)                          │com/acme/skills                         │
-│                                        │ g           Other views: Overview, All, Sources, Clients, Workspaces       │l-lock.json · matches the lock hash     │
-│                                        │                                                                            │                                        │
-│                                        │ FILTER                                                                     │FILE                                    │
-│                                        │ /           Search names, descriptions, paths; Esc clears                  │.md                                     │
-│                                        │ c           Client facet: shows what that client actually loads            │.md  link                               │
-│                                        │ s  O  v  t  Scope, origin, status, transport facets                        │s/deploy/SKILL.md                       │
-│                                        │ x           Clear every facet                                              │                                        │
-│                                        │                                                                            │edacted                                 │
-│                                        │ ACT                                                                        │                                        │
-│                                        │ y  e        Copy / open the selected source path                           │                                        │
-│                                        │ r           Rescan; Esc cancels a running scan                             │                                        │
-│                                        │ ?  q        This help; quit                                                │                                        │
-│                                        │                                                                            │                                        │
-│                                        │ Read-only: never runs MCP commands or contacts endpoints.                  │                                        │
-│                                        ╰────────────────────────────────────────────────────────────────────────────╯                                        │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-│                                                                                      ││                                                                      │
-╰──────────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
- Esc close help
+  ✦ Skills & MCP                                                                                        Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded
+  Skills 2    MCP 1    Plugins 1    Catalogs 0    Issues 1                                                           Yours 1   Built-in 1   Inactive 1   All 2
+  ⌕ Search names, descriptions, paths…   /
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                          │
+  EVERYTHING   2 shown · 2 active                                                         │  deploy  Active
+                                                                                          │  Skill  ·  Installed by you
+  INSTALLED BY YOU                                                                        │
+▌ ● deploy                                                                 ×2   CL   CX   │  deploy summary
+▌   deploy summary                                                                        │
+                                        ╭──────────────────────────────────────────────────────────────────────────────╮
+  BUILT INTO CLIENTS                    │ Keys · any key closes                                                        │
+  ● imagegen  ~/.codex/skills           │                                                                              │
+                                        │ BROWSE                                                                       │
+                                        │ ↑ ↓  j k    Move; PgUp PgDn by ten, Home End to the ends                     │
+                                        │ ← →  Tab    Switch kind: Skills, MCP, Plugins, Catalogs, Issues              │
+                                        │ 1 – 5       Jump to a kind                                                   │
+                                        │ o  I        Next / previous owner group (Yours, Plugins, Built-in…)          │, Codex
+                                        │ Enter       Open the inspector (narrow terminals)                            │always loaded · ~910 when used
+                                        │ g           Other views: Overview, All, Sources, Clients, Workspaces         │hub.com/acme/skills
+                                        │                                                                              │skill-lock.json · matches the lock
+                                        │ FILTER                                                                       │
+                                        │ /           Search names, descriptions, paths; Esc clears                    │
+                                        │ c           Client facet: shows what that client actually loads              │E FILE
+                                        │ s  O  v  t  Scope, origin, status, transport facets; x clears                │LL.md
+                                        │                                                                              │LL.md  link
+                                        │ ACT                                                                          │kills/deploy/SKILL.md
+                                        │ u  D        Update / remove a skill the skills CLI installed (asks first)    │
+                                        │ y  e        Copy / open the selected source path                             │ redacted
+                                        │ r           Rescan; Esc cancels a running scan                               │
+                                        │ ?  q        This help; quit                                                  │
+                                        │                                                                              │
+                                        │ Read-only: never runs MCP commands or contacts endpoints.                    │
+                                        ╰──────────────────────────────────────────────────────────────────────────────╯
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+                                                                                          │
+  Esc close help

@@ -3,8 +3,10 @@ mod args;
 mod effective;
 #[cfg(test)]
 mod fixture;
+mod manage;
 mod model;
 mod runner;
+mod theme;
 mod ui;
 
 use app::App;
@@ -45,8 +47,15 @@ fn restore_terminal(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io
 
 fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, args: Args) -> io::Result<()> {
     let launch = args.launch();
+    let theme = args.theme.unwrap_or_else(|| {
+        std::env::var("SMV_TUI_THEME")
+            .ok()
+            .and_then(|value| theme::ThemeChoice::parse(&value))
+            .unwrap_or_default()
+    });
+    let no_color = std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty());
     let mut app = App::with_launch(args.cli, args.input, launch);
-    app.color = std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty());
+    app.palette = theme::Palette::detect(no_color, theme);
     app.utc_offset = local_utc_offset();
     while !app.should_quit {
         app.poll_events();
@@ -56,8 +65,29 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, args: Args) ->
                 handle_key(&mut app, key);
             }
         }
+        if let Some(request) = app.pending_manage.take() {
+            run_manage(terminal, &mut app, &request)?;
+        }
         app.tick();
     }
+    Ok(())
+}
+
+/// Leaves the alternate screen, runs the manage plan in the normal terminal,
+/// then restores the TUI and rescans.
+fn run_manage(
+    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    app: &mut App,
+    request: &manage::ManageRequest,
+) -> io::Result<()> {
+    restore_terminal(terminal)?;
+    let outcome = manage::run_in_terminal(app.cli(), request);
+    enable_raw_mode()?;
+    execute!(terminal.backend_mut(), EnterAlternateScreen)?;
+    terminal.clear()?;
+    app.manage_outcome = Some(outcome.clone());
+    app.refresh();
+    app.message = Some(outcome);
     Ok(())
 }
 
@@ -144,6 +174,8 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Char('r') | KeyCode::Char('R') => app.refresh(),
         KeyCode::Enter => app.toggle_detail(),
         KeyCode::Char('y') => app.copy_selected_path(),
+        KeyCode::Char('u') => app.request_manage(manage::ManageAction::Update),
+        KeyCode::Char('D') => app.request_manage(manage::ManageAction::Remove),
         KeyCode::Char('e') => app.open_selected_path(),
         KeyCode::Char('c') => app.cycle_facet(Facet::Client),
         KeyCode::Char('s') => app.cycle_facet(Facet::Scope),

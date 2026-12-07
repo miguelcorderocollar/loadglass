@@ -47,7 +47,7 @@ pub fn snapshot_json(status: &str) -> Value {
     deploy["group"] = json!({"id": "g-deploy", "mountCount": 2, "copyCount": 1, "drift": "none"});
     deploy["lockfileProvenance"] = json!({
         "source": "acme/skills", "sourceURL": "https://github.com/acme/skills",
-        "lockfilePath": format!("{HOME}/.agents/.skill-lock.json"), "hashStatus": "match",
+        "lockfilePath": format!("{HOME}/.agents/.skill-lock.json"), "hashStatus": "match", "lockScope": "global",
     });
     let deploy_link = skill(
         "skill:a2",

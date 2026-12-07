@@ -387,6 +387,8 @@ pub struct Row {
     pub lock_source: String,
     pub lock_file: String,
     pub lock_hash: String,
+    /// `global` or `project` lock of the `skills` CLI.
+    pub lock_scope: String,
 }
 
 impl Row {
@@ -585,6 +587,7 @@ fn skill_rows(skills: &[SkillRecord]) -> Vec<Row> {
                     .unwrap_or_default(),
                 lock_file: lock.map(|l| l.lockfile_path.clone()).unwrap_or_default(),
                 lock_hash: lock.and_then(|l| l.hash_status.clone()).unwrap_or_default(),
+                lock_scope: lock.and_then(|l| l.lock_scope.clone()).unwrap_or_default(),
                 ..Row::default()
             })
         })

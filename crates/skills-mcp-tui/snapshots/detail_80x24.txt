@@ -1,24 +1,24 @@
- ✦ Skills & MCP          Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded
- Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1
- owner  Yours 1  Built-in 1  Inactive 1  All 2
- / search names, descriptions, paths
-╭ Details · Enter back ────────────────────────────────────────────────────────╮
-│ deploy  Active                                                               │
-│ Skill  ·  Installed by you                                                   │
-│                                                                              │
-│ deploy summary                                                               │
-│                                                                              │
-│ OWNERSHIP                                                                    │
-│ Installed by  You                                                            │
-│ State         Active                                                         │
-│ Can disable   Yes                                                            │
-│ Can remove    Yes                                                            │
-│                                                                              │
-│ CLIENTS                                                                      │
-│ Client        Claude Code, Codex                                             │
-│ Context       ~42 tokens always loaded · ~910 when used                      │
-│ Source        https://github.com/acme/skills                                 │
-│ Lockfile      ~/.agents/.skill-lock.json · matches the lock hash             │
-│                                                                              │
-╰──────────────────────────────────────────────────────────────────────────────╯
- ↑↓ scroll   Enter back to list   y copy path   e open   ? help   q quit
+  ✦ Skills & MCP        Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded
+  Skills 2    MCP 1    Plugins 1    Catalogs 0    Issues 1
+  Yours 1   Built-in 1   Inactive 1   All 2
+  ⌕ Search names, descriptions, paths…   /
+────────────────────────────────────────────────────────────────────────────────
+
+   Enter back to the list
+
+   deploy  Active
+   Skill  ·  Installed by you
+
+   deploy summary
+
+   OWNERSHIP
+   Installed by    You
+   State           Active
+   Can disable     Yes
+   Can remove      Yes
+
+   CLIENTS
+   Client          Claude Code, Codex
+   Context         ~42 tokens always loaded · ~910 when used
+
+  ↑↓ scroll   Enter back to list   y copy path   ? help   q quit

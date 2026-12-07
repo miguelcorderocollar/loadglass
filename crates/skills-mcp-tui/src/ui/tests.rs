@@ -8,9 +8,11 @@ use crate::args::Launch;
 use crate::fixture;
 use crate::model::Facet;
 use crate::runner::ScanResult;
+use crate::theme::ThemeColors;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
+use ratatui::style::Color;
 
 const WIDE: (u16, u16) = (160, 45);
 const NARROW: (u16, u16) = (80, 24);
@@ -110,7 +112,7 @@ fn one_line_per_record_with_badges_and_marks() {
         .lines()
         .find(|line| line.contains("● deploy"))
         .expect("deploy row");
-    assert!(deploy.contains("×2  CL CX"), "{deploy}");
+    assert!(deploy.contains("×2   CL   CX"), "{deploy}");
     let imagegen = text
         .lines()
         .find(|line| line.contains("● imagegen"))
@@ -123,44 +125,121 @@ fn one_line_per_record_with_badges_and_marks() {
     assert!(!text.contains("[CU]"), "no bracketed client marks");
 }
 
+fn row_of(buffer: &Buffer, needle: &str) -> u16 {
+    (0..buffer.area.height)
+        .find(|y| {
+            (0..buffer.area.width)
+                .map(|x| buffer[(x, *y)].symbol())
+                .collect::<String>()
+                .contains(needle)
+        })
+        .unwrap_or_else(|| panic!("no row with {needle}"))
+}
+
+const THEME: &str = r##"
+accent = "#7d82d9"
+selection = "#252e56"
+muted = "#6d7db6"
+background = "#060B1E"
+dark_background = "#040816"
+lighter_background = "#131a3a"
+foreground = "#ffcead"
+orange = "#eb8b54"
+"##;
+
+fn themed() -> Palette {
+    Palette::themed(&ThemeColors::parse(THEME).expect("theme"))
+}
+
 #[test]
-fn selected_row_uses_one_style_and_spans_keep_only_foregrounds() {
+fn selected_row_is_an_accent_marked_bar_in_ansi() {
     let app = loaded();
     let buffer = render(&app, WIDE);
-    let (x, y) = (0..buffer.area.height)
-        .find_map(|y| {
-            let line = (0..buffer.area.width)
-                .map(|x| buffer[(x, y)].symbol())
-                .collect::<String>();
-            line.find("› ").map(|x| (x as u16, y))
-        })
-        .expect("selected row");
-    let _ = x;
+    let y = row_of(&buffer, "● deploy");
+    assert_eq!(
+        buffer[(0, y)].symbol(),
+        "▌",
+        "accent marker on the left edge"
+    );
+    assert_eq!(buffer[(0, y)].fg, Color::Cyan);
     for x in 1..80 {
-        let cell = &buffer[(x, y)];
-        assert_eq!(
-            cell.bg,
-            Color::Reset,
-            "no span backgrounds on the selected row"
+        assert!(
+            !buffer[(x, y)].modifier.contains(Modifier::REVERSED),
+            "no reversed block"
         );
-        assert_eq!(
-            cell.fg,
-            Color::Reset,
-            "one plain reversed bar, no coloured cells"
-        );
-        assert!(cell.modifier.contains(Modifier::REVERSED));
     }
-    // Other rows have no background at all.
-    let other = (y + 2..buffer.area.height)
-        .find(|row| {
-            (0..buffer.area.width)
-                .map(|x| buffer[(x, *row)].symbol())
-                .collect::<String>()
-                .contains("imagegen")
-        })
-        .expect("another row");
-    assert!((2..80).all(|x| buffer[(x, other)].bg == Color::Reset
-        && !buffer[(x, other)].modifier.contains(Modifier::REVERSED)));
+    let other = row_of(&buffer, "● imagegen");
+    assert_eq!(buffer[(0, other)].symbol(), " ");
+}
+
+#[test]
+fn omarchy_theme_fills_panes_and_paints_a_selection_bar() {
+    let mut app = loaded();
+    app.palette = themed();
+    let buffer = render(&app, WIDE);
+    let y = row_of(&buffer, "● deploy");
+    let selection = Color::Rgb(0x25, 0x2e, 0x56);
+    assert_eq!(buffer[(0, y)].symbol(), "▌");
+    assert_eq!(buffer[(0, y)].fg, Color::Rgb(0x7d, 0x82, 0xd9));
+    for x in 0..60 {
+        let cell = &buffer[(x, y)];
+        assert_eq!(cell.bg, selection, "full-width selection bar at x={x}");
+        assert!(!cell.modifier.contains(Modifier::REVERSED));
+    }
+    let other = row_of(&buffer, "● imagegen");
+    assert_eq!(buffer[(10, other)].bg, Color::Rgb(0x06, 0x0b, 0x1e));
+    // Inspector on lighter_background, header strip on dark_background.
+    assert_eq!(buffer[(150, 20)].bg, Color::Rgb(0x13, 0x1a, 0x3a));
+    assert_eq!(buffer[(150, 0)].bg, Color::Rgb(0x04, 0x08, 0x16));
+    // No box drawing anywhere.
+    let text = screen(&buffer);
+    for glyph in ["╭", "┌", "─", "│"] {
+        assert!(!text.contains(glyph), "found {glyph}:\n{text}");
+    }
+    // Claude's chip is orange.
+    let deploy = (0..buffer.area.width)
+        .map(|x| buffer[(x, y)].symbol())
+        .collect::<String>();
+    let at = deploy.find(" CL ").expect("chip") as u16;
+    let at = deploy[..at as usize].chars().count() as u16;
+    assert_eq!(buffer[(at + 1, y)].fg, Color::Rgb(0xeb, 0x8b, 0x54));
+}
+
+#[test]
+fn skills_cli_installs_show_manage_keys() {
+    let snapshot = fixture::snapshot("complete");
+    let rows = crate::model::rows_for_page(&snapshot, Page::Skills);
+    let mut row = rows
+        .iter()
+        .find(|row| row.name == "deploy")
+        .expect("deploy")
+        .clone();
+    let paths = PathContext::new(fixture::HOME, &[]);
+    let before = text_of(&detail_lines(&row, &paths, None, Palette::ansi(), 80));
+    assert!(!before.contains("Manage"), "{before}");
+    if let Some(control) = row.control.as_mut() {
+        control.installer = Some("skills".into());
+    }
+    let after = text_of(&detail_lines(&row, &paths, None, Palette::ansi(), 80));
+    assert!(
+        after.contains(&field_text("Manage", "u update  ·  D remove")),
+        "{after}"
+    );
+    assert_eq!(
+        crate::manage::request(&row, crate::manage::ManageAction::Update).map(|r| r.args),
+        Some(vec![
+            "skills".to_owned(),
+            "update".to_owned(),
+            "deploy".to_owned(),
+            "--global".to_owned()
+        ]),
+        "global lockfile scope adds --global"
+    );
+    let help = HELP
+        .iter()
+        .flat_map(|(_, keys)| keys.iter())
+        .any(|(key, _)| *key == "u  D");
+    assert!(help, "help lists the manage keys");
 }
 
 #[test]
@@ -170,7 +249,7 @@ fn narrow_inspector_toggles_with_enter() {
     let narrow = render(&app, NARROW);
     assert_snapshot("detail_80x24", &narrow);
     let text = screen(&narrow);
-    assert!(text.contains("Details · Enter back"));
+    assert!(text.contains("Enter back to the list"));
     assert!(text.contains("OWNERSHIP"));
 }
 
@@ -245,7 +324,8 @@ fn client_facet_shows_the_effective_view() {
         &row,
         &app.paths,
         Some(("claude", app.effective_of(&row))),
-        Palette::new(true),
+        Palette::ansi(),
+        80,
     );
     assert!(
         text_of(&lines).contains("For Claude Code  Loaded"),
@@ -257,11 +337,11 @@ fn client_facet_shows_the_effective_view() {
 #[test]
 fn footer_keeps_a_few_contextual_hints() {
     let app = loaded();
-    let wide = plain(&footer_line(&app, Palette::new(true), 160));
+    let wide = plain(&footer_line(&app, Palette::ansi(), 160));
     let hints = wide.trim().split("   ").count();
     assert!((6..=8).contains(&hints), "{hints} hints: {wide}");
     assert!(wide.contains("? help"));
-    let narrow = plain(&footer_line(&app, Palette::new(true), 80));
+    let narrow = plain(&footer_line(&app, Palette::ansi(), 80));
     assert!(narrow.chars().count() <= 80, "{narrow}");
     assert!(
         narrow.contains("Enter details") && narrow.contains("? help"),
@@ -272,7 +352,7 @@ fn footer_keeps_a_few_contextual_hints() {
 #[test]
 fn no_color_uses_modifiers_only() {
     let mut app = loaded();
-    app.color = false;
+    app.palette = Palette::plain();
     let buffer = render(&app, WIDE);
     for cell in buffer.content() {
         assert_eq!(cell.fg, Color::Reset, "NO_COLOR leaves foregrounds alone");
@@ -301,7 +381,8 @@ fn detail_text(name: &str, page: Page) -> String {
         row,
         &PathContext::new(fixture::HOME, &[]),
         None,
-        Palette::new(true),
+        Palette::ansi(),
+        80,
     ))
 }
 
@@ -321,7 +402,7 @@ fn mcp_detail_uses_plugin_wording_and_hides_secret_values() {
         "CONNECTION".to_owned(),
         field_text("Transport", "http"),
         field_text("Env keys", "GITHUB_TOKEN"),
-        SECRET_WARNING.to_owned(),
+        "A literal secret is written in this config".to_owned(),
         field_text("Client", "Claude Code"),
         "~/.claude/plugins/github/.mcp.json".to_owned(),
     ] {
@@ -339,10 +420,10 @@ fn skill_detail_shows_control_context_copies_and_provenance() {
     );
     assert!(text.contains(&field_text("Can disable", "Per client")));
     assert!(text.contains(&field_text("Can remove", "No")));
-    assert!(text.contains(&field_text(
-        "How",
-        "Set enabled = false under [[skills.config]] in config.toml"
-    )));
+    assert!(
+        text.contains("│ Set enabled = false under [[skills.config]] in config.toml"),
+        "the How instruction sits in a card: {text}"
+    );
     assert!(text.contains(&field_text("Controlled in", "~/.codex/config.toml")));
     assert!(text.contains(&field_text(
         "Copies",
@@ -396,4 +477,21 @@ fn scan_time_uses_the_local_offset() {
     assert_eq!(scan_time("2026-01-01T09:05:00Z", None), "09:05 UTC");
     assert_eq!(scan_time("2026-01-01T09:05:00+02:00", None), "09:05");
     assert_eq!(scan_time("", None), "");
+}
+
+#[test]
+fn manage_outcome_survives_the_rescan() {
+    let mut app = loaded();
+    app.manage_outcome = Some("update deploy: nothing was run".into());
+    app.apply_test_result(ScanResult {
+        snapshot: Some(fixture::snapshot("complete")),
+        warning: None,
+        error: None,
+    });
+    assert_eq!(
+        app.message.as_deref(),
+        Some("update deploy: nothing was run")
+    );
+    assert!(screen(&render(&app, WIDE)).contains("update deploy: nothing was run"));
+    assert_eq!(app.manage_outcome, None);
 }
