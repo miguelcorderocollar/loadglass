@@ -339,6 +339,11 @@ Decision:
   additive, and every golden fixture is unchanged.
 - An unreadable config hides nothing and becomes a warning diagnostic, so a
   typo never empties the inventory.
+- Writes are read-modify-write with an atomic rename and no lock: two
+  surfaces saving at the same moment is last-writer-wins. It is one person's
+  preference changed by hand, so a lock is not worth its failure modes.
+- `ls` and `doctor` end with one line naming the hidden agents and the undo,
+  so a shorter list is never a mystery.
 
 Rejected: a per-surface setting (the Omarchy shell.json or desktop.toml),
 which would make the same agent hidden in one app and visible in another;

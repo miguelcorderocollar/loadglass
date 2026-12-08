@@ -36,7 +36,13 @@ pub(crate) fn hidden_for(common: &CommonArgs) -> BTreeSet<String> {
     if common.show_hidden {
         return BTreeSet::new();
     }
-    let mut hidden = load_hidden_clients().map(|(_, h)| h).unwrap_or_default();
+    let mut hidden = match load_hidden_clients() {
+        Ok((_, hidden)) => hidden,
+        Err(message) => {
+            eprintln!("loadglass: hidden agents were not applied: {message}");
+            BTreeSet::new()
+        }
+    };
     for client in &common.client {
         hidden.remove(&client.to_ascii_lowercase());
     }
@@ -137,7 +143,18 @@ fn change_hidden(args: AgentsChangeArgs, hide: bool) -> Result<(), String> {
             "name at least one agent id, or pass --all".into()
         });
     } else {
-        set_clients_hidden(&args.ids, hide)?
+        // `unhide` of an agent that is not hidden is fine, but say so.
+        let before = load_hidden_clients()?.1;
+        let result = set_clients_hidden(&args.ids, hide)?;
+        if !hide {
+            for id in &args.ids {
+                let id = id.trim().to_ascii_lowercase();
+                if !before.contains(&id) {
+                    eprintln!("{id} was not hidden.");
+                }
+            }
+        }
+        result
     };
     if args.json {
         return print_report(&AgentsReport {

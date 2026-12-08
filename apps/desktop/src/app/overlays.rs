@@ -3,6 +3,7 @@
 //! confirm → step-by-step progress → result).
 
 mod agents;
+pub(super) use agents::AgentsState;
 
 use super::{InventoryApp, bar, keycap, r};
 use crate::i18n::{self, t, tf};

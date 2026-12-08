@@ -214,7 +214,11 @@ pub(crate) fn run_ls(args: LsArgs) -> Result<(), String> {
     )?;
     let style = Style::detect();
     if let Some(client) = args.for_client.as_deref() {
-        return ls_effective(&snapshot, &args, &style, client);
+        ls_effective(&snapshot, &args, &style, client)?;
+        if !args.json {
+            hidden_footer(&snapshot, &style);
+        }
+        return Ok(());
     }
     let wanted: BTreeSet<&str> = args.owner.iter().map(|owner| owner.as_str()).collect();
     let keep = |group: &str| {
@@ -227,7 +231,32 @@ pub(crate) fn run_ls(args: LsArgs) -> Result<(), String> {
         LsKind::Skills => ls_skills(&snapshot, &args, &style, &keep),
         LsKind::Mcps => ls_mcps(&snapshot, &args, &style, &keep),
         LsKind::Plugins => ls_plugins(&snapshot, &args, &style, &keep),
+    }?;
+    if !args.json {
+        hidden_footer(&snapshot, &style);
     }
+    Ok(())
+}
+
+/// One line saying which installed agents are hidden (ADR-021) and how to
+/// bring them back, so a short list is never a mystery.
+fn hidden_footer(snapshot: &InventorySnapshot, style: &Style) {
+    if let Some(line) = hidden_note(snapshot) {
+        out!();
+        out!("{}", style.dim(&line));
+    }
+}
+
+pub(crate) fn hidden_note(snapshot: &InventorySnapshot) -> Option<String> {
+    let hidden = &snapshot.scan.hidden_clients;
+    if hidden.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{} hidden: {} · loadglass agents unhide --all",
+        plural(hidden.len(), "agent"),
+        hidden.join(", ")
+    ))
 }
 
 fn ls_effective(
@@ -1215,6 +1244,9 @@ pub(crate) fn run_doctor(args: DoctorArgs) -> Result<(), String> {
             plural(findings.len() - errors - warnings, "note")
         );
     }
+    if !args.json {
+        hidden_footer(&snapshot, &style);
+    }
     if errors > 0 {
         std::process::exit(1);
     }
@@ -1357,5 +1389,27 @@ mod tests {
     fn truncate_collapses_whitespace_and_adds_ellipsis() {
         assert_eq!(truncate("a  b\nc", 10), "a b c");
         assert_eq!(truncate("abcdefghij", 5), "abcd…");
+    }
+}
+
+#[cfg(test)]
+mod hidden_note_tests {
+    use super::hidden_note;
+    use inventory_core::InventorySnapshot;
+
+    #[test]
+    fn names_hidden_agents_and_the_undo() {
+        let mut snapshot: InventorySnapshot = serde_json::from_str(
+            r#"{"schemaVersion":3,"producer":{"name":"skills-mcp","version":"0","os":"linux","arch":"x86_64"},
+              "scan":{"status":"complete","startedAt":"","completedAt":"","cwd":"/","workspaces":[],"limits":{"maxFileBytes":1,"maxEntriesPerSource":1,"maxDepth":1,"timeoutMs":1},"scannedSources":0},
+              "sources":[],"skills":[],"mcps":[],"plugins":[],"marketplaces":[],"diagnostics":[]}"#,
+        )
+        .expect("snapshot");
+        assert_eq!(hidden_note(&snapshot), None);
+        snapshot.scan.hidden_clients = vec!["claude".into(), "cursor".into()];
+        assert_eq!(
+            hidden_note(&snapshot).as_deref(),
+            Some("2 agents hidden: claude, cursor · loadglass agents unhide --all")
+        );
     }
 }
