@@ -671,7 +671,37 @@ Panel {
   function pluginSteps(record) { return inventoryModel.pluginSteps(record) }
 
   function runManage(args, label) {
+    root.switchRunning = ""
     pathActions.manageInTerminal(args, label)
+  }
+
+  // Per-agent on/off (ADR-022) from the inspector's "Read by" chips. The
+  // state comes from the model (record.switches); this only builds argv.
+  // `switchRunning` names the chip whose terminal is open, so only that
+  // chip shows the spinner.
+  property string switchRunning: ""
+  function switchKey(record, client) { return record ? record.kind + "|" + record.id + "|" + client : "" }
+  // { switchable, off, viaPlugin, file } for a reader, or null when it has no switch.
+  function readerSwitch(record, client) {
+    if (!record || (record.kind !== "skill" && record.kind !== "mcp")) return null
+    var entry = record.switches ? record.switches[String(client)] : null
+    if (!entry) return null
+    var name = record.kind === "skill" ? manageName(record) : String(record.name || "")
+    // A name the CLI would not take gets no switch at all.
+    if (entry.switchable && !/^[A-Za-z0-9._-]{1,100}$/.test(name)) return null
+    return entry
+  }
+  function toggleReader(record, client) {
+    var entry = root.readerSwitch(record, client)
+    if (!entry || !entry.switchable || root.manageRunning) return
+    var name = record.kind === "skill" ? manageName(record) : String(record.name)
+    var args = [record.kind === "skill" ? "skills" : "mcp", entry.off ? "enable" : "disable",
+      name, "--client", String(client)]
+    if (record.kind === "mcp" && entry.file !== "") args.push("--file", entry.file)
+    var label = translations.t(entry.off ? "manage.switchOnRun" : "manage.switchOffRun")
+      .arg(name).arg(root.clientLabel(client))
+    root.runManage(args, label)
+    if (root.manageRunning) root.switchRunning = root.switchKey(record, client)
   }
 
   function linkSkill(record, client) {

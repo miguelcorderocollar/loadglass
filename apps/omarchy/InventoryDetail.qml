@@ -744,31 +744,106 @@ Item {
 
             Repeater {
               model: readersRow.readers.installed.concat(readersRow.readers.absent)
-              delegate: Row {
+              // A reader whose agent documents a per-item switch (the
+              // snapshot's control.toggleFor) gets a state dot and toggles
+              // on click through the manage terminal; every other reader
+              // looks exactly as before. The dot keeps a fixed slot, so
+              // turning it off or on never moves the row.
+              delegate: Item {
+                id: readerChip
                 required property var modelData
                 required property int index
                 readonly property bool absent: index >= readersRow.readers.installed.length
-                spacing: Style.space(5)
-                height: Style.space(22)
-                opacity: absent ? 0.45 : 1
-
-                ClientLogoStack {
-                  anchors.verticalCenter: parent.verticalCenter
-                  strings: detail.strings
-                  identities: [String(modelData)]
-                  iconForClient: detail.iconForClient
-                  foreground: detail.foreground
-                  fontFamily: detail.fontFamily
-                  markSize: Style.space(15)
+                readonly property string clientId: String(modelData)
+                readonly property var toggle: {
+                  detail.modelRoot.recordsRevision
+                  return absent ? null : detail.modelRoot.readerSwitch(detail.record, clientId)
                 }
-                Text {
-                  anchors.verticalCenter: parent.verticalCenter
-                  textFormat: Text.PlainText
-                  text: parent.absent ? detail.strings.t("detail.clientNotInstalled").arg(detail.modelRoot.clientLabel(modelData))
-                    : detail.modelRoot.clientLabel(modelData)
-                  color: detail.foreground
-                  font.family: detail.fontFamily
-                  font.pixelSize: Style.font.caption
+                readonly property bool hasToggle: toggle !== null
+                readonly property bool isOff: hasToggle && toggle.off === true
+                readonly property bool busy: hasToggle && detail.modelRoot.manageRunning
+                  && detail.modelRoot.switchRunning === detail.modelRoot.switchKey(detail.record, clientId)
+                readonly property bool clickable: hasToggle && toggle.switchable === true
+                  && !detail.modelRoot.manageRunning
+                readonly property int pad: hasToggle ? Style.space(5) : 0
+                readonly property string label: detail.modelRoot.clientLabel(modelData)
+                readonly property string hint: !hasToggle ? ""
+                  : busy ? detail.strings.t("manage.waiting")
+                  : toggle.viaPlugin ? detail.strings.t("detail.switchPluginOff")
+                  : detail.strings.t("manage.asksFirst").arg(
+                      detail.strings.t(isOff ? "detail.switchOn" : "detail.switchOff").arg(label))
+                implicitWidth: chipRow.implicitWidth + pad * 2
+                implicitHeight: Style.space(22)
+                width: implicitWidth
+                height: implicitHeight
+                opacity: absent ? 0.45 : 1
+                Accessible.role: clickable ? Accessible.Button : Accessible.StaticText
+                Accessible.name: hint !== "" ? label + " · " + hint : label
+
+                Rectangle {
+                  anchors.fill: parent
+                  visible: readerChip.hasToggle
+                  radius: Style.cornerRadius
+                  color: Qt.rgba(detail.foreground.r, detail.foreground.g, detail.foreground.b,
+                    chipMouse.containsMouse && readerChip.clickable ? 0.08 : 0)
+                  Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+                }
+
+                Row {
+                  id: chipRow
+                  x: readerChip.pad
+                  height: parent.height
+                  spacing: Style.space(5)
+
+                  // State slot: filled = on, hollow = off, spinner while
+                  // its terminal is open.
+                  Text {
+                    visible: readerChip.hasToggle
+                    width: Style.space(10)
+                    anchors.verticalCenter: parent.verticalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    textFormat: Text.PlainText
+                    text: readerChip.busy ? detail.modelRoot.actionSpinner : readerChip.isOff ? "○" : "●"
+                    color: readerChip.busy || !readerChip.isOff ? Commons.Color.accent : detail.foreground
+                    opacity: readerChip.isOff && !readerChip.busy ? 0.6 : 1
+                    font.family: detail.fontFamily
+                    font.pixelSize: readerChip.busy ? Style.font.caption : Math.round(Style.font.caption * 0.75)
+                  }
+                  ClientLogoStack {
+                    anchors.verticalCenter: parent.verticalCenter
+                    opacity: readerChip.isOff ? 0.45 : 1
+                    strings: detail.strings
+                    identities: [readerChip.clientId]
+                    iconForClient: detail.iconForClient
+                    foreground: detail.foreground
+                    fontFamily: detail.fontFamily
+                    markSize: Style.space(15)
+                  }
+                  Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    textFormat: Text.PlainText
+                    text: readerChip.absent ? detail.strings.t("detail.clientNotInstalled").arg(readerChip.label)
+                      : readerChip.label
+                    color: detail.foreground
+                    opacity: readerChip.isOff ? 0.55 : 1
+                    font.family: detail.fontFamily
+                    font.pixelSize: Style.font.caption
+                    font.strikeout: readerChip.isOff
+                  }
+                }
+
+                MouseArea {
+                  id: chipMouse
+                  anchors.fill: parent
+                  enabled: readerChip.hasToggle
+                  hoverEnabled: true
+                  cursorShape: readerChip.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
+                  onClicked: if (readerChip.clickable) detail.modelRoot.toggleReader(detail.record, readerChip.clientId)
+                }
+
+                PanelToolTip {
+                  visible: readerChip.hasToggle && chipMouse.containsMouse
+                  text: readerChip.hint
                 }
               }
             }
