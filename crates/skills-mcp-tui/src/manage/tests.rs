@@ -21,6 +21,7 @@ fn row(name: &str, path: &str, installer: &str, scope: &str) -> Row {
             how: None,
             config_path: None,
             plugin_id: None,
+            disabled_for: None,
         }),
         ..Row::default()
     }

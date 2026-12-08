@@ -235,6 +235,29 @@ pub struct ControlRecord {
     /// The owning plugin record for bundled skills and MCP servers.
     #[serde(rename = "pluginId", skip_serializing_if = "Option::is_none")]
     pub plugin_id: Option<String>,
+    /// For a `disabled` record: the clients whose loading the disable
+    /// applies to, because they read the configuration it lives in. Other
+    /// clients that read the record's folder still load it. Absent means
+    /// every client that reads the record honours the disable (plugin
+    /// disables, and snapshots written before this field existed).
+    #[serde(
+        rename = "disabledFor",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub disabled_for: Option<Vec<String>>,
+}
+
+impl ControlRecord {
+    /// Whether this record is turned off for `client`. A disable recorded in
+    /// one client's configuration does not reach clients that never read it.
+    pub fn disabled_for_client(&self, client: &str) -> bool {
+        self.state == "disabled"
+            && self
+                .disabled_for
+                .as_ref()
+                .is_none_or(|clients| clients.iter().any(|c| c == client))
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

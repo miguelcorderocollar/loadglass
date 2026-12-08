@@ -110,14 +110,23 @@ pub(crate) fn resolve(
                 .then_with(|| b.precedence.cmp(&a.precedence))
                 .then_with(|| a.path.cmp(b.path))
         });
-        fn state<'a>(c: &Candidate<'a>) -> &'a str {
-            c.control
-                .map(|control| control.state.as_str())
-                .unwrap_or("active")
+        // A disable in another client's config does not stop this client.
+        fn state<'a>(c: &Candidate<'a>, client: &str) -> &'a str {
+            match c.control {
+                None => "active",
+                Some(control) if control.state == "disabled" => {
+                    if control.disabled_for_client(client) {
+                        "disabled"
+                    } else {
+                        "active"
+                    }
+                }
+                Some(control) => control.state.as_str(),
+            }
         }
         let winner = group
             .iter()
-            .find(|c| state(c) != "inactive" && state(c) != "disabled")
+            .find(|c| !matches!(state(c, client), "inactive" | "disabled"))
             .map(|c| (c.id, c.scope, c.path));
         let winner_file = group
             .iter()
@@ -133,7 +142,7 @@ pub(crate) fn resolve(
                 .control
                 .filter(|control| control.plugin_id.is_some())
                 .and_then(|control| control.installer.as_deref());
-            let (status, reason) = match state(candidate) {
+            let (status, reason) = match state(candidate, client) {
                 "inactive" => (
                     "inactive",
                     "not loaded: stale cache or plugin not installed".to_owned(),
@@ -166,6 +175,12 @@ pub(crate) fn resolve(
                     if let Some(plugin) = plugin {
                         reason.push_str(&format!(" · via plugin {plugin}"));
                     }
+                    if let Some(note) = candidate
+                        .control
+                        .and_then(|c| disabled_elsewhere(c, &short))
+                    {
+                        reason.push_str(&note);
+                    }
                     ("effective", reason)
                 }
                 _ => {
@@ -189,6 +204,19 @@ pub(crate) fn resolve(
         }
     }
     rows
+}
+
+/// ` · disabled only for codex (~/.codex/config.toml)` when the record is
+/// disabled in a config this client does not read.
+fn disabled_elsewhere(control: &ControlRecord, short: &dyn Fn(&str) -> String) -> Option<String> {
+    if control.state != "disabled" {
+        return None;
+    }
+    let clients = control.disabled_for.as_ref()?.join(", ");
+    Some(match control.config_path.as_deref() {
+        Some(place) => format!(" · disabled only for {clients} ({})", short(place)),
+        None => format!(" · disabled only for {clients}"),
+    })
 }
 
 #[cfg(test)]
@@ -314,5 +342,60 @@ mod tests {
             rows.iter().all(|r| r.id != "s-lint-link"),
             "mounts fold into the winner"
         );
+    }
+
+    /// A disable counts only for the clients that read the config it lives
+    /// in. The TUI test of the same name mirrors this case for case.
+    #[test]
+    fn disable_applies_only_to_clients_that_read_its_config() {
+        let skills: Vec<SkillRecord> = serde_json::from_value(serde_json::json!([
+            skill("c-pdf", "pdf", "codex", &["codex", "cursor"], "global", "/h/.codex/skills/pdf/SKILL.md",
+                control("disabled", "user", serde_json::json!({"configPath": "/h/.codex/config.toml", "disabledFor": ["codex"]}))),
+            skill("w-pdf", "pdf", "claude", &["claude", "cursor"], "workspace", "/w/.claude/skills/pdf/SKILL.md", serde_json::Value::Null),
+            skill("c-web", "webapp-testing", "claude", &["claude", "cursor"], "global", "/h/.claude/skills/webapp-testing/SKILL.md",
+                control("disabled", "user", serde_json::json!({"configPath": "/h/.claude/settings.json", "disabledFor": ["claude"]}))),
+            // Written before `disabledFor`: the disable reaches every reader.
+            skill("l-old", "legacy", "claude", &["claude", "cursor"], "global", "/h/.claude/skills/legacy/SKILL.md",
+                control("disabled", "user", serde_json::json!({"configPath": "/h/.claude/settings.json"}))),
+        ]))
+        .unwrap();
+        let cursor = resolve(&skills, &[], "cursor", "/h", &[]);
+        assert_eq!(
+            status(&cursor, "c-web"),
+            (
+                "effective",
+                "effective · read from claude's folders · disabled only for claude (~/.claude/settings.json)"
+            )
+        );
+        assert_eq!(
+            status(&cursor, "w-pdf"),
+            (
+                "effective",
+                "effective · workspace overrides global · read from claude's folders"
+            )
+        );
+        assert_eq!(
+            status(&cursor, "c-pdf"),
+            (
+                "shadowed",
+                "shadowed by the workspace copy at /w/.claude/skills/pdf/SKILL.md"
+            )
+        );
+        assert_eq!(
+            status(&cursor, "l-old"),
+            ("disabled", "disabled in ~/.claude/settings.json")
+        );
+
+        let codex = resolve(&skills, &[], "codex", "/h", &[]);
+        assert_eq!(
+            status(&codex, "c-pdf"),
+            ("disabled", "disabled in ~/.codex/config.toml")
+        );
+        let claude = resolve(&skills, &[], "claude", "/h", &[]);
+        assert_eq!(
+            status(&claude, "c-web"),
+            ("disabled", "disabled in ~/.claude/settings.json")
+        );
+        assert_eq!(status(&claude, "w-pdf").0, "effective");
     }
 }

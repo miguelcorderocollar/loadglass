@@ -375,6 +375,7 @@ fn plugin_control(state: &ClientState, plugin: &mut PluginRecord) -> ControlReco
         how: None,
         config_path: None,
         plugin_id: None,
+        disabled_for: None,
     };
     if !plugin.is_installed {
         control.state = "inactive".into();
@@ -519,6 +520,7 @@ fn skill_control(
         how: None,
         config_path: None,
         plugin_id: None,
+        disabled_for: None,
     };
     if let Some(plugin) = owning_plugin(plugins, &skill.primary_client, &skill.path)
         .or_else(|| owning_plugin(plugins, &skill.primary_client, &skill.canonical_path))
@@ -645,6 +647,14 @@ fn skill_control(
             None => removal,
         });
     }
+    if control.state == "disabled" {
+        // A skill disable lives in its own client's config (Codex
+        // `config.toml`, Claude `permissions.deny`, OpenCode `permission`).
+        // Clients that import the folder for compatibility (Cursor, Grok
+        // Build, Copilot, VS Code, OpenCode, ...) do not read that config,
+        // so only the owning client skips it.
+        control.disabled_for = Some(vec![skill.primary_client.clone()]);
+    }
     control
 }
 
@@ -690,6 +700,7 @@ fn mcp_control(state: &ClientState, plugins: &[PluginRecord], mcp: &McpRecord) -
         how: None,
         config_path: Some(mcp.path.clone()),
         plugin_id: None,
+        disabled_for: None,
     };
     if let Some(plugin) = owning_plugin(plugins, &mcp.client, &mcp.path) {
         inherit_plugin(&mut control, plugin);

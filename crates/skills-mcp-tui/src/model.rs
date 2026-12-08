@@ -1591,6 +1591,7 @@ mod tests {
             how: None,
             config_path: None,
             plugin_id: None,
+            disabled_for: None,
         };
         for (by, owner) in [
             ("user", "mine"),

@@ -99,6 +99,7 @@ mod tests {
             how: None,
             config_path: None,
             plugin_id: None,
+            disabled_for: None,
         });
         record
     }

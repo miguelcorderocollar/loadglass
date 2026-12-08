@@ -391,6 +391,9 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.codex/config.toml",
+          "disabledFor": [
+            "codex"
+          ],
           "enabled": false,
           "how": "Add [[skills.config]] name = \"codex-disabled\" enabled = false to Codex config.toml",
           "installedBy": "user",

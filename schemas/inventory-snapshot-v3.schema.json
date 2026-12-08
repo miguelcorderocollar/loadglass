@@ -243,7 +243,12 @@
         "canRemove": { "type": "string", "enum": ["yes", "via-plugin", "via-owner", "no"] },
         "how": { "type": ["string", "null"] },
         "configPath": { "type": ["string", "null"] },
-        "pluginId": { "type": ["string", "null"] }
+        "pluginId": { "type": ["string", "null"] },
+        "disabledFor": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Only with state disabled: the clients the disable applies to, because they read the config it lives in. Other clients that read the record still load it. Absent means every client that reads the record honours it (plugin disables, older snapshots)."
+        }
       }
     },
     "contextCost": {

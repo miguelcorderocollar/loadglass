@@ -1143,6 +1143,84 @@ mod tests {
 
         let _ = fs::remove_dir_all(root);
     }
+    /// A skill disabled in one client's config stays loadable for the other
+    /// clients that read its folder but never read that config.
+    #[test]
+    fn skill_disables_name_only_the_client_whose_config_holds_them() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-disabled-for-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let home = root.join("home");
+        create_dir_all(root.join("workspace")).unwrap();
+        let skill = |dir: &str, name: &str| {
+            let path = home.join(dir);
+            create_dir_all(&path).unwrap();
+            write(
+                path.join("SKILL.md"),
+                format!("---\nname: {name}\ndescription: {name} skill\n---\n"),
+            )
+            .unwrap();
+        };
+        skill(".codex/skills/pdf", "pdf");
+        skill(".claude/skills/webapp-testing", "webapp-testing");
+        skill(".claude/skills/kept", "kept");
+        write(
+            home.join(".codex/config.toml"),
+            "[[skills.config]]\nname = \"pdf\"\nenabled = false\n",
+        )
+        .unwrap();
+        write(
+            home.join(".claude/settings.json"),
+            r#"{"permissions":{"deny":["Skill(webapp-testing)"]}}"#,
+        )
+        .unwrap();
+
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let find = |name: &str| {
+            snapshot
+                .skills
+                .iter()
+                .find(|s| s.name == name)
+                .unwrap_or_else(|| panic!("missing skill {name}"))
+                .control
+                .clone()
+                .unwrap()
+        };
+        let pdf = find("pdf");
+        assert_eq!(pdf.state, "disabled");
+        assert_eq!(pdf.disabled_for.as_deref(), Some(&["codex".to_owned()][..]));
+        assert!(pdf.disabled_for_client("codex"));
+        assert!(!pdf.disabled_for_client("cursor"));
+        assert!(!pdf.disabled_for_client("copilot"));
+
+        let webapp = find("webapp-testing");
+        assert_eq!(webapp.state, "disabled");
+        assert_eq!(
+            webapp.disabled_for.as_deref(),
+            Some(&["claude".to_owned()][..])
+        );
+        assert!(webapp.disabled_for_client("claude"));
+        assert!(!webapp.disabled_for_client("cursor"));
+
+        let kept = find("kept");
+        assert_eq!(kept.state, "active");
+        assert_eq!(kept.disabled_for, None);
+        assert!(!kept.disabled_for_client("claude"));
+
+        // Older snapshots carry no attribution: the disable reaches everyone.
+        let legacy: ControlRecord = serde_json::from_value(serde_json::json!({
+            "installedBy": "user", "state": "disabled", "canDisable": "yes", "canRemove": "yes"
+        }))
+        .unwrap();
+        assert!(legacy.disabled_for_client("cursor"));
+        let json = serde_json::to_value(&kept).unwrap();
+        assert!(json.get("disabledFor").is_none(), "omitted unless disabled");
+
+        let _ = fs::remove_dir_all(root);
+    }
+
     /// The demo machine's pstack: installed but turned off in Claude Code,
     /// installed in Cursor. Cursor reads only the Cursor copy; the Claude
     /// copy must not show up for Cursor as a disabled rival.

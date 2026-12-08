@@ -1276,6 +1276,7 @@ mod tests {
             how: None,
             config_path: None,
             plugin_id: None,
+            disabled_for: None,
         };
         assert_eq!(group_of(Some(&control("user", "active"))), "mine");
         assert_eq!(group_of(Some(&control("skills-cli", "disabled"))), "mine");

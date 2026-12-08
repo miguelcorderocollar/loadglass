@@ -296,6 +296,7 @@ Skill, MCP, and plugin records carry an additive `control` object that answers
 | `enabled` | Only set when a client configuration states it |
 | `canDisable` / `canRemove` | `yes`, `via-plugin`, `per-client`, `via-owner`, `no`, `unknown` |
 | `how`, `configPath` | The exact place to change it |
+| `disabledFor` | Only on a `disabled` skill: the clients the disable applies to, because they read the config it lives in (for example `["codex"]` for `[[skills.config]]` in `~/.codex/config.toml`). Absent means every client that reads the record honours it: plugin disables, and snapshots written before the field existed |
 
 Evidence used: Claude `plugins/installed_plugins.json`, `enabledPlugins` and
 `permissions.deny` `Skill(name)` rules in `settings.json`/`settings.local.json`;
@@ -359,7 +360,13 @@ does this client actually load here?". For each case-insensitive name:
    higher source precedence; then path order. Symlinks to the winning file are
    folded into it.
 3. Disabled candidates do not load; the first enabled one is `effective`, the
-   rest are `shadowed`.
+   rest are `shadowed`. A disable counts only for the clients in its
+   `control.disabledFor`: a skill turned off in Codex's `config.toml` or by a
+   Claude `Skill(name)` deny rule still loads in Cursor, Copilot, VS Code,
+   OpenCode, and the other clients that read the same folder but never read
+   that config. Its reason then ends in
+   `disabled only for codex (~/.codex/config.toml)`. A turned-off plugin's
+   skills stay disabled for every client that reads the plugin.
 
 Each row carries a stable, home-relative `reason`, for example
 `effective · workspace overrides global`, `effective · via plugin figma`,

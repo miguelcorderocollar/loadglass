@@ -292,6 +292,9 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+          "disabledFor": [
+            "opencode"
+          ],
           "enabled": false,
           "how": "Set permission.skill[\"opencode-denied\"] = \"deny\" in opencode.json",
           "installedBy": "user",
