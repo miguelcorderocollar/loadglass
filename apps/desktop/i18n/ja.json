@@ -1,0 +1,19 @@
+{
+  "desktop.theme": "テーマ",
+  "desktop.themeHint": "すぐに反映されます。パスとコマンドはどのテーマでも等幅フォントのままです。",
+  "desktop.themeActive": "現在: %1",
+  "desktop.theme.auto": "システム",
+  "desktop.theme.auto.hint": "システムに合わせて Daylight または Nightfall",
+  "desktop.theme.light": "Daylight",
+  "desktop.theme.light.hint": "明るく落ち着いた配色、Inter",
+  "desktop.theme.dark": "Nightfall",
+  "desktop.theme.dark.hint": "やわらかなダーク、Inter",
+  "desktop.theme.porthole": "Porthole",
+  "desktop.theme.porthole.hint": "Loadglass のネイビーとピーチ、IBM Plex Sans",
+  "desktop.theme.paper": "Paper",
+  "desktop.theme.paper.hint": "温かみがあり目にやさしい、IBM Plex Sans",
+  "desktop.theme.contrast": "ハイコントラスト",
+  "desktop.theme.contrast.hint": "最大のコントラストと大きめの文字、ライトまたはダーク",
+  "desktop.theme.terminal": "ターミナル",
+  "desktop.theme.terminal.hint": "等幅フォントと Omarchy の配色、プラグインと同じ見た目"
+}

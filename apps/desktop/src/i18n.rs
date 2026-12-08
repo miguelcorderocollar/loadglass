@@ -37,29 +37,49 @@ const CATALOGS: [(&str, &str); 9] = [
     catalog!("zh-CN"),
 ];
 
+macro_rules! desktop_catalog {
+    ($code:literal) => {
+        (
+            $code,
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/i18n/",
+                $code,
+                ".json"
+            )),
+        )
+    };
+}
+
+/// Desktop-only strings that are translated (`apps/desktop/i18n/*.json`,
+/// same language set as the plugin). Merged into each language's layer.
+const DESKTOP_CATALOGS: [(&str, &str); 9] = [
+    desktop_catalog!("en"),
+    desktop_catalog!("de"),
+    desktop_catalog!("es"),
+    desktop_catalog!("fr"),
+    desktop_catalog!("it"),
+    desktop_catalog!("ja"),
+    desktop_catalog!("ko"),
+    desktop_catalog!("pt-BR"),
+    desktop_catalog!("zh-CN"),
+];
+
 /// Language codes with a catalog, for the Settings sheet.
 pub const LANGUAGES: [&str; 9] = ["en", "de", "es", "fr", "it", "ja", "ko", "pt-BR", "zh-CN"];
 
-/// Desktop-only strings (not in the plugin's catalogs).
+/// Desktop-only strings (not in the plugin's catalogs), English only.
+/// Newer desktop strings live in [`DESKTOP_CATALOGS`] instead.
 const DESKTOP_EN: &[(&str, &str)] = &[
     ("desktop.zoom", "Zoom %1%"),
     ("desktop.zoomLabel", "Zoom"),
     ("desktop.zoomReset", "Reset"),
-    ("desktop.theme", "Theme"),
-    ("desktop.themeAuto", "Auto"),
-    ("desktop.themeOmarchy", "Omarchy"),
-    ("desktop.themeLight", "Light"),
-    ("desktop.themeDark", "Dark"),
-    (
-        "desktop.themeHint",
-        "Auto uses the Omarchy palette when present, else the system light or dark setting.",
-    ),
     ("desktop.language", "Language"),
     ("desktop.languageAuto", "System"),
     ("desktop.ownerDefault", "Owner group"),
     (
         "desktop.settingsKeys",
-        "Esc or , closes · Ctrl+= / Ctrl+- / Ctrl+0 zoom",
+        "Esc or , closes · t / T next or previous theme · Ctrl+= / Ctrl+- / Ctrl+0 zoom",
     ),
     (
         "desktop.settingsNoPath",
@@ -178,11 +198,15 @@ pub struct Strings {
 }
 
 fn parse(code: &str) -> Option<Layer> {
-    let raw = CATALOGS.iter().find(|(c, _)| *c == code)?.1;
-    let strings = match serde_json::from_str::<Value>(raw) {
+    let object = |raw: &str| match serde_json::from_str::<Value>(raw) {
         Ok(Value::Object(map)) => map,
         _ => Map::new(),
     };
+    let raw = CATALOGS.iter().find(|(c, _)| *c == code)?.1;
+    let mut strings = object(raw);
+    if let Some((_, desktop)) = DESKTOP_CATALOGS.iter().find(|(c, _)| *c == code) {
+        strings.extend(object(desktop));
+    }
     Some(Layer {
         code: code.to_owned(),
         strings,
@@ -399,6 +423,33 @@ mod tests {
             let layer = parse(code).expect("known code");
             assert!(layer.strings.len() > 100, "{code} looks empty");
         }
+    }
+
+    #[test]
+    fn desktop_catalogs_match_english() {
+        let keys = |raw: &str| -> Vec<String> {
+            let Ok(Value::Object(map)) = serde_json::from_str::<Value>(raw) else {
+                panic!("desktop catalog is not an object");
+            };
+            let mut keys: Vec<String> = map.keys().cloned().collect();
+            keys.sort();
+            keys
+        };
+        let english = keys(DESKTOP_CATALOGS[0].1);
+        assert!(english.iter().any(|k| k == "desktop.theme.paper"));
+        for (code, raw) in DESKTOP_CATALOGS {
+            assert_eq!(keys(raw), english, "{code} has different keys");
+            assert!(LANGUAGES.contains(&code));
+        }
+        for id in crate::theme::ThemeId::ALL {
+            assert!(english.contains(&id.label_key()), "{id:?} label");
+            assert!(english.contains(&id.hint_key()), "{id:?} hint");
+        }
+        assert_eq!(
+            Strings::new("es").t("desktop.theme.contrast"),
+            "Alto contraste"
+        );
+        assert_eq!(Strings::new("en").t("desktop.theme.auto"), "System");
     }
 
     #[test]

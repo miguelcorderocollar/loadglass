@@ -1,0 +1,19 @@
+{
+  "desktop.theme": "主题",
+  "desktop.themeHint": "立即生效。所有主题中，路径和命令都保持等宽字体。",
+  "desktop.themeActive": "当前：%1",
+  "desktop.theme.auto": "跟随系统",
+  "desktop.theme.auto.hint": "根据系统设置使用 Daylight 或 Nightfall",
+  "desktop.theme.light": "Daylight",
+  "desktop.theme.light.hint": "明亮沉静，Inter",
+  "desktop.theme.dark": "Nightfall",
+  "desktop.theme.dark.hint": "柔和深色，Inter",
+  "desktop.theme.porthole": "Porthole",
+  "desktop.theme.porthole.hint": "Loadglass 的海军蓝与蜜桃色，IBM Plex Sans",
+  "desktop.theme.paper": "Paper",
+  "desktop.theme.paper.hint": "温暖护眼，IBM Plex Sans",
+  "desktop.theme.contrast": "高对比度",
+  "desktop.theme.contrast.hint": "最强对比度和更大的文字，浅色或深色",
+  "desktop.theme.terminal": "终端",
+  "desktop.theme.terminal.hint": "等宽字体和你的 Omarchy 配色，与插件一致"
+}

@@ -1,0 +1,19 @@
+{
+  "desktop.theme": "Design",
+  "desktop.themeHint": "Wirkt sofort. Pfade und Befehle bleiben in jedem Design in Festbreitenschrift.",
+  "desktop.themeActive": "Aktiv: %1",
+  "desktop.theme.auto": "System",
+  "desktop.theme.auto.hint": "Daylight oder Nightfall, je nach System",
+  "desktop.theme.light": "Daylight",
+  "desktop.theme.light.hint": "Hell und ruhig, Inter",
+  "desktop.theme.dark": "Nightfall",
+  "desktop.theme.dark.hint": "Sanftes Dunkel, Inter",
+  "desktop.theme.porthole": "Porthole",
+  "desktop.theme.porthole.hint": "Loadglass-Navy und Pfirsich, IBM Plex Sans",
+  "desktop.theme.paper": "Paper",
+  "desktop.theme.paper.hint": "Warm und augenschonend, IBM Plex Sans",
+  "desktop.theme.contrast": "Hoher Kontrast",
+  "desktop.theme.contrast.hint": "Stärkster Kontrast und größere Schrift, hell oder dunkel",
+  "desktop.theme.terminal": "Terminal",
+  "desktop.theme.terminal.hint": "Festbreitenschrift und deine Omarchy-Farben, wie das Plugin"
+}

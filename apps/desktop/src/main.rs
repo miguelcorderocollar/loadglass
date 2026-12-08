@@ -37,6 +37,8 @@ loadglass-desktop [options]
   --select ID_OR_NAME                      select this record after the scan
   --zoom FACTOR                            zoom, 0.6–2.0 (e.g. 1.3)
   --lang CODE                              UI language (en, de, es, fr, it, ja, ko, pt-BR, zh-CN)
+  --theme ID                               theme for this run, not saved (auto, light,
+                                           dark, porthole, paper, contrast, terminal)
   --open settings|install|add-mcp|update|remove|link|unlink|check|update-all
                                            open a sheet or start a manage
                                            action (dry run only) after the scan
@@ -82,6 +84,7 @@ fn parse_args() -> Result<Options, String> {
         prefill: None,
         cli: env_compat("LOADGLASS_CLI", "SKILLS_MCP_CLI").unwrap_or_else(default_cli),
         language: None,
+        theme: None,
         timing: false,
         process_start: Instant::now(),
     };
@@ -110,6 +113,13 @@ fn parse_args() -> Result<Options, String> {
                 options.zoom = Some(zoom::clamp(z));
             }
             "--lang" => options.language = Some(value("--lang", &mut args)?),
+            "--theme" => {
+                let raw = value("--theme", &mut args)?;
+                options.theme = Some(
+                    theme::ThemeId::parse(&raw)
+                        .ok_or_else(|| format!("unknown --theme {raw:?}"))?,
+                );
+            }
             "--open" => {
                 let v = value("--open", &mut args)?;
                 options.open = Some(Open::parse(&v).ok_or(format!("unknown --open {v:?}"))?);
@@ -143,6 +153,11 @@ fn main() {
         .with_assets(logos::Assets)
         .run(move |cx: &mut App| {
             input::bind_keys(cx);
+            // Inter and IBM Plex Sans (OFL), so the themes look the same on
+            // every system. A failure only means the system fallback font.
+            if let Err(error) = cx.text_system().add_fonts(theme::bundled_fonts()) {
+                eprintln!("loadglass-desktop: could not load the bundled fonts: {error}");
+            }
             let bounds = Bounds::centered(None, size(px(1280.), px(860.)), cx);
             let window = cx.open_window(
                 WindowOptions {

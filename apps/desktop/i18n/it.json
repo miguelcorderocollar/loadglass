@@ -1,0 +1,19 @@
+{
+  "desktop.theme": "Tema",
+  "desktop.themeHint": "Si applica subito. Percorsi e comandi restano a spaziatura fissa in ogni tema.",
+  "desktop.themeActive": "Attivo: %1",
+  "desktop.theme.auto": "Sistema",
+  "desktop.theme.auto.hint": "Daylight o Nightfall, in base al sistema",
+  "desktop.theme.light": "Daylight",
+  "desktop.theme.light.hint": "Chiaro e calmo, Inter",
+  "desktop.theme.dark": "Nightfall",
+  "desktop.theme.dark.hint": "Scuro morbido, Inter",
+  "desktop.theme.porthole": "Porthole",
+  "desktop.theme.porthole.hint": "Blu navy e pesca di Loadglass, IBM Plex Sans",
+  "desktop.theme.paper": "Paper",
+  "desktop.theme.paper.hint": "Caldo e riposante per gli occhi, IBM Plex Sans",
+  "desktop.theme.contrast": "Contrasto elevato",
+  "desktop.theme.contrast.hint": "Massimo contrasto e testo più grande, chiaro o scuro",
+  "desktop.theme.terminal": "Terminal",
+  "desktop.theme.terminal.hint": "Spaziatura fissa e i tuoi colori Omarchy, come il plugin"
+}

@@ -1,0 +1,19 @@
+{
+  "desktop.theme": "Theme",
+  "desktop.themeHint": "Applies right away. Paths and commands stay in a monospace font in every theme.",
+  "desktop.themeActive": "Now: %1",
+  "desktop.theme.auto": "System",
+  "desktop.theme.auto.hint": "Daylight or Nightfall, following your system",
+  "desktop.theme.light": "Daylight",
+  "desktop.theme.light.hint": "Bright and calm, Inter",
+  "desktop.theme.dark": "Nightfall",
+  "desktop.theme.dark.hint": "Soft dark, Inter",
+  "desktop.theme.porthole": "Porthole",
+  "desktop.theme.porthole.hint": "Loadglass navy and peach, IBM Plex Sans",
+  "desktop.theme.paper": "Paper",
+  "desktop.theme.paper.hint": "Warm and easy on the eyes, IBM Plex Sans",
+  "desktop.theme.contrast": "High contrast",
+  "desktop.theme.contrast.hint": "Strongest contrast and larger text, light or dark",
+  "desktop.theme.terminal": "Terminal",
+  "desktop.theme.terminal.hint": "Monospace and your Omarchy colours, like the plugin"
+}

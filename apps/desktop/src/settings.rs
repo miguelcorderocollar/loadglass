@@ -5,6 +5,7 @@
 //! unreadable file means defaults. Writes go through a temp file + rename.
 
 use crate::model::{Kind, Owner};
+use crate::theme::ThemeId;
 use crate::zoom;
 use std::io::Read;
 use std::path::PathBuf;
@@ -13,37 +14,6 @@ use std::path::PathBuf;
 const MAX_BYTES: u64 = 64 * 1024;
 /// Remembered search text is capped like the plugin's.
 const MAX_QUERY: usize = 200;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ThemeMode {
-    /// Omarchy palette when present, else the OS light/dark setting.
-    Auto,
-    Omarchy,
-    Light,
-    Dark,
-}
-
-impl ThemeMode {
-    pub const ALL: [ThemeMode; 4] = [
-        ThemeMode::Auto,
-        ThemeMode::Omarchy,
-        ThemeMode::Light,
-        ThemeMode::Dark,
-    ];
-
-    pub fn id(self) -> &'static str {
-        match self {
-            ThemeMode::Auto => "auto",
-            ThemeMode::Omarchy => "omarchy",
-            ThemeMode::Light => "light",
-            ThemeMode::Dark => "dark",
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|m| m.id() == value)
-    }
-}
 
 /// Browse state restored on launch when `remember` is on.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -60,7 +30,8 @@ pub struct Settings {
     pub default_kind: Kind,
     pub default_owner: Owner,
     pub remember: bool,
-    pub theme: ThemeMode,
+    /// Saved by id; the pre-registry `omarchy` reads as Terminal.
+    pub theme: ThemeId,
     /// `""` follows LANG / LC_MESSAGES; else a catalog code.
     pub language: String,
     pub saved: Saved,
@@ -73,7 +44,7 @@ impl Default for Settings {
             default_kind: Kind::Skill,
             default_owner: Owner::Mine,
             remember: false,
-            theme: ThemeMode::Auto,
+            theme: ThemeId::System,
             language: String::new(),
             saved: Saved::default(),
         }
@@ -156,7 +127,7 @@ impl Settings {
         if let Some(remember) = table.get("remember").and_then(|v| v.as_bool()) {
             settings.remember = remember;
         }
-        if let Some(theme) = str_of(&table, "theme").and_then(|v| ThemeMode::parse(&v)) {
+        if let Some(theme) = str_of(&table, "theme").and_then(|v| ThemeId::parse(&v)) {
             settings.theme = theme;
         }
         if let Some(language) = str_of(&table, "language") {
@@ -255,7 +226,7 @@ mod tests {
         assert_eq!(s.default_kind, Kind::Skill);
         assert_eq!(s.default_owner, Owner::Plugin);
         assert!(!s.remember);
-        assert_eq!(s.theme, ThemeMode::Light);
+        assert_eq!(s.theme, ThemeId::Daylight);
         assert_eq!(s.language, "");
         assert_eq!(Settings::parse("zoom = 1").zoom, 1.0);
     }
@@ -267,7 +238,7 @@ mod tests {
             default_kind: Kind::Mcp,
             default_owner: Owner::All,
             remember: true,
-            theme: ThemeMode::Dark,
+            theme: ThemeId::Porthole,
             language: "pt-BR".into(),
             saved: Saved {
                 kind: Some(Kind::Plugin),
@@ -277,6 +248,25 @@ mod tests {
             },
         };
         assert_eq!(Settings::parse(&s.to_toml()), s);
+    }
+
+    #[test]
+    fn theme_values_from_before_the_registry_still_load() {
+        for (old, id) in [
+            ("auto", ThemeId::System),
+            ("omarchy", ThemeId::Terminal),
+            ("light", ThemeId::Daylight),
+            ("dark", ThemeId::Nightfall),
+            ("paper", ThemeId::Paper),
+            ("bogus", ThemeId::System),
+        ] {
+            assert_eq!(Settings::parse(&format!("theme = \"{old}\"\n")).theme, id);
+        }
+        let s = Settings {
+            theme: ThemeId::Terminal,
+            ..Settings::default()
+        };
+        assert!(s.to_toml().contains("theme = \"terminal\""));
     }
 
     #[test]
