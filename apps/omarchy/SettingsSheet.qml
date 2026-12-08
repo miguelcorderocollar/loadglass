@@ -489,6 +489,14 @@ Item {
           current: sheet.modelRoot.browseStateRetention
           onPicked: function(value, key) { sheet.save({ browseStateRetention: value }, "settings.remember", key) }
         }
+
+        // First-run welcome (WelcomeSheet.qml), opened again on demand.
+        ChoiceRow {
+          title: sheet.strings.t("welcome.settingsRow")
+          options: [{ value: "show", label: sheet.strings.t("welcome.showAgain") }]
+          current: ""
+          onPicked: function() { sheet.modelRoot.showWelcome() }
+        }
       }
     }
 

@@ -48,6 +48,9 @@ loadglass-desktop [options]
                                            on PATH, else skills-mcp-visualizer)
   --settings                               same as --open settings
   --show-hidden                            ignore hidden agents (Settings > Agents shown)
+  --welcome                                show the first-run welcome (again)
+  --welcome-step N                         open the welcome on step N (1-3), for captures
+  --no-welcome                             do not show the welcome at launch
   --timing                                 print startup timings to stderr
   -h, --help                               this help";
 
@@ -93,6 +96,8 @@ fn parse_args() -> Result<Options, String> {
         cli: env_compat("LOADGLASS_CLI", "SKILLS_MCP_CLI").unwrap_or_else(default_cli),
         language: None,
         theme: None,
+        welcome: None,
+        no_welcome: false,
         timing: false,
         process_start: Instant::now(),
     };
@@ -133,6 +138,17 @@ fn parse_args() -> Result<Options, String> {
                 options.open = Some(Open::parse(&v).ok_or(format!("unknown --open {v:?}"))?);
             }
             "--settings" => options.open = Some(Open::Settings),
+            "--welcome" => options.welcome = Some(options.welcome.unwrap_or(1)),
+            "--welcome-step" => {
+                let v = value("--welcome-step", &mut args)?;
+                let step: usize = v
+                    .parse()
+                    .ok()
+                    .filter(|n| (1..=3).contains(n))
+                    .ok_or(format!("--welcome-step wants 1, 2 or 3, got {v:?}"))?;
+                options.welcome = Some(step);
+            }
+            "--no-welcome" => options.no_welcome = true,
             "--prefill" => options.prefill = Some(value("--prefill", &mut args)?),
             "--cli" => options.cli = value("--cli", &mut args)?,
             "--timing" => options.timing = true,

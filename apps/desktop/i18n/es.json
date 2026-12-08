@@ -15,5 +15,8 @@
   "desktop.theme.contrast": "Alto contraste",
   "desktop.theme.contrast.hint": "Máximo contraste y texto más grande, claro u oscuro",
   "desktop.theme.terminal": "Terminal",
-  "desktop.theme.terminal.hint": "Monoespaciada y tus colores de Omarchy, como el plugin"
+  "desktop.theme.terminal.hint": "Monoespaciada y tus colores de Omarchy, como el plugin",
+  "desktop.welcome.themeTitle": "Hazlo tuyo",
+  "desktop.welcome.themeLead": "Elige un aspecto. Se aplica al instante y puedes cambiarlo cuando quieras en Ajustes.",
+  "desktop.welcome.themeKeys": "probar temas"
 }

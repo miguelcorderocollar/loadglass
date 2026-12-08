@@ -34,6 +34,9 @@ pub struct Settings {
     pub theme: ThemeId,
     /// `""` follows LANG / LC_MESSAGES; else a catalog code.
     pub language: String,
+    /// The first-run welcome was finished or skipped. Files written before
+    /// it existed read as `false`, so the welcome shows once after updating.
+    pub welcome_seen: bool,
     pub saved: Saved,
 }
 
@@ -46,6 +49,7 @@ impl Default for Settings {
             remember: false,
             theme: ThemeId::System,
             language: String::new(),
+            welcome_seen: false,
             saved: Saved::default(),
         }
     }
@@ -138,6 +142,9 @@ impl Settings {
                 settings.language = language.to_owned();
             }
         }
+        if let Some(seen) = table.get("welcome_seen").and_then(|v| v.as_bool()) {
+            settings.welcome_seen = seen;
+        }
         if let Some(saved) = table.get("saved").and_then(|v| v.as_table()) {
             settings.saved.kind = str_of(saved, "kind").and_then(|v| Kind::parse(&v));
             settings.saved.owner = str_of(saved, "owner").and_then(|v| Owner::parse(&v));
@@ -173,6 +180,7 @@ impl Settings {
             }
             .into(),
         );
+        root.insert("welcome_seen".into(), self.welcome_seen.into());
         if self.remember {
             let mut saved = toml::Table::new();
             if let Some(kind) = self.saved.kind {
@@ -240,6 +248,7 @@ mod tests {
             remember: true,
             theme: ThemeId::Porthole,
             language: "pt-BR".into(),
+            welcome_seen: true,
             saved: Saved {
                 kind: Some(Kind::Plugin),
                 owner: Some(Owner::Harness),
@@ -267,6 +276,21 @@ mod tests {
             ..Settings::default()
         };
         assert!(s.to_toml().contains("theme = \"terminal\""));
+    }
+
+    #[test]
+    fn welcome_seen_defaults_off_for_older_files() {
+        // A file from before the welcome existed: the welcome shows once.
+        let old = Settings::parse("zoom = 1.2\ntheme = \"paper\"\n");
+        assert!(!old.welcome_seen);
+        assert_eq!(old.theme, ThemeId::Paper);
+        assert!(!Settings::parse("welcome_seen = \"yes\"\n").welcome_seen);
+        let seen = Settings {
+            welcome_seen: true,
+            ..Settings::default()
+        };
+        assert!(seen.to_toml().contains("welcome_seen = true"));
+        assert!(Settings::parse(&seen.to_toml()).welcome_seen);
     }
 
     #[test]

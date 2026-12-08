@@ -38,7 +38,8 @@
       "defaultKind": "skill",
       "defaultEvidence": "mine",
       "notifyNewItems": false,
-      "notifyDiagnostics": false
+      "notifyDiagnostics": false,
+      "welcomeSeen": false
     },
     "schema": [
       {
@@ -180,6 +181,13 @@
         "label": "Diagnostic notifications",
         "defaultValue": false,
         "description": "Opt in to one coalesced notification when a complete scan finds new diagnostics."
+      },
+      {
+        "key": "welcomeSeen",
+        "type": "boolean",
+        "label": "First-run welcome seen",
+        "defaultValue": false,
+        "description": "Set when the first-run welcome is finished or skipped. Turn it off (or use Settings > Show welcome again) to see the welcome again."
       }
     ]
   }

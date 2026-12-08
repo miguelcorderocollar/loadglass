@@ -26,6 +26,12 @@ Item {
     header.setSearch(value)
   }
 
+  // Keyboard to the welcome while it is open, else the inventory.
+  function focusKeys() {
+    if (modelRoot.welcomeOpen) welcomeSheet.focusKeys()
+    else keyCatcher.forceActiveFocus()
+  }
+
   // The footer's keys, most useful first, only those that apply now.
   readonly property var hintItems: {
     var m = surface.modelRoot
@@ -56,6 +62,7 @@ Item {
     id: keyCatcher
     anchors.fill: parent
     blocked: header.searchInput.activeFocus || modelRoot.addSheetOpen || modelRoot.settingsSheetOpen
+      || modelRoot.welcomeOpen
 
     onMoveRequested: function(dx, dy) {
       if (dy !== 0) modelRoot.moveSelection(dy)
@@ -289,6 +296,18 @@ Item {
       keyCatcher: keyCatcher
     }
 
+    WelcomeSheet {
+      id: welcomeSheet
+      z: 16
+      anchors.fill: parent
+      modelRoot: surface.modelRoot
+      foreground: surface.foreground
+      background: surface.background
+      fontFamily: surface.fontFamily
+      iconForClient: list.clientIcon
+      keyCatcher: keyCatcher
+    }
+
     BorderSurface {
       id: actionToast
       z: 20
@@ -335,6 +354,6 @@ Item {
   }
 
   onVisibleChanged: {
-    if (visible) Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+    if (visible) Qt.callLater(function() { surface.focusKeys() })
   }
 }

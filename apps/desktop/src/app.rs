@@ -8,6 +8,7 @@
 
 mod inspector;
 mod overlays;
+mod welcome;
 
 use crate::effective::{self, Effective};
 use crate::i18n::{self, t, tf, tn};
@@ -32,6 +33,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use welcome::Welcome;
 
 const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const TICK: Duration = Duration::from_millis(80);
@@ -87,6 +89,11 @@ pub struct Options {
     pub language: Option<String>,
     /// `--theme`: used for this run only, until a theme is picked in Settings.
     pub theme: Option<ThemeId>,
+    /// `--welcome` (step 1) / `--welcome-step N`: open the first-run
+    /// welcome even when it was seen.
+    pub welcome: Option<usize>,
+    /// `--no-welcome`: do not open it at launch.
+    pub no_welcome: bool,
     pub timing: bool,
     pub process_start: Instant,
 }
@@ -132,6 +139,8 @@ pub struct InventoryApp {
     overlay: Overlay,
     /// Settings → Agents shown (ADR-021).
     agents: overlays::AgentsState,
+    /// The first-run welcome, over everything else while open.
+    welcome: Option<Welcome>,
     /// What the filtered client loads (`ls --for`), per record id.
     effective: Option<(String, BTreeMap<String, Effective>)>,
     cli: String,
@@ -209,6 +218,20 @@ impl InventoryApp {
             search.update(cx, |input, cx| input.set_text(&query, cx));
         }
         let zoom = zoom::clamp(options.zoom.unwrap_or(settings.zoom));
+        // Any flag that asks for a view (as the plugin's summon payload does).
+        let view_requested = options.open.is_some()
+            || options.select.is_some()
+            || options.kind.is_some()
+            || options.owner.is_some()
+            || options.client.is_some()
+            || options.search.is_some();
+        let welcome = welcome::show_at_launch(
+            settings.welcome_seen,
+            options.welcome.is_some(),
+            options.no_welcome,
+            view_requested,
+        )
+        .then(|| Welcome::at(options.welcome.unwrap_or(1)));
         let cwd = std::env::current_dir()
             .map(|p| p.display().to_string())
             .unwrap_or_default();
@@ -237,6 +260,7 @@ impl InventoryApp {
             toast: None,
             overlay: Overlay::None,
             agents: overlays::AgentsState::default(),
+            welcome,
             effective: None,
             cli: options.cli,
             cwd,
@@ -912,6 +936,12 @@ impl InventoryApp {
         }
         if primary && key == "q" {
             cx.quit();
+            return;
+        }
+        if self.welcome.is_some() {
+            if self.welcome_key(event, window, cx) {
+                cx.stop_propagation();
+            }
             return;
         }
         if !matches!(self.overlay, Overlay::None) {
@@ -1938,6 +1968,7 @@ impl Render for InventoryApp {
             Overlay::Settings | Overlay::Picker(_) | Overlay::Manage(_) if search_focused => {
                 window.focus(&self.focus);
             }
+            _ if search_focused && self.welcome.is_some() => window.focus(&self.focus),
             _ => {}
         }
         let th = self.theme;
@@ -1975,6 +2006,7 @@ impl Render for InventoryApp {
                 .into_any_element()
         };
         let overlay = self.render_overlay(window, cx);
+        let welcome = self.render_welcome(cx);
         div()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
@@ -2000,6 +2032,7 @@ impl Render for InventoryApp {
                     .child(div().flex_none().child(self.footer())),
             )
             .children(overlay)
+            .children(welcome)
             .child(self.zoom_wheel(cx))
     }
 }

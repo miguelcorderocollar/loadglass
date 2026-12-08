@@ -5,6 +5,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "Settings.js" as SettingsLib
+import "Welcome.js" as WelcomeLib
 
 // Thin coordinator for scanner state, settings, actions, and popup/window
 // presentation. InventoryModel, BrowseState, and PathActions own their domains.
@@ -435,13 +436,14 @@ Panel {
   }
 
   // Summon payload: {"search": "...", "client": "claude", "kind": "skill|mcp|plugin|marketplace|diagnostic",
-  // "owner": "mine|plugin|harness|distro|unknown|inactive|all", "settings": true}.
+  // "owner": "mine|plugin|harness|distro|unknown|inactive|all", "settings": true, "welcome": true}.
   // Unknown values are ignored. The IPC target in Service.qml builds the
   // same payload, so both routes share these checks.
   property string pendingKind: ""
   property string pendingOwner: ""
   property var pendingClient: null
   property bool pendingSettings: false
+  property bool pendingWelcome: false
 
   // A search from a payload: plain text, no control characters, bounded.
   function sanitizeSearch(value) {
@@ -456,6 +458,7 @@ Panel {
     root.pendingOwner = ""
     root.pendingClient = null
     root.pendingSettings = false
+    root.pendingWelcome = false
     if (payloadJson) {
       try {
         var payload = JSON.parse(String(payloadJson).slice(0, 4096))
@@ -469,6 +472,7 @@ Panel {
         if (payload && typeof payload.client === "string" && /^[a-z0-9-]{0,40}$/.test(payload.client))
           root.pendingClient = payload.client
         if (payload && payload.settings === true) root.pendingSettings = true
+        if (payload && payload.welcome === true) root.pendingWelcome = true
       } catch (error) { /* Ignore malformed summon payloads. */ }
     }
     // Only the floating window needs the session rule; the app window is
@@ -503,7 +507,15 @@ Panel {
       root.addSheetOpen = false
       root.settingsSheetOpen = false
     }
+    // The welcome: on request, or once on a plain open.
+    if (root.pendingWelcome
+        || (!root.welcomeSeen && !root.welcomeShownThisSession && !root.pendingSettings
+            && requestedSearch === null && !viewRequested))
+      root.showWelcome()
+    else if (requestedSearch !== null || viewRequested || root.pendingSettings)
+      root.welcomeOpen = false
     root.pendingSettings = false
+    root.pendingWelcome = false
     if (requestedSearch !== null && requestedSearch !== undefined) {
       root.searchText = requestedSearch
       root.touchBrowseState()
@@ -513,8 +525,10 @@ Panel {
     Qt.callLater(function() {
       compactSurface.setSearch(root.searchText)
       windowContent.setSearch(root.searchText)
-      if (compactSurface.visible) compactSurface.keyCatcher.forceActiveFocus()
-      if (windowSurface.visible) windowContent.keyCatcher.forceActiveFocus()
+      // The welcome owns the keys while it is open; the main key handler is
+      // blocked then, so focusing it would leave the keyboard nowhere.
+      if (compactSurface.visible) compactSurface.focusKeys()
+      if (windowSurface.visible) windowContent.focusKeys()
     })
   }
 
@@ -575,6 +589,27 @@ Panel {
   readonly property string homeDir: Quickshell.env("HOME") || ""
   property bool addSheetOpen: false
   property bool settingsSheetOpen: false
+
+  // First-run welcome (WelcomeSheet.qml): shown once, on the first open
+  // that does not ask for a specific view; saved as `welcomeSeen`.
+  property bool welcomeOpen: false
+  property bool welcomeShownThisSession: false
+  readonly property bool welcomeSeen: SettingsLib.flag(configuredSetting("welcomeSeen", false), false)
+  readonly property bool cliMissing: root.scanner.cliMissing === true
+  // The welcome's numbers, from the snapshot only (Welcome.js).
+  readonly property var welcomeStats: WelcomeLib.stats(inventoryModel.records,
+    inventoryModel.availableClientIds, root.snapshot, root.clientLabel)
+  function showWelcome() {
+    root.addSheetOpen = false
+    root.settingsSheetOpen = false
+    root.welcomeShownThisSession = true
+    root.welcomeOpen = true
+  }
+  // Skip or finish: either way it counts as seen.
+  function closeWelcome() {
+    root.welcomeOpen = false
+    if (!root.welcomeSeen) root.saveSettings({ welcomeSeen: true })
+  }
   property string addSheetMode: "skill"
 
   function linkTargets(record) { return inventoryModel.linkTargets(record) }

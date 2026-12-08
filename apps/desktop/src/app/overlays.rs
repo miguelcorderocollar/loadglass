@@ -132,7 +132,7 @@ impl InventoryApp {
     // ------------------------------------------------------------- keyboard
 
     /// Picks a theme from Settings: applied at once and saved.
-    fn set_theme(&mut self, id: ThemeId, cx: &mut Context<Self>) {
+    pub(super) fn set_theme(&mut self, id: ThemeId, cx: &mut Context<Self>) {
         self.run_theme = None;
         self.settings.theme = id;
         self.save_settings();
@@ -140,7 +140,7 @@ impl InventoryApp {
     }
 
     /// The next (`step` 1) or previous (-1) theme in picker order.
-    fn cycle_theme(&mut self, step: isize, cx: &mut Context<Self>) {
+    pub(super) fn cycle_theme(&mut self, step: isize, cx: &mut Context<Self>) {
         let all = ThemeId::ALL;
         let at = all.iter().position(|t| *t == self.theme.id).unwrap_or(0) as isize;
         let next = (at + step).rem_euclid(all.len() as isize) as usize;
@@ -167,6 +167,7 @@ impl InventoryApp {
                     (_, "0") => self.zoom_by(zoom::Command::Reset, cx),
                     (_, "t") => self.cycle_theme(1, cx),
                     (_, "T") => self.cycle_theme(-1, cx),
+                    (_, "w") => self.open_welcome(window, cx),
                     _ => return false,
                 }
                 true
@@ -382,7 +383,7 @@ impl InventoryApp {
     }
 
     /// A selectable chip (Settings choices, form clients).
-    fn chip(
+    pub(super) fn chip(
         &self,
         id: impl Into<SharedString>,
         label: String,
@@ -416,7 +417,7 @@ impl InventoryApp {
 
     /// A theme chip: a mini swatch (its background with its accent) and
     /// its name. Applied on click; `t` / `T` cycle while Settings is open.
-    fn theme_chip(&self, p: Theme, selected: bool) -> gpui::Stateful<gpui::Div> {
+    pub(super) fn theme_chip(&self, p: Theme, selected: bool) -> gpui::Stateful<gpui::Div> {
         let swatch = div()
             .size(r(14.))
             .flex_none()
@@ -438,7 +439,12 @@ impl InventoryApp {
         .child(t(&p.id.label_key()))
     }
 
-    fn setting_row(&self, label: String, hint: Option<String>, choices: AnyElement) -> AnyElement {
+    pub(super) fn setting_row(
+        &self,
+        label: String,
+        hint: Option<String>,
+        choices: AnyElement,
+    ) -> AnyElement {
         let th = self.theme;
         div()
             .flex()
@@ -617,6 +623,9 @@ impl InventoryApp {
             Some(format!("{}: {current}", t("settings.showing"))),
             languages.into_any_element(),
         ));
+
+        // First-run welcome (app/welcome.rs).
+        col = col.child(self.welcome_setting(cx));
 
         // Where it is saved, or why it could not be.
         let footer = match (&self.settings_error, settings::path()) {

@@ -15,5 +15,8 @@
   "desktop.theme.contrast": "High contrast",
   "desktop.theme.contrast.hint": "Strongest contrast and larger text, light or dark",
   "desktop.theme.terminal": "Terminal",
-  "desktop.theme.terminal.hint": "Monospace and your Omarchy colours, like the plugin"
+  "desktop.theme.terminal.hint": "Monospace and your Omarchy colours, like the plugin",
+  "desktop.welcome.themeTitle": "Make it yours",
+  "desktop.welcome.themeLead": "Pick a look. It applies right away, and you can change it anytime in Settings.",
+  "desktop.welcome.themeKeys": "try themes"
 }

@@ -15,5 +15,8 @@
   "desktop.theme.contrast": "高对比度",
   "desktop.theme.contrast.hint": "最强对比度和更大的文字，浅色或深色",
   "desktop.theme.terminal": "终端",
-  "desktop.theme.terminal.hint": "等宽字体和你的 Omarchy 配色，与插件一致"
+  "desktop.theme.terminal.hint": "等宽字体和你的 Omarchy 配色，与插件一致",
+  "desktop.welcome.themeTitle": "按你的喜好",
+  "desktop.welcome.themeLead": "选择一种外观。它会立即生效，之后也可以随时在“设置”中更改。",
+  "desktop.welcome.themeKeys": "试试主题"
 }
