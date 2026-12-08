@@ -9,7 +9,7 @@ use crate::manage::{self, ManageRequest};
 use crate::model::{Kind, Owner, client_label};
 use crate::runner::{self, Finish, Phase, Plan, Status};
 use crate::settings;
-use crate::theme::Theme;
+use crate::theme::{Theme, ThemeId};
 use crate::zoom;
 use gpui::{
     AnyElement, ClickEvent, Context, Entity, Focusable, KeyDownEvent, SharedString, Window, div,
@@ -128,6 +128,22 @@ pub struct Flow {
 impl InventoryApp {
     // ------------------------------------------------------------- keyboard
 
+    /// Picks a theme from Settings: applied at once and saved.
+    fn set_theme(&mut self, id: ThemeId, cx: &mut Context<Self>) {
+        self.run_theme = None;
+        self.settings.theme = id;
+        self.save_settings();
+        self.apply_theme(cx);
+    }
+
+    /// The next (`step` 1) or previous (-1) theme in picker order.
+    fn cycle_theme(&mut self, step: isize, cx: &mut Context<Self>) {
+        let all = ThemeId::ALL;
+        let at = all.iter().position(|t| *t == self.theme.id).unwrap_or(0) as isize;
+        let next = (at + step).rem_euclid(all.len() as isize) as usize;
+        self.set_theme(all[next], cx);
+    }
+
     /// Keys while a sheet is open; true when handled.
     pub(super) fn overlay_key(
         &mut self,
@@ -146,6 +162,8 @@ impl InventoryApp {
                     (_, "+") | (_, "=") => self.zoom_by(zoom::Command::In, cx),
                     (_, "-") => self.zoom_by(zoom::Command::Out, cx),
                     (_, "0") => self.zoom_by(zoom::Command::Reset, cx),
+                    (_, "t") => self.cycle_theme(1, cx),
+                    (_, "T") => self.cycle_theme(-1, cx),
                     _ => return false,
                 }
                 true
@@ -260,7 +278,7 @@ impl InventoryApp {
     ) -> Option<AnyElement> {
         let (title, body, width): (String, AnyElement, f32) = match &self.overlay {
             Overlay::None => return None,
-            Overlay::Settings => (t("settings.title"), self.settings_sheet(cx), 780.),
+            Overlay::Settings => (t("settings.title"), self.settings_sheet(cx), 640.),
             Overlay::Form(_) => (t("header.add"), self.form_sheet(window, cx), 620.),
             Overlay::Picker(picker) => {
                 let key = match picker.action {
@@ -393,93 +411,28 @@ impl InventoryApp {
             .child(label)
     }
 
-    /// A theme in the picker: its name in its own font, a mini list row,
-    /// and its accent and status colors, on its own background.
-    fn theme_card(&self, p: Theme, selected: bool) -> gpui::Stateful<gpui::Div> {
-        let th = self.theme;
-        let swatch = |color: gpui::Hsla| div().size(r(10.)).rounded_full().bg(color);
-        div()
-            .id(SharedString::from(format!("theme-{}", p.id.id())))
-            .w(r(176.))
+    /// A theme chip: a mini swatch (its background with its accent) and
+    /// its name. Applied on click; `t` / `T` cycle while Settings is open.
+    fn theme_chip(&self, p: Theme, selected: bool) -> gpui::Stateful<gpui::Div> {
+        let swatch = div()
+            .size(r(14.))
+            .flex_none()
             .flex()
-            .flex_col()
-            .gap(r(6.))
-            .p(r(10.))
-            .rounded(r(8.))
-            .border_2()
-            .border_color(if selected {
-                th.accent
-            } else {
-                gpui::transparent_black()
-            })
-            .cursor_pointer()
-            .hover(|d| d.border_color(th.fg(0.3)))
-            .child(
-                div()
-                    .h(r(70.))
-                    .flex()
-                    .flex_col()
-                    .gap(r(5.))
-                    .p(r(8.))
-                    .overflow_hidden()
-                    .rounded(p.round(3.))
-                    .bg(p.background)
-                    .border_1()
-                    .border_color(p.fg(0.18))
-                    .font_family(p.ui)
-                    .text_color(p.foreground)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(div().text_size(r(15.)).font_weight(p.strong).child("Aa"))
-                            .child(
-                                div()
-                                    .flex()
-                                    .gap(r(4.))
-                                    .child(swatch(p.accent))
-                                    .child(swatch(p.ok))
-                                    .child(swatch(p.warning))
-                                    .child(swatch(p.urgent)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(r(6.))
-                            .px(r(6.))
-                            .py(r(3.))
-                            .rounded(p.round(2.))
-                            .bg(p.selection)
-                            .text_size(r(10.5))
-                            .child(div().text_color(p.accent).child("●"))
-                            .child(div().child("skill-name"))
-                            .child(
-                                div()
-                                    .font_family(p.mono)
-                                    .text_color(p.fg(0.55))
-                                    .child("~/.claude"),
-                            ),
-                    ),
-            )
-            .child(
-                div()
-                    .text_size(r(12.5))
-                    .font_weight(if selected {
-                        th.strong
-                    } else {
-                        gpui::FontWeight::NORMAL
-                    })
-                    .child(t(&p.id.label_key())),
-            )
-            .child(
-                div()
-                    .text_size(r(11.))
-                    .text_color(th.fg(0.55))
-                    .child(t(&p.id.hint_key())),
-            )
+            .items_center()
+            .justify_center()
+            .rounded(r(4.))
+            .bg(p.background)
+            .border_1()
+            .border_color(p.fg(0.3))
+            .child(div().size(r(6.)).rounded_full().bg(p.accent));
+        self.chip(
+            format!("theme-{}", p.id.id()),
+            String::new(),
+            selected,
+            false,
+        )
+        .child(swatch)
+        .child(t(&p.id.label_key()))
     }
 
     fn setting_row(&self, label: String, hint: Option<String>, choices: AnyElement) -> AnyElement {
@@ -608,23 +561,22 @@ impl InventoryApp {
         col =
             col.child(self.setting_row(t("settings.remember"), None, remember.into_any_element()));
 
-        // Theme: a card per theme, drawn in its own colors and font, applied
-        // on click.
-        let mut themes = div().flex().flex_wrap().gap(r(10.));
+        // Theme: one chip per theme, applied on click.
+        let mut themes = div().flex().flex_wrap().gap(r(6.));
         for preview in self.previews.iter().copied() {
             let id = preview.id;
-            themes = themes.child(self.theme_card(preview, self.theme.id == id).on_click(
-                cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.run_theme = None;
-                    this.settings.theme = id;
-                    this.save_settings();
-                    this.apply_theme(cx);
-                }),
-            ));
+            themes =
+                themes.child(self.theme_chip(preview, self.theme.id == id).on_click(
+                    cx.listener(move |this, _: &ClickEvent, _, cx| this.set_theme(id, cx)),
+                ));
         }
         col = col.child(self.setting_row(
             t("desktop.theme"),
-            Some(t("desktop.themeHint")),
+            Some(format!(
+                "{} · {}",
+                t(&self.theme.id.hint_key()),
+                t("desktop.themeHint")
+            )),
             themes.into_any_element(),
         ));
 

@@ -47,8 +47,9 @@ parsing, text-field word jumps).
 
 ## Themes
 
-Settings → Theme shows each theme as a card in its own colors and font and
-applies it on click. Paths, commands, keys and code stay monospace in every
+Settings → Theme lists the themes as small chips (a swatch of each theme's
+background and accent, plus its name). A click applies and saves one; `t` /
+`T` step to the next or previous theme while Settings is open. Paths, commands, keys and code stay monospace in every
 theme. Screenshots: [`docs/images/themes/`](../../docs/images/themes/).
 
 | `theme =` | Name | Interface font | Notes |

@@ -79,7 +79,7 @@ const DESKTOP_EN: &[(&str, &str)] = &[
     ("desktop.ownerDefault", "Owner group"),
     (
         "desktop.settingsKeys",
-        "Esc or , closes · Ctrl+= / Ctrl+- / Ctrl+0 zoom",
+        "Esc or , closes · t / T next or previous theme · Ctrl+= / Ctrl+- / Ctrl+0 zoom",
     ),
     (
         "desktop.settingsNoPath",
