@@ -1,5 +1,5 @@
 //! Overlay state for manage actions that need input: a single-choice client
-//! picker (`L` link, `U` unlink) and a form with text fields and a client
+//! picker (`L` link, `U` unlink, `T` per-agent on/off) and a form with text fields and a client
 //! multi-select (`a` install skill, `M` add MCP server). Pure state; drawing
 //! lives in `ui.rs` and keys are routed from `main.rs`.
 
@@ -11,6 +11,8 @@ pub enum PickerAction {
     Link,
     /// `manage unlink SKILL --from <choice>`.
     Unlink,
+    /// `manage skills|mcp disable|enable NAME --client <choice>`.
+    Toggle,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +21,8 @@ pub struct Picker {
     pub title: String,
     pub hint: String,
     pub options: Vec<String>,
+    /// Entry text per option; empty shows `<client label>  <client id>`.
+    pub labels: Vec<String>,
     pub selected: usize,
     /// Id of the row the picker was opened on.
     pub row_id: String,
@@ -243,6 +247,7 @@ mod tests {
             title: String::new(),
             hint: String::new(),
             options: vec!["a".into(), "b".into()],
+            labels: Vec::new(),
             selected: 0,
             row_id: String::new(),
         };

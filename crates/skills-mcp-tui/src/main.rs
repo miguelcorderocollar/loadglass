@@ -344,6 +344,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Char('T') => app.request_plugin_toggle(),
         KeyCode::Char('L') => app.open_link_picker(),
         KeyCode::Char('U') => app.open_unlink(),
+        KeyCode::Char('T') => app.open_toggle(),
         KeyCode::Char('a') => app.open_form(forms::FormKind::InstallSkill),
         KeyCode::Char('M') => app.open_form(forms::FormKind::AddMcp),
         KeyCode::Char('K') => app.request_global(manage::check_request()),

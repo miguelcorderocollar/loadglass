@@ -84,12 +84,14 @@ the selected tab, chips, keycaps, and cards (see Themes below).
 - **Inspector**: the name, a state pill (accent-tinted while active) with the
   kind and owner, then OWNERSHIP (Installed by, Can disable, Can remove, the
   `TO DISABLE · <config file>` card on `lighter_background`, and `Manage`
-  keycaps `L link to client  u update  U unlink  D remove`, ordered safe to
-  destructive; without a theme there is a State and a Controlled in row and
+  keycaps `L link to client  u update  U unlink  T on/off per agent  D remove`,
+  ordered safe to destructive; without a theme there is a State and a Controlled in row and
   the instruction is a `│` quote), CONNECTION for MCP servers (transport,
   endpoint, env key names, `⚠ Secret` warning; values are never shown),
   CLIENTS, and LOCATION(S). CLIENTS always lists `Read by` (installed
-  clients that read the record, as logo + name chips), then `Placed for: X (not installed)`, and
+  clients that read the record, as logo + name chips; a reader whose own
+  switch turned it off is dim and struck through, one whose plugin is off is
+  dim, so nothing moves when you toggle), then `Placed for: X (not installed)`, and
   adds, when they apply: `For <client>` (the effective
   view below), `Context` (`~N tokens always loaded · ~M when used`),
   `Source` and `Lockfile` from the skills lockfile, and `Copies` with drift.
@@ -229,6 +231,7 @@ previous snapshot and say so.
 | `u`, `D` | Update / remove a skill the skills CLI installed; `D` also removes an MCP server you added (dry run, then asks) |
 | `T`, `D` on a plugin | Disable or enable / remove it with the agent's own command (`loadglass manage plugin …`, dry run, then asks); agents with no command (Cursor) show steps in the inspector instead |
 | `L`, `U` | Link the skill into another installed client; unlink a skill you linked |
+| `T` | Turn the skill or MCP server off, or back on, for one agent in that agent's own config (`manage skills\|mcp disable\|enable NAME --client C`; asks which agent when several have a switch; plugin contents point at the plugin) |
 | `a`, `M` | Add skill (install from a source); add MCP (form with client checkboxes) |
 | `K`, `A` | Check skills for updates; update all global skills |
 | `r` | Rescan |

@@ -285,7 +285,7 @@ fn skills_cli_installs_show_manage_keys() {
     let help = HELP
         .iter()
         .flat_map(|(_, keys)| keys.iter())
-        .any(|(key, _)| *key == "L u U D T");
+        .any(|(key, _)| *key == "L u U T D");
     assert!(help, "help lists the manage keys");
 }
 
@@ -590,6 +590,7 @@ fn inspector(app: &App) -> String {
         children: app.plugin_children(row),
         keys: app.snapshot_keys(row),
         logos: None,
+        readers: app.reader_states(row),
     };
     text_of(&detail_lines(
         row,
@@ -1013,4 +1014,154 @@ fn logo_cells_replace_badges_when_images_are_on() {
     app.toggle_help();
     let after = colors(&render(&app, WIDE));
     assert!(!after.is_empty() && after.iter().all(|color| before.contains(color)));
+}
+
+/// `deploy` switchable for Codex (on) and Claude Code (off in its own
+/// settings); Cursor reads it too but has no switch.
+fn toggle_app() -> App {
+    let mut value = fixture::snapshot_json("complete");
+    value["skills"][0]["compatibleClients"] = serde_json::json!(["codex", "cursor"]);
+    value["skills"][0]["control"]["toggleFor"] = serde_json::json!(["codex"]);
+    value["skills"][1]["control"]["toggleFor"] = serde_json::json!(["claude"]);
+    value["skills"][1]["control"]["state"] = serde_json::json!("disabled");
+    value["skills"][1]["control"]["disabledFor"] = serde_json::json!(["claude"]);
+    let mut app = loaded();
+    app.apply_test_result(ScanResult {
+        snapshot: Some(serde_json::from_value(value).expect("snapshot decodes")),
+        warning: None,
+        error: None,
+    });
+    app
+}
+
+fn read_by_spans(app: &App, p: Palette) -> Vec<Span<'static>> {
+    let row = app.selected_row().expect("selection");
+    let related = Related {
+        plugin: app.plugin_of(row),
+        children: app.plugin_children(row),
+        keys: app.snapshot_keys(row),
+        logos: None,
+        readers: app.reader_states(row),
+    };
+    detail_lines(row, &app.paths, None, &related, p, 80)
+        .into_iter()
+        .find(|line| plain(line).starts_with("Read by"))
+        .expect("Read by line")
+        .spans
+}
+
+fn name_style(spans: &[Span<'_>], name: &str) -> Style {
+    spans
+        .iter()
+        .find(|span| span.content.trim() == name)
+        .unwrap_or_else(|| panic!("no {name} chip"))
+        .style
+}
+
+#[test]
+fn read_by_marks_readers_turned_off_without_moving_them() {
+    let mut app = toggle_app();
+    select(&mut app, Page::Skills, "deploy");
+    let p = Palette::ansi();
+    let spans = read_by_spans(&app, p);
+    // Same text as without switches: the state is style only.
+    let text = |spans: &[Span<'_>]| plain(&Line::from(spans.to_vec()));
+    let mut before = loaded();
+    select(&mut before, Page::Skills, "deploy");
+    let unchanged = read_by_spans(&before, p);
+    assert_eq!(
+        text(&unchanged),
+        field_text("Read by", "CL Claude Code   CX Codex")
+    );
+    assert_eq!(
+        text(&spans),
+        field_text(
+            "Read by",
+            "CL Claude Code   CX Codex   CU Cursor / Grok Build"
+        )
+    );
+    let claude = name_style(&spans, "Claude Code");
+    assert_eq!(claude, p.muted().add_modifier(Modifier::CROSSED_OUT));
+    // Switchable and on, and unsupported, render exactly as before.
+    assert_eq!(name_style(&spans, "Codex"), p.text());
+    assert_eq!(name_style(&spans, "Cursor / Grok Build"), p.text());
+    assert_eq!(name_style(&unchanged, "Claude Code"), p.text());
+    // The one manage entry point lists it with the other manage keys.
+    assert!(
+        inspector(&app).contains("T on/off per agent"),
+        "{}",
+        inspector(&app)
+    );
+    assert!(!inspector(&before).contains("on/off per agent"));
+
+    // Without colour the names keep their places; off is struck through.
+    let plain_spans = read_by_spans(&app, Palette::plain());
+    assert_eq!(
+        plain(&Line::from(plain_spans.clone())),
+        field_text("Read by", "Claude Code, Codex, Cursor / Grok Build")
+    );
+    assert!(
+        name_style(&plain_spans, "Claude Code")
+            .add_modifier
+            .contains(Modifier::CROSSED_OUT)
+    );
+}
+
+#[test]
+fn read_by_dims_readers_whose_plugin_is_off() {
+    let mut app = loaded();
+    select(&mut app, Page::Mcps, "github");
+    let p = Palette::ansi();
+    let spans = read_by_spans(&app, p);
+    assert_eq!(name_style(&spans, "Claude Code"), p.muted());
+    assert!(!inspector(&app).contains("on/off per agent"));
+    app.open_toggle();
+    assert!(app.pending_manage.is_none() && app.picker.is_none());
+    assert!(
+        app.message
+            .as_deref()
+            .is_some_and(|m| m.contains("turn the plugin off instead")),
+        "{:?}",
+        app.message
+    );
+}
+
+#[test]
+fn t_offers_one_entry_per_switchable_reader() {
+    let mut app = toggle_app();
+    select(&mut app, Page::Skills, "deploy");
+    app.open_toggle();
+    let picker = app.picker.as_ref().expect("picker for two agents");
+    assert_eq!(picker.options, ["claude", "codex"]);
+    assert_eq!(
+        picker.labels,
+        ["Turn on for Claude Code", "Turn off for Codex"]
+    );
+    assert!(screen(&render(&app, WIDE)).contains("Turn on for Claude Code"));
+    app.picker.as_mut().expect("picker").move_by(1);
+    app.confirm_picker();
+    assert_eq!(
+        app.pending_manage.take().map(|request| request.args),
+        Some(
+            ["skills", "disable", "deploy", "--client", "codex"]
+                .map(String::from)
+                .to_vec()
+        )
+    );
+
+    // One switchable reader goes straight to the dry run.
+    let mut value = fixture::snapshot_json("complete");
+    value["skills"][0]["control"]["toggleFor"] = serde_json::json!(["codex"]);
+    app.apply_test_result(ScanResult {
+        snapshot: Some(serde_json::from_value(value).expect("decodes")),
+        warning: None,
+        error: None,
+    });
+    select(&mut app, Page::Skills, "deploy");
+    app.open_toggle();
+    assert!(app.picker.is_none());
+    assert_eq!(
+        app.pending_manage.take().map(|request| request.label),
+        Some("turn off deploy for Codex".into())
+    );
 }

@@ -5,9 +5,9 @@
 //! gets here and nothing goes through a shell. The CLI stays the only thing
 //! that changes disk, and repeats every check this module makes.
 
-use crate::model::{Row, installed_clients};
-use inventory_core::{InventorySnapshot, SkillRecord};
-use std::collections::BTreeSet;
+use crate::model::{Row, client_label, installed_clients};
+use inventory_core::{ControlRecord, InventorySnapshot, SkillRecord};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 use std::process::Command;
@@ -527,6 +527,187 @@ pub fn unlink_request(
     Some(ManageRequest::new(
         format!("unlink {name} from {from}"),
         argv(&["unlink", &name, "--from", from]),
+    ))
+}
+
+// ------------------------------------------------------------------ per-agent
+
+/// How one reader of a record stands with the per-agent switch
+/// (`manage skills|mcp disable|enable NAME --client C`, ADR-022). Readers
+/// without a state have no switch Loadglass can write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReaderState {
+    /// Switchable and loaded.
+    On,
+    /// Switchable and turned off in that reader's own configuration.
+    Off,
+    /// Turned off because the plugin it came with is off (not switchable
+    /// here; the plugin's switch applies).
+    PluginOff,
+}
+
+/// The scanned occurrences behind a displayed record (every grouped skill
+/// copy, or the one MCP record): the clients that read each, and its control.
+fn occurrences<'a>(
+    row: &Row,
+    snapshot: &'a InventorySnapshot,
+) -> Vec<(Vec<&'a str>, Option<&'a ControlRecord>)> {
+    match row.kind.as_str() {
+        "skill" => {
+            let ids: BTreeSet<&str> = row
+                .locations
+                .iter()
+                .map(|location| location.id.as_str())
+                .chain(std::iter::once(row.id.as_str()))
+                .collect();
+            snapshot
+                .skills
+                .iter()
+                .filter(|record| ids.contains(record.id.as_str()))
+                .map(|record| {
+                    let readers = std::iter::once(&record.primary_client)
+                        .chain(&record.compatible_clients)
+                        .map(String::as_str)
+                        .collect();
+                    (readers, record.control.as_ref())
+                })
+                .collect()
+        }
+        "mcp" => snapshot
+            .mcps
+            .iter()
+            .filter(|record| record.id == row.id)
+            .map(|record| (vec![record.client.as_str()], record.control.as_ref()))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Per-reader switch state of a record, for the inspector's `Read by` and
+/// the `T` entries. Switchable: a live occurrence whose `toggleFor` lists the
+/// reader (plugin contents never). Off: one of those is disabled for it.
+/// Only readers the inspector shows (installed, not hidden) are included.
+pub fn reader_states(row: &Row, snapshot: &InventorySnapshot) -> BTreeMap<String, ReaderState> {
+    let shown: BTreeSet<&str> = row
+        .clients
+        .iter()
+        .chain(&row.compatible)
+        .filter(|client| !row.absent.contains(client))
+        .map(String::as_str)
+        .collect();
+    let mut states = BTreeMap::new();
+    for (readers, control) in occurrences(row, snapshot) {
+        let readers: Vec<&str> = readers
+            .into_iter()
+            .filter(|reader| shown.contains(reader))
+            .collect();
+        let Some(control) = control.filter(|control| control.state != "inactive") else {
+            continue;
+        };
+        if control.plugin_id.is_some() {
+            if control.state == "disabled" {
+                for reader in readers {
+                    states
+                        .entry(reader.to_owned())
+                        .or_insert(ReaderState::PluginOff);
+                }
+            }
+            continue;
+        }
+        for client in control.toggle_for.iter().flatten() {
+            if !readers.contains(&client.as_str()) {
+                continue;
+            }
+            let off = control.disabled_for_client(client);
+            let state = states.entry(client.clone()).or_insert(ReaderState::On);
+            if *state == ReaderState::PluginOff {
+                *state = ReaderState::On;
+            }
+            if off {
+                *state = ReaderState::Off;
+            }
+        }
+    }
+    states
+}
+
+/// The name `manage skills|mcp disable|enable` takes for a record.
+fn toggle_name(row: &Row) -> Option<String> {
+    match row.kind.as_str() {
+        "skill" => manage_name(row),
+        "mcp" => is_safe_name(&row.name).then(|| row.name.clone()),
+        _ => None,
+    }
+}
+
+/// `T`: readers whose switch the CLI can flip, and whether each is off now.
+pub fn toggle_targets(row: &Row, snapshot: &InventorySnapshot) -> Vec<(String, bool)> {
+    if toggle_name(row).is_none() {
+        return Vec::new();
+    }
+    reader_states(row, snapshot)
+        .into_iter()
+        .filter(|(client, _)| is_safe_name(client))
+        .filter_map(|(client, state)| match state {
+            ReaderState::On => Some((client, false)),
+            ReaderState::Off => Some((client, true)),
+            ReaderState::PluginOff => None,
+        })
+        .collect()
+}
+
+/// The picker label of a `T` entry: `Turn off for Codex`.
+pub fn toggle_label(client: &str, off: bool) -> String {
+    format!(
+        "Turn {} for {}",
+        if off { "on" } else { "off" },
+        client_label(client)
+    )
+}
+
+/// `manage skills|mcp enable|disable NAME --client CLIENT`, plus `--file`
+/// when that client configures the server in several files.
+pub fn toggle_request(
+    row: &Row,
+    snapshot: &InventorySnapshot,
+    client: &str,
+) -> Option<ManageRequest> {
+    let off = toggle_targets(row, snapshot)
+        .into_iter()
+        .find_map(|(target, off)| (target == client).then_some(off))?;
+    let name = toggle_name(row)?;
+    let verb = if off { "enable" } else { "disable" };
+    let group = if row.kind == "mcp" { "mcp" } else { "skills" };
+    let mut args = argv(&[group, verb, &name, "--client", client]);
+    if row.kind == "mcp" {
+        let files = snapshot
+            .mcps
+            .iter()
+            .filter(|record| record.name == name && record.client == client)
+            .filter(|record| {
+                record
+                    .control
+                    .as_ref()
+                    .is_none_or(|control| control.state != "inactive")
+            })
+            .map(|record| record.path.as_str())
+            .collect::<BTreeSet<_>>();
+        if files.len() > 1 {
+            if !Path::new(&row.path).is_absolute() {
+                return None;
+            }
+            args.push("--file".into());
+            args.push(row.path.clone());
+        }
+    }
+    let noun = if row.kind == "mcp" { "MCP " } else { "" };
+    Some(ManageRequest::new(
+        format!(
+            "turn {} {noun}{name} for {}",
+            if off { "on" } else { "off" },
+            client_label(client)
+        ),
+        args,
     ))
 }
 

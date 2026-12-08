@@ -382,3 +382,168 @@ fn plugins_without_a_command_get_no_keys() {
     let reason = plugin_request(&row, "remove").unwrap_err();
     assert!(reason.contains("Cursor has no command"), "{reason}");
 }
+
+/// `deploy` switchable for Codex (on) and Claude Code (off in Claude's own
+/// settings); Cursor also reads the Codex copy but has no switch.
+fn toggle_snapshot() -> InventorySnapshot {
+    let mut value = fixture::snapshot_json("complete");
+    value["skills"][0]["compatibleClients"] = json!(["codex", "cursor"]);
+    value["skills"][0]["control"]["toggleFor"] = json!(["codex"]);
+    value["skills"][1]["control"]["toggleFor"] = json!(["claude"]);
+    value["skills"][1]["control"]["state"] = json!("disabled");
+    value["skills"][1]["control"]["disabledFor"] = json!(["claude"]);
+    serde_json::from_value(value).expect("snapshot decodes")
+}
+
+fn mcp_row(snapshot: &InventorySnapshot, id: &str) -> Row {
+    rows_for_page(snapshot, Page::Mcps)
+        .into_iter()
+        .find(|row| row.id == id)
+        .expect("mcp row")
+}
+
+#[test]
+fn toggle_entries_follow_toggle_for_and_disabled_for() {
+    let snapshot = toggle_snapshot();
+    let row = deploy(&snapshot);
+    assert_eq!(
+        toggle_targets(&row, &snapshot),
+        vec![("claude".to_owned(), true), ("codex".to_owned(), false)]
+    );
+    assert_eq!(toggle_label("claude", true), "Turn on for Claude Code");
+    assert_eq!(toggle_label("codex", false), "Turn off for Codex");
+    let on = toggle_request(&row, &snapshot, "claude").expect("claude entry");
+    assert_eq!(
+        on.args,
+        strings(&["skills", "enable", "deploy", "--client", "claude"])
+    );
+    assert_eq!(on.label, "turn on deploy for Claude Code");
+    let off = toggle_request(&row, &snapshot, "codex").expect("codex entry");
+    assert_eq!(
+        off.args,
+        strings(&["skills", "disable", "deploy", "--client", "codex"])
+    );
+    // Readers without a documented switch get nothing, even when they read it.
+    assert_eq!(toggle_request(&row, &snapshot, "cursor"), None);
+    assert_eq!(toggle_request(&row, &snapshot, "zed"), None);
+    let states = reader_states(&row, &snapshot);
+    assert_eq!(states.get("cursor"), None);
+    assert_eq!(states.get("claude"), Some(&ReaderState::Off));
+    assert_eq!(states.get("codex"), Some(&ReaderState::On));
+}
+
+#[test]
+fn a_disable_only_counts_for_the_clients_it_names() {
+    let mut value = fixture::snapshot_json("complete");
+    value["skills"][0]["compatibleClients"] = json!(["codex", "gemini-cli"]);
+    value["skills"][0]["control"]["toggleFor"] = json!(["codex", "gemini-cli"]);
+    value["skills"][0]["control"]["state"] = json!("disabled");
+    value["skills"][0]["control"]["disabledFor"] = json!(["gemini-cli"]);
+    let snapshot: InventorySnapshot = serde_json::from_value(value).expect("decodes");
+    assert_eq!(
+        toggle_targets(&deploy(&snapshot), &snapshot),
+        vec![("codex".to_owned(), false), ("gemini-cli".to_owned(), true)]
+    );
+}
+
+#[test]
+fn no_toggle_for_means_no_entries() {
+    let snapshot = fixture::snapshot("complete");
+    let row = deploy(&snapshot);
+    assert!(toggle_targets(&row, &snapshot).is_empty());
+    assert!(reader_states(&row, &snapshot).is_empty());
+    assert_eq!(toggle_request(&row, &snapshot, "codex"), None);
+}
+
+#[test]
+fn plugin_contents_are_never_switchable_here() {
+    // Even if a snapshot listed toggleFor on a plugin's server, its own
+    // switch is the plugin's: the reader only shows as off via the plugin.
+    let mut value = fixture::snapshot_json("complete");
+    value["mcps"][0]["control"]["toggleFor"] = json!(["claude"]);
+    let snapshot: InventorySnapshot = serde_json::from_value(value).expect("decodes");
+    let row = mcp_row(&snapshot, "mcp:gh");
+    assert!(toggle_targets(&row, &snapshot).is_empty());
+    assert_eq!(toggle_request(&row, &snapshot, "claude"), None);
+    assert_eq!(
+        reader_states(&row, &snapshot).get("claude"),
+        Some(&ReaderState::PluginOff)
+    );
+}
+
+#[test]
+fn mcp_toggles_add_file_only_when_the_client_has_several() {
+    let mut value = fixture::snapshot_json("complete");
+    let server = |id: &str, path: &str, state: &str| {
+        json!({
+            "id": id, "name": "docs", "client": "codex", "scope": "global",
+            "status": "available", "transport": "stdio", "endpoint": "npx docs",
+            "path": path, "environmentKeys": [], "headerKeys": [], "queryKeys": [],
+            "hasSecretRisk": false, "origin": "native", "sourcePrecedence": 0, "fingerprint": id,
+            "control": {"installedBy": "user", "state": state, "canDisable": "per-client",
+                "canRemove": "yes", "toggleFor": ["codex"]},
+        })
+    };
+    let global = format!("{HOME}/.codex/config.toml");
+    let project = "/work/app/.codex/config.toml";
+    value["mcps"] = json!([server("mcp:d1", &global, "active")]);
+    let one: InventorySnapshot = serde_json::from_value(value.clone()).expect("decodes");
+    let row = mcp_row(&one, "mcp:d1");
+    assert_eq!(
+        toggle_request(&row, &one, "codex").map(|r| r.args),
+        Some(strings(&["mcp", "disable", "docs", "--client", "codex"]))
+    );
+    // An inactive copy does not count as another file.
+    value["mcps"] = json!([
+        server("mcp:d1", &global, "active"),
+        server("mcp:d2", project, "inactive")
+    ]);
+    let stale: InventorySnapshot = serde_json::from_value(value.clone()).expect("decodes");
+    assert_eq!(
+        toggle_request(&mcp_row(&stale, "mcp:d1"), &stale, "codex").map(|r| r.args),
+        Some(strings(&["mcp", "disable", "docs", "--client", "codex"]))
+    );
+    value["mcps"] = json!([
+        server("mcp:d1", &global, "active"),
+        server("mcp:d2", project, "disabled")
+    ]);
+    let two: InventorySnapshot = serde_json::from_value(value).expect("decodes");
+    let request = toggle_request(&mcp_row(&two, "mcp:d2"), &two, "codex").expect("entry");
+    assert_eq!(
+        request.args,
+        strings(&[
+            "mcp", "enable", "docs", "--client", "codex", "--file", project
+        ])
+    );
+    assert_eq!(request.label, "turn on MCP docs for Codex");
+    // Another client than the server's own is never offered.
+    assert_eq!(
+        toggle_request(&mcp_row(&two, "mcp:d2"), &two, "claude"),
+        None
+    );
+}
+
+#[test]
+fn unsafe_names_get_no_toggle() {
+    let mut value = fixture::snapshot_json("complete");
+    value["mcps"][0]["name"] = json!("bad name");
+    value["mcps"][0]["control"] = json!({"installedBy": "user", "state": "active",
+        "canDisable": "per-client", "canRemove": "yes", "toggleFor": ["claude"]});
+    let snapshot: InventorySnapshot = serde_json::from_value(value).expect("decodes");
+    assert!(toggle_targets(&mcp_row(&snapshot, "mcp:gh"), &snapshot).is_empty());
+}
+
+#[test]
+fn readers_that_are_not_installed_get_no_entry() {
+    let mut value = fixture::snapshot_json("complete");
+    value["scan"]["detectedClients"] = json!(["claude", "codex"]);
+    value["skills"][0]["compatibleClients"] = json!(["codex", "crush"]);
+    value["skills"][0]["control"]["toggleFor"] = json!(["codex", "crush"]);
+    let snapshot: InventorySnapshot = serde_json::from_value(value).expect("decodes");
+    let row = deploy(&snapshot);
+    assert_eq!(
+        toggle_targets(&row, &snapshot),
+        vec![("codex".to_owned(), false)]
+    );
+    assert_eq!(toggle_request(&row, &snapshot, "crush"), None);
+}
