@@ -63,6 +63,8 @@
       </a>
       <nav aria-label="Sections">
         <ul class="nav-links">
+          <li><a href="#support">Agents</a></li>
+          <li><a href="#surfaces">Apps</a></li>
           <li><a href="#install">Install</a></li>
         </ul>
       </nav>
@@ -158,6 +160,7 @@
 
     <section class="clients">
       <div class="wrap">
+        <p class="kicker">Reads 23 coding agents and the shared <code>~/.agents</code> folder</p>
         <ul class="logo-row" aria-label="Supported clients">
           <li><img src="assets/clients/claude.svg" alt="">Claude Code</li>
           <li><img src="assets/clients/codex.svg" alt="">Codex</li>
@@ -173,7 +176,7 @@
           <li><img src="assets/clients/kiro.svg" alt="">Kiro</li>
           <li><img src="assets/clients/grok.svg" alt="">Grok</li>
           <li><img src="assets/clients/qwen.svg" alt="">Qwen Code</li>
-          <li class="more">and more</li>
+          <li class="more"><a href="#support">and 9 more</a></li>
         </ul>
       </div>
     </section>
@@ -209,6 +212,78 @@
 
 <span class="acc">Always-on context for claude: ~299 tokens across 12 skills (estimate)</span></code></pre>
         </figure>
+      </div>
+    </section>
+
+    <section class="support" id="support" aria-labelledby="support-h">
+      <div class="wrap">
+        <p class="kicker">Supported agents</p>
+        <h2 id="support-h">What it reads, per agent.</h2>
+        <p class="section-lede">Loadglass reads each agent's own config files and folders, global and per project. It also knows which agents share a folder, so one skill in <code>~/.claude/skills</code> shows up for Claude Code, Cursor, Copilot and the others that load it.</p>
+        <div class="matrix-wrap" data-reveal>
+          <table class="matrix">
+            <thead><tr><th scope="col">Agent</th><th scope="col">Skills</th><th scope="col">MCP servers</th><th scope="col">Plugins</th></tr></thead>
+            <tbody>
+              <tr class="tgroup"><th scope="rowgroup" colspan="4">Skills, MCP servers and plugins</th></tr>
+              <tr><th scope="row"><img src="assets/clients/claude.svg" alt=""><span>Claude Code<small>plugins, marketplaces, deny rules</small></span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/codex.svg" alt=""><span>Codex<small>plugins, <code>config.toml</code> disables</small></span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/copilot.svg" alt=""><span>GitHub Copilot CLI<small>plugins, marketplaces</small></span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/cursor.svg" alt=""><span>Cursor<small>incl. Claude plugins it imports</small></span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/gemini.svg" alt=""><span>Gemini CLI<small>extensions</small></span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/opencode.svg" alt=""><span>OpenCode<small>npm and local plugins</small></span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/vscode.svg" alt=""><span>VS Code<small>via Copilot and Claude folders</small></span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td></tr>
+              <tr class="tgroup"><th scope="rowgroup" colspan="4">Skills and MCP servers</th></tr>
+              <tr><th scope="row"><span class="mono-ico" aria-hidden="true">A</span><span>Amp</span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/antigravity.svg" alt=""><span>Antigravity</span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/cline.svg" alt=""><span>Cline</span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td></tr>
+              <tr><th scope="row"><span class="mono-ico" aria-hidden="true">C</span><span>Crush</span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/factory.svg" alt=""><span>Factory Droid</span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/grok.svg" alt=""><span>Grok Build</span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/junie.svg" alt=""><span>Junie</span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/kiro.svg" alt=""><span>Kiro CLI</span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/pi.svg" alt=""><span>Pi</span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/qwen.svg" alt=""><span>Qwen Code</span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/windsurf.svg" alt=""><span>Windsurf</span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td></tr>
+              <tr class="tgroup"><th scope="rowgroup" colspan="4">One kind</th></tr>
+              <tr><th scope="row"><img src="assets/clients/claude.svg" alt=""><span>Claude Desktop</span></th><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/claude.svg" alt=""><span>Cowork<small>skill folders you point it at</small></span></th><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/kilo-code.svg" alt=""><span>Kilo Code</span></th><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td></tr>
+              <tr><th scope="row"><span class="mono-ico" aria-hidden="true">R</span><span>Roo Code</span></th><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td></tr>
+              <tr><th scope="row"><img src="assets/clients/zed.svg" alt=""><span>Zed</span></th><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td><td class="yes"><span aria-hidden="true">✓</span><span class="sr">yes</span></td><td class="no"><span aria-hidden="true">·</span><span class="sr">no</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="after">Plus the shared <code>~/.agents/skills</code> folder that the skills CLI writes and ten agents read. For any agent, <code>loadglass ls --for &lt;agent&gt;</code> shows what it actually loads and why the other copies lose. Missing one? <a href="https://github.com/miguelcorderocollar/loadglass/issues/new/choose">Open an issue</a>.</p>
+      </div>
+    </section>
+
+    <section class="surfaces" id="surfaces" aria-labelledby="surfaces-h">
+      <div class="wrap">
+        <p class="kicker">Apps</p>
+        <h2 id="surfaces-h">One scanner, four ways to look.</h2>
+        <p class="section-lede">Every app shows the same scan from the <code>loadglass</code> CLI, so they always agree.</p>
+        <div class="surface-grid surface-grid-4" data-reveal-group>
+          <article class="surface">
+            <header><h3>Omarchy plugin</h3><span class="badge badge-ok">Ready</span></header>
+            <p>A bar icon that opens the full panel: search, filter by who installed it, inspect, rescan. Install, link and remove are opt-in and show the command first.</p>
+            <p class="plat">Omarchy 4.5+ · opens as a tiled app or a bar popup</p>
+          </article>
+          <article class="surface">
+            <header><h3>CLI</h3><span class="badge badge-ok">Ready</span></header>
+            <p><code>ls</code>, <code>show</code>, <code>doctor</code>, <code>diff</code> and the per-agent <code>--for</code> view, plus a versioned JSON snapshot for scripts.</p>
+            <p class="plat">Linux x86_64 and arm64 · macOS from source</p>
+          </article>
+          <article class="surface">
+            <header><h3>TUI</h3><span class="badge badge-ok">Ready</span></header>
+            <p>The panel in any terminal, keyboard-first, with the same tabs, filters and inspector. Works over SSH.</p>
+            <p class="plat">Linux · macOS from source</p>
+          </article>
+          <article class="surface">
+            <header><h3>Desktop app</h3><span class="badge badge-beta">Preview</span></header>
+            <p>A native GPUI window with the same views, for machines without Omarchy.</p>
+            <p class="plat">Linux from source · macOS and Windows planned</p>
+          </article>
+        </div>
       </div>
     </section>
 

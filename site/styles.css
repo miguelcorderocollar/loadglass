@@ -499,3 +499,32 @@ summary { transition: color 150ms ease; }
 .installer-status { display: flex; flex-wrap: wrap; gap: 6px 20px; padding: 10px 20px; border-top: 1px solid var(--line); color: var(--ok); font-size: 12px; background: color-mix(in srgb, var(--ok) 5%, transparent); }
 @media (prefers-reduced-motion: reduce) { .installer .caret { animation: none; } }
 @media (max-width: 640px) { .installer pre { font-size: 11.5px; } }
+
+/* ── Support matrix ── */
+.clients .kicker code { text-transform: none; letter-spacing: 0; }
+.logo-row .more a { color: var(--muted); }
+.logo-row .more a:hover { color: var(--fg); }
+.matrix-wrap { margin-top: 40px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2); }
+.matrix { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.matrix th, .matrix td { padding: 9px 16px; border-bottom: 1px solid var(--line); text-align: center; }
+.matrix tbody tr:last-child > * { border-bottom: 0; }
+.matrix thead th { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; background: var(--bg); }
+.matrix thead th:first-child, .matrix tbody th { text-align: left; }
+.matrix tbody th { font-weight: 500; color: var(--fg); display: flex; align-items: center; gap: 10px; }
+.matrix tbody th img, .mono-ico { width: 16px; height: 16px; flex: none; }
+.mono-ico { display: inline-grid; place-items: center; border-radius: 3px; background: var(--surface-2); color: var(--accent-2); font-size: 10px; font-weight: 700; }
+.matrix tbody th small { display: block; color: var(--muted); font-weight: 400; font-size: 11.5px; }
+.matrix td.yes { color: var(--ok); font-weight: 700; }
+.matrix td.no { color: var(--selection); }
+.matrix tr.tgroup th { display: table-cell; text-align: left; padding: 14px 16px 6px; color: var(--accent-2); font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; background: var(--bg); }
+.matrix tbody tr:not(.tgroup):hover { background: color-mix(in srgb, var(--fg) 3%, transparent); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.surface-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.surface h3 { font-size: 15px; }
+@media (max-width: 1000px) { .surface-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .surface-grid-4 { grid-template-columns: minmax(0, 1fr); }
+  .matrix th, .matrix td { padding: 8px 10px; }
+  .matrix thead th { font-size: 10px; letter-spacing: .04em; }
+  .matrix tbody th small { display: none; }
+}
