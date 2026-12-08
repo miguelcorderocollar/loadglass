@@ -35,6 +35,8 @@ Options (`--help` lists them):
 | `--theme ID` | Theme for this run, not saved (`auto light dark porthole paper contrast terminal`; `omarchy` = `terminal`) |
 | `--open settings\|install\|add-mcp\|update\|remove\|link\|unlink\|check\|update-all` | Open a sheet, or start a manage action, after the first scan. Manage actions only reach the dry-run plan; running still needs a confirmation |
 | `--settings` | Same as `--open settings` |
+| `--welcome` / `--welcome-step N` | Show the first-run welcome again (on step N, 1–3, for captures). Settings → Welcome → Show welcome again (or `w` in Settings) does the same |
+| `--no-welcome` | Do not show the first-run welcome at launch |
 | `--prefill TEXT` | First field of the install / add-MCP form |
 | `--cli PATH` or `LOADGLASS_CLI` | The `loadglass` used for manage (default: `loadglass` on `PATH`, else the pre-rename `skills-mcp-visualizer`) |
 | `--timing` or `LOADGLASS_DESKTOP_TIMING=1` | Print startup, scan, and first-frame timings to stderr |
@@ -85,6 +87,28 @@ SemiBold) are bundled under `assets/fonts/` with their SIL Open Font
 License 1.1 texts, unmodified, and registered at startup with
 `cx.text_system().add_fonts` (as Zed does). They add about 1.2 MB to the
 binary. If loading fails, GPUI falls back to a system font.
+
+## First-run welcome
+
+The first launch opens a short welcome over the window (screenshots:
+[`docs/images/welcome/`](../../docs/images/welcome/)):
+
+1. **Welcome to Loadglass**: the first scan runs right away with its step,
+   spinner, and progress bar; then the agents found (with logos) and the
+   number of skills, MCP servers, plugins, and issues in use, plus the
+   always-loaded token estimate. A failed, partial, or empty scan says so
+   and offers Rescan (`r`).
+2. **What you can do**: see what each agent loads, find out how to turn
+   something off, share a skill with another agent.
+3. **Make it yours**: the theme chips from Settings, applied live (`↑`/`↓`
+   to try them); the current theme stays selected.
+
+`Enter`/`→` next, `←` back, `Esc` skips from any step. Numbers come only
+from the scan snapshot. Finishing or skipping saves `welcome_seen = true`
+in `desktop.toml` (files from before it read as not seen, so the welcome
+shows once after updating). A launch flag that asks for a view (`--open`,
+`--settings`, `--select`) skips it. There is no decorative motion: only
+the scan spinner and progress bar move.
 
 ## Keys
 
@@ -141,6 +165,7 @@ src/logos.rs       the plugin's client SVGs, embedded with include_bytes!
 src/app.rs         the view: header, tabs, chips, virtualized list, footer, keys, polling
 src/app/inspector.rs  the inspector
 src/app/overlays.rs   Settings, install/add-MCP form, link/unlink picker, manage dialog
+src/app/welcome.rs    first-run welcome: scan + numbers, what you can do, theme
 ```
 
 - **Zoom** is GPUI's rem size: every length in the view is `r(px)` (rems of a
@@ -171,8 +196,8 @@ src/app/overlays.rs   Settings, install/add-MCP form, link/unlink picker, manage
   (`~/.config/…` when unset; until the first save the app reads the
   pre-rename `skills-mcp-visualizer/desktop.toml`): `zoom`, `default_kind`, `default_owner`,
   `remember` (with a `[saved]` table of kind, owner, client, and search),
-  `theme` (see Themes below; the old `omarchy` value reads as `terminal`), and
-  `language` (`auto` or a code). The read is capped at 64 KiB; a bad value falls back to its default
+  `theme` (see Themes below; the old `omarchy` value reads as `terminal`),
+  `language` (`auto` or a code), and `welcome_seen`. The read is capped at 64 KiB; a bad value falls back to its default
   on its own.
 - **Translations** reuse `apps/omarchy/i18n/*.json`, embedded at build time.
   The language comes from Settings, else `LANGUAGE`/`LC_ALL`/`LC_MESSAGES`/

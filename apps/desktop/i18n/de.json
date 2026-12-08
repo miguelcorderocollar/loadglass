@@ -15,5 +15,8 @@
   "desktop.theme.contrast": "Hoher Kontrast",
   "desktop.theme.contrast.hint": "Stärkster Kontrast und größere Schrift, hell oder dunkel",
   "desktop.theme.terminal": "Terminal",
-  "desktop.theme.terminal.hint": "Festbreitenschrift und deine Omarchy-Farben, wie das Plugin"
+  "desktop.theme.terminal.hint": "Festbreitenschrift und deine Omarchy-Farben, wie das Plugin",
+  "desktop.welcome.themeTitle": "Mach es zu deinem",
+  "desktop.welcome.themeLead": "Wähle einen Look. Er gilt sofort und lässt sich jederzeit in den Einstellungen ändern.",
+  "desktop.welcome.themeKeys": "Themes durchprobieren"
 }

@@ -56,6 +56,7 @@ Item {
     id: keyCatcher
     anchors.fill: parent
     blocked: header.searchInput.activeFocus || modelRoot.addSheetOpen || modelRoot.settingsSheetOpen
+      || modelRoot.welcomeOpen
 
     onMoveRequested: function(dx, dy) {
       if (dy !== 0) modelRoot.moveSelection(dy)
@@ -286,6 +287,17 @@ Item {
       foreground: surface.foreground
       background: surface.background
       fontFamily: surface.fontFamily
+      keyCatcher: keyCatcher
+    }
+
+    WelcomeSheet {
+      z: 16
+      anchors.fill: parent
+      modelRoot: surface.modelRoot
+      foreground: surface.foreground
+      background: surface.background
+      fontFamily: surface.fontFamily
+      iconForClient: list.clientIcon
       keyCatcher: keyCatcher
     }
 

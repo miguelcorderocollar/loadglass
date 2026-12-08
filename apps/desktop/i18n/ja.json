@@ -15,5 +15,8 @@
   "desktop.theme.contrast": "ハイコントラスト",
   "desktop.theme.contrast.hint": "最大のコントラストと大きめの文字、ライトまたはダーク",
   "desktop.theme.terminal": "ターミナル",
-  "desktop.theme.terminal.hint": "等幅フォントと Omarchy の配色、プラグインと同じ見た目"
+  "desktop.theme.terminal.hint": "等幅フォントと Omarchy の配色、プラグインと同じ見た目",
+  "desktop.welcome.themeTitle": "好みに合わせる",
+  "desktop.welcome.themeLead": "見た目を選んでください。すぐに反映され、設定からいつでも変更できます。",
+  "desktop.welcome.themeKeys": "テーマを試す"
 }

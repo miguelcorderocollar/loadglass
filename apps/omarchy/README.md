@@ -53,10 +53,31 @@ terminal, use `omarchy bar set miguelcorderocollar.loadglass <key> <value>`:
 | `windowWidth`, `windowHeight` | `1100`, `760` | Floating window size, capped to the screen |
 | `popupWidth`, `popupHeight` | `960`, `640` | Bar panel size |
 | `cliPath`, `timeoutSec` | `""`, `30` | CLI location (else `$LOADGLASS_CLI`, else `loadglass` on `PATH`, falling back to the pre-rename `skills-mcp-visualizer` for one release) and the per-scan time limit |
+| `welcomeSeen` | `false` | Set when the first-run welcome is finished or skipped; `false` shows it on the next open. Settings → Welcome → Show welcome again opens it any time |
 
 If you remove the plugin, also delete the launcher entry:
 `sh ~/.config/omarchy/plugins/miguelcorderocollar.loadglass/launcher-entry.sh remove`
 (run it before removing the plugin), or delete the `.desktop` file.
+
+## First-run welcome
+
+The first time the window opens without a requested view, a short welcome
+covers it (screenshots: [`docs/images/welcome/`](../../docs/images/welcome/)):
+
+1. **Welcome to Loadglass**: the scan with its step, spinner, and progress
+   bar, then the agents found (with logos), the number of skills, MCP
+   servers, plugins, and issues in use, and the always-loaded token
+   estimate, all from the snapshot. A failed scan shows the reason and the
+   next step (CLI not found: install it or set `cliPath`), with Rescan
+   (`r`) and Settings buttons; a partial or empty scan says so.
+2. **What you can do**: see what each agent loads (`c`), find out how to
+   turn something off, share a skill with another agent. Then Start.
+
+`Enter`/`→` next, `←` back, `Esc` skips. Finishing or skipping saves
+`welcomeSeen`. Reopen it from Settings → Welcome or with
+`omarchy-shell miguelcorderocollar.loadglass welcome`. It follows the
+Omarchy theme and language; its fades and scale use `Style.duration`, so
+they stop when animations are off.
 
 ## How it works
 
@@ -69,8 +90,8 @@ state; `InventoryModel.qml` normalizes and filters snapshots;
 `BrowseState.qml` persists browse controls; `PathActions.qml` owns copy/open
 commands; `Panel.qml` coordinates settings and presentation;
 `ConfigEntry.qml` watches this plugin's entry in `shell.json` (with
-`Settings.js` for lookups) so saved settings apply at once; `SettingsSheet.qml`
-and `AddSheet.qml` are the two overlay sheets; and `launcher-entry.sh` writes or
+`Settings.js` for lookups) so saved settings apply at once; `SettingsSheet.qml`,
+`AddSheet.qml` and `WelcomeSheet.qml` (with `Welcome.js` for its numbers) are the overlay sheets; and `launcher-entry.sh` writes or
 removes the app-launcher entry. The bar icon, keybindings, the launcher, and
 `shell summon` all reach the shell-owned panel, so there is one window.
 `InventorySurface.qml` composes the reusable `InventoryHeader.qml`,
@@ -241,6 +262,7 @@ saying what was wrong.
 | `search TEXT` | Open with that search; `""` clears it. Control characters are dropped and the text is cut at 200 characters |
 | `show "KIND [OWNER [CLIENT]]"` | Open on a view. KIND: `skill`, `mcp`, `plugin`, `marketplace`, `diagnostic`. OWNER: `mine`, `plugin`, `harness`, `distro`, `unknown`, `inactive`, `all`, or `-` to keep it. CLIENT: a client id such as `claude` or `codex`, `all` to clear it, or `-` to keep it |
 | `settings` | Open with the Settings sheet |
+| `welcome` | Open with the first-run welcome (to see it again or test it) |
 
 `show` takes one argument (quote it), because the shell matches IPC methods by
 their exact argument count. Unknown kinds, owners, and malformed client ids are

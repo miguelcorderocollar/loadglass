@@ -15,5 +15,8 @@
   "desktop.theme.contrast": "Contraste élevé",
   "desktop.theme.contrast.hint": "Contraste maximal et texte plus grand, clair ou sombre",
   "desktop.theme.terminal": "Terminal",
-  "desktop.theme.terminal.hint": "Chasse fixe et vos couleurs Omarchy, comme le plugin"
+  "desktop.theme.terminal.hint": "Chasse fixe et vos couleurs Omarchy, comme le plugin",
+  "desktop.welcome.themeTitle": "À votre goût",
+  "desktop.welcome.themeLead": "Choisissez un style. Il s'applique tout de suite et se change à tout moment dans les Réglages.",
+  "desktop.welcome.themeKeys": "essayer les thèmes"
 }

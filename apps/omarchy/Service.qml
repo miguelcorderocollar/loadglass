@@ -78,6 +78,12 @@ Item {
   // on PATH. The old name is a compatibility fallback for one release (ADR-020).
   property string detectedCli: "loadglass"
   property bool cliProbed: false
+  // No loadglass (or pre-rename name) on PATH and no override: the welcome
+  // can say how to fix it instead of a bare exit code.
+  property bool cliOnPath: true
+  readonly property bool cliMissing: root.cliProbed && !root.cliOnPath
+    && String(root.setting("cliPath", "") || "").trim() === ""
+    && String(Quickshell.env("LOADGLASS_CLI") || Quickshell.env("SKILLS_MCP_VISUALIZER_CLI") || "").trim() === ""
   Process {
     id: cliProbe
     running: true
@@ -86,6 +92,7 @@ Item {
     onExited: function(code) {
       var found = String(cliProbeOutput.text || "").trim()
       if (found !== "" && found.indexOf("/loadglass") < 0) root.detectedCli = "skills-mcp-visualizer"
+      root.cliOnPath = found !== ""
       root.cliProbed = true
     }
   }
@@ -460,5 +467,6 @@ Item {
       return parsed.error ? parsed.error : root.shellCall("summon", parsed.payload)
     }
     function settings(): string { return root.shellCall("summon", { settings: true }) }
+    function welcome(): string { return root.shellCall("summon", { welcome: true }) }
   }
 }
