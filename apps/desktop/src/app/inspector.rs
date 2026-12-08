@@ -156,7 +156,13 @@ impl InventoryApp {
         let unlinks = manage::unlink_sources(rec, snapshot);
         let can_manage = manage::can_manage(rec);
         let can_remove_mcp = manage::can_remove_mcp(rec);
-        if targets.is_empty() && unlinks.is_empty() && !can_manage && !can_remove_mcp {
+        let plugin_actions = manage::plugin_actions(rec);
+        if targets.is_empty()
+            && unlinks.is_empty()
+            && !can_manage
+            && !can_remove_mcp
+            && plugin_actions.is_empty()
+        {
             return None;
         }
         let mut column = div().flex().flex_col().gap(r(8.));
@@ -234,6 +240,41 @@ impl InventoryApp {
                 .child(keycap(&th, "D")),
             );
         }
+        // Plugins: the agent's own command; toggles first, remove last and red.
+        for verb in &plugin_actions {
+            let (id, label, key) = match *verb {
+                "disable" => ("plugin-disable", t("manage.disable"), "T"),
+                "enable" => ("plugin-enable", t("manage.enable"), "T"),
+                _ => ("plugin-remove", t("manage.remove"), "D"),
+            };
+            let mut button = if *verb == "remove" {
+                self.button(
+                    id,
+                    label,
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.request_manage(ManageAction::Remove, cx)
+                    }),
+                )
+                // `button` already sets the hover style (gpui allows one).
+                .text_color(th.urgent)
+                .border_color(Hsla {
+                    a: 0.6,
+                    ..th.urgent
+                })
+            } else {
+                let verb = *verb;
+                let id_ = rec.id.clone();
+                self.button(
+                    id,
+                    label,
+                    cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.request_plugin_verb(&id_, verb, cx)
+                    }),
+                )
+            };
+            button = button.child(keycap(&th, key));
+            buttons = buttons.child(button);
+        }
         for client in unlinks {
             let id = rec.id.clone();
             let from = client.clone();
@@ -249,6 +290,12 @@ impl InventoryApp {
             );
         }
         column = column.child(buttons);
+        if plugin_actions.contains(&"remove") {
+            let effect = manage::plugin_remove_effect(rec);
+            if !effect.is_empty() {
+                column = column.child(div().text_size(r(12.)).text_color(th.fg(0.6)).child(effect));
+            }
+        }
         Some(
             div()
                 .flex()
@@ -266,6 +313,60 @@ impl InventoryApp {
                 .child(div().flex_1().min_w_0().child(column))
                 .into_any_element(),
         )
+    }
+
+    /// An agent with no command for this (Cursor): the exact steps to do it
+    /// there, and a button that opens the agent. Never a fake action.
+    fn steps_card(&self, steps: manage::PluginSteps, cx: &mut Context<Self>) -> AnyElement {
+        let th = self.theme;
+        let program = steps.program;
+        let mut card = div()
+            .mt(r(10.))
+            .p(r(11.))
+            .rounded(th.round(3.))
+            .bg(if th.cards { th.background } else { th.fg(0.05) })
+            .border_1()
+            .border_color(th.fg(0.10))
+            .text_size(r(12.5))
+            .flex()
+            .flex_col()
+            .gap(r(6.))
+            .child(
+                div()
+                    .text_color(th.fg(0.5))
+                    .child(steps.title.to_uppercase()),
+            )
+            .child(div().text_color(th.fg(0.9)).child(steps.reason));
+        for (index, step) in steps.steps.into_iter().enumerate() {
+            card = card.child(
+                div()
+                    .flex()
+                    .gap(r(8.))
+                    .child(
+                        div()
+                            .w(r(14.))
+                            .flex_none()
+                            .text_color(th.accent)
+                            .font_weight(th.strong)
+                            .child((index + 1).to_string()),
+                    )
+                    .child(div().flex_1().min_w_0().text_color(th.fg(0.9)).child(step)),
+            );
+        }
+        if !steps.note.is_empty() {
+            card = card.child(div().text_color(th.warning).child(steps.note));
+        }
+        card.child(
+            div().flex().pt(r(4.)).child(
+                self.button(
+                    SharedString::from(format!("open-{program}")),
+                    tf("steps.open", &[program]),
+                    cx.listener(move |this, _: &ClickEvent, _, cx| this.open_agent(program, cx)),
+                )
+                .child(div().text_color(th.accent).child(">_")),
+            ),
+        )
+        .into_any_element()
     }
 
     pub(super) fn inspector(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -366,7 +467,8 @@ impl InventoryApp {
                 .child(self.field(&t("detail.installedBy"), owner_sentence(rec)))
                 .child(self.field(&t("detail.canDisable"), disable_sentence(rec)))
                 .child(self.field(&t("detail.canRemove"), remove_sentence(rec)));
-            if !rec.how.is_empty() {
+            let steps = manage::plugin_steps(rec);
+            if !rec.how.is_empty() && !steps.as_ref().is_some_and(|s| s.hide_how) {
                 let mut label = t("detail.toDisable");
                 if !rec.config_path.is_empty() {
                     label = format!("{label}  ·  {}", inv.short_path(&rec.config_path));
@@ -434,6 +536,9 @@ impl InventoryApp {
             }
             if let Some(block) = self.manage_block(rec, cx) {
                 col = col.child(block);
+            }
+            if let Some(steps) = steps {
+                col = col.child(self.steps_card(steps, cx));
             }
         }
 

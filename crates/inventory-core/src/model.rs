@@ -230,10 +230,12 @@ pub struct ControlRecord {
     pub state: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
-    /// `yes`, `via-plugin`, `per-client`, `no`, or `unknown`.
+    /// `yes`, `via-plugin`, `per-client`, `in-client` (only in the agent's
+    /// own app or menu), `no`, or `unknown`.
     #[serde(rename = "canDisable")]
     pub can_disable: String,
-    /// `yes`, `via-plugin`, `via-owner`, or `no`.
+    /// `yes`, `via-plugin`, `via-owner`, `in-client` (only in the agent's
+    /// own app or menu), or `no`.
     #[serde(rename = "canRemove")]
     pub can_remove: String,
     /// Short, redacted instruction describing how to disable or remove it.
@@ -256,6 +258,17 @@ pub struct ControlRecord {
         skip_serializing_if = "Option::is_none"
     )]
     pub disabled_for: Option<Vec<String>>,
+    /// Plugins only: the `loadglass manage plugin` actions available right
+    /// now (`remove`, `disable`, `enable`), each delegated to the agent's own
+    /// command. Empty when the agent has no command for it, or the record is
+    /// not an installed plugin; `canRemove`/`canDisable` and `how` then say
+    /// where it can be done instead.
+    #[serde(
+        rename = "manageActions",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub manage_actions: Vec<String>,
 }
 
 impl ControlRecord {

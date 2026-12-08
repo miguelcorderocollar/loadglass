@@ -22,6 +22,11 @@ Item {
   // Field labels ("Installed by", "Se puede desactivar") share one column.
   readonly property int labelWidth: Style.space(132)
   readonly property color warnColor: Commons.Color.flatColor("yellow", "#d6b25e")
+  // Manual steps for plugin actions the agent has no command for, or null.
+  readonly property var pluginSteps: {
+    detail.modelRoot.recordsRevision
+    return detail.modelRoot.pluginSteps(detail.record)
+  }
 
   function stateColor(state) {
     switch (String(state || "")) {
@@ -306,7 +311,8 @@ Item {
         // The exact instruction, in a quiet card with a copy action.
         Rectangle {
           width: parent.width
-          visible: detail.record && detail.record.how !== ""
+          // The steps card below says the same thing, step by step.
+          visible: detail.record && detail.record.how !== "" && !(detail.pluginSteps && detail.pluginSteps.hideHow)
           height: visible ? howLabel.implicitHeight + howText.implicitHeight + Style.space(20) : 0
           radius: Style.cornerRadius
           color: Qt.rgba(detail.foreground.r, detail.foreground.g, detail.foreground.b, 0.05)
@@ -532,7 +538,10 @@ Item {
                 height: Style.space(28)
                 verticalAlignment: Text.AlignVCenter
                 textFormat: Text.PlainText
-                text: detail.modelRoot.actionSpinner + "  " + detail.strings.t("manage.waiting")
+                // Names the action that is waiting, e.g. "Remove figma ·
+                // waiting for the terminal…".
+                text: detail.modelRoot.actionSpinner + "  " + (detail.modelRoot.actionStatus !== ""
+                  ? detail.modelRoot.actionStatus : detail.strings.t("manage.waiting"))
                 color: Commons.Color.accent
                 font.family: detail.fontFamily
                 font.pixelSize: Style.font.caption
@@ -545,14 +554,137 @@ Item {
                   text: modelData.label
                   tooltipText: detail.strings.t("manage.asksFirst").arg(modelData.tooltip)
                   bordered: true
-                  // Neutral until the terminal asks; destructive ones come last.
-                  foreground: detail.foreground
+                  // Destructive ones are red and come last; every one shows
+                  // the exact command and asks before it runs.
+                  foreground: modelData.danger ? Commons.Color.urgent : detail.foreground
+                  accent: modelData.danger ? Commons.Color.urgent : Commons.Color.accent
                   fontFamily: detail.fontFamily
                   fontSize: Style.font.caption
                   Accessible.name: modelData.label
                   onClicked: detail.modelRoot.runManage(modelData.args, modelData.runLabel)
                 }
               }
+            }
+
+            // What removing a plugin takes with it, before anyone clicks.
+            Text {
+              width: parent.width
+              readonly property bool removable: manageBlock.actions.some(function(action) {
+                return action.args[0] === "plugin" && action.args[1] === "remove"
+              })
+              visible: removable && text !== ""
+              textFormat: Text.PlainText
+              text: removable ? detail.modelRoot.pluginRemoveEffect(detail.record) : ""
+              color: detail.foreground
+              opacity: 0.6
+              font.family: detail.fontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.WordWrap
+            }
+          }
+        }
+
+        // An agent with no command for this (Cursor): the exact steps to do
+        // it there, and a way to open the agent. Never a fake button.
+        Rectangle {
+          id: stepsCard
+          readonly property var info: detail.pluginSteps
+          width: parent.width
+          visible: !!info
+          height: visible ? stepsColumn.implicitHeight + Style.space(20) : 0
+          radius: Style.cornerRadius
+          color: Qt.rgba(detail.foreground.r, detail.foreground.g, detail.foreground.b, 0.05)
+          border.color: Qt.rgba(detail.foreground.r, detail.foreground.g, detail.foreground.b, 0.10)
+          border.width: 1
+
+          Column {
+            id: stepsColumn
+            x: Style.space(10)
+            y: Style.space(8)
+            width: parent.width - Style.space(20)
+            spacing: Style.space(6)
+
+            Text {
+              width: parent.width
+              textFormat: Text.PlainText
+              text: stepsCard.info ? stepsCard.info.title : ""
+              color: detail.foreground
+              opacity: 0.5
+              // Same label style as the "To disable" card above.
+              font.capitalization: Font.AllUppercase
+              font.family: detail.fontFamily
+              font.pixelSize: Style.font.caption
+              font.letterSpacing: 0.4
+              elide: Text.ElideRight
+            }
+
+            Text {
+              width: parent.width
+              textFormat: Text.PlainText
+              text: stepsCard.info ? stepsCard.info.reason : ""
+              color: detail.foreground
+              opacity: 0.85
+              font.family: detail.fontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.WordWrap
+            }
+
+            Repeater {
+              model: stepsCard.info ? stepsCard.info.steps : []
+              delegate: Item {
+                required property var modelData
+                required property int index
+                width: stepsColumn.width
+                height: stepText.implicitHeight
+
+                Text {
+                  id: stepNumber
+                  width: Style.space(16)
+                  textFormat: Text.PlainText
+                  text: Commons.I18n.formatNumber(index + 1)
+                  color: Commons.Color.accent
+                  font.family: detail.fontFamily
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                }
+                Text {
+                  id: stepText
+                  x: stepNumber.width + Style.space(4)
+                  width: parent.width - x
+                  textFormat: Text.PlainText
+                  text: modelData
+                  color: detail.foreground
+                  opacity: 0.85
+                  font.family: detail.fontFamily
+                  font.pixelSize: Style.font.caption
+                  wrapMode: Text.WordWrap
+                }
+              }
+            }
+
+            Text {
+              width: parent.width
+              visible: text !== ""
+              textFormat: Text.PlainText
+              text: stepsCard.info ? stepsCard.info.note : ""
+              color: detail.warnColor
+              font.family: detail.fontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.WordWrap
+            }
+
+            Button {
+              visible: !!stepsCard.info && stepsCard.info.program !== ""
+              iconText: detail.modelRoot.pathActionRunning ? detail.modelRoot.actionSpinner : ">_"
+              text: stepsCard.info ? detail.strings.t("steps.open").arg(stepsCard.info.program) : ""
+              tooltipText: detail.strings.t("steps.openTooltip")
+              bordered: true
+              foreground: detail.foreground
+              fontFamily: detail.fontFamily
+              fontSize: Style.font.caption
+              enabled: !detail.modelRoot.pathActionRunning
+              Accessible.name: text
+              onClicked: detail.modelRoot.openAgent(stepsCard.info.program)
             }
           }
         }

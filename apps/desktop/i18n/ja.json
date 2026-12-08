@@ -21,5 +21,6 @@
   "desktop.welcome.themeKeys": "テーマを試す",
   "desktop.themeGroup.system": "システムに合わせる",
   "desktop.themeGroup.light": "ライト",
-  "desktop.themeGroup.dark": "ダーク"
+  "desktop.themeGroup.dark": "ダーク",
+  "desktop.copiedAgent": "%1 をコピーしました。ターミナル起動ツールが見つからないため、ターミナルで実行してください"
 }

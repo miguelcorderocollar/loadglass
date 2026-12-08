@@ -21,5 +21,6 @@
   "desktop.welcome.themeKeys": "try themes",
   "desktop.themeGroup.system": "Follows your system",
   "desktop.themeGroup.light": "Light",
-  "desktop.themeGroup.dark": "Dark"
+  "desktop.themeGroup.dark": "Dark",
+  "desktop.copiedAgent": "Copied %1: no terminal launcher was found, so run it in a terminal yourself"
 }

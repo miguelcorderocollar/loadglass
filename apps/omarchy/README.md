@@ -89,7 +89,7 @@ state, so moving or hiding the widget does not start a competing scan.
 The QML is split by responsibility: `Service.qml` owns scanning and cache
 state; `InventoryModel.qml` normalizes and filters snapshots;
 `BrowseState.qml` persists browse controls; `PathActions.qml` owns copy/open
-commands; `Panel.qml` coordinates settings and presentation;
+commands; `ActionToast.qml` shows the running, done or failed state of an action; `Panel.qml` coordinates settings and presentation;
 `ConfigEntry.qml` watches this plugin's entry in `shell.json` (with
 `Settings.js` for lookups) so saved settings apply at once; `SettingsSheet.qml`,
 `AddSheet.qml` and `WelcomeSheet.qml` (with `Welcome.js` for its numbers) are the overlay sheets; and `launcher-entry.sh` writes or

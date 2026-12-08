@@ -279,8 +279,76 @@ pub fn can_remove_mcp(row: &Row) -> bool {
         && ADD_MCP_CLIENTS.contains(&row.client.as_str())
 }
 
+/// `manage plugin` actions a plugin row offers: only what the scan says the
+/// agent has a command for (`control.manageActions`), never Cursor's.
+pub fn plugin_actions(row: &Row) -> Vec<&'static str> {
+    if row.kind != "plugin"
+        || row.owner == "inactive"
+        || !is_safe_name(&row.name)
+        || !is_safe_name(&row.client)
+    {
+        return Vec::new();
+    }
+    let offered = row
+        .control
+        .as_ref()
+        .map(|control| control.manage_actions.as_slice())
+        .unwrap_or_default();
+    ["disable", "enable", "remove"]
+        .into_iter()
+        .filter(|verb| offered.iter().any(|a| a == verb))
+        .collect()
+}
+
+/// `D` (remove) and `T` (disable/enable) on a plugin: the agent's own
+/// command through `manage plugin VERB NAME --client CLIENT`.
+pub fn plugin_request(row: &Row, verb: &str) -> Result<ManageRequest, String> {
+    if let Some(verb) = plugin_actions(row).into_iter().find(|v| *v == verb) {
+        return Ok(ManageRequest::new(
+            format!("{verb} plugin {} ({})", row.name, row.client),
+            argv(&["plugin", verb, &row.name, "--client", &row.client]),
+        ));
+    }
+    let in_client = row.control.as_ref().is_some_and(|control| {
+        control.can_remove == "in-client" || control.can_disable == "in-client"
+    });
+    Err(if in_client {
+        format!(
+            "{} has no command for this; do it in the app (see How in the inspector)",
+            if row.client == "cursor" {
+                "Cursor"
+            } else {
+                row.client.as_str()
+            }
+        )
+    } else {
+        format!(
+            "No command can {verb} `{}` here; see How in the inspector",
+            row.name
+        )
+    })
+}
+
+/// `T`: disable while it is on, enable while it is off.
+pub fn plugin_toggle_request(row: &Row) -> Result<ManageRequest, String> {
+    plugin_request(row, "disable").or_else(|_| plugin_request(row, "enable"))
+}
+
 /// Keys the inspector lists for a row without needing the snapshot.
 pub fn row_keys(row: &Row) -> Vec<(&'static str, &'static str)> {
+    if row.kind == "plugin" {
+        let actions = plugin_actions(row);
+        let mut keys = Vec::new();
+        if actions.contains(&"disable") {
+            keys.push(("T", "disable"));
+        } else if actions.contains(&"enable") {
+            keys.push(("T", "enable"));
+        }
+        if actions.contains(&"remove") {
+            keys.push(("D", "remove"));
+        }
+        return keys;
+    }
     if can_manage(row) {
         vec![("u", "update"), ("D", "remove")]
     } else if can_remove_mcp(row) {

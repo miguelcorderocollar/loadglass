@@ -15,10 +15,10 @@
 │ ACT                                                                          │
 │ a  M        Add skill; add MCP                                               │
 │ L  u  U  D  Link, update, unlink, remove; D also removes an MCP you added    │
+│ T  D        Plugin: disable or enable, remove (the agent's own command)      │
 │ K  A        Check skills for updates / update all global skills              │
 │ y  e        Copy / open the selected source path                             │
 │ r           Rescan; Esc cancels a running scan                               │
 │ ?  q        This help; quit                                                  │
 │ Changes show the CLI's plan and ask first; MCP servers are never run.        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded        Esc close help

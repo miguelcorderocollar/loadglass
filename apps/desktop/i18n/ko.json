@@ -21,5 +21,6 @@
   "desktop.welcome.themeKeys": "테마 둘러보기",
   "desktop.themeGroup.system": "시스템 설정 따름",
   "desktop.themeGroup.light": "라이트",
-  "desktop.themeGroup.dark": "다크"
+  "desktop.themeGroup.dark": "다크",
+  "desktop.copiedAgent": "%1을(를) 복사했습니다. 터미널 실행기를 찾지 못했으니 직접 터미널에서 실행하세요"
 }

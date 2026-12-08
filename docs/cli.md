@@ -340,7 +340,8 @@ Skill, MCP, and plugin records carry an additive `control` object that answers
 | `installer` | The concrete plugin, client, distro, or sync source |
 | `state` | `active`, `disabled`, `installed` (present, no enabled flag stated), `inactive` (on disk but not registered or enabled: stale plugin cache, cache-only Codex plugin) |
 | `enabled` | Only set when a client configuration states it |
-| `canDisable` / `canRemove` | `yes`, `via-plugin`, `per-client`, `via-owner`, `no`, `unknown` |
+| `canDisable` / `canRemove` | `yes`, `via-plugin`, `per-client`, `via-owner`, `in-client` (only inside the agent's own app or menu; no command exists, for example Cursor marketplace plugins), `no`, `unknown` |
+| `manageActions` | Plugins only: the `manage plugin` actions available now (`remove`, `disable`, `enable`), each delegated to the agent's own command. Absent when the agent has none |
 | `how`, `configPath` | The exact place to change it |
 | `disabledFor` | Only on a `disabled` skill: the clients the disable applies to, because they read the config it lives in (for example `["codex"]` for `[[skills.config]]` in `~/.codex/config.toml`). Absent means every client that reads the record honours it: plugin disables, and snapshots written before the field existed |
 
@@ -561,6 +562,9 @@ loadglass manage mcp add https://mcp.example.test/mcp --name demo --agent cursor
 loadglass manage mcp remove demo --agent cursor
 loadglass manage link web --to codex               # symlink into another client
 loadglass manage unlink web --from codex           # remove only that symlink
+loadglass manage plugin remove superpowers         # the agent's own uninstall
+loadglass manage plugin disable superpowers [--client claude]
+loadglass manage plugin enable superpowers
 ```
 
 `unlink` is the undo for `link` and the uninstall for a skill you linked by
@@ -623,7 +627,33 @@ Safety model:
 
 `show` adds a `Manage:` line with the suggested command: `manage skills
 update/remove NAME` for skills the skills CLI owns, otherwise `manage link
-NAME --to <CLIENT>`.
+NAME --to <CLIENT>`; for a plugin, its `manage plugin …` commands, or the
+agent where it can be changed by hand.
+
+### Plugins
+
+`manage plugin remove|disable|enable NAME [--client CLIENT]` never deletes or
+edits plugin files: it runs the agent's own command, the same dry run first,
+`--yes`, rescan, and diff as every other action (ADR-022). NAME is resolved
+against the current scan; when several agents have a plugin with that name,
+`--client` picks one. Uninstalling a plugin also removes the skills and MCP
+servers it bundles, and the plan says how many.
+
+| Agent | Remove | Disable / enable | Source |
+| --- | --- | --- | --- |
+| Claude Code | `claude plugin uninstall NAME@MARKET --scope user` | `claude plugin disable\|enable NAME@MARKET --scope user` | [CLI reference](https://code.claude.com/docs/en/plugins/cli-reference) |
+| GitHub Copilot CLI | `copilot plugin uninstall NAME[@MARKET]` | `copilot plugin disable\|enable NAME[@MARKET]` | [plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference) |
+| Codex | `codex plugin remove NAME@MARKET` (codex-cli 0.174.0 `--help`) | none: `/plugins` menu, or `enabled = false` under `[plugins."NAME@MARKET"]` | [Codex plugins](https://developers.openai.com/codex/plugins) |
+| Gemini CLI | `gemini extensions uninstall NAME` | `gemini extensions disable\|enable NAME --scope user` | [extensions reference](https://geminicli.com/docs/extensions/reference) |
+| Cursor (marketplace) | none: Settings → Plugins, or `/plugins` in `cursor-agent` | none: Settings → Plugins | forum reports only; `canRemove`/`canDisable` are `in-client` |
+| VS Code, OpenCode local plugins | none | none | steps in the refusal |
+
+Only user-scope Claude Code installs get a command; project and local
+installs belong to one project. Plugins that ship with an agent (Codex
+`openai-bundled`) cannot be removed. A disable is only offered while the
+plugin is on, an enable while it is off, and both when the agent does not say.
+Everything else is refused before anything runs, exits 1, and prints numbered
+steps for doing it in the agent itself.
 
 Upstream gaps: `add-mcp` 2.6.1 does not update servers; re-run `mcp add` to
 replace one. `skills` has no per-agent `update`. Agents the upstream tools do

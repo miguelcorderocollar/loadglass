@@ -1596,6 +1596,7 @@ mod tests {
             config_path: None,
             plugin_id: None,
             disabled_for: None,
+            manage_actions: Vec::new(),
         };
         for (by, owner) in [
             ("user", "mine"),

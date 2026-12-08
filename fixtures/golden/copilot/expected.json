@@ -234,15 +234,22 @@
           "vscode"
         ],
         "control": {
-          "canDisable": "unknown",
+          "canDisable": "yes",
           "canRemove": "yes",
+          "how": "Run `copilot plugin disable copilot-demo@fixture-market`; `copilot plugin uninstall copilot-demo@fixture-market` removes it",
           "installedBy": "user",
+          "manageActions": [
+            "remove",
+            "disable",
+            "enable"
+          ],
           "state": "installed"
         },
         "fingerprint": "plugin-fingerprint-#13",
         "id": "plugin-#14",
         "isInstalled": true,
         "manifestPath": "<FIXTURE>/home/.copilot/installed-plugins/fixture-market/copilot-demo/.github/plugin/plugin.json",
+        "marketplaceName": "fixture-market",
         "name": "copilot-demo",
         "origin": "plugin",
         "path": "<FIXTURE>/home/.copilot/installed-plugins/fixture-market/copilot-demo",

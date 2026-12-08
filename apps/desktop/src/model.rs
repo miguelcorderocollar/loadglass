@@ -168,6 +168,8 @@ pub struct Record {
     pub how: String,
     pub config_path: String,
     pub plugin_id: String,
+    /// Plugins: the `manage plugin` actions the agent has a command for.
+    pub manage_actions: Vec<String>,
     pub capabilities: Vec<String>,
     pub transport: String,
     pub endpoint: String,
@@ -231,6 +233,9 @@ impl Record {
                 .unwrap_or_default(),
             plugin_id: control
                 .and_then(|c| c.plugin_id.clone())
+                .unwrap_or_default(),
+            manage_actions: control
+                .map(|c| c.manage_actions.clone())
                 .unwrap_or_default(),
             capabilities: Vec::new(),
             transport: String::new(),
@@ -400,9 +405,21 @@ pub fn disable_sentence(record: &Record) -> String {
         "yes" => "control.yes",
         "via-plugin" => "control.disableViaPlugin",
         "per-client" => "control.perClient",
+        "in-client" => return tf("control.inClient", &[&agent_app_name(&record.client)]),
         "no" => "control.no",
         _ => "control.disableUnknown",
     })
+}
+
+/// The app a person opens to change a plugin by hand. Cursor's client label
+/// also names Grok Build (it reads `~/.cursor`), but only Cursor's own
+/// Settings can remove a Cursor plugin.
+pub fn agent_app_name(client: &str) -> String {
+    if client == "cursor" {
+        "Cursor".into()
+    } else {
+        client_label(client)
+    }
 }
 
 pub fn remove_sentence(record: &Record) -> String {
@@ -413,6 +430,7 @@ pub fn remove_sentence(record: &Record) -> String {
             tf("control.returnsWithOwner", &["Omarchy"])
         }
         "via-owner" => t("control.returnsWithItsOwner"),
+        "in-client" => tf("control.inClient", &[&agent_app_name(&record.client)]),
         _ => t("control.no"),
     }
 }

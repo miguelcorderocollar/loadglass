@@ -265,6 +265,9 @@
           "enabled": false,
           "how": "Set enabled = false under [plugins.\"codex-demo@fixture-market\"] in Codex config.toml",
           "installedBy": "user",
+          "manageActions": [
+            "remove"
+          ],
           "state": "disabled"
         },
         "fingerprint": "plugin-fingerprint-#15",

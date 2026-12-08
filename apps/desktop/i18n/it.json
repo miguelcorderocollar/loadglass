@@ -21,5 +21,6 @@
   "desktop.welcome.themeKeys": "prova i temi",
   "desktop.themeGroup.system": "Segue il sistema",
   "desktop.themeGroup.light": "Chiaro",
-  "desktop.themeGroup.dark": "Scuro"
+  "desktop.themeGroup.dark": "Scuro",
+  "desktop.copiedAgent": "%1 copiato: nessun avvio del terminale trovato, eseguilo tu in un terminale"
 }

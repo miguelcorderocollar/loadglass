@@ -6,27 +6,27 @@
   Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1                                                              Yours 1   Built-in 1   Inactive 1   All 2
   ▔▔▔▔▔▔▔▔                                                                                                                                              ▔▔▔▔▔
   All clients   CL Claude Code   CX Codex
-
-    INSTALLED BY YOU                    ╭──────────────────────────────────────────────────────────────────────────────╮
-                                        │ Keys · any key closes                                                        │u
-  ▎● deploy                             │                                                                              │
-  ▎   deploy summary                    │ BROWSE                                                                       │
-                                        │ ↑ ↓  j k    Move; PgUp PgDn by ten, Home End to the ends                     │
-    BUILT INTO CLIENTS                  │ ← →  Tab    Switch kind: Skills, MCP, Plugins, Catalogs, Issues              │
-                                        │ 1 – 5       Jump to a kind                                                   │
-   ● imagegen  ~/.codex/skills          │ o  I        Next / previous owner group (Yours, From plugins, Built-in…)     │
-      imagegen summary                  │ Enter       Open the inspector (narrow terminals)                            │
-                                        │ p           Jump from a skill or MCP server to its plugin                    │
+                                        ╭──────────────────────────────────────────────────────────────────────────────╮
+    INSTALLED BY YOU                    │ Keys · any key closes                                                        │
+                                        │                                                                              │u
+  ▎● deploy                             │ BROWSE                                                                       │
+  ▎   deploy summary                    │ ↑ ↓  j k    Move; PgUp PgDn by ten, Home End to the ends                     │
+                                        │ ← →  Tab    Switch kind: Skills, MCP, Plugins, Catalogs, Issues              │
+    BUILT INTO CLIENTS                  │ 1 – 5       Jump to a kind                                                   │
+                                        │ o  I        Next / previous owner group (Yours, From plugins, Built-in…)     │
+   ● imagegen  ~/.codex/skills          │ Enter       Open the inspector (narrow terminals)                            │
+      imagegen summary                  │ p           Jump from a skill or MCP server to its plugin                    │
                                         │ g           Other views: Overview, All, Sources, Clients, Workspaces         │
                                         │                                                                              │
-                                        │ FILTER                                                                       │CX Codex
-                                        │ /           Search names, descriptions, paths; Esc clears                    │ loaded · ~910 when used
-                                        │ c           Client facet: shows what that client actually loads              │m/acme/skills
-                                        │ s  O  v  t  Scope, origin, status, transport facets; x clears                │lock.json · matches the lock hash
-                                        │                                                                              │
+                                        │ FILTER                                                                       │
+                                        │ /           Search names, descriptions, paths; Esc clears                    │CX Codex
+                                        │ c           Client facet: shows what that client actually loads              │ loaded · ~910 when used
+                                        │ s  O  v  t  Scope, origin, status, transport facets; x clears                │m/acme/skills
+                                        │                                                                              │lock.json · matches the lock hash
                                         │ ACT                                                                          │
                                         │ a  M        Add skill; add MCP                                               │
-                                        │ L  u  U  D  Link, update, unlink, remove; D also removes an MCP you added    │ link
+                                        │ L  u  U  D  Link, update, unlink, remove; D also removes an MCP you added    │
+                                        │ T  D        Plugin: disable or enable, remove (the agent's own command)      │ link
                                         │ K  A        Check skills for updates / update all global skills              │deploy/SKILL.md
                                         │ y  e        Copy / open the selected source path                             │
                                         │ r           Rescan; Esc cancels a running scan                               │ted

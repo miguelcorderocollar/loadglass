@@ -25,6 +25,12 @@ struct ClientState {
     claude_settings: PathBuf,
     /// `name@marketplace` → canonical install paths from `installed_plugins.json`.
     claude_registry: Option<BTreeMap<String, Vec<PathBuf>>>,
+    /// Canonical install path → `scope` (`user`, `project`, `local`) from
+    /// `installed_plugins.json`.
+    claude_scopes: BTreeMap<PathBuf, String>,
+    copilot_plugins: PathBuf,
+    gemini_extensions: PathBuf,
+    cursor_cache: PathBuf,
     claude_enabled: BTreeMap<String, bool>,
     claude_denied_skills: BTreeSet<String>,
     /// Account-synced skill folder → the `source` claude.ai recorded for it
@@ -166,18 +172,29 @@ fn load_state(walk: &WalkContext) -> ClientState {
         ..ClientState::default()
     };
     state.codex_config = state.codex_home.join("config.toml");
+    state.copilot_plugins = env_path(c, "COPILOT_HOME")
+        .unwrap_or_else(|| c.home.join(".copilot"))
+        .join("installed-plugins");
+    state.gemini_extensions = env_path(c, "GEMINI_CLI_HOME")
+        .unwrap_or_else(|| c.home.clone())
+        .join(".gemini/extensions");
+    state.cursor_cache = c.home.join(".cursor/plugins/cache");
 
     if let Some(registry) = read_json(&state.claude_dir.join("plugins/installed_plugins.json")) {
         let mut map = BTreeMap::new();
         if let Some(plugins) = registry.get("plugins").and_then(Value::as_object) {
             for (key, entries) in plugins {
-                let paths = entries
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|entry| entry.get("installPath").and_then(Value::as_str))
-                    .map(|path| canonical(Path::new(path)))
-                    .collect();
+                let mut paths = Vec::new();
+                for entry in entries.as_array().into_iter().flatten() {
+                    let Some(path) = entry.get("installPath").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    let path = canonical(Path::new(path));
+                    // Claude Code writes `scope`; entries without one are user installs.
+                    let scope = entry.get("scope").and_then(Value::as_str).unwrap_or("user");
+                    state.claude_scopes.insert(path.clone(), scope.to_owned());
+                    paths.push(path);
+                }
                 map.insert(key.clone(), paths);
             }
         }
@@ -376,6 +393,7 @@ fn plugin_control(state: &ClientState, plugin: &mut PluginRecord) -> ControlReco
         config_path: None,
         plugin_id: None,
         disabled_for: None,
+        manage_actions: Vec::new(),
     };
     if !plugin.is_installed {
         control.state = "inactive".into();
@@ -414,11 +432,23 @@ fn plugin_control(state: &ClientState, plugin: &mut PluginRecord) -> ControlReco
                         .and_then(|key| state.claude_enabled.get(key))
                         .copied();
                     set_enabled(&mut control, enabled);
-                    control.how = Some(format!(
-                        "Run `/plugin disable {}` in Claude Code, or set enabledPlugins[\"{}\"] = false in settings.json",
-                        plugin.name,
-                        key.clone().unwrap_or_default()
-                    ));
+                    let key = key.clone().unwrap_or_default();
+                    let scope = state
+                        .claude_scopes
+                        .get(&canonical(&path))
+                        .map_or("user", String::as_str);
+                    if scope == "user" {
+                        offer_toggle(&mut control, true);
+                        control.how = Some(format!(
+                            "Run `claude plugin disable {key}` (or /plugin in Claude Code), or set enabledPlugins[\"{key}\"] = false in settings.json"
+                        ));
+                    } else {
+                        // Project and local installs belong to one project;
+                        // its own settings decide, so no command is offered.
+                        control.how = Some(format!(
+                            "Installed for one project ({scope} scope): run `claude plugin disable {key} --scope {scope}` in that project"
+                        ));
+                    }
                 }
             }
         }
@@ -434,6 +464,12 @@ fn plugin_control(state: &ClientState, plugin: &mut PluginRecord) -> ControlReco
             match key.as_ref().and_then(|key| state.codex_plugins.get(key)) {
                 Some(enabled) => {
                     set_enabled(&mut control, Some(*enabled));
+                    // `codex plugin remove` (verified on codex-cli 0.174.0);
+                    // Codex has no command to disable one, only /plugins and
+                    // config.toml.
+                    if control.can_remove == "yes" {
+                        control.manage_actions.push("remove".into());
+                    }
                     control.how = Some(format!(
                         "Set enabled = false under [plugins.\"{}\"] in Codex config.toml",
                         key.clone().unwrap_or_default()
@@ -446,12 +482,68 @@ fn plugin_control(state: &ClientState, plugin: &mut PluginRecord) -> ControlReco
                 ),
             }
         }
+        "copilot" if path.starts_with(&state.copilot_plugins) => {
+            // installed-plugins/<marketplace>/<name>; direct installs have no
+            // marketplace folder and are named by their bare name.
+            if plugin.marketplace_name.is_none() {
+                plugin.marketplace_name = path
+                    .strip_prefix(&state.copilot_plugins)
+                    .ok()
+                    .filter(|rest| rest.components().count() == 2)
+                    .and_then(|rest| rest.components().next())
+                    .and_then(|market| market.as_os_str().to_str())
+                    .filter(|market| !market.starts_with('_'))
+                    .map(str::to_owned);
+            }
+            control.can_disable = "yes".into();
+            offer_toggle(&mut control, true);
+            let selector = plugin_key(plugin).unwrap_or_else(|| plugin.name.clone());
+            control.how = Some(format!(
+                "Run `copilot plugin disable {selector}`; `copilot plugin uninstall {selector}` removes it"
+            ));
+        }
+        "gemini-cli" if plugin.scope == "global" && path.starts_with(&state.gemini_extensions) => {
+            control.can_disable = "yes".into();
+            offer_toggle(&mut control, true);
+            control.how = Some(format!(
+                "Run `gemini extensions disable {}`; `gemini extensions uninstall {}` removes it",
+                plugin.name, plugin.name
+            ));
+        }
+        // Marketplace installs: Cursor keeps its own list and can download a
+        // deleted cache folder again; there is no command, only its UI.
+        "cursor" if path.starts_with(&state.cursor_cache) => {
+            control.can_disable = "in-client".into();
+            control.can_remove = "in-client".into();
+            control.how = Some(format!(
+                "In Cursor: Settings → Plugins, then switch {} off or choose Uninstall. Deleting the cache folder does not remove it",
+                plugin.name
+            ));
+        }
         _ => {}
     }
     control
 }
 
+/// Offer `remove` (when `with_remove`) and the toggle that fits the state:
+/// `disable` while it is on, `enable` while it is off, both when the agent
+/// does not say.
+fn offer_toggle(control: &mut ControlRecord, with_remove: bool) {
+    if with_remove {
+        control.manage_actions.push("remove".into());
+    }
+    match control.state.as_str() {
+        "active" => control.manage_actions.push("disable".into()),
+        "disabled" => control.manage_actions.push("enable".into()),
+        _ => {
+            control.manage_actions.push("disable".into());
+            control.manage_actions.push("enable".into());
+        }
+    }
+}
+
 fn mark_stale(plugin: &mut PluginRecord, control: &mut ControlRecord, why: &str) {
+    control.manage_actions.clear();
     plugin.is_installed = false;
     plugin.enabled = None;
     control.state = "inactive".into();
@@ -521,6 +613,7 @@ fn skill_control(
         config_path: None,
         plugin_id: None,
         disabled_for: None,
+        manage_actions: Vec::new(),
     };
     if let Some(plugin) = owning_plugin(plugins, &skill.primary_client, &skill.path)
         .or_else(|| owning_plugin(plugins, &skill.primary_client, &skill.canonical_path))
@@ -701,6 +794,7 @@ fn mcp_control(state: &ClientState, plugins: &[PluginRecord], mcp: &McpRecord) -
         config_path: Some(mcp.path.clone()),
         plugin_id: None,
         disabled_for: None,
+        manage_actions: Vec::new(),
     };
     if let Some(plugin) = owning_plugin(plugins, &mcp.client, &mcp.path) {
         inherit_plugin(&mut control, plugin);

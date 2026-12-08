@@ -299,9 +299,15 @@
           "gemini-cli"
         ],
         "control": {
-          "canDisable": "unknown",
+          "canDisable": "yes",
           "canRemove": "yes",
+          "how": "Run `gemini extensions disable gemini-demo`; `gemini extensions uninstall gemini-demo` removes it",
           "installedBy": "user",
+          "manageActions": [
+            "remove",
+            "disable",
+            "enable"
+          ],
           "state": "installed"
         },
         "fingerprint": "plugin-fingerprint-#15",

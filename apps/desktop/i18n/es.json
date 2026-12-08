@@ -21,5 +21,6 @@
   "desktop.welcome.themeKeys": "probar temas",
   "desktop.themeGroup.system": "Sigue al sistema",
   "desktop.themeGroup.light": "Claro",
-  "desktop.themeGroup.dark": "Oscuro"
+  "desktop.themeGroup.dark": "Oscuro",
+  "desktop.copiedAgent": "%1 copiado: no se encontró un lanzador de terminal, ejecútalo tú en una terminal"
 }

@@ -53,6 +53,8 @@ pub enum Open {
     AddMcp,
     Update,
     Remove,
+    /// Disable or enable the selected plugin (`T`).
+    Toggle,
     Link,
     Unlink,
     Check,
@@ -67,6 +69,7 @@ impl Open {
             "add-mcp" | "mcp" => Open::AddMcp,
             "update" => Open::Update,
             "remove" => Open::Remove,
+            "toggle" | "disable" | "enable" => Open::Toggle,
             "link" => Open::Link,
             "unlink" => Open::Unlink,
             "check" => Open::Check,
@@ -733,6 +736,7 @@ impl InventoryApp {
             Open::AddMcp => self.open_form(FormKind::AddMcp, cx),
             Open::Update => self.request_manage(ManageAction::Update, cx),
             Open::Remove => self.request_manage(ManageAction::Remove, cx),
+            Open::Toggle => self.request_plugin_toggle(cx),
             Open::Link => self.open_picker(PickerAction::Link, cx),
             Open::Unlink => self.open_picker(PickerAction::Unlink, cx),
             Open::Check => self.start_manage(manage::check_request(), cx),
@@ -834,6 +838,13 @@ impl InventoryApp {
         };
         let request = if r.kind == Kind::Mcp && action == ManageAction::Remove {
             manage::mcp_remove_request(&r, &self.cwd)
+        } else if r.kind == Kind::Plugin && action == ManageAction::Remove {
+            // The agent's own uninstall; agents without one show steps instead.
+            manage::plugin_request(&r, "remove").ok_or_else(|| {
+                manage::plugin_steps(&r)
+                    .map(|steps| steps.reason)
+                    .unwrap_or_else(|| t("desktop.cannotManage"))
+            })
         } else {
             manage::request(&r, action).ok_or_else(|| t("desktop.cannotManage"))
         };
@@ -841,6 +852,67 @@ impl InventoryApp {
             Ok(request) => self.start_manage(request, cx),
             Err(message) => self.show_toast(message, Tone::Bad, cx),
         }
+    }
+
+    /// A Disable or Enable button on the inspector.
+    pub(super) fn request_plugin_verb(&mut self, id: &str, verb: &str, cx: &mut Context<Self>) {
+        let Some(r) = self.selected_record().filter(|r| r.id == id).cloned() else {
+            return;
+        };
+        match manage::plugin_request(&r, verb) {
+            Some(request) => self.start_manage(request, cx),
+            None => self.show_toast(t("desktop.cannotManage"), Tone::Bad, cx),
+        }
+    }
+
+    /// `T` on a plugin: disable it while it is on, enable it while it is off.
+    fn request_plugin_toggle(&mut self, cx: &mut Context<Self>) {
+        let Some(r) = self.selected_record().cloned() else {
+            return;
+        };
+        if r.kind != Kind::Plugin {
+            return;
+        }
+        match manage::plugin_toggle_request(&r) {
+            Some(request) => self.start_manage(request, cx),
+            None => {
+                let message = manage::plugin_steps(&r)
+                    .map(|steps| steps.reason)
+                    .unwrap_or_else(|| t("desktop.cannotManage"));
+                self.show_toast(message, Tone::Bad, cx);
+            }
+        }
+    }
+
+    /// The steps card's "Open codex" / "Open cursor-agent": the agent's own
+    /// terminal app in a new terminal. Fixed program names only; nothing is
+    /// changed until the person does it there.
+    pub(super) fn open_agent(&mut self, program: &'static str, cx: &mut Context<Self>) {
+        if !["codex", "cursor-agent"].contains(&program) {
+            return;
+        }
+        if !on_path(program) {
+            return self.show_toast(tf("action.agentMissing", &[program]), Tone::Bad, cx);
+        }
+        let task = cx
+            .background_executor()
+            .spawn(async move { open_in_terminal(program) });
+        cx.spawn(async move |this, cx| {
+            let ok = task.await;
+            let _ = this.update(cx, |this, cx| {
+                if ok {
+                    this.show_toast(tf("action.openedAgent", &[program]), Tone::Good, cx);
+                } else {
+                    // No terminal launcher: hand over the command instead.
+                    this.copy_text(
+                        program.to_owned(),
+                        tf("desktop.copiedAgent", &[program]),
+                        cx,
+                    );
+                }
+            });
+        })
+        .detach();
     }
 
     /// Step 1 of every manage action: the dry run.
@@ -1023,6 +1095,7 @@ impl InventoryApp {
             }
             "u" => self.request_manage(ManageAction::Update, cx),
             "D" => self.request_manage(ManageAction::Remove, cx),
+            "T" => self.request_plugin_toggle(cx),
             "L" => self.open_picker(PickerAction::Link, cx),
             "U" => self.open_picker(PickerAction::Unlink, cx),
             "a" => self.open_form(FormKind::InstallSkill, cx),
@@ -2113,6 +2186,48 @@ fn open_with_system(path: &Path) -> bool {
         .status()
         // explorer exits 1 even when it opened the folder.
         .is_ok_and(|s| s.success() || cfg!(target_os = "windows"))
+}
+
+/// Whether `program` is an executable on `PATH`.
+fn on_path(program: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|path| {
+        std::env::split_paths(&path).any(|dir| {
+            let candidate = dir.join(program);
+            candidate.is_file()
+                && std::fs::metadata(&candidate).is_ok_and(|m| {
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        m.permissions().mode() & 0o111 != 0
+                    }
+                    #[cfg(not(unix))]
+                    {
+                        let _ = m;
+                        true
+                    }
+                })
+        })
+    })
+}
+
+/// Starts `program` in a new terminal window: `xdg-terminal-exec` on Linux,
+/// Terminal.app on macOS. Returns false when no launcher worked.
+fn open_in_terminal(program: &str) -> bool {
+    let mut command = if cfg!(target_os = "macos") {
+        let mut command = std::process::Command::new("open");
+        command.args(["-a", "Terminal", program]);
+        command
+    } else {
+        let mut command = std::process::Command::new("xdg-terminal-exec");
+        command.arg(program);
+        command
+    };
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .is_ok()
 }
 
 /// The folder a skill copy lives in, e.g. "~/.claude/skills".

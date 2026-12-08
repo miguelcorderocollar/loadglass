@@ -353,3 +353,35 @@ counting not-installed readers as visible, which would keep every
 `~/.claude/skills` skill on screen after hiding Claude Code because Copilot
 and VS Code could, in principle, read it.
 
+## ADR-022: Plugins are removed by their agent, never by deleting files
+
+Status: accepted (2026-12-08). Extends ADR-018 to plugins.
+
+A plugin is a container (ADR-019): its skills and MCP servers come and go with
+it. Each agent keeps its own registry of installed plugins, and some
+(reportedly Cursor) download a deleted cache folder again, so deleting files
+would either fail silently or corrupt the agent's state.
+
+Decision:
+
+- `manage plugin remove|disable|enable NAME [--client CLIENT]` runs the
+  agent's own official, non-interactive command: `claude plugin`,
+  `copilot plugin`, `codex plugin remove`, `gemini extensions`. The argv is
+  built in `inventory_core::plugin_manage` and runs through the ADR-018
+  machinery (dry run first, `--yes`, timeout, progress, rescan, diff).
+- The scan says what is possible: plugin `control.manageActions` lists the
+  actions with a command, and `canRemove`/`canDisable` gain `in-client` for
+  agents where the only way is the agent's own app or menu (Cursor
+  marketplace plugins). Surfaces show buttons only for `manageActions`, and
+  numbered manual steps otherwise. The schema stays v3: both are additive.
+- Everything without a command is refused before anything runs, with exit 1
+  and the exact steps. Claude Code gets `--scope user` explicitly; project
+  and local installs are left to that project.
+- Where an agent ships a command its docs do not list yet (`codex plugin
+  remove`, verified on codex-cli 0.174.0 `--help`), a failed run surfaces the
+  agent's own error and the rescan shows nothing changed.
+
+Rejected: deleting plugin folders (Cursor's cache comes back, and Claude Code
+and Codex keep stale registry entries); editing `settings.json` or
+`config.toml` to disable (ADR-018: we never edit client configuration);
+interactive menus driven through a pseudo-terminal (fragile, unverifiable).

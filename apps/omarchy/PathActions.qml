@@ -135,7 +135,7 @@ Item {
     if (root.manageRunning) return
     // Flags come from a fixed list; values never start with `-` and carry
     // no control characters. argv reaches the CLI as "$@", never as code.
-    var flags = ["--global", "--agent", "--name", "--to", "--from", "--skill"]
+    var flags = ["--global", "--agent", "--name", "--to", "--from", "--skill", "--client"]
     var safe = (args || []).every(function(arg) {
       var value = String(arg)
       if (value.indexOf("-") === 0) return flags.indexOf(value) >= 0
@@ -154,6 +154,33 @@ Item {
       "smv-manage", root.cliExecutable, root.tr("terminal.runNow"), root.tr("terminal.pressEnter"),
       root.tr("terminal.nothingRun")].concat(args)
     manageProcess.running = true
+  }
+
+  // An agent's own terminal app (`codex`, `cursor-agent`) in a new
+  // terminal, for the steps that only work inside it. Fixed names only.
+  property string pendingProgram: ""
+  Process {
+    id: programCheckProcess
+    command: []
+    onExited: function(exitCode) {
+      root.running = false
+      if (exitCode !== 0) {
+        root.showError(root.tr("action.agentMissing").arg(root.pendingProgram))
+        return
+      }
+      Util.execArgv(["uwsm-app", "--", "xdg-terminal-exec", root.pendingProgram])
+      root.showSuccess(root.tr("action.openedAgent").arg(root.pendingProgram))
+    }
+  }
+
+  function openProgramInTerminal(program) {
+    if (root.running || ["codex", "cursor-agent"].indexOf(String(program)) < 0) return
+    root.clearStatus()
+    root.pendingProgram = String(program)
+    root.running = true
+    root.spinnerIndex = 0
+    programCheckProcess.command = ["sh", "-c", "command -v -- \"$1\" >/dev/null", "sh", root.pendingProgram]
+    programCheckProcess.running = true
   }
 
   // Open the terminal UI focused on the selected record.

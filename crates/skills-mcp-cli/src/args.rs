@@ -417,6 +417,11 @@ pub(crate) enum ManageAction {
     /// MCP servers through `add-mcp` (`npx add-mcp`).
     #[command(subcommand)]
     Mcp(ManageMcp),
+    /// Installed plugins through each agent's own command (`claude plugin`,
+    /// `copilot plugin`, `codex plugin`, `gemini extensions`). Agents without
+    /// one (Cursor, VS Code) are refused with the exact steps to do it there.
+    #[command(subcommand)]
+    Plugin(ManagePlugin),
     /// Symlink an existing skill folder into another client's global skills
     /// directory. Never overwrites; undo by removing the link.
     Link {
@@ -501,4 +506,34 @@ pub(crate) enum ManageMcp {
         #[arg(long)]
         global: bool,
     },
+}
+
+#[derive(Debug, Subcommand, Clone)]
+pub(crate) enum ManagePlugin {
+    /// Uninstall a plugin, with everything it bundles (its skills and MCP servers).
+    Remove(PluginTarget),
+    /// Turn a plugin off without uninstalling it.
+    Disable(PluginTarget),
+    /// Turn a disabled plugin back on.
+    Enable(PluginTarget),
+}
+
+impl ManagePlugin {
+    pub(crate) fn parts(&self) -> (&'static str, &PluginTarget) {
+        match self {
+            Self::Remove(target) => ("remove", target),
+            Self::Disable(target) => ("disable", target),
+            Self::Enable(target) => ("enable", target),
+        }
+    }
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct PluginTarget {
+    /// Plugin name as shown by `ls plugins`.
+    pub(crate) name: String,
+    /// The agent that installed it (registry id such as `claude`, `cursor`);
+    /// required when several agents have a plugin with this name.
+    #[arg(long, value_name = "CLIENT")]
+    pub(crate) client: Option<String>,
 }

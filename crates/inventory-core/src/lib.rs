@@ -11,6 +11,7 @@ mod groups;
 mod harness_tests;
 mod model;
 mod parser;
+mod plugin_manage;
 mod preferences;
 mod registry;
 mod scanner;
@@ -24,6 +25,9 @@ pub use model::{
     MarketplaceRecord, McpRecord, PRODUCER_NAME, PluginRecord, Producer, ProgressEvent,
     SCHEMA_VERSION, ScanError, ScanLimits, ScanMetadata, ScanOptions, SkillGroupRecord,
     SkillLockProvenanceRecord, SkillRecord, SourceKind, SourceRecord, SourceSpec,
+};
+pub use plugin_manage::{
+    PLUGIN_ACTIONS, PluginCommand, agent_name, is_safe_plugin_name, manual_steps, plugin_command,
 };
 pub use preferences::{
     apply_hidden_preference, load_hidden_clients, preferences_path, save_hidden_clients,

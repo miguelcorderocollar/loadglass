@@ -984,6 +984,11 @@ impl InventoryApp {
         };
         let phase = flow.job.phase();
         let spinner = self.spinner();
+        let run_tone = if flow.request.destructive() {
+            th.urgent
+        } else {
+            th.accent
+        };
         let status_line = |text: String| {
             div()
                 .flex()
@@ -1038,8 +1043,27 @@ impl InventoryApp {
                     )));
             }
             Phase::Planned(plan) => {
+                // A plugin's skills and MCP servers go with it: say so in
+                // the reader's language before the Run button.
+                let effect = (flow.request.args.first().map(String::as_str) == Some("plugin")
+                    && flow.request.args.get(1).map(String::as_str) == Some("remove"))
+                .then(|| self.selected_record())
+                .flatten()
+                .filter(|r| flow.request.args.get(2) == Some(&r.name))
+                .map(manage::plugin_remove_effect)
+                .filter(|e| !e.is_empty());
                 col = col
                     .child(div().font_weight(th.strong).child(t("desktop.planDryRun")))
+                    .when_some(effect, |d, effect| {
+                        d.child(
+                            div()
+                                .flex()
+                                .gap(r(8.))
+                                .text_color(th.warning)
+                                .child("!")
+                                .child(effect),
+                        )
+                    })
                     .child(self.plan_rows(plan))
                     .child(
                         div()
@@ -1054,8 +1078,9 @@ impl InventoryApp {
                                         this.confirm_manage(cx)
                                     }),
                                 )
-                                .border_color(th.accent)
-                                .text_color(th.accent)
+                                // Removing anything is drawn as destructive.
+                                .border_color(run_tone)
+                                .text_color(run_tone)
                                 .font_weight(th.strong)
                                 .child(keycap(&th, "↵")),
                             )
