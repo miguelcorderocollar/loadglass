@@ -295,10 +295,15 @@
           "method": "chars/4"
         },
         "control": {
-          "canDisable": "unknown",
+          "canDisable": "yes",
           "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/crush/crush.json",
+          "how": "Add \"crush-global\" to options.disabled_skills in crush.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "crush"
+          ]
         },
         "fingerprint": "skill-fingerprint-#13",
         "group": {
@@ -341,10 +346,15 @@
           "method": "chars/4"
         },
         "control": {
-          "canDisable": "unknown",
+          "canDisable": "yes",
           "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.config/crush/crush.json",
+          "how": "Add \"crush-workspace\" to options.disabled_skills in crush.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "crush"
+          ]
         },
         "fingerprint": "skill-fingerprint-#15",
         "group": {

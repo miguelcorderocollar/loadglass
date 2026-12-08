@@ -1122,7 +1122,7 @@ pub(crate) fn unquote(value: &str) -> &str {
         .unwrap_or(value)
 }
 
-pub(crate) fn strip_jsonc(input: &str) -> String {
+pub fn strip_jsonc(input: &str) -> String {
     // Editors on Windows often save JSON with a UTF-8 byte order mark, which
     // serde_json rejects.
     let input = input.strip_prefix('\u{feff}').unwrap_or(input);

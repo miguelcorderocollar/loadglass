@@ -3,7 +3,7 @@
 //! Steps, reported as `ProgressEvent`s with `--progress jsonl`: `plan`,
 //! `check-tool`, `run`, `rescan`, `diff`, then `done` or `failed`.
 
-use super::{CommandPlan, Plan, Registry, build_plan, common_args, link, shell_words};
+use super::{CommandPlan, Plan, Registry, build_plan, common_args, link, shell_words, toggle};
 use crate::args::{CommonArgs, ManageAction, ManageArgs, ProgressFormat};
 use crate::commands::build_options;
 use crate::diff::{SnapshotDiff, diff_snapshots, render, summary_line};
@@ -71,6 +71,10 @@ fn needs_snapshot(action: &ManageAction) -> bool {
             | ManageAction::Plugin(_)
             | ManageAction::Skills(crate::args::ManageSkills::Remove { .. })
             | ManageAction::Skills(crate::args::ManageSkills::Update { name: Some(_), .. })
+            | ManageAction::Skills(crate::args::ManageSkills::Disable { .. })
+            | ManageAction::Skills(crate::args::ManageSkills::Enable { .. })
+            | ManageAction::Mcp(crate::args::ManageMcp::Disable { .. })
+            | ManageAction::Mcp(crate::args::ManageMcp::Enable { .. })
     )
 }
 
@@ -114,7 +118,29 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
     }
     let before = before.expect("executed plans always scan first");
 
-    // Run the delegated command or create the link.
+    if plan.command.is_none() && plan.link.is_none() && plan.edits.is_empty() {
+        // Nothing to change (already in the requested state).
+        let message = plan
+            .notes
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "nothing to change".into());
+        if options.json {
+            print_json(&JsonReport {
+                dry_run: false,
+                plan: &plan,
+                result: Some(RunResult {
+                    status: "done",
+                    exit_code: Some(0),
+                    message: message.clone(),
+                    diff: None,
+                }),
+            })?;
+        }
+        return Ok(Outcome::Done(message));
+    }
+
+    // Run the delegated command, create the link, or write the edits.
     let run = match (&plan.command, &plan.link) {
         (Some(command), _) => {
             progress.emit("check-tool", "started", Some(&command.program));
@@ -187,7 +213,52 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                 }
             }
         }
-        (None, None) => unreachable!("plans always carry a command or a link"),
+        (None, None) => {
+            let files: Vec<&str> = plan.edits.iter().map(|e| e.path.as_str()).collect();
+            progress.emit(
+                "run",
+                "started",
+                Some(&format!("editing {}", files.join(", "))),
+            );
+            let mut written = 0;
+            let mut failure = None;
+            for edit in &plan.edits {
+                match toggle::apply_edit(edit) {
+                    Ok(()) => written += 1,
+                    Err(error) => {
+                        failure = Some(error);
+                        break;
+                    }
+                }
+            }
+            match failure {
+                None => {
+                    progress.emit(
+                        "run",
+                        "completed",
+                        Some(&format!("{written} file(s) written")),
+                    );
+                    Ok(Some(0))
+                }
+                Some(message) => {
+                    progress.emit("run", "failed", Some(&message));
+                    let message = if written > 0 {
+                        format!(
+                            "{message} ({written} of {} files were already written; their backups end in {})",
+                            plan.edits.len(),
+                            toggle::BACKUP_SUFFIX
+                        )
+                    } else {
+                        message
+                    };
+                    Err(RunError {
+                        message,
+                        code: None,
+                        stderr_tail: Vec::new(),
+                    })
+                }
+            }
+        }
     };
 
     // Rescan and diff even after a failure: the tool may have changed
@@ -241,6 +312,9 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                 print_diff(diff.as_ref());
                 if let Some(link) = &plan.link {
                     out!("Undo: {}", link.undo);
+                }
+                if let Some(undo) = &plan.undo {
+                    out!("Undo: {undo}");
                 }
             }
             Ok(Outcome::Done(message))
@@ -327,6 +401,24 @@ fn print_plan(plan: &Plan, dry_run: bool) {
         }
         out!("  {}{}", label("Undo:"), link.undo);
     }
+    for edit in &plan.edits {
+        let what = if edit.creates { "creates" } else { "edits" };
+        out!("  {}{} ({what} it)", label("File:"), edit.path);
+        if let Some(backup) = &edit.backup {
+            out!("  {}{}", label("Backup:"), backup);
+        }
+        for line in edit.diff.iter().skip(2) {
+            let styled = match line.chars().next() {
+                Some('+') => style.paint("32", line),
+                Some('-') => style.error(line),
+                _ => style.dim(line),
+            };
+            out!("  {}{}", label(""), styled);
+        }
+    }
+    if let Some(undo) = &plan.undo {
+        out!("  {}{}", label("Undo:"), undo);
+    }
     out!("  {}{}", label("Why:"), plan.explanation);
     let network = match &plan.command {
         Some(command) if command.network => {
@@ -342,7 +434,7 @@ fn print_plan(plan: &Plan, dry_run: bool) {
     for note in &plan.notes {
         out!("  {}{}", label("Note:"), note);
     }
-    if dry_run {
+    if dry_run && (plan.command.is_some() || plan.link.is_some() || !plan.edits.is_empty()) {
         out!("Run the same command with --yes to execute it.");
     }
 }

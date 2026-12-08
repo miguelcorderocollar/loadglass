@@ -269,6 +269,13 @@ pub struct ControlRecord {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub manage_actions: Vec<String>,
+    /// The clients that read this record and document a per-agent switch
+    /// Loadglass can flip in their own configuration
+    /// (`loadglass manage skills|mcp disable|enable NAME --client CLIENT`).
+    /// Absent when no reader has one (or the record belongs to a plugin,
+    /// whose own switch applies).
+    #[serde(rename = "toggleFor", default, skip_serializing_if = "Option::is_none")]
+    pub toggle_for: Option<Vec<String>>,
 }
 
 impl ControlRecord {

@@ -359,7 +359,10 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "crush"
+          ]
         },
         "fingerprint": "skill-fingerprint-#17",
         "group": {

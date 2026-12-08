@@ -71,7 +71,10 @@
           "configPath": "<FIXTURE>/home/.kiro/settings/mcp.json",
           "enabled": false,
           "installedBy": "user",
-          "state": "disabled"
+          "state": "disabled",
+          "toggleFor": [
+            "kiro-cli"
+          ]
         },
         "endpoint": "x",
         "environmentKeys": [],
@@ -105,7 +108,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.kiro/settings/mcp.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "kiro-cli"
+          ]
         },
         "endpoint": "fixture-server",
         "environmentKeys": [
@@ -141,7 +147,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.kiro/settings/mcp.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "kiro-cli"
+          ]
         },
         "endpoint": "https://example.test/mcp",
         "environmentKeys": [],
@@ -177,7 +186,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.kiro/settings/mcp.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "kiro-cli"
+          ]
         },
         "endpoint": "workspace-server",
         "environmentKeys": [],

@@ -60,7 +60,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.qwen/settings.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "qwen-code"
+          ]
         },
         "endpoint": "fixture-server",
         "environmentKeys": [
@@ -96,7 +99,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.qwen/settings.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "qwen-code"
+          ]
         },
         "endpoint": "https://example.test/mcp",
         "environmentKeys": [],
@@ -132,7 +138,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.qwen/settings.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "qwen-code"
+          ]
         },
         "endpoint": "https://example.test/sse?[redacted]",
         "environmentKeys": [],
@@ -168,7 +177,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.qwen/settings.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "qwen-code"
+          ]
         },
         "endpoint": "workspace-server",
         "environmentKeys": [],
@@ -238,10 +250,15 @@
           "method": "chars/4"
         },
         "control": {
-          "canDisable": "unknown",
+          "canDisable": "yes",
           "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.qwen/settings.json",
+          "how": "Add \"qwen-code-workspace\" to skills.disabled in settings.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "qwen-code"
+          ]
         },
         "fingerprint": "skill-fingerprint-#10",
         "group": {

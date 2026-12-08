@@ -87,7 +87,12 @@
           "canRemove": "yes",
           "how": "Read by several clients; disable it in each client's own config",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "claude",
+            "codex",
+            "crush"
+          ]
         },
         "fingerprint": "skill-fingerprint-#4",
         "group": {
@@ -151,7 +156,12 @@
           "canRemove": "yes",
           "how": "Read by several clients; disable it in each client's own config",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "claude",
+            "codex",
+            "crush"
+          ]
         },
         "fingerprint": "skill-fingerprint-#6",
         "group": {
@@ -215,7 +225,12 @@
           "canRemove": "yes",
           "how": "Read by several clients; disable it in each client's own config",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "claude",
+            "codex",
+            "crush"
+          ]
         },
         "fingerprint": "skill-fingerprint-#8",
         "group": {

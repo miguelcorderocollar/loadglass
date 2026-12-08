@@ -82,7 +82,10 @@
           "enabled": false,
           "how": "Set mcp.opencode-disabled.enabled = false in opencode.jsonc",
           "installedBy": "user",
-          "state": "disabled"
+          "state": "disabled",
+          "toggleFor": [
+            "opencode"
+          ]
         },
         "endpoint": "fixture-server",
         "environmentKeys": [],
@@ -117,7 +120,10 @@
           "configPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
           "how": "Set mcp.opencode-local.enabled = false in opencode.jsonc",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "opencode"
+          ]
         },
         "endpoint": "fixture-server --stdio",
         "environmentKeys": [
@@ -154,7 +160,10 @@
           "configPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
           "how": "Set mcp.opencode-remote.enabled = false in opencode.jsonc",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "opencode"
+          ]
         },
         "endpoint": "https://example.test/mcp",
         "environmentKeys": [],
@@ -191,7 +200,10 @@
           "configPath": "<FIXTURE>/workspace/opencode.json",
           "how": "Set mcp.opencode-workspace.enabled = false in opencode.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "opencode"
+          ]
         },
         "endpoint": "workspace-server",
         "environmentKeys": [],

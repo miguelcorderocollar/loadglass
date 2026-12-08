@@ -7,6 +7,10 @@
 //! only native operation is `link`, which creates one symlink and never
 //! overwrites anything.
 //!
+//! The exception is `skills|mcp disable|enable` (ADR-022, `toggle`), which
+//! flips one agent's own documented per-item switch with a minimal, checked
+//! edit of that agent's config file.
+//!
 //! Every action is a dry run unless `--yes` is passed: the plan prints the
 //! exact argv (no shell is involved), a one-line explanation, and whether
 //! running it touches the network. User-provided values are validated before
@@ -15,11 +19,12 @@
 mod link;
 mod plugin;
 mod run;
+pub(crate) mod toggle;
 
 use crate::args::{CommonArgs, ManageAction, ManageArgs, ManageMcp, ManageSkills};
 use crate::commands::build_context;
 use inventory_core::{
-    ControlRecord, InventorySnapshot, SkillRecord, global_skill_dir, registry_clients,
+    ControlRecord, HostContext, InventorySnapshot, SkillRecord, global_skill_dir, registry_clients,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -122,7 +127,7 @@ pub(crate) struct CommandPlan {
     pub(crate) informational_exit_codes: Vec<i32>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Plan {
     pub(crate) action: String,
@@ -133,6 +138,12 @@ pub(crate) struct Plan {
     pub(crate) link: Option<LinkPlan>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) notes: Vec<String>,
+    /// Config files a per-agent switch changes (`skills|mcp disable|enable`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) edits: Vec<toggle::EditPlan>,
+    /// The command that reverses the plan, when there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) undo: Option<String>,
 }
 
 pub(crate) fn run_manage(args: ManageArgs) -> Result<(), String> {
@@ -160,14 +171,20 @@ pub(crate) fn common_args(args: &ManageArgs) -> CommonArgs {
 pub(crate) struct Registry {
     clients: BTreeSet<String>,
     skill_dirs: BTreeMap<String, PathBuf>,
+    /// Host context the paths were resolved for (absent in unit tests).
+    pub(crate) context: Option<HostContext>,
 }
 
 impl Registry {
     pub(crate) fn load(common: &CommonArgs) -> Result<Self, String> {
         let context = build_context(common)?;
-        Ok(Self::from_sources(registry_clients().into_iter().map(
-            |client| (client.to_owned(), global_skill_dir(&context, client)),
-        )))
+        let mut registry = Self::from_sources(
+            registry_clients()
+                .into_iter()
+                .map(|client| (client.to_owned(), global_skill_dir(&context, client))),
+        );
+        registry.context = Some(context);
+        Ok(registry)
     }
 
     fn from_sources(sources: impl Iterator<Item = (String, Option<PathBuf>)>) -> Self {
@@ -183,6 +200,7 @@ impl Registry {
         Self {
             clients,
             skill_dirs,
+            context: None,
         }
     }
 
@@ -381,8 +399,7 @@ fn delegated(action: &str, explanation: String, command: CommandPlan) -> Plan {
         action: action.into(),
         explanation,
         command: Some(command),
-        link: None,
-        notes: Vec::new(),
+        ..Plan::default()
     }
 }
 
@@ -570,6 +587,33 @@ pub(crate) fn build_plan(
                 ),
                 npx(Tool::AddMcp, args),
             ))
+        }
+        ManageAction::Skills(ManageSkills::Disable { name, client })
+        | ManageAction::Skills(ManageSkills::Enable { name, client }) => {
+            let enable = matches!(action, ManageAction::Skills(ManageSkills::Enable { .. }));
+            toggle::plan(
+                toggle::Item::Skill,
+                name,
+                client,
+                enable,
+                None,
+                registry,
+                scanned()?,
+            )
+        }
+        ManageAction::Mcp(ManageMcp::Disable { name, client, file })
+        | ManageAction::Mcp(ManageMcp::Enable { name, client, file }) => {
+            let enable = matches!(action, ManageAction::Mcp(ManageMcp::Enable { .. }));
+            let file = file.as_deref().map(|f| crate::util::absolutize(f, cwd));
+            toggle::plan(
+                toggle::Item::Mcp,
+                name,
+                client,
+                enable,
+                file.as_deref(),
+                registry,
+                scanned()?,
+            )
         }
         ManageAction::Link { skill, to, from } => {
             link::plan(skill, to, from.as_deref(), registry, scanned()?)

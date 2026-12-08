@@ -17,3 +17,5 @@ inventory-core = { path = "../inventory-core" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+toml.workspace = true
+toml_edit = { version = "0.22.27", default-features = false, features = ["parse", "display"] }

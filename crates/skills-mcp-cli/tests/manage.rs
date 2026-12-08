@@ -307,3 +307,114 @@ fn update_and_remove_by_name_refuse_unknown_or_unowned_skills_before_npx() {
         assert!(!sandbox.log().exists(), "{args:?} must not run npx");
     }
 }
+
+// ---------------------------------------------------------------- per-agent switches
+
+fn codex_skill(sandbox: &Sandbox) -> (PathBuf, String) {
+    let home = sandbox.root.join("home");
+    let skill = home.join(".codex/skills/pdf");
+    fs::create_dir_all(&skill).unwrap();
+    fs::write(
+        skill.join("SKILL.md"),
+        "---\nname: pdf\ndescription: Work with PDFs.\n---\n",
+    )
+    .unwrap();
+    let config = home.join(".codex/config.toml");
+    let original = "# keep this comment\nmodel = \"demo\"\n\n[mcp_servers.docs]\ncommand = \"docs\"\nenv = { DOCS_TOKEN = \"DEMO-SECRET\" }\n".to_owned();
+    fs::write(&config, &original).unwrap();
+    (config, original)
+}
+
+#[test]
+fn skill_disable_dry_run_shows_the_edit_and_changes_nothing() {
+    let sandbox = Sandbox::new("toggle-dry");
+    let (config, original) = codex_skill(&sandbox);
+    let output = sandbox.run("ok", &["skills", "disable", "pdf", "--client", "codex"]);
+    let stdout = text(&output.stdout);
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert!(stdout.contains("skills.disable"), "{stdout}");
+    assert!(stdout.contains("+[[skills.config]]"), "{stdout}");
+    assert!(stdout.contains("+enabled = false"), "{stdout}");
+    assert!(stdout.contains("Network:  no"), "{stdout}");
+    assert!(!stdout.contains("DEMO-SECRET"), "{stdout}");
+    assert_eq!(fs::read_to_string(&config).unwrap(), original);
+    assert!(!sandbox.log().exists());
+}
+
+#[test]
+fn skill_disable_then_enable_round_trips_the_file() {
+    let sandbox = Sandbox::new("toggle-yes");
+    let (config, original) = codex_skill(&sandbox);
+    let output = sandbox.run(
+        "ok",
+        &[
+            "skills", "disable", "pdf", "--client", "codex", "--yes", "--json",
+        ],
+    );
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["result"]["status"], "done");
+    let changed = report["result"]["diff"]["changed"].as_array().unwrap();
+    assert_eq!(changed.len(), 1, "{report}");
+    let edited = fs::read_to_string(&config).unwrap();
+    assert!(edited.starts_with(&original), "{edited}");
+    assert!(edited.contains("[[skills.config]]\npath = "), "{edited}");
+    assert_eq!(
+        fs::read_to_string(config.with_file_name("config.toml.loadglass.bak")).unwrap(),
+        original
+    );
+
+    // Already off: nothing to do.
+    let again = sandbox.run(
+        "ok",
+        &["skills", "disable", "pdf", "--client", "codex", "--yes"],
+    );
+    assert!(again.status.success(), "{}", text(&again.stderr));
+    assert_eq!(fs::read_to_string(&config).unwrap(), edited);
+
+    let output = sandbox.run(
+        "ok",
+        &["skills", "enable", "pdf", "--client", "codex", "--yes"],
+    );
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert_eq!(fs::read_to_string(&config).unwrap(), original);
+}
+
+#[test]
+fn mcp_disable_flips_only_that_server_and_refusals_are_actionable() {
+    let sandbox = Sandbox::new("toggle-mcp");
+    let (config, _) = codex_skill(&sandbox);
+    let output = sandbox.run(
+        "ok",
+        &["mcp", "disable", "docs", "--client", "codex", "--yes"],
+    );
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let edited = fs::read_to_string(&config).unwrap();
+    assert!(
+        edited.contains("[mcp_servers.docs]\ncommand = \"docs\"\nenv = { DOCS_TOKEN = \"DEMO-SECRET\" }\nenabled = false\n"),
+        "{edited}"
+    );
+
+    // Cursor has no documented per-skill switch.
+    let refused = sandbox.run("ok", &["skills", "disable", "pdf", "--client", "cursor"]);
+    assert!(!refused.status.success());
+    assert!(
+        text(&refused.stderr).contains("no per-skill on/off switch"),
+        "{}",
+        text(&refused.stderr)
+    );
+
+    // A broken file is refused and left alone.
+    fs::write(&config, "model = \n").unwrap();
+    let broken = sandbox.run(
+        "ok",
+        &["skills", "disable", "pdf", "--client", "codex", "--yes"],
+    );
+    assert!(!broken.status.success());
+    assert!(
+        text(&broken.stderr).contains("could not parse"),
+        "{}",
+        text(&broken.stderr)
+    );
+    assert_eq!(fs::read_to_string(&config).unwrap(), "model = \n");
+}
