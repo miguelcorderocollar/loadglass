@@ -2,15 +2,41 @@
 //! what it contains, which clients load it, where it lives, and what can be
 //! done to it. Mirrors `apps/omarchy/InventoryDetail.qml`.
 
-use super::{InventoryApp, keycap, r};
+use super::{InventoryApp, Overlay, keycap, r};
 use crate::i18n::{t, tf, tn};
-use crate::manage::{self, ManageAction};
+use crate::manage::{self, AgentSwitch, ManageAction};
 use crate::model::{
     self, Kind, Record, client_label, disable_sentence, owner_sentence, plugin_parts,
     remove_sentence, staging_root, state_label,
 };
+use crate::runner::Phase;
 use crate::theme::Theme;
-use gpui::{AnyElement, ClickEvent, Context, Hsla, IntoElement, SharedString, div, prelude::*};
+use gpui::{
+    AnyElement, ClickEvent, Context, Hsla, IntoElement, SharedString, Window, div, prelude::*,
+};
+
+/// The hover hint on a reader chip with an on/off switch.
+struct Tip {
+    text: SharedString,
+    theme: Theme,
+}
+
+impl Render for Tip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let th = self.theme;
+        div()
+            .px(r(8.))
+            .py(r(4.))
+            .rounded(th.round(2.))
+            .bg(th.panel)
+            .border_1()
+            .border_color(th.fg(0.22))
+            .font_family(th.ui)
+            .text_size(r(12.))
+            .text_color(th.foreground)
+            .child(self.text.clone())
+    }
+}
 
 impl InventoryApp {
     fn section(&self, label: &str) -> AnyElement {
@@ -103,6 +129,117 @@ impl InventoryApp {
             .child(div().text_color(th.accent).child(prefix.to_string()))
             .child(target.name.clone())
             .into_any_element()
+    }
+
+    /// Whether the manage flow is turning `client`'s switch for this record
+    /// (dry run, `--yes` run, or the rescan after it), so its chip spins.
+    fn switch_busy(&self, rec: &Record, client: &str) -> bool {
+        let (Overlay::Manage(flow), Some(snapshot)) = (&self.overlay, self.snapshot.as_deref())
+        else {
+            return false;
+        };
+        let matches = manage::toggle_request(rec, snapshot, client)
+            .is_some_and(|request| request.args == flow.request.args);
+        matches
+            && match flow.job.phase() {
+                Phase::Planning | Phase::Running { .. } => true,
+                Phase::Finished(_) => self.job.is_some(),
+                Phase::Planned(_) | Phase::PlanFailed(_) => false,
+            }
+    }
+
+    /// Click on a switchable reader chip: the usual dry run → confirm → run.
+    fn switch_agent(&mut self, record_id: &str, client: &str, cx: &mut Context<Self>) {
+        let (Some(inv), Some(snapshot)) = (&self.inventory, &self.snapshot) else {
+            return;
+        };
+        let Some(record) = inv.records.iter().find(|r| r.id == record_id) else {
+            return;
+        };
+        if let Some(request) = manage::toggle_request(record, snapshot, client) {
+            self.start_manage(request, cx);
+        }
+    }
+
+    /// One "Read by" chip. Agents without a switch Loadglass can flip look
+    /// as they always did; the others get a fixed-width state mark (● on,
+    /// ○ off, a spinner while it changes), a muted look when off, and a
+    /// click that opens the dry run.
+    fn reader_chip(&self, rec: &Record, client: &str, cx: &mut Context<Self>) -> AnyElement {
+        let th = self.theme;
+        let switch = self
+            .snapshot
+            .as_deref()
+            .and_then(|snapshot| manage::agent_switch(rec, snapshot, client));
+        let Some(switch) = switch else {
+            return div()
+                .flex()
+                .items_center()
+                .gap(r(7.))
+                .child(self.logo(client, 14.))
+                .child(client_label(client))
+                .into_any_element();
+        };
+        let label = client_label(client);
+        let on = switch == AgentSwitch::On;
+        let busy = self.switch_busy(rec, client);
+        let mark = if busy {
+            div().text_color(th.accent).child(self.spinner())
+        } else if on {
+            div().text_color(th.accent).child("●")
+        } else {
+            div().text_color(th.fg(0.45)).child("○")
+        };
+        let tip: SharedString = match switch {
+            AgentSwitch::On => tf("desktop.toggle.turnOff", &[&label]),
+            AgentSwitch::Off => tf("desktop.toggle.turnOn", &[&label]),
+            AgentSwitch::OffViaPlugin => t("desktop.toggle.offViaPlugin"),
+        }
+        .into();
+        let mut chip = div()
+            .id(SharedString::from(format!("switch-{client}")))
+            .flex()
+            .items_center()
+            .gap(r(7.))
+            // Padding for the hover fill, pulled back so the row keeps
+            // today's spacing.
+            .px(r(5.))
+            .mx(-r(5.))
+            .rounded(th.round(2.))
+            .child(
+                div()
+                    .w(r(10.))
+                    .flex_none()
+                    .flex()
+                    .justify_center()
+                    .text_size(r(9.))
+                    .child(mark),
+            )
+            .child(
+                div()
+                    .opacity(if on { 1.0 } else { 0.45 })
+                    .child(self.logo(client, 14.)),
+            )
+            .child(
+                div()
+                    .when(!on, |d| d.line_through().text_color(th.fg(0.5)))
+                    .child(label),
+            )
+            .tooltip(move |_, cx| {
+                let text = tip.clone();
+                cx.new(|_| Tip { text, theme: th }).into()
+            });
+        if switch != AgentSwitch::OffViaPlugin && !busy {
+            let id = rec.id.clone();
+            let agent = client.to_owned();
+            chip =
+                chip.cursor_pointer()
+                    .hover(|s| s.bg(th.fg(0.07)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.switch_agent(&id, &agent, cx)
+                    }));
+        }
+        chip.into_any_element()
     }
 
     /// Copy path / open folder / open file, with their keys.
@@ -626,14 +763,7 @@ impl InventoryApp {
             if !installed.is_empty() || !absent.is_empty() {
                 let mut chips = div().flex().flex_wrap().gap(r(14.));
                 for client in &installed {
-                    chips = chips.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(r(7.))
-                            .child(self.logo(client, 14.))
-                            .child(client_label(client)),
-                    );
+                    chips = chips.child(self.reader_chip(rec, client, cx));
                 }
                 for client in &absent {
                     chips = chips.child(

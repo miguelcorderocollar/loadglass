@@ -401,3 +401,137 @@ fn unsupported_plugins_get_steps_not_buttons() {
     );
     assert!(plugin_remove_effect(&plugin("claude", "lsp", &["remove"])).is_empty());
 }
+
+/// The fixture with per-agent switches: `deploy` (Codex's copy and the
+/// Claude link) can be switched for both, and is off for Claude.
+fn toggle_snapshot() -> InventorySnapshot {
+    let mut value = fixture::snapshot_json("complete");
+    value["scan"]["detectedClients"] = json!(["claude", "codex", "cursor"]);
+    value["skills"][0]["compatibleClients"] = json!(["codex", "cursor"]);
+    value["skills"][0]["control"]["toggleFor"] = json!(["codex"]);
+    value["skills"][1]["control"]["toggleFor"] = json!(["claude"]);
+    value["skills"][1]["control"]["state"] = json!("disabled");
+    value["skills"][1]["control"]["disabledFor"] = json!(["claude"]);
+    serde_json::from_value(value).expect("snapshot decodes")
+}
+
+#[test]
+fn agent_switches_follow_toggle_for_and_disabled_for() {
+    let snapshot = toggle_snapshot();
+    let deploy = deploy(&snapshot);
+    assert_eq!(
+        agent_switch(&deploy, &snapshot, "codex"),
+        Some(AgentSwitch::On)
+    );
+    assert_eq!(
+        agent_switch(&deploy, &snapshot, "claude"),
+        Some(AgentSwitch::Off)
+    );
+    // Cursor reads it but documents no switch: the chip stays plain.
+    assert_eq!(agent_switch(&deploy, &snapshot, "cursor"), None);
+    assert_eq!(
+        toggle_request(&deploy, &snapshot, "codex").map(|r| r.args),
+        Some(strings(&[
+            "skills", "disable", "deploy", "--client", "codex"
+        ]))
+    );
+    assert_eq!(
+        toggle_request(&deploy, &snapshot, "claude").map(|r| r.args),
+        Some(strings(&[
+            "skills", "enable", "deploy", "--client", "claude"
+        ]))
+    );
+    assert_eq!(toggle_request(&deploy, &snapshot, "cursor"), None);
+}
+
+#[test]
+fn agent_switches_skip_inactive_copies_and_unsafe_names() {
+    let mut value = fixture::snapshot_json("complete");
+    value["skills"][0]["control"]["toggleFor"] = json!(["codex"]);
+    value["skills"][0]["control"]["state"] = json!("inactive");
+    let snapshot: InventorySnapshot = serde_json::from_value(value).expect("decodes");
+    let deploy = deploy(&snapshot);
+    assert_eq!(agent_switch(&deploy, &snapshot, "codex"), None);
+
+    let snapshot = toggle_snapshot();
+    let mut hostile = deploy.clone();
+    hostile.name = "x; rm".into();
+    hostile.path = "/h/a b/SKILL.md".into();
+    let hostile_snapshot = snapshot.clone();
+    assert_eq!(agent_switch(&hostile, &hostile_snapshot, "codex"), None);
+    assert_eq!(toggle_request(&hostile, &hostile_snapshot, "codex"), None);
+    // A client id that looks like an option never reaches argv.
+    assert_eq!(toggle_request(&deploy, &snapshot, "--yes"), None);
+}
+
+#[test]
+fn plugin_contents_are_off_via_their_plugin_and_never_toggled() {
+    // The fixture's `github` server comes with a plugin that is off.
+    let mut value = fixture::snapshot_json("complete");
+    value["mcps"][0]["control"]["toggleFor"] = json!(null);
+    let snapshot: InventorySnapshot = serde_json::from_value(value).expect("decodes");
+    let server = Inventory::from_snapshot(&snapshot)
+        .records
+        .into_iter()
+        .find(|row| row.kind == Kind::Mcp)
+        .expect("server");
+    assert_eq!(
+        agent_switch(&server, &snapshot, "claude"),
+        Some(AgentSwitch::OffViaPlugin)
+    );
+    assert_eq!(agent_switch(&server, &snapshot, "codex"), None);
+    assert_eq!(toggle_request(&server, &snapshot, "claude"), None);
+}
+
+#[test]
+fn mcp_toggles_add_file_only_when_the_agent_has_several_files() {
+    let server = |id: &str, path: &str, disabled: bool| {
+        json!({
+            "id": id, "name": "docs", "client": "codex", "scope": "global",
+            "status": if disabled { "disabled" } else { "available" },
+            "transport": "stdio", "endpoint": "npx docs",
+            "path": path, "environmentKeys": [], "headerKeys": [], "queryKeys": [],
+            "hasSecretRisk": false, "origin": "native", "sourcePrecedence": 0, "fingerprint": id,
+            "control": {
+                "installedBy": "user", "state": if disabled { "disabled" } else { "active" },
+                "canDisable": "yes", "canRemove": "yes", "toggleFor": ["codex"],
+            },
+        })
+    };
+    let mut value = fixture::snapshot_json("complete");
+    value["mcps"] = json!([server("mcp:a", &format!("{HOME}/.codex/config.toml"), true)]);
+    let one: InventorySnapshot = serde_json::from_value(value.clone()).expect("decodes");
+    let row = Inventory::from_snapshot(&one)
+        .records
+        .into_iter()
+        .find(|row| row.id == "mcp:a")
+        .expect("server");
+    assert_eq!(agent_switch(&row, &one, "codex"), Some(AgentSwitch::Off));
+    assert_eq!(
+        toggle_request(&row, &one, "codex").map(|r| r.args),
+        Some(strings(&["mcp", "enable", "docs", "--client", "codex"]))
+    );
+
+    value["mcps"] = json!([
+        server("mcp:a", &format!("{HOME}/.codex/config.toml"), false),
+        server("mcp:b", "/w/app/.codex/config.toml", false),
+    ]);
+    let two: InventorySnapshot = serde_json::from_value(value).expect("decodes");
+    let row = Inventory::from_snapshot(&two)
+        .records
+        .into_iter()
+        .find(|row| row.id == "mcp:b")
+        .expect("server");
+    assert_eq!(
+        toggle_request(&row, &two, "codex").map(|r| r.args),
+        Some(strings(&[
+            "mcp",
+            "disable",
+            "docs",
+            "--client",
+            "codex",
+            "--file",
+            "/w/app/.codex/config.toml"
+        ]))
+    );
+}

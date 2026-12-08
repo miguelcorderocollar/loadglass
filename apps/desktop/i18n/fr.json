@@ -21,5 +21,11 @@
   "desktop.welcome.themeKeys": "essayer les thèmes",
   "desktop.themeGroup.system": "Suit le système",
   "desktop.themeGroup.light": "Clair",
-  "desktop.themeGroup.dark": "Sombre"
+  "desktop.themeGroup.dark": "Sombre",
+  "desktop.toggle.turnOff": "Désactiver pour %1",
+  "desktop.toggle.turnOn": "Activer pour %1",
+  "desktop.toggle.offViaPlugin": "Désactivé : son plugin est désactivé",
+  "desktop.plan.file": "Fichier",
+  "desktop.plan.newFile": "%1 (nouveau fichier)",
+  "desktop.plan.backup": "Sauvegarde"
 }

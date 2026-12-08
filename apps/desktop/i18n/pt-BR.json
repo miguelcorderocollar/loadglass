@@ -21,5 +21,11 @@
   "desktop.welcome.themeKeys": "testar temas",
   "desktop.themeGroup.system": "Segue o sistema",
   "desktop.themeGroup.light": "Claro",
-  "desktop.themeGroup.dark": "Escuro"
+  "desktop.themeGroup.dark": "Escuro",
+  "desktop.toggle.turnOff": "Desativar para %1",
+  "desktop.toggle.turnOn": "Ativar para %1",
+  "desktop.toggle.offViaPlugin": "Desativado: o plugin dele está desativado",
+  "desktop.plan.file": "Arquivo",
+  "desktop.plan.newFile": "%1 (arquivo novo)",
+  "desktop.plan.backup": "Backup"
 }

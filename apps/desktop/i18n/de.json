@@ -21,5 +21,11 @@
   "desktop.welcome.themeKeys": "Themes durchprobieren",
   "desktop.themeGroup.system": "Folgt dem System",
   "desktop.themeGroup.light": "Hell",
-  "desktop.themeGroup.dark": "Dunkel"
+  "desktop.themeGroup.dark": "Dunkel",
+  "desktop.toggle.turnOff": "Für %1 ausschalten",
+  "desktop.toggle.turnOn": "Für %1 einschalten",
+  "desktop.toggle.offViaPlugin": "Aus: Das zugehörige Plugin ist ausgeschaltet",
+  "desktop.plan.file": "Datei",
+  "desktop.plan.newFile": "%1 (neue Datei)",
+  "desktop.plan.backup": "Sicherung"
 }

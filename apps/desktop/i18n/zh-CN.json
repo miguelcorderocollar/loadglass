@@ -21,5 +21,11 @@
   "desktop.welcome.themeKeys": "试试主题",
   "desktop.themeGroup.system": "跟随系统",
   "desktop.themeGroup.light": "浅色",
-  "desktop.themeGroup.dark": "深色"
+  "desktop.themeGroup.dark": "深色",
+  "desktop.toggle.turnOff": "为 %1 关闭",
+  "desktop.toggle.turnOn": "为 %1 开启",
+  "desktop.toggle.offViaPlugin": "已关闭：其插件已关闭",
+  "desktop.plan.file": "文件",
+  "desktop.plan.newFile": "%1（新文件）",
+  "desktop.plan.backup": "备份"
 }

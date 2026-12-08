@@ -21,5 +21,11 @@
   "desktop.welcome.themeKeys": "テーマを試す",
   "desktop.themeGroup.system": "システムに合わせる",
   "desktop.themeGroup.light": "ライト",
-  "desktop.themeGroup.dark": "ダーク"
+  "desktop.themeGroup.dark": "ダーク",
+  "desktop.toggle.turnOff": "%1 でオフにする",
+  "desktop.toggle.turnOn": "%1 でオンにする",
+  "desktop.toggle.offViaPlugin": "オフ: プラグインがオフになっています",
+  "desktop.plan.file": "ファイル",
+  "desktop.plan.newFile": "%1（新規ファイル）",
+  "desktop.plan.backup": "バックアップ"
 }
