@@ -18,5 +18,8 @@
   "desktop.theme.terminal.hint": "Monospace and your Omarchy colours, like the plugin",
   "desktop.welcome.themeTitle": "Make it yours",
   "desktop.welcome.themeLead": "Pick a look. It applies right away, and you can change it anytime in Settings.",
-  "desktop.welcome.themeKeys": "try themes"
+  "desktop.welcome.themeKeys": "try themes",
+  "desktop.themeGroup.system": "Follows your system",
+  "desktop.themeGroup.light": "Light",
+  "desktop.themeGroup.dark": "Dark"
 }

@@ -18,5 +18,8 @@
   "desktop.theme.terminal.hint": "Chasse fixe et vos couleurs Omarchy, comme le plugin",
   "desktop.welcome.themeTitle": "À votre goût",
   "desktop.welcome.themeLead": "Choisissez un style. Il s'applique tout de suite et se change à tout moment dans les Réglages.",
-  "desktop.welcome.themeKeys": "essayer les thèmes"
+  "desktop.welcome.themeKeys": "essayer les thèmes",
+  "desktop.themeGroup.system": "Suit le système",
+  "desktop.themeGroup.light": "Clair",
+  "desktop.themeGroup.dark": "Sombre"
 }

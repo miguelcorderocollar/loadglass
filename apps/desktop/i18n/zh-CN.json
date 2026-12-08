@@ -18,5 +18,8 @@
   "desktop.theme.terminal.hint": "等宽字体和你的 Omarchy 配色，与插件一致",
   "desktop.welcome.themeTitle": "按你的喜好",
   "desktop.welcome.themeLead": "选择一种外观。它会立即生效，之后也可以随时在“设置”中更改。",
-  "desktop.welcome.themeKeys": "试试主题"
+  "desktop.welcome.themeKeys": "试试主题",
+  "desktop.themeGroup.system": "跟随系统",
+  "desktop.themeGroup.light": "浅色",
+  "desktop.themeGroup.dark": "深色"
 }

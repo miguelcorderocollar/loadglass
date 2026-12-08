@@ -18,5 +18,8 @@
   "desktop.theme.terminal.hint": "Festbreitenschrift und deine Omarchy-Farben, wie das Plugin",
   "desktop.welcome.themeTitle": "Mach es zu deinem",
   "desktop.welcome.themeLead": "Wähle einen Look. Er gilt sofort und lässt sich jederzeit in den Einstellungen ändern.",
-  "desktop.welcome.themeKeys": "Themes durchprobieren"
+  "desktop.welcome.themeKeys": "Themes durchprobieren",
+  "desktop.themeGroup.system": "Folgt dem System",
+  "desktop.themeGroup.light": "Hell",
+  "desktop.themeGroup.dark": "Dunkel"
 }

@@ -12,7 +12,7 @@ use crate::manage::{self, ManageRequest};
 use crate::model::{Kind, Owner, client_label};
 use crate::runner::{self, Finish, Phase, Plan, Status};
 use crate::settings;
-use crate::theme::{Theme, ThemeId};
+use crate::theme::{Mode, Theme, ThemeId};
 use crate::zoom;
 use gpui::{
     AnyElement, ClickEvent, Context, Entity, Focusable, KeyDownEvent, SharedString, Window, div,
@@ -415,20 +415,36 @@ impl InventoryApp {
             .child(label)
     }
 
-    /// A theme chip: a mini swatch (its background with its accent) and
-    /// its name. Applied on click; `t` / `T` cycle while Settings is open.
+    /// A theme chip: a swatch of its background with its accent, and its
+    /// name. A theme that follows the system shows its light and dark
+    /// backgrounds side by side. Applied on click; `t` / `T` cycle while
+    /// Settings is open.
     pub(super) fn theme_chip(&self, p: Theme, selected: bool) -> gpui::Stateful<gpui::Div> {
-        let swatch = div()
-            .size(r(14.))
+        let half = |t: Theme| div().flex_1().h_full().bg(t.background);
+        let base = div()
+            .size(r(16.))
             .flex_none()
+            .relative()
             .flex()
-            .items_center()
-            .justify_center()
+            .overflow_hidden()
             .rounded(r(4.))
-            .bg(p.background)
             .border_1()
-            .border_color(p.fg(0.3))
-            .child(div().size(r(6.)).rounded_full().bg(p.accent));
+            .border_color(p.fg(0.3));
+        let base = if p.id.mode() == Mode::System {
+            base.child(half(Theme::resolve(p.id, false, self.fonts)))
+                .child(half(Theme::resolve(p.id, true, self.fonts)))
+        } else {
+            base.bg(p.background)
+        };
+        let swatch = base.child(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(div().size(r(6.)).rounded_full().bg(p.accent)),
+        );
         self.chip(
             format!("theme-{}", p.id.id()),
             String::new(),
@@ -437,6 +453,41 @@ impl InventoryApp {
         )
         .child(swatch)
         .child(t(&p.id.label_key()))
+    }
+
+    /// The theme chips in three labelled rows (follows your system, light,
+    /// dark), so a light theme is never picked by surprise.
+    pub(super) fn theme_groups(&self, cx: &mut Context<Self>) -> AnyElement {
+        let th = self.theme;
+        let mut groups = div().flex().flex_col().gap(r(8.));
+        for mode in Mode::ALL {
+            let mut chips = div().flex().flex_wrap().gap(r(6.));
+            for preview in self.previews.iter().copied() {
+                if preview.id.mode() != mode {
+                    continue;
+                }
+                let id = preview.id;
+                chips = chips.child(self.theme_chip(preview, th.id == id).on_click(
+                    cx.listener(move |this, _: &ClickEvent, _, cx| this.set_theme(id, cx)),
+                ));
+            }
+            groups = groups.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(r(10.))
+                    .child(
+                        div()
+                            .w(r(120.))
+                            .flex_none()
+                            .text_size(r(11.5))
+                            .text_color(th.fg(0.55))
+                            .child(t(mode.label_key())),
+                    )
+                    .child(chips),
+            );
+        }
+        groups.into_any_element()
     }
 
     pub(super) fn setting_row(
@@ -571,15 +622,8 @@ impl InventoryApp {
         col =
             col.child(self.setting_row(t("settings.remember"), None, remember.into_any_element()));
 
-        // Theme: one chip per theme, applied on click.
-        let mut themes = div().flex().flex_wrap().gap(r(6.));
-        for preview in self.previews.iter().copied() {
-            let id = preview.id;
-            themes =
-                themes.child(self.theme_chip(preview, self.theme.id == id).on_click(
-                    cx.listener(move |this, _: &ClickEvent, _, cx| this.set_theme(id, cx)),
-                ));
-        }
+        // Theme: chips grouped into system / light / dark, applied on click.
+        let themes = self.theme_groups(cx);
         col = col.child(self.setting_row(
             t("desktop.theme"),
             Some(format!(

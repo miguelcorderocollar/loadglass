@@ -18,5 +18,8 @@
   "desktop.theme.terminal.hint": "Monoespaciada y tus colores de Omarchy, como el plugin",
   "desktop.welcome.themeTitle": "Hazlo tuyo",
   "desktop.welcome.themeLead": "Elige un aspecto. Se aplica al instante y puedes cambiarlo cuando quieras en Ajustes.",
-  "desktop.welcome.themeKeys": "probar temas"
+  "desktop.welcome.themeKeys": "probar temas",
+  "desktop.themeGroup.system": "Sigue al sistema",
+  "desktop.themeGroup.light": "Claro",
+  "desktop.themeGroup.dark": "Oscuro"
 }

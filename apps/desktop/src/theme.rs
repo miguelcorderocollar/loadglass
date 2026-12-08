@@ -41,16 +41,27 @@ pub enum ThemeId {
 }
 
 impl ThemeId {
-    /// Picker order: the default first, the terminal look last.
+    /// Picker order, grouped by [`Mode`]: themes that follow the system
+    /// first (the default leads), then the light ones, then the dark ones.
     pub const ALL: [ThemeId; 7] = [
         ThemeId::System,
-        ThemeId::Daylight,
-        ThemeId::Nightfall,
-        ThemeId::Porthole,
-        ThemeId::Paper,
         ThemeId::Contrast,
         ThemeId::Terminal,
+        ThemeId::Daylight,
+        ThemeId::Paper,
+        ThemeId::Nightfall,
+        ThemeId::Porthole,
     ];
+
+    /// Whether the theme is always light, always dark, or follows the OS.
+    /// The picker groups by this so nobody picks a light theme by surprise.
+    pub fn mode(self) -> Mode {
+        match self {
+            ThemeId::System | ThemeId::Contrast | ThemeId::Terminal => Mode::System,
+            ThemeId::Daylight | ThemeId::Paper => Mode::Light,
+            ThemeId::Nightfall | ThemeId::Porthole => Mode::Dark,
+        }
+    }
 
     pub fn id(self) -> &'static str {
         match self {
@@ -81,6 +92,26 @@ impl ThemeId {
 
     pub fn hint_key(self) -> String {
         format!("desktop.theme.{}.hint", self.id())
+    }
+}
+
+/// How a theme picks light or dark; the theme picker's groups.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    System,
+    Light,
+    Dark,
+}
+
+impl Mode {
+    pub const ALL: [Mode; 3] = [Mode::System, Mode::Light, Mode::Dark];
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Mode::System => "desktop.themeGroup.system",
+            Mode::Light => "desktop.themeGroup.light",
+            Mode::Dark => "desktop.themeGroup.dark",
+        }
     }
 }
 

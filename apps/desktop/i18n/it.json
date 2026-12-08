@@ -18,5 +18,8 @@
   "desktop.theme.terminal.hint": "Spaziatura fissa e i tuoi colori Omarchy, come il plugin",
   "desktop.welcome.themeTitle": "Rendilo tuo",
   "desktop.welcome.themeLead": "Scegli un aspetto. Si applica subito e puoi cambiarlo quando vuoi nelle Impostazioni.",
-  "desktop.welcome.themeKeys": "prova i temi"
+  "desktop.welcome.themeKeys": "prova i temi",
+  "desktop.themeGroup.system": "Segue il sistema",
+  "desktop.themeGroup.light": "Chiaro",
+  "desktop.themeGroup.dark": "Scuro"
 }

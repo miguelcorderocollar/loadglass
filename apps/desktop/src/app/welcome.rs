@@ -643,14 +643,7 @@ impl InventoryApp {
     /// Step 3: the Settings theme chips, applied live.
     fn welcome_theme(&self, cx: &mut Context<Self>) -> AnyElement {
         let th = self.theme;
-        let mut chips = div().flex().flex_wrap().gap(r(8.));
-        for preview in self.previews.iter().copied() {
-            let id = preview.id;
-            chips =
-                chips.child(self.theme_chip(preview, th.id == id).on_click(
-                    cx.listener(move |this, _: &ClickEvent, _, cx| this.set_theme(id, cx)),
-                ));
-        }
+        let chips = self.theme_groups(cx);
         div()
             .flex()
             .flex_col()
