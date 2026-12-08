@@ -16,6 +16,8 @@ Item {
   required property color background
   required property string fontFamily
   property Item keyCatcher: null
+  // The list's client logo lookup; agents without a logo get a letter mark.
+  property var iconForClient: function(client) { return "" }
 
   readonly property var strings: modelRoot.strings
   readonly property bool open: modelRoot.settingsSheetOpen
@@ -27,6 +29,7 @@ Item {
 
   onOpenChanged: if (open) {
     sheet.status = ""
+    modelRoot.loadAgents()
     Qt.callLater(function() { closeButton.forceActiveFocus() })
   }
 
@@ -154,6 +157,101 @@ Item {
     }
   }
 
+  // One agent: its logo and name; selected (✓) while it is shown. Picking
+  // it hides or shows it again through `loadglass agents`.
+  component AgentChip: Item {
+    id: agentChip
+    required property var modelData
+    readonly property bool shown: !modelData.hidden
+    readonly property bool busy: sheet.modelRoot.agentsRunning
+    implicitWidth: agentRow.implicitWidth + Style.space(18)
+    implicitHeight: Style.space(28)
+    activeFocusOnTab: true
+    opacity: busy ? 0.6 : 1
+
+    function pick() {
+      if (!agentChip.busy) sheet.modelRoot.setAgentHidden(agentChip.modelData.id, agentChip.shown)
+    }
+
+    Keys.onReturnPressed: agentChip.pick()
+    Keys.onEnterPressed: agentChip.pick()
+    Keys.onSpacePressed: agentChip.pick()
+    Keys.onEscapePressed: sheet.close()
+
+    Rectangle {
+      anchors.fill: parent
+      radius: Style.cornerRadius
+      color: agentChip.shown ? Style.selectedFillFor(sheet.foreground, Commons.Color.accent, Commons.Color.urgent)
+        : agentMouse.containsMouse ? Style.hoverFillFor(sheet.foreground, Commons.Color.accent, Commons.Color.urgent)
+        : "transparent"
+    }
+    Rectangle {
+      anchors.fill: parent
+      radius: Style.cornerRadius
+      color: "transparent"
+      border.width: agentChip.activeFocus ? 2 : 1
+      border.color: agentChip.activeFocus || agentChip.shown ? Commons.Color.accent
+        : Qt.rgba(sheet.foreground.r, sheet.foreground.g, sheet.foreground.b, 0.2)
+    }
+    Row {
+      id: agentRow
+      anchors.centerIn: parent
+      spacing: Style.space(6)
+
+      Item {
+        width: Style.space(14)
+        height: Style.space(14)
+        anchors.verticalCenter: parent.verticalCenter
+        opacity: agentChip.shown ? 1 : 0.45
+        Image {
+          id: agentLogo
+          anchors.fill: parent
+          source: sheet.iconForClient(agentChip.modelData.id)
+          sourceSize.width: Math.round(width * Screen.devicePixelRatio)
+          sourceSize.height: Math.round(height * Screen.devicePixelRatio)
+          fillMode: Image.PreserveAspectFit
+          smooth: true
+        }
+        Text {
+          anchors.fill: parent
+          visible: agentLogo.status !== Image.Ready
+          textFormat: Text.PlainText
+          text: String(agentChip.modelData.name || agentChip.modelData.id).charAt(0).toUpperCase()
+          color: sheet.foreground
+          font.family: sheet.fontFamily
+          font.pixelSize: Style.space(9)
+          font.bold: true
+          horizontalAlignment: Text.AlignHCenter
+          verticalAlignment: Text.AlignVCenter
+        }
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: (agentChip.shown ? "✓ " : "") + String(agentChip.modelData.name || agentChip.modelData.id)
+        color: sheet.foreground
+        opacity: agentChip.shown ? 1 : 0.6
+        font.family: sheet.fontFamily
+        font.pixelSize: Style.font.caption
+        font.bold: agentChip.shown
+        font.strikeout: !agentChip.shown
+      }
+    }
+    MouseArea {
+      id: agentMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: agentChip.busy ? Qt.BusyCursor : Qt.PointingHandCursor
+      onClicked: { agentChip.forceActiveFocus(); agentChip.pick() }
+    }
+
+    Accessible.role: Accessible.CheckBox
+    Accessible.name: sheet.strings.t("settings.agents") + ": " + String(agentChip.modelData.name || agentChip.modelData.id)
+    Accessible.checkable: true
+    Accessible.checked: agentChip.shown
+    Accessible.onPressAction: agentChip.pick()
+  }
+
   Rectangle {
     anchors.fill: parent
     color: sheet.background
@@ -273,6 +371,90 @@ Item {
             .map(function(tab) { return { value: tab.id, key: "owner.tab." + tab.id, label: tab.label } })
           current: sheet.modelRoot.defaultEvidenceMode
           onPicked: function(value, key) { sheet.save({ defaultEvidence: value }, "settings.showing", key) }
+        }
+
+        // Agents shown everywhere (ADR-021): a CLI preference shared with
+        // the TUI and desktop app. Installed agents first.
+        Column {
+          id: agentsSection
+          width: parent.width
+          spacing: Style.space(6)
+          readonly property var installed: sheet.modelRoot.agentRows.filter(function(row) { return row.detected })
+          readonly property var others: sheet.modelRoot.agentRows.filter(function(row) { return !row.detected })
+
+          Item {
+            width: parent.width
+            height: Math.max(agentsTitle.implicitHeight, showAllButton.visible ? showAllButton.implicitHeight : 0)
+            Text {
+              id: agentsTitle
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: sheet.strings.t("settings.agents")
+              color: sheet.foreground
+              opacity: 0.6
+              font.family: sheet.fontFamily
+              font.pixelSize: Style.font.caption
+            }
+            Button {
+              id: showAllButton
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              visible: sheet.modelRoot.agentsHiddenCount > 0
+              text: sheet.strings.t("settings.agentsShowAll")
+              foreground: sheet.foreground
+              fontFamily: sheet.fontFamily
+              fontSize: Style.font.caption
+              activeFocusOnTab: true
+              enabled: !sheet.modelRoot.agentsRunning
+              onClicked: sheet.modelRoot.showAllAgents()
+            }
+          }
+
+          Flow {
+            width: parent.width
+            spacing: Style.space(6)
+            Repeater {
+              model: agentsSection.installed
+              delegate: AgentChip {}
+            }
+          }
+
+          Text {
+            visible: agentsSection.others.length > 0
+            textFormat: Text.PlainText
+            text: sheet.strings.t("settings.agentsNotInstalled")
+            color: sheet.foreground
+            opacity: 0.45
+            font.family: sheet.fontFamily
+            font.pixelSize: Style.font.caption
+          }
+          Flow {
+            width: parent.width
+            spacing: Style.space(6)
+            Repeater {
+              model: agentsSection.others
+              delegate: AgentChip {}
+            }
+          }
+
+          Text {
+            width: parent.width
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+            text: sheet.modelRoot.agentsRunning
+                ? sheet.modelRoot.agentsSpinner + "  " + sheet.strings.t(sheet.modelRoot.agentsStep === "save"
+                  ? "settings.agentsSaving" : "settings.agentsLoading")
+              : sheet.modelRoot.agentsError !== ""
+                ? sheet.strings.t("settings.agentsFailed").arg(sheet.modelRoot.agentsError)
+              : sheet.strings.t("settings.agentsHint")
+            color: sheet.modelRoot.agentsError !== "" && !sheet.modelRoot.agentsRunning
+              ? Commons.Color.urgent : sheet.foreground
+            opacity: sheet.modelRoot.agentsError !== "" ? 0.9 : 0.45
+            font.family: sheet.fontFamily
+            font.pixelSize: Style.font.caption
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+          }
         }
 
         ChoiceRow {

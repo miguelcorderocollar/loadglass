@@ -187,6 +187,29 @@ Panel {
     return best || { status: "", reason: "" }
   }
 
+  HiddenAgents {
+    id: hiddenAgents
+    cliExecutable: String(root.scanner && root.scanner.cliExecutable || "loadglass")
+    snapshot: root.snapshot
+    // Hidden agents are applied by the CLI, so a change needs a rescan.
+    onChanged: root.refresh()
+  }
+  readonly property var agentRows: hiddenAgents.rows
+  readonly property bool agentsLoaded: hiddenAgents.loaded
+  readonly property bool agentsRunning: hiddenAgents.running
+  readonly property string agentsStep: hiddenAgents.step
+  readonly property string agentsSpinner: hiddenAgents.spinner
+  readonly property int agentsHiddenCount: hiddenAgents.hiddenCount
+  readonly property string agentsError: hiddenAgents.errorKey === "agents.errorExit"
+    ? translations.t("agents.errorExit").arg(hiddenAgents.errorDetail)
+    : hiddenAgents.errorKey !== "" ? translations.t(hiddenAgents.errorKey)
+    : hiddenAgents.error
+  function loadAgents() { hiddenAgents.load() }
+  function setAgentHidden(id, hide) { hiddenAgents.setHidden(id, hide) }
+  function showAllAgents() { hiddenAgents.showAll() }
+  // Keep the list's "installed" marks current after a rescan.
+  onSnapshotChanged: if (root.settingsSheetOpen) hiddenAgents.load()
+
   PathActions {
     id: pathActions
     selectedRecord: root.selectedRecord

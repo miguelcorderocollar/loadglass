@@ -59,6 +59,9 @@ QtObject {
   // the clients of present sources in older snapshots). Icons and the
   // client filter only ever offer these.
   property var availableClientIds: ({})
+  // Agents the user hid (`loadglass agents hide`). The CLI already removed
+  // their records; this keeps fallbacks from bringing their names back.
+  property var hiddenClientIds: ({})
   // `ls --for <client>` rows keyed by record id once the CLI has resolved
   // the current client filter; null until then. With rows, the client
   // filter keeps what that client reads, shared roots included.
@@ -132,6 +135,11 @@ QtObject {
 
   function rebuildRecords() {
     // Readers are filtered by installed clients, so resolve those first.
+    var hidden = {}
+    var hiddenList = root.snapshot && root.snapshot.scan && Array.isArray(root.snapshot.scan.hiddenClients)
+      ? root.snapshot.scan.hiddenClients : []
+    for (var h = 0; h < hiddenList.length; h++) hidden[String(hiddenList[h])] = true
+    root.hiddenClientIds = hidden
     root.availableClientIds = detectedClientIds(root.snapshot, [])
     var nextRecords = buildRecords(root.snapshot)
     if (Object.keys(root.availableClientIds).length === 0)
@@ -604,7 +612,8 @@ QtObject {
     var listed = record.clients || []
     for (var i = 0; i < listed.length; i++) {
       var normalized = normalizedClient(listed[i])
-      if (normalized !== "" && !root.availableClientIds[normalized] && absent.indexOf(normalized) < 0)
+      if (normalized !== "" && !root.availableClientIds[normalized] && !root.hiddenClientIds[normalized]
+          && absent.indexOf(normalized) < 0)
         absent.push(normalized)
     }
     return { installed: installed, absent: absent }
@@ -640,7 +649,7 @@ QtObject {
     var result = {}
     for (var i = 0; i < (value || []).length; i++) {
       var normalized = normalizedClient(value[i].client)
-      if (normalized !== "") result[normalized] = true
+      if (normalized !== "" && !root.hiddenClientIds[normalized]) result[normalized] = true
     }
     return result
   }

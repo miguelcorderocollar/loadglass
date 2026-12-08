@@ -282,6 +282,7 @@ Item {
       z: 15
       anchors.fill: parent
       modelRoot: surface.modelRoot
+      iconForClient: list.clientIcon
       foreground: surface.foreground
       background: surface.background
       fontFamily: surface.fontFamily
