@@ -11,10 +11,12 @@ mod groups;
 mod harness_tests;
 mod model;
 mod parser;
+mod preferences;
 mod registry;
 mod scanner;
 mod skillhash;
 mod util;
+mod visibility;
 
 pub use discovery::{discover_sources, global_skill_dir, registry_clients};
 pub use model::{
@@ -23,7 +25,12 @@ pub use model::{
     SCHEMA_VERSION, ScanError, ScanLimits, ScanMetadata, ScanOptions, SkillGroupRecord,
     SkillLockProvenanceRecord, SkillRecord, SourceKind, SourceRecord, SourceSpec,
 };
+pub use preferences::{
+    apply_hidden_preference, load_hidden_clients, preferences_path, save_hidden_clients,
+    set_clients_hidden, show_all_clients,
+};
 pub use scanner::scan;
+pub use visibility::{AGENTS, agent_label, hide_clients, is_known_agent};
 
 #[cfg(test)]
 pub(crate) use parser::{mcp_details, parse_mcp_config, parse_toml_mcps};

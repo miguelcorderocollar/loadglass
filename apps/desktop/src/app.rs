@@ -130,6 +130,8 @@ pub struct InventoryApp {
     scroll_pending: f32,
     toast: Option<Toast>,
     overlay: Overlay,
+    /// Settings → Agents shown (ADR-021).
+    agents: overlays::AgentsState,
     /// What the filtered client loads (`ls --for`), per record id.
     effective: Option<(String, BTreeMap<String, Effective>)>,
     cli: String,
@@ -234,6 +236,7 @@ impl InventoryApp {
             scroll_pending: 0.0,
             toast: None,
             overlay: Overlay::None,
+            agents: overlays::AgentsState::default(),
             effective: None,
             cli: options.cli,
             cwd,
@@ -250,7 +253,7 @@ impl InventoryApp {
         };
         if app.pending_open == Some(Open::Settings) {
             app.pending_open = None;
-            app.overlay = Overlay::Settings;
+            app.open_settings();
         }
         app.rescan(cx);
         app
@@ -361,6 +364,7 @@ impl InventoryApp {
             }
             Outcome::Failed(message) => self.last_error = Some(message),
         }
+        self.agents_scan_finished(cx);
     }
 
     // -------------------------------------------------------------- filters
@@ -700,7 +704,7 @@ impl InventoryApp {
 
     fn open(&mut self, open: Open, cx: &mut Context<Self>) {
         match open {
-            Open::Settings => self.overlay = Overlay::Settings,
+            Open::Settings => self.open_settings(),
             Open::Install => self.open_form(FormKind::InstallSkill, cx),
             Open::AddMcp => self.open_form(FormKind::AddMcp, cx),
             Open::Update => self.request_manage(ManageAction::Update, cx),
@@ -996,7 +1000,7 @@ impl InventoryApp {
             "K" => self.start_manage(manage::check_request(), cx),
             "A" => self.start_manage(manage::update_all_request(), cx),
             "," => {
-                self.overlay = Overlay::Settings;
+                self.open_settings();
                 cx.notify();
             }
             "escape" => {
@@ -1168,7 +1172,7 @@ impl InventoryApp {
                     .cursor_pointer()
                     .hover(|s| s.bg(th.fg(0.07)).border_color(th.fg(0.6)))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.overlay = Overlay::Settings;
+                        this.open_settings();
                         cx.notify();
                     }))
                     .child("⚙"),

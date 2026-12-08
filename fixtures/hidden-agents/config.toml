@@ -1,0 +1,3 @@
+# Hides GitHub Copilot while scanning fixtures/golden/claude (Claude Code and
+# Copilot are both installed there). See crates/skills-mcp-cli/tests/golden.rs.
+hidden_clients = ["copilot"]

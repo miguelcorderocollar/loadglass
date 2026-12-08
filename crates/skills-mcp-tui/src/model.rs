@@ -755,7 +755,11 @@ pub fn rows_for(snapshot: &InventorySnapshot) -> Vec<Row> {
                         || installed.contains(client)
                 });
             row.clients = kept;
-            row.absent = absent;
+            // A hidden agent (ADR-021) is neither marked nor "not installed".
+            row.absent = absent
+                .into_iter()
+                .filter(|client| !snapshot.scan.hidden_clients.contains(client))
+                .collect();
         }
     }
     rows

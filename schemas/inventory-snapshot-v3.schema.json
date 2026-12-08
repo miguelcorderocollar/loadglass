@@ -42,7 +42,8 @@
         "limits": { "$ref": "#/$defs/limits" },
         "scannedSources": { "type": "integer", "minimum": 0 },
         "detectedClients": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "description": "Clients found on this machine: clients with a present source plus clients identified by their own data folder. Surfaces offer icons and filters only for these." },
-        "clientSkillDirs": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 }, "description": "Global skills directory of each detected client that has one: where `manage link` puts a skill for that client." }
+        "clientSkillDirs": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 }, "description": "Global skills directory of each detected client that has one: where `manage link` puts a skill for that client." },
+        "hiddenClients": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "description": "Detected clients the user hid (`loadglass agents hide`, ADR-021). Their sources, diagnostics, and records no visible installed client reads were removed, and they are not in detectedClients or clientSkillDirs. Absent when nothing is hidden or with --show-hidden." }
       }
     },
     "limits": {

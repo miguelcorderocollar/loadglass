@@ -2,6 +2,7 @@ use crate::args::{
     CommonArgs, OutputFormat, ProgressFormat, QueryArgs, QueryOutputFormat, ScanArgs, ScanControls,
     SourceOutputFormat, SourcesArgs,
 };
+use crate::config::apply_visibility;
 use crate::output::{progress_callback, write_json, write_query_table, write_summary};
 use crate::query::filter_snapshot;
 use crate::util::{absolutize, parse_duration_ms, simple_hash, source_kind_name, source_status};
@@ -105,8 +106,10 @@ pub(crate) fn run_sources(args: SourcesArgs) -> Result<(), String> {
                 .collect(),
         );
     }
+    let hidden = crate::config::hidden_for(&args.common);
     let records: Vec<SourceRecord> = discover_sources(&options)
         .into_iter()
+        .filter(|source| !hidden.contains(&source.client))
         .filter_map(|source| {
             let status = source_status(&source.path);
             if status == "missing" {
@@ -191,9 +194,11 @@ fn parse_workspace_clients(
 }
 
 pub(crate) fn run_scan(args: ScanArgs) -> Result<(), String> {
-    let snapshot = scan_for_cli(&args.common, &args.controls, args.progress)?;
+    let mut snapshot = scan_for_cli(&args.common, &args.controls, args.progress)?;
     if let Some(target) = &args.save_baseline {
+        // The baseline is the complete scan; `diff` hides agents on both sides.
         crate::diff::save_baseline(&snapshot, target.as_deref())?;
+        apply_visibility(&mut snapshot, &args.common, &[]);
         // `--output` still receives its own copy in the requested format.
         if let Some(output) = args.output.as_deref() {
             if args.format == OutputFormat::Summary {
@@ -202,10 +207,13 @@ pub(crate) fn run_scan(args: ScanArgs) -> Result<(), String> {
                 write_json(&snapshot, Some(output))?;
             }
         }
-    } else if args.format == OutputFormat::Summary {
-        write_summary(&snapshot, args.output.as_deref())?;
     } else {
-        write_json(&snapshot, args.output.as_deref())?;
+        apply_visibility(&mut snapshot, &args.common, &[]);
+        if args.format == OutputFormat::Summary {
+            write_summary(&snapshot, args.output.as_deref())?;
+        } else {
+            write_json(&snapshot, args.output.as_deref())?;
+        }
     }
     if snapshot.scan.status == "partial" {
         std::process::exit(EXIT_PARTIAL);
@@ -256,6 +264,7 @@ pub(crate) fn run_query(args: QueryArgs) -> Result<(), String> {
     } else {
         scan_for_cli(&args.common, &args.controls, args.progress)?
     };
+    apply_visibility(&mut snapshot, &args.common, &[]);
     filter_snapshot(&mut snapshot, &args);
     match args.format {
         QueryOutputFormat::Json => write_json(&snapshot, args.output.as_deref())?,

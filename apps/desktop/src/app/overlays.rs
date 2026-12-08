@@ -2,6 +2,9 @@
 //! link/unlink client picker, and the manage dialog (dry-run plan →
 //! confirm → step-by-step progress → result).
 
+mod agents;
+pub(super) use agents::AgentsState;
+
 use super::{InventoryApp, bar, keycap, r};
 use crate::i18n::{self, t, tf};
 use crate::input::TextInput;
@@ -540,6 +543,7 @@ impl InventoryApp {
         }
         col =
             col.child(self.setting_row(t("desktop.ownerDefault"), None, owners.into_any_element()));
+        col = col.child(self.agents_row(cx));
 
         // Remember search and filters.
         let mut remember = div().flex().gap(r(6.));

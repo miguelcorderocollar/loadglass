@@ -308,3 +308,48 @@ Rejected, with reasons: Loadout, Larder, Haversack, Panoply, Kitbash (existing
 tools doing the same job); Kitroll, Pannier, Dunnage, Kitbill, Mochila (the
 debate's other finalists). On 2026-12-07 `loadglass` was free on crates.io,
 npm, AUR, and GitHub, and was not an existing command or Omarchy plugin.
+
+## ADR-021: Hidden agents are one shared preference the CLI applies
+
+Status: accepted (2026-12-08)
+
+People install agents they do not use (an editor's bundled agent, a tool they
+tried once). Their skills, MCP servers, logos, and filters crowd every view.
+
+Decision:
+
+- One preference file, `$XDG_CONFIG_HOME/loadglass/config.toml`
+  (`hidden_clients = ["cursor"]`, `LOADGLASS_CONFIG` overrides the path),
+  owned by `inventory_core::preferences`. `loadglass agents [hide|unhide]` is
+  the interface for surfaces that shell out (the Omarchy plugin, the TUI);
+  the desktop app, which links the core, calls the same functions. Hiding an
+  agent in one surface hides it in all of them. Nothing is hidden by default.
+- Hiding is presentation, not discovery: the scan still reads every source,
+  and the CLI applies the preference to the snapshot it prints
+  (`inventory_core::hide_clients`). Explicit `--client`/`--for` and
+  `--show-hidden` see everything; baselines are saved complete and `diff`
+  hides both sides; `manage` ignores the preference.
+- A record disappears only when a hidden agent is involved and no visible
+  installed agent reads it; one in a visible agent's own folder always stays.
+  Surviving records lose the hidden agents from their client lists. Sources
+  and diagnostics of hidden agents are dropped.
+- The snapshot gains an optional `scan.hiddenClients` (detected agents that
+  were hidden). Hidden agents leave `detectedClients`, so surfaces that only
+  read that field already stop drawing them. Schema v3 stays: the field is
+  additive, and every golden fixture is unchanged.
+- An unreadable config hides nothing and becomes a warning diagnostic, so a
+  typo never empties the inventory.
+- Writes are read-modify-write with an atomic rename and no lock: two
+  surfaces saving at the same moment is last-writer-wins. It is one person's
+  preference changed by hand, so a lock is not worth its failure modes.
+- `ls` and `doctor` end with one line naming the hidden agents and the undo,
+  so a shorter list is never a mystery.
+
+Rejected: a per-surface setting (the Omarchy shell.json or desktop.toml),
+which would make the same agent hidden in one app and visible in another;
+skipping hidden agents at discovery (`--client` style), which would make
+"is it installed?" unanswerable and break `--show-hidden` without a rescan;
+counting not-installed readers as visible, which would keep every
+`~/.claude/skills` skill on screen after hiding Claude Code because Copilot
+and VS Code could, in principle, read it.
+

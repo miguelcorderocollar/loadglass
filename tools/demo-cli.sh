@@ -15,5 +15,10 @@ case " $* " in
 esac
 case ${1:-} in
     scan | ls | show | doctor | query | diff | manage) exec "$cli" "$@" --home "$dir/home" --workspace "$dir/acme-web" ;;
+    # `agents hide|unhide` only edit the (demo) config; listing scans.
+    agents) case ${2:-} in
+        hide | unhide) exec "$cli" "$@" ;;
+        *) exec "$cli" "$@" --home "$dir/home" --workspace "$dir/acme-web" ;;
+    esac ;;
     *) exec "$cli" "$@" ;;
 esac
