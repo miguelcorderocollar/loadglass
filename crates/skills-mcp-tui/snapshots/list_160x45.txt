@@ -1,6 +1,6 @@
 
                ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮ ╭───────╮ ╭────────╮
-  ✦ Loadglass  │ ⌕ Search names, descriptions, paths…   /                                                                               │ │ + Add │ │ Rescan │
+  ◒ Loadglass  │ ⌕ Search names, descriptions, paths…   /                                                                               │ │ + Add │ │ Rescan │
                ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ╰───────╯ ╰────────╯
 
   Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1                                                              Yours 1   Built-in 1   Inactive 1   All 2

@@ -1,4 +1,4 @@
-  ✦ Loadglass   ⌕ Search names, descriptions, paths…   /   [+ Add]   [Rescan]
+  ◒ Loadglass   ⌕ Search names, descriptions, paths…   /   [+ Add]   [Rescan]
 
   Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1
   ▔▔▔▔▔▔▔▔

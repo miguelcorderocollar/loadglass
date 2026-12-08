@@ -382,8 +382,10 @@ Item {
     }
     var body = parts.join(" · ")
     var search = names.length > 0 ? names[0] : "diagnostic"
+    // The toast draws its glyph unrotated, so the porthole is U+25D2 (circle
+    // with its lower half filled) rather than the bar's turned Nerd Font icon.
     var args = [root.omarchyPath + "/bin/omarchy-notification-send",
-      "--app-name", "loadglass", "--glyph", "✦",
+      "--app-name", "loadglass", "--glyph", "\u25D2",
       strings.t("notify.title"), body, "--exec", "omarchy-shell", "shell",
       "summon", "miguelcorderocollar.loadglass", JSON.stringify({ search: search })]
     Quickshell.execDetached(args)

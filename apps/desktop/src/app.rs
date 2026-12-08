@@ -1049,7 +1049,7 @@ impl InventoryApp {
                     .gap(r(8.))
                     .items_center()
                     .flex_none()
-                    .child(div().text_color(th.accent).child("✦"))
+                    .child(div().text_color(th.accent).child("◒"))
                     .child(
                         div()
                             .text_size(r(17.))

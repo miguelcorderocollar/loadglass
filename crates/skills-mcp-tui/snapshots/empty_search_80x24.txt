@@ -1,4 +1,4 @@
-  ✦ Loadglass   ⌕ deploy                   Esc clears  ✕   [+ Add]   [Rescan]
+  ◒ Loadglass   ⌕ deploy                   Esc clears  ✕   [+ Add]   [Rescan]
 
   Skills 1/2   MCP 0/1   Plugins 0/1   Catalogs 0   Issues 0/1
                ▔▔▔▔▔▔▔

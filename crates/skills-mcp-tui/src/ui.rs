@@ -458,7 +458,7 @@ fn draw_header(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
     let mut x = area.x;
     if show_title {
         let mut title = vec![
-            Span::styled("✦ ", p.accent()),
+            Span::styled("◒ ", p.accent()),
             Span::styled("Loadglass", p.text().add_modifier(Modifier::BOLD)),
         ];
         if !app.page.is_kind() {

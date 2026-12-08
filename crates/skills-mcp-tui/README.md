@@ -50,8 +50,8 @@ The screen follows the Omarchy plugin: one theme background everywhere,
 rounded hairline boxes for the search field and buttons, raised fills for
 the selected tab, chips, keycaps, and cards (see Themes below).
 
-- **Header**: `✦ Loadglass`, a rounded search field (`⌕ Search names,
-  descriptions, paths…   /`), and `+ Add` / `Rescan` buttons (`Rescan`
+- **Header**: `◒ Loadglass` (the porthole mark), a rounded search field
+  (`⌕ Search names, descriptions, paths…   /`), and `+ Add` / `Rescan` buttons (`Rescan`
   turns into a spinner while scanning). Below 30 rows the header is one row.
 - **Kind tabs**: Skills / MCP / Plugins / Catalogs / Issues with counts
   (`←→`, `Tab`, `1`–`5`, or a click); the selected tab is raised with an

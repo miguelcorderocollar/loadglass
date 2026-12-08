@@ -114,9 +114,12 @@ Column {
       anchors.verticalCenter: parent.verticalCenter
       spacing: Style.space(8)
 
+      // The Loadglass porthole, as on the bar: md-circle_half_full turned a
+      // quarter left, a round window filled to the load line.
       Text {
         textFormat: Text.PlainText
-        text: "✦"
+        text: "\u{F1396}"
+        rotation: -90
         color: Commons.Color.accent
         font.family: header.fontFamily
         font.pixelSize: Style.font.subtitle
