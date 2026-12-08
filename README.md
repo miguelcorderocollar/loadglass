@@ -21,7 +21,7 @@ code, never contacts MCP endpoints, and redacts secret values.
 from plugins, and built into clients, with drifted copies, disabled items, and
 the always-loaded context cost in the footer.*
 
-## Try it in 10 seconds
+## Try it on a demo machine
 
 No install and no risk to your own setup: `tools/demo.sh` builds a synthetic
 home directory and project, stocked with real, popular skills, MCP servers, and
@@ -77,11 +77,11 @@ skills it contains, and the one setting that turns them all off.*
 | Surface | Where | Status |
 | --- | --- | --- |
 | CLI (`loadglass`) | Linux, macOS | Source of truth: `ls`, `show`, `doctor`, `diff`, `scan`, `query`, `manage` |
-| Omarchy plugin | [apps/omarchy](apps/omarchy) | Floating window + bar widget for Omarchy |
+| Omarchy plugin | [apps/omarchy](apps/omarchy) | Bar widget + app window for Omarchy 4.5+ |
 | Terminal UI (`loadglass-tui`) | [crates/skills-mcp-tui](crates/skills-mcp-tui) | Ratatui browser on the same snapshot |
 | macOS app | [apps/macos](apps/macos) | SwiftUI app on the shared CLI (parked) |
-| Desktop app | [#68](https://github.com/miguelcorderocollar/loadglass/issues/68) | Planned: one GPUI app for macOS, Windows, and Linux |
-| Raycast | [apps/raycast](apps/raycast) | Parked |
+| Desktop app | [apps/desktop](apps/desktop) | Preview: GPUI app, Linux from source; macOS and Windows planned ([#68](https://github.com/miguelcorderocollar/loadglass/issues/68)) |
+| Raycast | [apps/raycast](apps/raycast) | Parked, not started |
 
 ## How it works
 
@@ -164,16 +164,9 @@ cargo run -p loadglass-cli -- doctor
 ## Requirements
 
 - CLI and TUI: Rust 1.85+ (Linux or macOS)
-- macOS app: macOS 14 or later and the Swift 6 toolchain
+- Parked macOS app: macOS 14 or later and the Swift 6 toolchain
 
 ## Build and test
-
-```sh
-swift build --package-path apps/macos
-swift test --package-path apps/macos
-```
-
-The shared read-only inventory CLI is built independently of the macOS app:
 
 ```sh
 cargo test --workspace
@@ -196,20 +189,11 @@ The initial terminal surface is available as a separate binary:
 cargo run -p loadglass-tui -- --cli loadglass
 ```
 
-The Omarchy Quattro surface lives in [apps/omarchy](apps/omarchy) and is
+The Omarchy plugin lives in [apps/omarchy](apps/omarchy) and is
 validated with `omarchy plugin validate` plus `qmllint` on an Omarchy host.
 
-To launch the debug build:
-
-```sh
-./script/build_and_run.sh
-```
-
-To package a universal beta download for macOS 14 or later:
-
-```sh
-./script/package_release.sh 0.1.0-beta.1
-```
+The parked macOS SwiftUI app builds separately; see
+[apps/macos/README.md](apps/macos/README.md).
 
 ## Project documentation
 

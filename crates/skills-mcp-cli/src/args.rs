@@ -5,7 +5,7 @@ use std::path::PathBuf;
 #[command(
     name = "loadglass",
     version,
-    about = "Read-only Skills and MCP inventory for multiple agent clients"
+    about = "See which skills, MCP servers and plugins your AI coding agents load. Scans are read-only; only `manage --yes` changes anything"
 )]
 pub(crate) struct Cli {
     #[command(subcommand)]

@@ -75,7 +75,7 @@ run() {
 has() { command -v "$1" >/dev/null 2>&1; }
 need() { has "$1" || die "required command '$1' not found" "$2"; }
 
-cleanup() { [ -n "$tmp_dir" ] && rm -rf "$tmp_dir"; }
+cleanup() { if [ -n "$tmp_dir" ]; then rm -rf "$tmp_dir"; fi; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
@@ -333,8 +333,9 @@ step "Checking CLI and plugin versions"
 if [ "$dry_run" -eq 1 ]; then
     say "  would compare '$bin_path --version' with the plugin manifest version"
 else
-    cli_version=$("$bin_path" --version 2>/dev/null | awk '{print $NF}') ||
+    "$bin_path" --version >/dev/null 2>&1 ||
         die "$bin_path --version failed" "the binary may not match this system; try --from-source"
+    cli_version=$("$bin_path" --version 2>/dev/null | awk '{print $NF}')
     plugin_version=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$plugin_dir/manifest.json" | head -n 1)
     if [ "$cli_version" = "$plugin_version" ]; then
         say "  ok: CLI $cli_version, plugin $plugin_version"

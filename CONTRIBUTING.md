@@ -1,8 +1,8 @@
 # Contributing
 
 Loadglass has one shared, read-only Rust inventory CLI and several
-surfaces that consume its versioned snapshot: the macOS app, Omarchy plugin,
-TUI, and Raycast integration. Issues and pull requests should make that
+surfaces that consume its versioned snapshot: the Omarchy plugin, the TUI,
+the GPUI desktop app, and the parked macOS app and Raycast integration. Issues and pull requests should make that
 boundary explicit.
 
 ## Issue titles
@@ -13,6 +13,7 @@ Use one of these prefixes at the start of the title:
 - `[MACOS]` — native macOS app behavior or presentation.
 - `[OMARCHY]` — Omarchy/Quickshell plugin behavior or packaging.
 - `[TUI]` — terminal interface behavior.
+- `[DESKTOP]` — GPUI desktop app behavior or packaging.
 - `[RAYCAST]` — Raycast integration.
 - `[CROSS-SURFACE]` — a shared CLI contract and two or more consumers.
 - `[BUG]` — incorrect or regressed behavior.

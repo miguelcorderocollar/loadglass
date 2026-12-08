@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Read-only Skills and MCP inventory CLI"
+description = "Loadglass: see which skills, MCP servers and plugins your AI coding agents load"
 
 [[bin]]
 name = "loadglass"
