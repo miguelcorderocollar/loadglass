@@ -257,6 +257,7 @@
   "scan.building": "インベントリを作成中…",
   "scan.errorExit": "CLI のスキャンに失敗しました（終了コード %1）",
   "scan.errorPartial": "一部のみスキャンされました。前回の完全なインベントリを表示しています",
+  "scan.errorStart": "%1 を起動できませんでした。loadglass CLI をインストールする (sh install.sh) か、設定 › CLI パス (cliPath) にフルパスを指定してください。",
   "scan.errorTimeout": "スキャンがタイムアウトしました。前回の完全なインベントリを保持しています",
   "scan.finding": "ソースを検索中",
   "scan.findingDetail": "ソースを検索中 · %1",

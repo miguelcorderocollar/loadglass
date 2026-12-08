@@ -257,6 +257,7 @@
   "scan.building": "Creazione dell'inventario…",
   "scan.errorExit": "La scansione della CLI non è riuscita (uscita %1)",
   "scan.errorPartial": "Scansione parziale; viene mostrato l'ultimo inventario completo",
+  "scan.errorStart": "Impossibile avviare %1. Installa la CLI loadglass (sh install.sh) o indica il suo percorso completo in Impostazioni › Percorso CLI (cliPath).",
   "scan.errorTimeout": "Tempo scaduto per la scansione; l'ultimo inventario completo viene mantenuto",
   "scan.finding": "Ricerca delle sorgenti",
   "scan.findingDetail": "Ricerca delle sorgenti · %1",

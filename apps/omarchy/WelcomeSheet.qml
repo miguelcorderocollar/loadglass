@@ -31,6 +31,7 @@ Item {
   property int step: 0
   readonly property var stats: modelRoot.welcomeStats
   readonly property bool hasSnapshot: !!modelRoot.snapshot
+  readonly property bool startFailed: String(modelRoot.scanner.errorKey || "") === "scan.errorStart"
   readonly property bool failed: !modelRoot.scanning && !hasSnapshot && modelRoot.lastError !== ""
 
   visible: open || fade.running
@@ -41,6 +42,8 @@ Item {
     sheet.step = 0
     Qt.callLater(function() { keys.forceActiveFocus() })
   }
+
+  function focusKeys() { keys.forceActiveFocus() }
 
   function close() {
     modelRoot.closeWelcome()
@@ -230,12 +233,15 @@ Item {
               width: parent.width
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
-              text: sheet.strings.t("welcome.failed").arg(sheet.modelRoot.lastError)
+              // "Could not start …" already says how to fix it.
+              text: sheet.startFailed ? sheet.modelRoot.lastError
+                : sheet.strings.t("welcome.failed").arg(sheet.modelRoot.lastError)
               color: Commons.Color.urgent
               font.family: sheet.fontFamily
               font.pixelSize: Style.font.caption
             }
             Text {
+              visible: !sheet.startFailed
               width: parent.width
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
@@ -407,15 +413,18 @@ Item {
             font.pixelSize: Style.font.caption
           }
 
-          // A partial scan, or a later rescan that failed: say so.
+          // The CLI is missing (even with an older inventory on screen), a
+          // partial scan, or a later rescan that failed: say so.
           Text {
             readonly property bool partial: sheet.stats.partial
               || String(sheet.modelRoot.scanner.errorKey || "") === "scan.errorPartial"
-            visible: !sheet.failed && sheet.hasSnapshot && (partial || sheet.modelRoot.lastError !== "")
+            visible: !sheet.failed && (sheet.modelRoot.cliMissing
+              || (sheet.hasSnapshot && (partial || sheet.modelRoot.lastError !== "")))
             width: parent.width
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
-            text: partial ? sheet.strings.t("welcome.partial") : sheet.modelRoot.lastError
+            text: sheet.modelRoot.cliMissing ? sheet.strings.t("welcome.cliMissing")
+              : partial ? sheet.strings.t("welcome.partial") : sheet.modelRoot.lastError
             color: Commons.Color.warning
             font.family: sheet.fontFamily
             font.pixelSize: Style.font.caption

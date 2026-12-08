@@ -26,6 +26,12 @@ Item {
     header.setSearch(value)
   }
 
+  // Keyboard to the welcome while it is open, else the inventory.
+  function focusKeys() {
+    if (modelRoot.welcomeOpen) welcomeSheet.focusKeys()
+    else keyCatcher.forceActiveFocus()
+  }
+
   // The footer's keys, most useful first, only those that apply now.
   readonly property var hintItems: {
     var m = surface.modelRoot
@@ -291,6 +297,7 @@ Item {
     }
 
     WelcomeSheet {
+      id: welcomeSheet
       z: 16
       anchors.fill: parent
       modelRoot: surface.modelRoot
@@ -347,6 +354,6 @@ Item {
   }
 
   onVisibleChanged: {
-    if (visible) Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+    if (visible) Qt.callLater(function() { surface.focusKeys() })
   }
 }

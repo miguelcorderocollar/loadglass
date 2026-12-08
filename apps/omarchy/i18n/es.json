@@ -257,6 +257,7 @@
   "scan.building": "Construyendo el inventario…",
   "scan.errorExit": "El escaneo del CLI falló (código de salida %1)",
   "scan.errorPartial": "Escaneo parcial; se muestra el último inventario completo",
+  "scan.errorStart": "No se pudo iniciar %1. Instala la CLI loadglass (sh install.sh) o indica su ruta completa en Ajustes › Ruta de la CLI (cliPath).",
   "scan.errorTimeout": "Se agotó el tiempo del escaneo; se conserva el último inventario completo",
   "scan.finding": "Buscando orígenes",
   "scan.findingDetail": "Buscando orígenes · %1",

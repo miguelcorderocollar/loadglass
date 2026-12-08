@@ -525,8 +525,10 @@ Panel {
     Qt.callLater(function() {
       compactSurface.setSearch(root.searchText)
       windowContent.setSearch(root.searchText)
-      if (compactSurface.visible) compactSurface.keyCatcher.forceActiveFocus()
-      if (windowSurface.visible) windowContent.keyCatcher.forceActiveFocus()
+      // The welcome owns the keys while it is open; the main key handler is
+      // blocked then, so focusing it would leave the keyboard nowhere.
+      if (compactSurface.visible) compactSurface.focusKeys()
+      if (windowSurface.visible) windowContent.focusKeys()
     })
   }
 

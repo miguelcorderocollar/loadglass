@@ -27,7 +27,7 @@ Item {
   property string errorDetail: ""
   readonly property string lastError: errorKey === "" ? ""
     : errorKey === "cli" ? errorDetail
-    : errorKey === "scan.errorExit" ? strings.t(errorKey).arg(errorDetail)
+    : errorKey === "scan.errorExit" || errorKey === "scan.errorStart" ? strings.t(errorKey).arg(errorDetail)
     : strings.t(errorKey)
   property string progressPhase: "idle"
   property string progressStep: ""
@@ -81,9 +81,11 @@ Item {
   // No loadglass (or pre-rename name) on PATH and no override: the welcome
   // can say how to fix it instead of a bare exit code.
   property bool cliOnPath: true
-  readonly property bool cliMissing: root.cliProbed && !root.cliOnPath
+  // The last scan could not start the CLI at all (wrong cliPath, not on PATH).
+  property bool cliStartFailed: false
+  readonly property bool cliMissing: root.cliStartFailed || (root.cliProbed && !root.cliOnPath
     && String(root.setting("cliPath", "") || "").trim() === ""
-    && String(Quickshell.env("LOADGLASS_CLI") || Quickshell.env("SKILLS_MCP_VISUALIZER_CLI") || "").trim() === ""
+    && String(Quickshell.env("LOADGLASS_CLI") || Quickshell.env("SKILLS_MCP_VISUALIZER_CLI") || "").trim() === "")
   Process {
     id: cliProbe
     running: true
@@ -192,9 +194,33 @@ Item {
       }
     }
 
+    // A command that cannot start (missing binary) logs "Process failed to
+    // start" and stops running without `exited`; without this the scan
+    // would spin forever.
+    property bool startedSeen: false
+    property bool exitSeen: false
+    onStarted: startedSeen = true
+    onRunningChanged: if (!running) Qt.callLater(function() {
+      if (!scanProcess.exitSeen && !scanProcess.running && root.scanning) root.failToStart()
+    })
+
     onExited: function(exitCode) {
+      scanProcess.exitSeen = true
+      root.cliStartFailed = false
       root.finishScan(exitCode, scanOutput.text || "")
     }
+  }
+
+  // The CLI never ran: stop the motion and say how to fix it.
+  function failToStart() {
+    cancelingScan = false
+    scanning = false
+    progressStep = ""
+    spinnerTimer.stop()
+    cliStartFailed = true
+    errorDetail = String(root.cliExecutable)
+    errorKey = "scan.errorStart"
+    if (queuedRefresh) queuedRefresh = false
   }
 
   function refresh() {
@@ -212,6 +238,8 @@ Item {
     progressPath = ""
     progressStatus = ""
     scanning = true
+    scanProcess.startedSeen = false
+    scanProcess.exitSeen = false
     spinnerTimer.start()
     scanProcess.command = [root.cliExecutable, "scan", "--include-system", "--timeout", root.timeoutSec + "s",
       "--format", "json", "--progress", "jsonl"]

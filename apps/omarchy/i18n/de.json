@@ -257,6 +257,7 @@
   "scan.building": "Inventar wird erstellt…",
   "scan.errorExit": "Der CLI-Scan ist fehlgeschlagen (Exit %1)",
   "scan.errorPartial": "Unvollständiger Scan; das letzte vollständige Inventar wird angezeigt",
+  "scan.errorStart": "%1 konnte nicht gestartet werden. Installiere die loadglass-CLI (sh install.sh) oder gib ihren vollständigen Pfad unter Einstellungen › CLI-Pfad (cliPath) an.",
   "scan.errorTimeout": "Zeitüberschreitung beim Scan; das letzte vollständige Inventar bleibt erhalten",
   "scan.finding": "Quellen werden gesucht",
   "scan.findingDetail": "Quellen werden gesucht · %1",

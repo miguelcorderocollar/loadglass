@@ -257,6 +257,7 @@
   "scan.building": "Building the inventory…",
   "scan.errorExit": "The CLI scan failed (exit %1)",
   "scan.errorPartial": "Partial scan; showing the last complete inventory",
+  "scan.errorStart": "Could not start %1. Install the loadglass CLI (sh install.sh), or set its full path under Settings › CLI path (cliPath).",
   "scan.errorTimeout": "The scan timed out; the last complete inventory is kept",
   "scan.finding": "Finding sources",
   "scan.findingDetail": "Finding sources · %1",

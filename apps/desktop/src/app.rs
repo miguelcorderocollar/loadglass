@@ -218,7 +218,13 @@ impl InventoryApp {
             search.update(cx, |input, cx| input.set_text(&query, cx));
         }
         let zoom = zoom::clamp(options.zoom.unwrap_or(settings.zoom));
-        let view_requested = options.open.is_some() || options.select.is_some();
+        // Any flag that asks for a view (as the plugin's summon payload does).
+        let view_requested = options.open.is_some()
+            || options.select.is_some()
+            || options.kind.is_some()
+            || options.owner.is_some()
+            || options.client.is_some()
+            || options.search.is_some();
         let welcome = welcome::show_at_launch(
             settings.welcome_seen,
             options.welcome.is_some(),

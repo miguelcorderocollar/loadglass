@@ -68,7 +68,8 @@ covers it (screenshots: [`docs/images/welcome/`](../../docs/images/welcome/)):
    bar, then the agents found (with logos), the number of skills, MCP
    servers, plugins, and issues in use, and the always-loaded token
    estimate, all from the snapshot. A failed scan shows the reason and the
-   next step (CLI not found: install it or set `cliPath`), with Rescan
+   next step (CLI not found or not startable: install it or set `cliPath`; the
+   scan stops instead of spinning), with Rescan
    (`r`) and Settings buttons; a partial or empty scan says so.
 2. **What you can do**: see what each agent loads (`c`), find out how to
    turn something off, share a skill with another agent. Then Start.

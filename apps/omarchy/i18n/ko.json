@@ -257,6 +257,7 @@
   "scan.building": "인벤토리를 만드는 중…",
   "scan.errorExit": "CLI 스캔에 실패했습니다(종료 코드 %1)",
   "scan.errorPartial": "부분 스캔입니다. 마지막 전체 인벤토리를 표시합니다",
+  "scan.errorStart": "%1을(를) 시작할 수 없습니다. loadglass CLI를 설치하거나(sh install.sh) 설정 › CLI 경로(cliPath)에 전체 경로를 지정하세요.",
   "scan.errorTimeout": "스캔 시간이 초과되었습니다. 마지막 전체 인벤토리를 유지합니다",
   "scan.finding": "소스 찾는 중",
   "scan.findingDetail": "소스 찾는 중 · %1",

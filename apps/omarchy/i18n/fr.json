@@ -257,6 +257,7 @@
   "scan.building": "Construction de l’inventaire…",
   "scan.errorExit": "L’analyse du CLI a échoué (code de sortie %1)",
   "scan.errorPartial": "Analyse partielle ; affichage du dernier inventaire complet",
+  "scan.errorStart": "Impossible de lancer %1. Installez la CLI loadglass (sh install.sh) ou indiquez son chemin complet dans Réglages › Chemin de la CLI (cliPath).",
   "scan.errorTimeout": "L’analyse a expiré ; le dernier inventaire complet est conservé",
   "scan.finding": "Recherche des sources",
   "scan.findingDetail": "Recherche des sources · %1",

@@ -107,7 +107,8 @@ The first launch opens a short welcome over the window (screenshots:
 from the scan snapshot. Finishing or skipping saves `welcome_seen = true`
 in `desktop.toml` (files from before it read as not seen, so the welcome
 shows once after updating). A launch flag that asks for a view (`--open`,
-`--settings`, `--select`) skips it. There is no decorative motion: only
+`--settings`, `--select`, `--kind`, `--owner`, `--client`, `--search`)
+skips it. There is no decorative motion: only
 the scan spinner and progress bar move.
 
 ## Keys

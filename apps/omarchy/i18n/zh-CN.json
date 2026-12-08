@@ -257,6 +257,7 @@
   "scan.building": "正在生成清单…",
   "scan.errorExit": "CLI 扫描失败（退出码 %1）",
   "scan.errorPartial": "扫描不完整；显示上次完整的清单",
+  "scan.errorStart": "无法启动 %1。请安装 loadglass CLI（sh install.sh），或在“设置 › CLI 路径”（cliPath）中填写完整路径。",
   "scan.errorTimeout": "扫描超时；保留上次完整的清单",
   "scan.finding": "正在查找来源",
   "scan.findingDetail": "正在查找来源 · %1",
