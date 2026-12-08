@@ -21,3 +21,12 @@ jobs:
         run: cargo test --workspace
       - name: Lint inventory workspace
         run: cargo clippy --workspace --all-targets -- -D warnings
+
+  client-icons:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install librsvg and ImageMagick
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends librsvg2-bin imagemagick
+      - name: Check client logos are the same size
+        run: sh tools/check-client-icons.sh
