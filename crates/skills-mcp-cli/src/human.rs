@@ -126,11 +126,14 @@ fn load(
     common: &crate::args::CommonArgs,
     controls: &crate::args::ScanControls,
     progress: crate::args::ProgressFormat,
+    explicit: &[&str],
 ) -> Result<InventorySnapshot, String> {
-    match input {
-        Some(path) => read_snapshot(path),
-        None => scan_for_cli(common, controls, progress),
-    }
+    let mut snapshot = match input {
+        Some(path) => read_snapshot(path)?,
+        None => scan_for_cli(common, controls, progress)?,
+    };
+    crate::config::apply_visibility(&mut snapshot, common, explicit);
+    Ok(snapshot)
 }
 
 /// One logical skill: occurrences that resolve to the same file are one
@@ -161,7 +164,19 @@ pub(crate) fn group_skills(snapshot: &InventorySnapshot) -> Vec<SkillGroup<'_>> 
                 control: skill.control.as_ref(),
                 records: Vec::new(),
             });
-        entry.clients.insert(skill.primary_client.as_str());
+        if snapshot.scan.hidden_clients.contains(&skill.primary_client) {
+            // A hidden agent's folder that visible agents still read: name
+            // those readers instead of the hidden owner.
+            entry.clients.extend(
+                skill
+                    .compatible_clients
+                    .iter()
+                    .filter(|c| snapshot.scan.detected_clients.contains(c))
+                    .map(String::as_str),
+            );
+        } else {
+            entry.clients.insert(skill.primary_client.as_str());
+        }
         entry.mounts.push(skill.path.as_str());
         entry.records.push(skill);
         // Prefer the most specific owner evidence: a mount that is active
@@ -189,11 +204,13 @@ fn rank(group: &str) -> usize {
 }
 
 pub(crate) fn run_ls(args: LsArgs) -> Result<(), String> {
+    let explicit: Vec<&str> = args.for_client.as_deref().into_iter().collect();
     let snapshot = load(
         args.input.as_deref(),
         &args.common,
         &args.controls,
         args.progress,
+        &explicit,
     )?;
     let style = Style::detect();
     if let Some(client) = args.for_client.as_deref() {
@@ -711,6 +728,7 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
         &args.common,
         &args.controls,
         args.progress,
+        &[],
     )?;
     let style = Style::detect();
     let needle = args.name.to_lowercase();
@@ -978,6 +996,7 @@ pub(crate) fn run_doctor(args: DoctorArgs) -> Result<(), String> {
         &args.common,
         &args.controls,
         args.progress,
+        &[],
     )?;
     let style = Style::detect();
     let home = scan_home(&args.common, &snapshot);

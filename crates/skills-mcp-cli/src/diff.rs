@@ -423,8 +423,8 @@ pub(crate) fn run_diff(args: DiffArgs) -> Result<(), String> {
     if old_path == Path::new("-") && new_path.as_deref() == Some(Path::new("-")) {
         return Err("only one snapshot can be read from stdin (`-`)".to_owned());
     }
-    let old = read_snapshot(&old_path).map_err(|e| snapshot_error("old", &e))?;
-    let (new, new_label) = match new_path.as_deref() {
+    let mut old = read_snapshot(&old_path).map_err(|e| snapshot_error("old", &e))?;
+    let (mut new, new_label) = match new_path.as_deref() {
         Some(path) => (
             read_snapshot(path).map_err(|e| snapshot_error("new", &e))?,
             path.display().to_string(),
@@ -434,6 +434,10 @@ pub(crate) fn run_diff(args: DiffArgs) -> Result<(), String> {
             "fresh scan".to_owned(),
         ),
     };
+    // Hide the same agents on both sides, so changing the preference never
+    // shows up as added or removed records.
+    crate::config::apply_visibility(&mut old, &args.common, &[]);
+    crate::config::apply_visibility(&mut new, &args.common, &[]);
     let diff = diff_snapshots(&old, &old_label, &new, &new_label)?;
     if args.json {
         let text = serde_json::to_string_pretty(&diff).map_err(|e| e.to_string())?;

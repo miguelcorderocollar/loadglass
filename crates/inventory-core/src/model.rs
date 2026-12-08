@@ -74,6 +74,16 @@ pub struct ScanMetadata {
         skip_serializing_if = "std::collections::BTreeMap::is_empty"
     )]
     pub client_skill_dirs: std::collections::BTreeMap<String, String>,
+    /// Detected clients the user chose to hide (`hidden_clients` in the
+    /// Loadglass config). Their records, sources, and diagnostics were
+    /// removed from this snapshot and they are not in `detectedClients`.
+    /// Absent when nothing is hidden and in older snapshots.
+    #[serde(
+        rename = "hiddenClients",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub hidden_clients: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

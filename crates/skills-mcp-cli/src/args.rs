@@ -34,6 +34,10 @@ pub(crate) enum Command {
     /// native skill link. Dry-run by default: prints the exact command and
     /// exits; only `--yes` executes, then rescans and prints what changed.
     Manage(Box<ManageArgs>),
+    /// List the agents Loadglass knows, and hide the ones you do not use so
+    /// no view shows them. Hiding is a saved preference shared by every
+    /// surface; scans still read everything (`--show-hidden` shows it).
+    Agents(Box<AgentsArgs>),
     /// Print the versioned snapshot schema.
     Schema,
 }
@@ -143,6 +147,61 @@ pub(crate) struct CommonArgs {
     /// Skip global/user locations and inspect workspaces only.
     #[arg(long)]
     pub(crate) no_global: bool,
+    /// Ignore the hidden-agents preference (`loadglass agents`) and show
+    /// every agent. Agents named with `--client` or `--for` always show.
+    #[arg(long)]
+    pub(crate) show_hidden: bool,
+}
+
+#[derive(Debug, Args, Clone)]
+#[command(args_conflicts_with_subcommands = true)]
+pub(crate) struct AgentsArgs {
+    #[command(subcommand)]
+    pub(crate) action: Option<AgentsAction>,
+    #[command(flatten)]
+    pub(crate) list: AgentsListArgs,
+}
+
+#[derive(Debug, Subcommand, Clone)]
+pub(crate) enum AgentsAction {
+    /// Every agent, installed ones first, with whether it is hidden (default).
+    List(AgentsListArgs),
+    /// Hide agents from every view. Takes registry ids, comma-separated or repeated.
+    Hide(AgentsChangeArgs),
+    /// Show hidden agents again; `--all` shows every agent.
+    Unhide(AgentsChangeArgs),
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct AgentsListArgs {
+    #[command(flatten)]
+    pub(crate) common: CommonArgs,
+    #[command(flatten)]
+    pub(crate) controls: ScanControls,
+    /// Machine-readable list: `configPath`, `hiddenClients`, and `agents`
+    /// rows with `id`, `name`, `detected`, and `hidden`.
+    #[arg(long)]
+    pub(crate) json: bool,
+    /// Take installed agents from this snapshot (`-` for stdin) instead of
+    /// scanning.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) input: Option<PathBuf>,
+    /// Progress stream; `auto` shows a spinner on an interactive terminal.
+    #[arg(long, value_enum, default_value_t = ProgressFormat::Auto)]
+    pub(crate) progress: ProgressFormat,
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct AgentsChangeArgs {
+    /// Agent ids such as `cursor` or `gemini-cli` (see `loadglass agents`).
+    #[arg(value_name = "ID", value_delimiter = ',')]
+    pub(crate) ids: Vec<String>,
+    /// With `unhide`: show every agent again.
+    #[arg(long, conflicts_with = "ids")]
+    pub(crate) all: bool,
+    /// Print the saved `configPath` and `hiddenClients` as JSON.
+    #[arg(long)]
+    pub(crate) json: bool,
 }
 
 #[derive(Debug, Args, Clone)]

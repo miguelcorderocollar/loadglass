@@ -67,9 +67,15 @@ struct Run {
 }
 
 fn run(client_dir: &Path, args: &[&str]) -> Run {
+    run_with(client_dir, args, None)
+}
+
+/// Like `run`, with `LOADGLASS_CONFIG` pointing at `config` when given.
+fn run_with(client_dir: &Path, args: &[&str], config: Option<&Path>) -> Run {
     let home = client_dir.join("home");
     let workspace = client_dir.join("workspace");
-    let output = Command::new(env!("CARGO_BIN_EXE_loadglass"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_loadglass"));
+    command
         .args(args)
         .arg("--home")
         .arg(&home)
@@ -82,9 +88,11 @@ fn run(client_dir: &Path, args: &[&str]) -> Run {
         .env_clear()
         .env("HOME", &home)
         .env("PATH", "/usr/bin:/bin")
-        .env("NO_COLOR", "1")
-        .output()
-        .expect("run loadglass");
+        .env("NO_COLOR", "1");
+    if let Some(config) = config {
+        command.env("LOADGLASS_CONFIG", config);
+    }
+    let output = command.output().expect("run loadglass");
     let stdout = String::from_utf8(output.stdout).expect("utf-8 stdout");
     let stderr = String::from_utf8_lossy(&output.stderr);
     for canary in CANARIES {
@@ -367,6 +375,84 @@ fn golden_snapshots_match_per_client() {
         failures.is_empty(),
         "{}\n\nIf the change is intended, regenerate with:\n  UPDATE_GOLDEN=1 cargo test -p loadglass-cli --test golden",
         failures.join("\n\n")
+    );
+}
+
+/// Hidden agents (ADR-021): the `claude` fixture has Claude Code and GitHub
+/// Copilot installed; `fixtures/hidden-agents/config.toml` hides Copilot.
+#[test]
+fn hidden_agents_golden() {
+    let dir = golden_root().join("claude");
+    let fixture = golden_root().join("../hidden-agents");
+    let config = fixture.join("config.toml");
+    let scan = run_with(&dir, &["scan", "--format", "json"], Some(&config));
+    let explicit = run_with(
+        &dir,
+        &["ls", "--for", "copilot", "--all", "--json"],
+        Some(&config),
+    );
+    let mut doc = Map::new();
+    doc.insert("scanExitCode".into(), scan.code.into());
+    doc.insert("scan".into(), parse(&scan, "scan"));
+    doc.insert("lsForCopilot".into(), parse(&explicit, "ls --for copilot"));
+    let doc = normalize(Value::Object(doc), &dir);
+    let text = serde_json::to_string_pretty(&doc).expect("serialize") + "\n";
+
+    let hidden = &doc["scan"]["scan"];
+    assert_eq!(hidden["hiddenClients"], serde_json::json!(["copilot"]));
+    assert_eq!(hidden["detectedClients"], serde_json::json!(["claude"]));
+    let mentions_copilot = |kind: &str| {
+        doc["scan"][kind].as_array().is_some_and(|records| {
+            records
+                .iter()
+                .any(|r| r.to_string().contains("\"copilot\""))
+        })
+    };
+    for kind in [
+        "sources",
+        "skills",
+        "mcps",
+        "plugins",
+        "marketplaces",
+        "diagnostics",
+    ] {
+        assert!(
+            !mentions_copilot(kind),
+            "{kind} still names the hidden agent"
+        );
+    }
+    assert!(
+        explicit.stdout.contains("\"status\""),
+        "an explicit --for still resolves a hidden agent"
+    );
+
+    // `--show-hidden` gives back exactly the unhidden golden scan.
+    let all = run_with(
+        &dir,
+        &["scan", "--format", "json", "--show-hidden"],
+        Some(&config),
+    );
+    let all = normalize(parse(&all, "scan --show-hidden"), &dir);
+    let plain = normalize(
+        parse(&run(&dir, &["scan", "--format", "json"]), "scan"),
+        &dir,
+    );
+    assert_eq!(
+        all, plain,
+        "--show-hidden must equal a scan with nothing hidden"
+    );
+
+    let path = fixture.join("expected.json");
+    if std::env::var_os("UPDATE_GOLDEN").is_some_and(|v| v == "1") {
+        fs::write(&path, &text).expect("write golden");
+        return;
+    }
+    let expected = fs::read_to_string(&path).unwrap_or_default();
+    assert!(
+        expected == text,
+        "{} differs (- expected, + actual)\n{}\nIf intended: UPDATE_GOLDEN=1 cargo test -p loadglass-cli --test golden",
+        path.display(),
+        compact_diff(&expected, &text)
     );
 }
 

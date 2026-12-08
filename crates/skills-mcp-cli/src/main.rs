@@ -1,5 +1,6 @@
 mod args;
 mod commands;
+mod config;
 mod diff;
 mod human;
 mod manage;
@@ -25,6 +26,7 @@ fn main() {
         Command::Doctor(args) => human::run_doctor(*args),
         Command::Diff(args) => diff::run_diff(*args),
         Command::Manage(args) => manage::run_manage(*args),
+        Command::Agents(args) => config::run_agents(*args),
     };
     if let Err(error) = result {
         eprintln!("loadglass: {error}");

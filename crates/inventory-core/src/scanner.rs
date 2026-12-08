@@ -152,6 +152,7 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
             scanned_sources: walk.sources.len(),
             detected_clients,
             client_skill_dirs,
+            hidden_clients: Vec::new(),
         },
         sources: walk.sources,
         skills: walk.skills,

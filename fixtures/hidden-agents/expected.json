@@ -1,0 +1,675 @@
+{
+  "lsForCopilot": [
+    {
+      "alwaysOnTokens": 13,
+      "id": "skill-#1",
+      "kind": "skill",
+      "name": "claude-denied",
+      "path": "~/.claude/skills/claude-denied/SKILL.md",
+      "reason": "effective · read from claude's folders · disabled only for claude (~/.claude/settings.json)",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 13,
+      "id": "skill-#2",
+      "kind": "skill",
+      "name": "claude-global",
+      "path": "~/.claude/skills/claude-global/SKILL.md",
+      "reason": "effective · read from claude's folders",
+      "scope": "global",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 15,
+      "id": "skill-#3",
+      "kind": "skill",
+      "name": "claude-workspace",
+      "path": "workspace/.claude/skills/claude-workspace/SKILL.md",
+      "reason": "effective · read from claude's folders",
+      "scope": "workspace",
+      "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 16,
+      "id": "skill-#4",
+      "kind": "skill",
+      "name": "claude-plugin-skill",
+      "path": "~/.claude/plugins/cache/fixture-market/claude-demo/1.0.0/skills/claude-plugin-skill/SKILL.md",
+      "reason": "effective · read from claude's folders · via plugin claude-demo",
+      "scope": "global",
+      "status": "effective"
+    }
+  ],
+  "scan": {
+    "diagnostics": [],
+    "marketplaces": [
+      {
+        "catalogLoaded": true,
+        "client": "claude",
+        "fingerprint": "marketplace-fingerprint-#5",
+        "id": "marketplace-#6",
+        "isLocal": true,
+        "isRegistered": true,
+        "name": "fixture-market",
+        "origin": "marketplace",
+        "path": "<FIXTURE>/home/.claude/plugins/marketplaces/fixture-market/.claude-plugin/marketplace.json",
+        "pluginNames": [
+          "claude-demo"
+        ],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "available"
+      }
+    ],
+    "mcps": [
+      {
+        "client": "claude",
+        "control": {
+          "canDisable": "via-plugin",
+          "canRemove": "via-plugin",
+          "configPath": "<FIXTURE>/home/.claude/settings.json",
+          "how": "Comes with the claude-demo plugin; disable or uninstall that plugin",
+          "installedBy": "plugin",
+          "installer": "claude-demo",
+          "pluginId": "plugin-#7",
+          "state": "active"
+        },
+        "endpoint": "plugin-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#8",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#9",
+        "identity": {
+          "compatibleClients": [
+            "claude"
+          ],
+          "discoveredBy": [
+            "claude"
+          ],
+          "nativeClient": "claude",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "claude-plugin-mcp",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/.claude/plugins/cache/fixture-market/claude-demo/1.0.0/.mcp.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "claude",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.claude.json",
+          "how": "Toggle it in Claude Code with `/mcp`, or remove \"claude-http\" from .claude.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/mcp",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#10",
+        "hasSecretRisk": true,
+        "headerKeys": [
+          "Authorization"
+        ],
+        "id": "mcp-#11",
+        "identity": {
+          "compatibleClients": [
+            "claude"
+          ],
+          "discoveredBy": [
+            "claude"
+          ],
+          "nativeClient": "claude",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "claude-http",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.claude.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "http"
+      },
+      {
+        "client": "claude",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.claude.json",
+          "how": "Toggle it in Claude Code with `/mcp`, or remove \"claude-sse\" from .claude.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "https://example.test/sse?[redacted]",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#12",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#13",
+        "identity": {
+          "compatibleClients": [
+            "claude"
+          ],
+          "discoveredBy": [
+            "claude"
+          ],
+          "nativeClient": "claude",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "claude-sse",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.claude.json",
+        "queryKeys": [
+          "token"
+        ],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "sse"
+      },
+      {
+        "client": "claude",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.claude.json",
+          "how": "Toggle it in Claude Code with `/mcp`, or remove \"claude-stdio\" from .claude.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "fixture-server",
+        "environmentKeys": [
+          "API_TOKEN"
+        ],
+        "fingerprint": "mcp-fingerprint-#14",
+        "hasSecretRisk": true,
+        "headerKeys": [],
+        "id": "mcp-#15",
+        "identity": {
+          "compatibleClients": [
+            "claude"
+          ],
+          "discoveredBy": [
+            "claude"
+          ],
+          "nativeClient": "claude",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "claude-stdio",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.claude.json",
+        "queryKeys": [],
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "configured",
+        "transport": "stdio"
+      },
+      {
+        "client": "claude",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.claude/settings.json",
+          "enabled": false,
+          "how": "Remove \"claude-workspace-off\" from disabledMcpjsonServers in settings.json",
+          "installedBy": "user",
+          "state": "disabled"
+        },
+        "endpoint": "x",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#16",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#17",
+        "identity": {
+          "compatibleClients": [
+            "claude"
+          ],
+          "discoveredBy": [
+            "claude"
+          ],
+          "nativeClient": "claude",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "claude-workspace-off",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.mcp.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      },
+      {
+        "client": "claude",
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/workspace/.mcp.json",
+          "how": "Toggle it in Claude Code with `/mcp`, or remove \"claude-workspace\" from .mcp.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "endpoint": "workspace-server",
+        "environmentKeys": [],
+        "fingerprint": "mcp-fingerprint-#18",
+        "hasSecretRisk": false,
+        "headerKeys": [],
+        "id": "mcp-#19",
+        "identity": {
+          "compatibleClients": [
+            "claude"
+          ],
+          "discoveredBy": [
+            "claude"
+          ],
+          "nativeClient": "claude",
+          "runtimeAvailability": "unobserved"
+        },
+        "name": "claude-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.mcp.json",
+        "queryKeys": [],
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "configured",
+        "transport": "stdio",
+        "workspaceName": "workspace"
+      }
+    ],
+    "plugins": [
+      {
+        "capabilities": [
+          "Skills",
+          "MCP servers"
+        ],
+        "client": "claude",
+        "compatibleClients": [
+          "claude",
+          "vscode",
+          "cursor",
+          "opencode"
+        ],
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.claude/settings.json",
+          "installedBy": "user",
+          "state": "installed"
+        },
+        "fingerprint": "plugin-fingerprint-#20",
+        "id": "plugin-#7",
+        "isInstalled": true,
+        "manifestPath": "<FIXTURE>/home/.claude/plugins/cache/fixture-market/claude-demo/1.0.0/.claude-plugin/plugin.json",
+        "marketplaceName": "fixture-market",
+        "name": "claude-demo",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/.claude/plugins/cache/fixture-market/claude-demo/1.0.0",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic Claude plugin.",
+        "version": "1.0.0"
+      }
+    ],
+    "producer": {
+      "arch": "<volatile>",
+      "name": "skills-mcp",
+      "os": "<volatile>",
+      "version": "<volatile>"
+    },
+    "scan": {
+      "clientSkillDirs": {
+        "claude": "<FIXTURE>/home/.claude/skills"
+      },
+      "completedAt": "<volatile>",
+      "cwd": "<FIXTURE>/workspace",
+      "detectedClients": [
+        "claude"
+      ],
+      "hiddenClients": [
+        "copilot"
+      ],
+      "home": "<FIXTURE>/home",
+      "limits": {
+        "maxDepth": 16,
+        "maxEntriesPerSource": 20000,
+        "maxFileBytes": 2000000,
+        "timeoutMs": 30000
+      },
+      "scannedSources": 7,
+      "startedAt": "<volatile>",
+      "status": "complete",
+      "workspaces": [
+        "<FIXTURE>/workspace"
+      ]
+    },
+    "schemaVersion": 3,
+    "skills": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.claude/plugins/cache/fixture-market/claude-demo/1.0.0/skills/claude-plugin-skill/SKILL.md",
+        "compatibleClients": [
+          "claude",
+          "vscode",
+          "cursor",
+          "opencode"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 16,
+          "fullTokens": 29,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "via-plugin",
+          "canRemove": "via-plugin",
+          "configPath": "<FIXTURE>/home/.claude/settings.json",
+          "how": "Comes with the claude-demo plugin; disable or uninstall that plugin",
+          "installedBy": "plugin",
+          "installer": "claude-demo",
+          "pluginId": "plugin-#7",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#21",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#22",
+          "mountCount": 1
+        },
+        "id": "skill-#4",
+        "identity": {
+          "compatibleClients": [
+            "claude",
+            "vscode",
+            "cursor",
+            "opencode"
+          ],
+          "discoveredBy": [
+            "claude"
+          ],
+          "nativeClient": "claude",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "claude-plugin-skill",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/.claude/plugins/cache/fixture-market/claude-demo/1.0.0/skills/claude-plugin-skill/SKILL.md",
+        "primaryClient": "claude",
+        "scope": "global",
+        "sourceHint": "installed plugin skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic claude-plugin-skill fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.claude/skills/claude-denied/SKILL.md",
+        "compatibleClients": [
+          "claude",
+          "vscode",
+          "cursor",
+          "opencode",
+          "amp",
+          "crush"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 13,
+          "fullTokens": 24,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.claude/settings.json",
+          "disabledFor": [
+            "claude"
+          ],
+          "enabled": false,
+          "how": "Add \"Skill(claude-denied)\" to permissions.deny in Claude settings.json",
+          "installedBy": "user",
+          "state": "disabled"
+        },
+        "fingerprint": "skill-fingerprint-#23",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#24",
+          "mountCount": 1
+        },
+        "id": "skill-#1",
+        "identity": {
+          "compatibleClients": [
+            "claude",
+            "vscode",
+            "cursor",
+            "opencode",
+            "amp",
+            "crush"
+          ],
+          "discoveredBy": [
+            "claude"
+          ],
+          "nativeClient": "claude",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "claude-denied",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.claude/skills/claude-denied/SKILL.md",
+        "primaryClient": "claude",
+        "scope": "global",
+        "sourceHint": "Claude Code user skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic claude-denied fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.claude/skills/claude-global/SKILL.md",
+        "compatibleClients": [
+          "claude",
+          "vscode",
+          "cursor",
+          "opencode",
+          "amp",
+          "crush"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 13,
+          "fullTokens": 24,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.claude/settings.json",
+          "how": "Add \"Skill(claude-global)\" to permissions.deny in Claude settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#25",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#26",
+          "mountCount": 1
+        },
+        "id": "skill-#2",
+        "identity": {
+          "compatibleClients": [
+            "claude",
+            "vscode",
+            "cursor",
+            "opencode",
+            "amp",
+            "crush"
+          ],
+          "discoveredBy": [
+            "claude"
+          ],
+          "nativeClient": "claude",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "claude-global",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.claude/skills/claude-global/SKILL.md",
+        "primaryClient": "claude",
+        "scope": "global",
+        "sourceHint": "Claude Code user skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Synthetic claude-global fixture skill."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.claude/skills/claude-workspace/SKILL.md",
+        "compatibleClients": [
+          "claude",
+          "vscode",
+          "cursor",
+          "opencode",
+          "amp",
+          "crush",
+          "cline-cli"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 15,
+          "fullTokens": 27,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.claude/settings.json",
+          "how": "Add \"Skill(claude-workspace)\" to permissions.deny in Claude settings.json",
+          "installedBy": "user",
+          "state": "active"
+        },
+        "fingerprint": "skill-fingerprint-#27",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#28",
+          "mountCount": 1
+        },
+        "id": "skill-#3",
+        "identity": {
+          "compatibleClients": [
+            "claude",
+            "vscode",
+            "cursor",
+            "opencode",
+            "amp",
+            "crush",
+            "cline-cli"
+          ],
+          "discoveredBy": [
+            "claude"
+          ],
+          "nativeClient": "claude",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "claude-workspace",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.claude/skills/claude-workspace/SKILL.md",
+        "primaryClient": "claude",
+        "scope": "workspace",
+        "sourceHint": "claude workspace skills",
+        "sourcePrecedence": 0,
+        "status": "available",
+        "summary": "Synthetic claude-workspace fixture skill.",
+        "workspaceName": "workspace"
+      }
+    ],
+    "sources": [
+      {
+        "canonicalPath": "<FIXTURE>/home/.claude.json",
+        "client": "claude",
+        "hint": "Claude Code global config",
+        "id": "source-#29",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.claude.json",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.claude/plugins",
+        "client": "claude",
+        "hint": "installed plugin manifests",
+        "id": "source-#30",
+        "kind": "plugin",
+        "origin": "plugin",
+        "path": "<FIXTURE>/home/.claude/plugins",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.claude/plugins/marketplaces",
+        "client": "claude",
+        "hint": "Claude Code marketplaces",
+        "id": "source-#31",
+        "kind": "marketplace",
+        "origin": "marketplace",
+        "path": "<FIXTURE>/home/.claude/plugins/marketplaces",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.claude/skills",
+        "client": "claude",
+        "hint": "Claude Code user skills",
+        "id": "source-#32",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.claude/skills",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.claude/skills",
+        "client": "claude",
+        "hint": "claude workspace skills",
+        "id": "source-#33",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.claude/skills",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      },
+      {
+        "canonicalPath": "<FIXTURE>/workspace/.mcp.json",
+        "client": "claude",
+        "hint": "claude workspace configuration",
+        "id": "source-#34",
+        "kind": "mcp",
+        "origin": "native",
+        "path": "<FIXTURE>/workspace/.mcp.json",
+        "scope": "workspace",
+        "sourcePrecedence": 0,
+        "status": "present",
+        "workspaceName": "workspace"
+      }
+    ]
+  },
+  "scanExitCode": 0
+}

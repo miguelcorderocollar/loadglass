@@ -15,6 +15,7 @@ mod registry;
 mod scanner;
 mod skillhash;
 mod util;
+mod visibility;
 
 pub use discovery::{discover_sources, global_skill_dir, registry_clients};
 pub use model::{
@@ -24,6 +25,7 @@ pub use model::{
     SkillLockProvenanceRecord, SkillRecord, SourceKind, SourceRecord, SourceSpec,
 };
 pub use scanner::scan;
+pub use visibility::{AGENTS, agent_label, hide_clients, is_known_agent};
 
 #[cfg(test)]
 pub(crate) use parser::{mcp_details, parse_mcp_config, parse_toml_mcps};

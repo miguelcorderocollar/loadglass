@@ -146,6 +146,7 @@ pub(crate) fn common_args(args: &ManageArgs) -> CommonArgs {
         client: Vec::new(),
         include_system: false,
         no_global: false,
+        show_hidden: true,
     }
 }
 
