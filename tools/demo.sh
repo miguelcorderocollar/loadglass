@@ -12,7 +12,13 @@ set -eu
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 dir=${SMV_DEMO_DIR:-${TMPDIR:-/tmp}/skills-mcp-demo}
-[ -d "$dir/home" ] || sh "$here/demo-home.sh" "$dir" >/dev/null
+# Rebuild when demo-home.sh changed since the demo was made, so an old demo
+# directory never shows stale data.
+stamp=$(cksum < "$here/demo-home.sh")
+if [ ! -d "$dir/home" ] || [ "$(cat "$dir/.stamp" 2>/dev/null)" != "$stamp" ]; then
+    sh "$here/demo-home.sh" "$dir" >/dev/null
+    printf '%s\n' "$stamp" > "$dir/.stamp"
+fi
 
 # Client locations follow these variables; point them into the demo too.
 unset CODEX_HOME CLAUDE_CONFIG_DIR COPILOT_HOME GEMINI_CLI_HOME PI_CODING_AGENT_DIR \

@@ -31,8 +31,8 @@ window, `Esc` clears the search, then the filters; it does not close the app.
 Two other presentations are a setting away: a floating window centered on the
 screen (`window`, closed by `Esc` too), or a panel that drops from the bar icon
 (`popup`). All three share the same browse, search, keyboard, and pointer
-behavior. The bar icon is a Nerd Font glyph (`md-book_open_page_variant`) and
-turns into a spinner while a scan runs.
+behavior. The bar icon is the porthole mark, the Nerd Font glyph `md-circle_half_full`
+turned a quarter, and turns into a spinner while a scan runs.
 
 ## Settings
 
