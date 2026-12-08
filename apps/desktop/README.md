@@ -44,6 +44,18 @@ Options (`--help` lists them):
 fallback and plurals, effective view, manage argv, plan/progress/report
 parsing, text-field word jumps).
 
+## Install for your user (Linux)
+
+```sh
+sh apps/desktop/packaging/install-local.sh              # build, install, add launcher entry
+sh apps/desktop/packaging/install-local.sh --uninstall
+```
+
+It installs `~/.local/bin/loadglass-desktop` and an app-launcher entry named
+**Loadglass Desktop** (window class `loadglass-desktop`), so it sits beside the
+Omarchy plugin's **Loadglass** entry. No sudo; it writes only those files and
+the icon. Rerun it after pulling to update.
+
 ## Keys
 
 Same letters as the TUI where the two overlap.
