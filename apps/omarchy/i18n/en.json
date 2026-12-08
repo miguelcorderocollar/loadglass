@@ -275,7 +275,6 @@
   "settings.agentsFailed": "Could not change hidden agents: %1",
   "settings.agentsHint": "Hide agents you have installed but do not use: they disappear from every Loadglass view, including the TUI and desktop app. Saved with `loadglass agents` in ~/.config/loadglass/config.toml.",
   "settings.agentsLoading": "Loading agents…",
-  "settings.agentsNotInstalled": "Not installed here",
   "settings.agentsSaving": "Saving, then rescanning…",
   "settings.agentsShowAll": "Show all",
   "settings.always": "Always",

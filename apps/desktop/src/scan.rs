@@ -101,7 +101,13 @@ fn run(
             p.path = event.path.unwrap_or_default();
         }
     }));
-    inventory_core::scan(options).map_err(|e| describe(&e))
+    let mut snapshot = inventory_core::scan(options).map_err(|e| describe(&e))?;
+    // Agents hidden in Settings (or with `loadglass agents hide`) disappear
+    // here exactly as they do in the CLI (ADR-021).
+    if !crate::show_hidden() {
+        inventory_core::apply_hidden_preference(&mut snapshot, &[]);
+    }
+    Ok(snapshot)
 }
 
 /// An actionable sentence for each failure the core can report.

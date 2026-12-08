@@ -275,7 +275,6 @@
   "settings.agentsFailed": "非表示のエージェントを変更できませんでした: %1",
   "settings.agentsHint": "インストール済みでも使わないエージェントを非表示にすると、TUI やデスクトップアプリを含むすべての Loadglass の表示から消えます。`loadglass agents` で ~/.config/loadglass/config.toml に保存されます。",
   "settings.agentsLoading": "エージェントを読み込み中…",
-  "settings.agentsNotInstalled": "このマシンには未インストール",
   "settings.agentsSaving": "保存して再スキャン中…",
   "settings.agentsShowAll": "すべて表示",
   "settings.always": "常に",

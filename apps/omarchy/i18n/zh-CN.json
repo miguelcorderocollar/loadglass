@@ -275,7 +275,6 @@
   "settings.agentsFailed": "无法更改已隐藏的代理：%1",
   "settings.agentsHint": "隐藏已安装但不使用的代理：它们会从 Loadglass 的所有视图中消失，包括 TUI 和桌面应用。通过 `loadglass agents` 保存在 ~/.config/loadglass/config.toml。",
   "settings.agentsLoading": "正在加载代理…",
-  "settings.agentsNotInstalled": "本机未安装",
   "settings.agentsSaving": "正在保存并重新扫描…",
   "settings.agentsShowAll": "全部显示",
   "settings.always": "始终",

@@ -47,8 +47,16 @@ loadglass-desktop [options]
                                            (default: LOADGLASS_CLI, else loadglass
                                            on PATH, else skills-mcp-visualizer)
   --settings                               same as --open settings
+  --show-hidden                            ignore hidden agents (Settings > Agents shown)
   --timing                                 print startup timings to stderr
   -h, --help                               this help";
+
+/// `--show-hidden`: ignore the hidden-agents preference for this run.
+static SHOW_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn show_hidden() -> bool {
+    SHOW_HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 /// A non-empty environment variable, falling back to its pre-rename name
 /// (ADR-020: the `SKILLS_MCP_*` names keep working for one release).
@@ -128,6 +136,7 @@ fn parse_args() -> Result<Options, String> {
             "--prefill" => options.prefill = Some(value("--prefill", &mut args)?),
             "--cli" => options.cli = value("--cli", &mut args)?,
             "--timing" => options.timing = true,
+            "--show-hidden" => SHOW_HIDDEN.store(true, std::sync::atomic::Ordering::Relaxed),
             "-h" | "--help" => {
                 println!("{HELP}");
                 std::process::exit(0);

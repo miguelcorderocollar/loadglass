@@ -275,7 +275,6 @@
   "settings.agentsFailed": "Impossible de modifier les agents masqués : %1",
   "settings.agentsHint": "Masquez les agents installés que vous n’utilisez pas : ils disparaissent de toutes les vues de Loadglass, y compris la TUI et l’app de bureau. Enregistré avec `loadglass agents` dans ~/.config/loadglass/config.toml.",
   "settings.agentsLoading": "Chargement des agents…",
-  "settings.agentsNotInstalled": "Non installés ici",
   "settings.agentsSaving": "Enregistrement, puis nouvelle analyse…",
   "settings.agentsShowAll": "Tout afficher",
   "settings.always": "Toujours",

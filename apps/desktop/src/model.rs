@@ -483,6 +483,8 @@ pub struct Inventory {
     pub records: Vec<Record>,
     /// Installed clients, sorted by label.
     pub clients: Vec<String>,
+    /// Installed agents the user hid (`scan.hiddenClients`, ADR-021).
+    pub hidden: Vec<String>,
     pub home: String,
     pub workspaces: Vec<String>,
     pub status: String,
@@ -727,6 +729,7 @@ impl Inventory {
         Inventory {
             records,
             clients,
+            hidden: snapshot.scan.hidden_clients.clone(),
             home: snapshot.scan.home.clone().unwrap_or_default(),
             workspaces: snapshot.scan.workspaces.clone(),
             status: snapshot.scan.status.clone(),
@@ -801,7 +804,11 @@ impl Inventory {
         let mut absent = Vec::new();
         for client in &record.clients {
             let n = normalized_client(client);
-            if !n.is_empty() && !self.clients.contains(&n) && !absent.contains(&n) {
+            if !n.is_empty()
+                && !self.clients.contains(&n)
+                && !self.hidden.contains(&n)
+                && !absent.contains(&n)
+            {
                 absent.push(n);
             }
         }
@@ -1131,6 +1138,22 @@ mod tests {
             .expect("plugin");
         assert_eq!(plugin.child_mcps, 1);
         assert_eq!(inv.status, "partial");
+    }
+
+    #[test]
+    fn hidden_agents_get_no_mark_and_are_not_called_not_installed() {
+        let mut snapshot = crate::fixture::snapshot("partial");
+        snapshot.scan.detected_clients = vec!["claude".into(), "codex".into()];
+        let hidden = ["claude".to_owned()].into_iter().collect();
+        inventory_core::hide_clients(&mut snapshot, &hidden);
+        let inv = Inventory::from_snapshot(&snapshot);
+        assert_eq!(inv.clients, ["codex"]);
+        assert_eq!(inv.hidden, ["claude"]);
+        for record in &inv.records {
+            let (installed, absent) = inv.readers_of(record);
+            assert!(!installed.contains(&"claude".to_owned()), "{}", record.name);
+            assert!(!absent.contains(&"claude".to_owned()), "{}", record.name);
+        }
     }
 
     #[test]

@@ -275,7 +275,6 @@
   "settings.agentsFailed": "Ausgeblendete Agenten konnten nicht geändert werden: %1",
   "settings.agentsHint": "Blende installierte Agenten aus, die du nicht nutzt: Sie verschwinden aus jeder Loadglass-Ansicht, auch aus TUI und Desktop-App. Gespeichert mit `loadglass agents` in ~/.config/loadglass/config.toml.",
   "settings.agentsLoading": "Agenten werden geladen…",
-  "settings.agentsNotInstalled": "Hier nicht installiert",
   "settings.agentsSaving": "Wird gespeichert, dann neu gescannt…",
   "settings.agentsShowAll": "Alle anzeigen",
   "settings.always": "Immer",

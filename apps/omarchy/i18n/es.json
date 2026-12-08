@@ -275,7 +275,6 @@
   "settings.agentsFailed": "No se pudieron cambiar los agentes ocultos: %1",
   "settings.agentsHint": "Oculta los agentes instalados que no usas: desaparecen de todas las vistas de Loadglass, también de la TUI y la app de escritorio. Se guarda con `loadglass agents` en ~/.config/loadglass/config.toml.",
   "settings.agentsLoading": "Cargando agentes…",
-  "settings.agentsNotInstalled": "No instalados aquí",
   "settings.agentsSaving": "Guardando y volviendo a escanear…",
   "settings.agentsShowAll": "Mostrar todos",
   "settings.always": "Siempre",

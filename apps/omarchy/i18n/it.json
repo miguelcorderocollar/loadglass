@@ -275,7 +275,6 @@
   "settings.agentsFailed": "Impossibile modificare gli agenti nascosti: %1",
   "settings.agentsHint": "Nascondi gli agenti installati che non usi: spariscono da ogni vista di Loadglass, anche dalla TUI e dall’app desktop. Salvato con `loadglass agents` in ~/.config/loadglass/config.toml.",
   "settings.agentsLoading": "Caricamento agenti…",
-  "settings.agentsNotInstalled": "Non installati qui",
   "settings.agentsSaving": "Salvataggio e nuova scansione…",
   "settings.agentsShowAll": "Mostra tutti",
   "settings.always": "Sempre",

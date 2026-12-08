@@ -21,6 +21,7 @@ loadglass ls mcps            # MCP servers, with disabled state and secret warni
 loadglass show <name>        # owner, state, how to disable/remove, every path
 loadglass doctor             # diagnostics, literal secrets, drifted copies, stale caches, leftover staging folders
 loadglass manage ...         # opt-in, dry-run-first management (see Manage)
+loadglass agents             # every agent, installed first; hide the ones you do not use
 ```
 
 `ls` groups records as **Installed by you** (you, the `skills` CLI, or account
@@ -282,6 +283,51 @@ client icons and offer client filters only for these, so a skill that Amp or
 Crush could read does not show their marks on a machine without them. The
 field is additive; older snapshots omit it, and surfaces fall back to the
 clients of present sources.
+
+### Hidden agents
+
+Agents you have installed but do not care about can be hidden from every view
+(ADR-021). The preference is one TOML file shared by every surface:
+`$XDG_CONFIG_HOME/loadglass/config.toml` (`~/.config/loadglass/config.toml`;
+`LOADGLASS_CONFIG` overrides the path).
+
+```sh
+loadglass agents                 # AGENT, ID, INSTALLED, SHOWN for every agent
+loadglass agents --json          # configPath, hiddenClients, agents[{id,name,detected,hidden}]
+loadglass agents hide cursor,zed # saved; every surface stops showing them
+loadglass agents unhide cursor   # or: unhide --all
+loadglass ls --show-hidden       # one run with nothing hidden
+```
+
+`agents --json --input SNAPSHOT` takes the installed agents from a snapshot
+instead of scanning (surfaces pipe theirs over stdin); `hide` refuses ids that
+are not agents. Nothing is hidden by default.
+
+What hiding does, applied by the CLI to every snapshot it prints (`scan`,
+`query`, `ls`, `show`, `doctor`, `diff`, and `sources`):
+
+- A record goes when a hidden agent owns or reads it and no visible
+  *installed* agent reads it. A record in a visible agent's own folder always
+  stays, so hiding Cursor never removes a Codex skill. A `~/.claude/skills`
+  skill stays while an installed, visible agent that reads that folder
+  (Copilot, VS Code, Cursor, OpenCode, …) remains.
+- Shared `~/.agents` skills stay until every installed agent that reads them
+  is hidden.
+- Records that stay lose the hidden agents from `compatibleClients`, so no
+  logo, `+N` count, filter, or per-client count names them.
+- Sources and diagnostics of a hidden agent are dropped: you said you do not
+  care about that agent. `--show-hidden` brings them back.
+- `scan.detectedClients` and `scan.clientSkillDirs` drop hidden agents and
+  `scan.hiddenClients` lists the detected agents that were hidden, so a
+  surface can say so and offer them in its settings.
+- Settings in the plugin and desktop app list only installed agents (plus any
+  still hidden), since an agent that is not installed has nothing to show.
+- Explicit requests win: `--client x` and `ls --for x` show a hidden `x`.
+- `scan --save-baseline` saves the complete scan and `diff` hides the same
+  agents on both sides, so changing the preference never shows up as added or
+  removed records. `manage` always works on the complete scan.
+- A config that cannot be read hides nothing and adds a `config` warning
+  diagnostic (the scan is `partial`) naming the file and the fix.
 
 ### Ownership and control
 

@@ -374,13 +374,14 @@ Item {
         }
 
         // Agents shown everywhere (ADR-021): a CLI preference shared with
-        // the TUI and desktop app. Installed agents first.
+        // the TUI and desktop app. Only installed agents (and any still
+        // hidden, so it can be shown again): one not installed has nothing
+        // to hide.
         Column {
           id: agentsSection
           width: parent.width
           spacing: Style.space(6)
-          readonly property var installed: sheet.modelRoot.agentRows.filter(function(row) { return row.detected })
-          readonly property var others: sheet.modelRoot.agentRows.filter(function(row) { return !row.detected })
+          readonly property var installed: sheet.modelRoot.agentRows.filter(function(row) { return row.detected || row.hidden })
 
           Item {
             width: parent.width
@@ -415,24 +416,6 @@ Item {
             spacing: Style.space(6)
             Repeater {
               model: agentsSection.installed
-              delegate: AgentChip {}
-            }
-          }
-
-          Text {
-            visible: agentsSection.others.length > 0
-            textFormat: Text.PlainText
-            text: sheet.strings.t("settings.agentsNotInstalled")
-            color: sheet.foreground
-            opacity: 0.45
-            font.family: sheet.fontFamily
-            font.pixelSize: Style.font.caption
-          }
-          Flow {
-            width: parent.width
-            spacing: Style.space(6)
-            Repeater {
-              model: agentsSection.others
               delegate: AgentChip {}
             }
           }

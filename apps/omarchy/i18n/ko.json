@@ -275,7 +275,6 @@
   "settings.agentsFailed": "숨긴 에이전트를 변경할 수 없습니다: %1",
   "settings.agentsHint": "설치했지만 쓰지 않는 에이전트를 숨기면 TUI와 데스크톱 앱을 포함한 모든 Loadglass 화면에서 사라집니다. `loadglass agents`로 ~/.config/loadglass/config.toml에 저장됩니다.",
   "settings.agentsLoading": "에이전트를 불러오는 중…",
-  "settings.agentsNotInstalled": "이 컴퓨터에 설치되지 않음",
   "settings.agentsSaving": "저장한 뒤 다시 스캔하는 중…",
   "settings.agentsShowAll": "모두 표시",
   "settings.always": "항상",
