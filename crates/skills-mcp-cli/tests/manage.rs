@@ -426,3 +426,62 @@ fn mcp_disable_flips_only_that_server_and_refusals_are_actionable() {
     );
     assert_eq!(fs::read_to_string(&config).unwrap(), "model = \n");
 }
+
+#[test]
+fn dedupe_links_copies_with_a_backup_and_undo_puts_them_back() {
+    let sandbox = Sandbox::new("dedupe");
+    let home = sandbox.root.join("home");
+    let kept = home.join(".claude/skills/web");
+    let other = home.join(".codex/skills/web");
+    for (dir, body) in [(&kept, "kept"), (&other, "edited")] {
+        fs::create_dir_all(dir).unwrap();
+        fs::write(
+            dir.join("SKILL.md"),
+            format!("---\nname: web\ndescription: d\n---\n{body}\n"),
+        )
+        .unwrap();
+    }
+    let keep = kept.display().to_string();
+
+    let dry = sandbox.run("ok", &["dedupe", "web", "--keep", &keep]);
+    assert!(dry.status.success(), "{}", text(&dry.stderr));
+    let plan = text(&dry.stdout);
+    assert!(
+        plan.contains("Replace:") && plan.contains("differs: SKILL.md"),
+        "{plan}"
+    );
+    assert!(
+        fs::symlink_metadata(&other).unwrap().is_dir(),
+        "dry run changes nothing"
+    );
+
+    let run = sandbox.run("ok", &["dedupe", "web", "--keep", &keep, "--yes", "--json"]);
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&run.stdout).unwrap();
+    let result = &report["result"];
+    assert_eq!(result["status"], "done", "{report}");
+    assert_eq!(result["copies"][0]["status"], "linked");
+    let backup = PathBuf::from(result["backup"].as_str().unwrap());
+    assert!(backup.starts_with(home.join(".local/state/loadglass/backups")));
+    assert!(result["undo"].as_str().unwrap().contains("undo-dedupe"));
+    assert!(result["message"].as_str().unwrap().contains("Undo:"));
+    assert_eq!(
+        fs::read_link(&other).unwrap(),
+        fs::canonicalize(&kept).unwrap()
+    );
+    let progress = text(&run.stderr);
+    assert!(
+        progress.contains(r#""message":"1/1 Backing up"#),
+        "{progress}"
+    );
+    assert!(!sandbox.log().exists(), "dedupe never runs npx");
+
+    let undo = sandbox.run("ok", &["undo-dedupe", "--yes"]);
+    assert!(undo.status.success(), "{}", text(&undo.stderr));
+    assert!(fs::symlink_metadata(&other).unwrap().is_dir());
+    assert!(
+        fs::read_to_string(other.join("SKILL.md"))
+            .unwrap()
+            .contains("edited")
+    );
+}

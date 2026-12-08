@@ -716,6 +716,16 @@ Panel {
     root.runManage(args, translations.t("manage.linkRun").arg(name).arg(root.clientLabel(client)))
   }
 
+  // Copies of one skill: keep this folder, link the others to it. The
+  // terminal shows the CLI's dry-run plan (which files differ, the backup
+  // folder) and asks before `--yes`.
+  function dedupeKeep(record, location) {
+    var name = manageName(record)
+    var path = location ? String(location.path || "") : ""
+    if (name === "" || path.indexOf("/") !== 0) return
+    root.runManage(["dedupe", name, "--keep", path], translations.t("manage.dedupeRun").arg(name))
+  }
+
   // Clients the add sheet offers: skill installs go to clients with a skills
   // folder; MCP servers to any installed client add-mcp can configure.
   function addTargets(mode) {

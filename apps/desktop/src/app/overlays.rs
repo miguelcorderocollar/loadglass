@@ -1029,6 +1029,11 @@ impl InventoryApp {
         if let Some(undo) = plan.undo.as_deref().filter(|u| !u.is_empty()) {
             col = col.child(row(t("desktop.planUndo"), short(undo), false));
         }
+        if let Some(dedupe) = &plan.dedupe {
+            for (label, value, mono) in crate::dedupe::plan_rows(dedupe, &short) {
+                col = col.child(row(label, value, mono));
+            }
+        }
         col = col.child(row(t("desktop.planWhy"), plan.explanation.clone(), false));
         col = col.child(row(
             t("desktop.planNetwork"),
@@ -1141,7 +1146,15 @@ impl InventoryApp {
                             .child(
                                 self.button(
                                     "manage-run",
-                                    t("desktop.run"),
+                                    if plan
+                                        .dedupe
+                                        .as_ref()
+                                        .is_some_and(|d| d.operation == "dedupe")
+                                    {
+                                        t("desktop.dedupeRun")
+                                    } else {
+                                        t("desktop.run")
+                                    },
                                     cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.confirm_manage(cx)
                                     }),

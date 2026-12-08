@@ -432,3 +432,61 @@ hand. Delegating to the agent's own CLI would be preferable where one exists
 and writes a readable setting; none does today, so this is revisited when one
 does.
 
+## ADR-024: Duplicate copies are resolved by linking to one kept copy
+
+Status: accepted (2026-12-08). Extends ADR-018's one native write (`link`).
+
+Loadglass shows duplicate (`×2`), drifted (`2 copies (differ)`), and shadowed
+copies of a skill, but people could not fix them without a shell.
+
+Decision:
+
+- `loadglass manage dedupe SKILL --keep COPY` keeps one copy and replaces
+  every other copy's folder with a symlink to it. That is the layout the
+  skills CLI already creates (`npx skills add` installs into `~/.agents/skills`
+  and links agent folders to it), so a deduplicated machine looks like a
+  skills-CLI one. The link is absolute, like `manage link`.
+- Replacing is never deleting. Like Home Manager's `backupFileExtension` and
+  dotbot's `backup`, and unlike `npx skills add` (which removes whatever is at
+  the agent path), each replaced folder is moved first to
+  `<state>/loadglass/backups/<UTC time>/` with a `manifest.json` written
+  after every step; `manage undo-dedupe` reverses it. Backups live outside
+  every skills folder, so no agent loads them as skills. Across filesystems
+  the move copies, checks, and only then removes the original.
+- Dry run first (ADR-018): the plan names the kept folder, every folder to
+  replace, the agents that read it, which files differ (names only, bounded
+  walk, contents never printed), and the copies left alone with the reason.
+  Every check runs again right before each change; a copy that changed fails
+  alone and the run reports `partial` with the undo.
+- Copies a tool would re-create are refused with that tool's own fix: the
+  skills CLI lock (`npx skills update` would rewrite it; keep that copy, or
+  `manage skills remove` first), plugins, agent bundles, account syncs, OS
+  packages. A plugin, bundled, or synced copy cannot be the kept one either,
+  because its folder moves on update.
+- Scope rule: global copies link only to global copies, and project copies
+  only to copies in the same project. A project copy is usually an
+  intentional override (it already wins over the global one), and a link in a
+  repository would point into one person's home.
+- An agent must not lose a skill. A copy is replaced only when every agent
+  that reads it is documented to load symlinked skill folders, or also reads
+  the kept copy directly. Documented (checked 2026-12-08): Claude Code
+  (code.claude.com/docs/en/skills), Codex (skills docs; folder links only,
+  a linked `SKILL.md` file is not loaded: openai/codex#15756), Copilot CLI
+  (github/copilot-cli#1090, fixed 2026-04), Gemini CLI (`gemini skills link`
+  creates folder links), OpenCode (anomalyco/opencode#27027, not on
+  Windows), Pi (core/skills.ts follows links), Qwen Code
+  (QwenLM/qwen-code#2415, PR #3915), Crush (internal/skills follows links),
+  Cline (SDK config loader), Factory Droid (Factory-AI/factory#48). Not
+  documented or known broken: Cursor (fixed in 2.5, regressions reported
+  since), VS Code Copilot (microsoft/vscode#315979), Kiro, Antigravity,
+  Windsurf, Amp, Junie, Grok Build. The list lives in
+  `FOLLOWS_SYMLINKS` (`skills-mcp-cli/src/manage/dedupe.rs`).
+- Surfaces add no new view: the action sits on each real-folder row of the
+  inspector's Location list, only when the skill has two or more copies, and
+  runs through the existing manage confirm flow.
+
+Rejected: deleting the other copies (no undo, and an agent that does not
+read the kept folder would lose the skill); merging contents (the user is the
+only one who knows which edits matter); relative links (they break when a
+skills folder is itself a link into a dotfiles repository); in-place
+`*.bak` backups (an agent would load the backup folder as a skill).

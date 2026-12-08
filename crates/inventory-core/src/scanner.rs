@@ -109,6 +109,7 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
     }
     crate::control::apply(&mut walk);
     crate::groups::apply(&mut walk.skills);
+    crate::dedupe::mark_keepable(&mut walk.skills, &workspace_paths);
     sort_snapshot(&mut walk);
     let status = if !walk.diagnostics.is_empty() {
         "partial"

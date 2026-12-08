@@ -24,5 +24,19 @@
   "desktop.themeGroup.dark": "深色",
   "desktop.plan.file": "文件",
   "desktop.plan.newFile": "%1（新文件）",
-  "desktop.plan.backup": "备份"
+  "desktop.plan.backup": "备份",
+  "desktop.dedupeRun": "将其他副本链接到此副本",
+  "desktop.cannotKeep": "“保留这一份”需要技能有多个副本，且其他副本可以链接到这一份",
+  "desktop.planKeep": "保留",
+  "desktop.planReplace": "替换",
+  "desktop.planReplaceHow": "先移到备份，再链接到保留的副本",
+  "desktop.planDiffers": "不同：%1",
+  "desktop.planOnlyHere": "仅在此副本中（保留在备份里）：%1",
+  "desktop.planOnlyKept": "仅在保留的副本中：%1",
+  "desktop.planMoreFiles": "以及另外 %1 个文件",
+  "desktop.planIdentical": "与保留的副本文件和内容相同",
+  "desktop.planIncomplete": "太大，无法完整比较",
+  "desktop.planSkip": "保持不变",
+  "desktop.planBackup": "备份",
+  "desktop.planRestore": "恢复"
 }

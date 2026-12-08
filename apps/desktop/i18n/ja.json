@@ -24,5 +24,19 @@
   "desktop.themeGroup.dark": "ダーク",
   "desktop.plan.file": "ファイル",
   "desktop.plan.newFile": "%1（新規ファイル）",
-  "desktop.plan.backup": "バックアップ"
+  "desktop.plan.backup": "バックアップ",
+  "desktop.dedupeRun": "ほかのコピーをこれにリンク",
+  "desktop.cannotKeep": "「これを残す」には、複数のコピーがあり、ほかのコピーからリンクできるスキルが必要です",
+  "desktop.planKeep": "残す",
+  "desktop.planReplace": "置き換え",
+  "desktop.planReplaceHow": "バックアップへ移動してから、残すコピーにリンク",
+  "desktop.planDiffers": "違い: %1",
+  "desktop.planOnlyHere": "このコピーだけにある (バックアップに残ります): %1",
+  "desktop.planOnlyKept": "残すコピーだけにある: %1",
+  "desktop.planMoreFiles": "ほか %1 ファイル",
+  "desktop.planIdentical": "残すコピーとファイルも内容も同じ",
+  "desktop.planIncomplete": "大きすぎてすべては比較できません",
+  "desktop.planSkip": "変更しない",
+  "desktop.planBackup": "バックアップ",
+  "desktop.planRestore": "元に戻す"
 }

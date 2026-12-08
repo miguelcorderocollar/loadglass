@@ -64,6 +64,7 @@ pub(crate) fn apply(skills: &mut [SkillRecord]) {
             mount_count: mounts.get(&skill.canonical_path).copied().unwrap_or(1),
             copy_count: copy_count.max(1),
             drift: drift.into(),
+            can_keep: false,
         });
     }
 }

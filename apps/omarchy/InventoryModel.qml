@@ -593,7 +593,9 @@ QtObject {
       origin: String(skill.origin || ""),
       workspace: String(skill.workspaceName || ""),
       isSymlink: skill.isSymlink === true,
-      installedBy: String(skill.control && skill.control.installedBy || "")
+      installedBy: String(skill.control && skill.control.installedBy || ""),
+      // `manage dedupe` can keep this copy and link another to it.
+      canKeep: !!(skill.group && skill.group.canKeep === true)
     }
   }
 

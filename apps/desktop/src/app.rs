@@ -845,6 +845,27 @@ impl InventoryApp {
         }
     }
 
+    /// "Keep this one" on a Location row (`location_id`), or `S` for the
+    /// selected record's own copy: `manage dedupe`, dry run first.
+    fn keep_copy(&mut self, location_id: Option<&str>, cx: &mut Context<Self>) {
+        let (Some(r), Some(snapshot)) = (self.selected_record().cloned(), self.snapshot.clone())
+        else {
+            return;
+        };
+        let request = match location_id {
+            Some(id) => r
+                .locations
+                .iter()
+                .find(|l| l.id == id)
+                .and_then(|l| crate::dedupe::keep_request(&r, l, &snapshot)),
+            None => crate::dedupe::keep_selected(&r, &snapshot),
+        };
+        match request {
+            Some(request) => self.start_manage(request, cx),
+            None => self.show_toast(t("desktop.cannotKeep"), Tone::Bad, cx),
+        }
+    }
+
     /// `u` / `D` on the selected record.
     fn request_manage(&mut self, action: ManageAction, cx: &mut Context<Self>) {
         let Some(r) = self.selected_record().cloned() else {
@@ -917,7 +938,8 @@ impl InventoryApp {
         let cli = self.cli.clone();
         if let Overlay::Manage(flow) = &mut self.overlay {
             if let (false, Phase::Planned(plan)) = (flow.executing, flow.job.phase()) {
-                flow.link_only = plan.native();
+                // Links, config edits and dedupe run natively: no tool to find.
+                flow.link_only = plan.native() || plan.dedupe.is_some();
                 flow.job = runner::execute(cli, flow.request.args.clone());
                 flow.executing = true;
                 flow.settled = false;
@@ -1081,6 +1103,7 @@ impl InventoryApp {
             "T" => self.request_plugin_toggle(cx),
             "L" => self.open_picker(PickerAction::Link, cx),
             "U" => self.open_picker(PickerAction::Unlink, cx),
+            "S" => self.keep_copy(None, cx),
             "a" => self.open_form(FormKind::InstallSkill, cx),
             "M" => self.open_form(FormKind::AddMcp, cx),
             "K" => self.start_manage(manage::check_request(), cx),

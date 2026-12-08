@@ -591,6 +591,7 @@ fn inspector(app: &App) -> String {
         keys: app.snapshot_keys(row),
         logos: None,
         readers: app.reader_states(row),
+        keep_copy: false,
     };
     text_of(&detail_lines(
         row,

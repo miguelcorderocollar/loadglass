@@ -873,6 +873,14 @@ impl InventoryApp {
             let linked = n > 1 && !copies;
             for location in ordered {
                 let indent = location.is_symlink && linked;
+                // Several copies: this one can become the copy the others
+                // link to (`manage dedupe`, dry run first).
+                let keep = self
+                    .snapshot
+                    .as_ref()
+                    .is_some_and(|s| crate::dedupe::can_keep(rec, location, s))
+                    && !matches!(self.overlay, super::Overlay::Manage(_));
+                let location_id = location.id.clone();
                 col = col.child(
                     div()
                         .flex()
@@ -897,6 +905,24 @@ impl InventoryApp {
                                     .flex_none()
                                     .text_color(th.fg(0.45))
                                     .child(t("detail.link")),
+                            )
+                        })
+                        .when(keep, |d| {
+                            d.child(
+                                div()
+                                    .id(SharedString::from(format!("keep-{}", location.id)))
+                                    .flex_none()
+                                    .flex()
+                                    .items_center()
+                                    .gap(r(5.))
+                                    .text_color(th.accent)
+                                    .cursor_pointer()
+                                    .hover(|s| s.underline())
+                                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                        this.keep_copy(Some(&location_id), cx)
+                                    }))
+                                    .child(t("detail.keepThisCopy"))
+                                    .child(keycap(&th, "S")),
                             )
                         }),
                 );

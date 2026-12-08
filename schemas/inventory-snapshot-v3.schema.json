@@ -281,7 +281,8 @@
         "id": { "type": "string", "minLength": 1 },
         "mountCount": { "type": "integer", "minimum": 1 },
         "copyCount": { "type": "integer", "minimum": 1 },
-        "drift": { "enum": ["none", "content", "version"] }
+        "drift": { "enum": ["none", "content", "version"] },
+        "canKeep": { "type": "boolean" }
       }
     },
     "skillLockProvenance": {
