@@ -61,7 +61,18 @@ pub(crate) fn apply(walk: &mut WalkContext) {
         .cloned()
         .collect();
     for skill in &mut walk.skills {
-        skill.control = Some(skill_control(&state, &plugins, skill));
+        let control = skill_control(&state, &plugins, skill);
+        if skill.primary_client == "claude"
+            && control.plugin_id.is_some()
+            && matches!(control.state.as_str(), "disabled" | "inactive")
+        {
+            // Cursor imports a Claude Code plugin only while it is enabled
+            // in Claude (`enabledPlugins` true in `installed_plugins.json`'s
+            // user entries); a turned-off or stale one is not read at all,
+            // so it is neither loaded nor "disabled" for Cursor.
+            skill.compatible_clients.retain(|client| client != "cursor");
+        }
+        skill.control = Some(control);
     }
     for mcp in &mut walk.mcps {
         mcp.control = Some(mcp_control(&state, &plugins, mcp));

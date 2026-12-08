@@ -1143,6 +1143,94 @@ mod tests {
 
         let _ = fs::remove_dir_all(root);
     }
+    /// The demo machine's pstack: installed but turned off in Claude Code,
+    /// installed in Cursor. Cursor reads only the Cursor copy; the Claude
+    /// copy must not show up for Cursor as a disabled rival.
+    #[test]
+    fn disabled_claude_plugin_is_not_read_by_cursor_when_cursor_has_its_own_copy() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-pstack-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let home = root.join("home");
+        create_dir_all(root.join("workspace")).unwrap();
+        let skill = |dir: &str, name: &str| {
+            let path = home.join(dir);
+            create_dir_all(&path).unwrap();
+            write(
+                path.join("SKILL.md"),
+                format!("---\nname: {name}\ndescription: {name} skill\n---\n"),
+            )
+            .unwrap();
+        };
+        let manifest = |dir: &str, folder: &str, body: &str| {
+            let path = home.join(dir).join(folder);
+            create_dir_all(&path).unwrap();
+            write(path.join("plugin.json"), body).unwrap();
+        };
+        let pstack = ".claude/plugins/cache/cursor-plugins/pstack/0.15.51";
+        manifest(pstack, ".claude-plugin", r#"{"name":"pstack"}"#);
+        skill(&format!("{pstack}/skills/poteto-mode"), "poteto-mode");
+        let sp = ".claude/plugins/cache/official/superpowers/7.0.2";
+        manifest(sp, ".claude-plugin", r#"{"name":"superpowers"}"#);
+        skill(&format!("{sp}/skills/brainstorming"), "brainstorming");
+        write(
+            home.join(".claude/plugins/installed_plugins.json"),
+            format!(
+                "{{\"version\":2,\"plugins\":{{\"pstack@cursor-plugins\":[{{\"scope\":\"user\",\"installPath\":\"{}\"}}],\"superpowers@official\":[{{\"scope\":\"user\",\"installPath\":\"{}\"}}]}}}}",
+                home.join(pstack).display(),
+                home.join(sp).display()
+            ),
+        )
+        .unwrap();
+        write(
+            home.join(".claude/settings.json"),
+            r#"{"enabledPlugins":{"pstack@cursor-plugins":false,"superpowers@official":true}}"#,
+        )
+        .unwrap();
+        manifest(
+            ".cursor/plugins/pstack",
+            ".cursor-plugin",
+            r#"{"name":"pstack","skills":"./skills/"}"#,
+        );
+        skill(".cursor/plugins/pstack/skills/poteto-mode", "poteto-mode");
+
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let find = |name: &str, client: &str| {
+            snapshot
+                .skills
+                .iter()
+                .find(|s| s.name == name && s.primary_client == client)
+                .unwrap_or_else(|| panic!("missing {client} skill {name}"))
+                .clone()
+        };
+        let reads = |s: &SkillRecord, c: &str| s.compatible_clients.iter().any(|x| x == c);
+
+        let claude_copy = find("poteto-mode", "claude");
+        assert_eq!(claude_copy.control.as_ref().unwrap().state, "disabled");
+        assert!(reads(&claude_copy, "claude"));
+        assert!(!reads(&claude_copy, "cursor"));
+
+        let cursor_copy = find("poteto-mode", "cursor");
+        assert_eq!(cursor_copy.control.as_ref().unwrap().state, "active");
+        assert!(reads(&cursor_copy, "cursor"));
+
+        // An enabled Claude plugin is still imported by Cursor.
+        assert!(reads(&find("brainstorming", "claude"), "cursor"));
+
+        // Exactly one poteto-mode reaches Cursor, and it loads.
+        let for_cursor: Vec<_> = snapshot
+            .skills
+            .iter()
+            .filter(|s| s.name == "poteto-mode" && reads(s, "cursor"))
+            .collect();
+        assert_eq!(for_cursor.len(), 1);
+        assert_eq!(for_cursor[0].primary_client, "cursor");
+
+        let _ = fs::remove_dir_all(root);
+    }
+
     #[test]
     fn control_separates_mine_from_harness_plugin_and_stale_evidence() {
         let root = std::env::temp_dir().join(format!(

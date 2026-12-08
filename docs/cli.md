@@ -154,6 +154,19 @@ land in `~/.cursor/plugins` and global `~/.cursor` skills and plugins list
 `grok-bot` as a reader. Which of these apps installed a given plugin is not
 recorded on disk, so the inventory does not guess it.
 
+**Cursor and Claude Code plugins.** With "Include third-party Plugins, Skills,
+and other configs" on, Cursor imports Claude Code plugins
+([forum](https://forum.cursor.com/t/need-granular-control-over-imported-third-party-plugins-allow-disabling-mcp-import-while-keeping-skills-rules/159799),
+[hooks report](https://forum.cursor.com/t/cursor-agent-imported-claude-code-plugin-hooks-get-a-cursor-shaped-payload-so-pretooluse-gates-fail-open/173171)),
+but only the user-scope entries of `~/.claude/plugins/installed_plugins.json`
+that are `true` in `enabledPlugins`
+([reverse-engineered](https://github.com/atralice/skillLib/pull/18); Cursor's
+docs are silent). Skills of a Claude plugin that is turned off or stale
+therefore do not list `cursor` as a reader: Cursor does not see them at all,
+so they are neither loaded nor "disabled" for it. When both harnesses have
+the plugin enabled, Cursor's own copy wins by name and the Claude copy shows
+as shadowed.
+
 The added paths follow the [Agent Skills client directory table](https://github.com/vercel-labs/skills/blob/main/docs/agents.md), [Gemini CLI settings documentation](https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md), [Pi configuration documentation](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/configuration.md), [Grok Build configuration documentation](https://docs.grok.com/build/settings/reference), [Kiro CLI configuration table](https://kiro.dev/docs/cli/chat/configuration/), [Zed settings file locations](https://zed.dev/docs/configuring-zed#settings-files), [Zed context server settings](https://zed.dev/docs/reference/all-settings#context-servers), and the [add-mcp supported agent path table](https://github.com/neon-solutions/add-mcp#supported-agents). Zed's `context_servers` object is parsed from its settings file. Pi's MCP path is read as a config file even when the optional `pi-mcp-adapter` is not installed; the scanner does not infer that the MCP entries are active.
 
 The harnesses added for full main-harness coverage cite their current
