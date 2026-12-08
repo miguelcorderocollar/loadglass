@@ -9,9 +9,7 @@ use crate::model::{
     self, Kind, Record, client_label, disable_sentence, owner_sentence, plugin_parts,
     remove_sentence, staging_root, state_label,
 };
-use gpui::{
-    AnyElement, ClickEvent, Context, FontWeight, Hsla, IntoElement, SharedString, div, prelude::*,
-};
+use gpui::{AnyElement, ClickEvent, Context, Hsla, IntoElement, SharedString, div, prelude::*};
 
 impl InventoryApp {
     fn section(&self, label: &str) -> AnyElement {
@@ -19,7 +17,7 @@ impl InventoryApp {
             .pt(r(18.))
             .pb(r(6.))
             .text_size(r(11.5))
-            .font_weight(FontWeight::BOLD)
+            .font_weight(self.theme.strong)
             .text_color(self.theme.fg(0.5))
             .child(label.to_uppercase())
             .into_any_element()
@@ -46,6 +44,43 @@ impl InventoryApp {
         (!value.is_empty()).then(|| self.field(label, value))
     }
 
+    /// Prose with `backticked` commands: the commands in monospace, the
+    /// prose in the interface font. Unbalanced backticks, or a monospace
+    /// interface font, keep the text as it is.
+    fn prose_with_code(&self, text: &str, color: Hsla) -> gpui::StyledText {
+        let th = self.theme;
+        let parts: Vec<&str> = text.split('`').collect();
+        if th.ui == th.mono || parts.len() % 2 == 0 {
+            return gpui::StyledText::new(text.to_owned());
+        }
+        let mut plain = String::with_capacity(text.len());
+        let mut runs = Vec::new();
+        for (i, part) in parts.iter().enumerate() {
+            if part.is_empty() {
+                continue;
+            }
+            plain.push_str(part);
+            runs.push(gpui::TextRun {
+                len: part.len(),
+                font: gpui::font(if i % 2 == 1 { th.mono } else { th.ui }),
+                color,
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            });
+        }
+        gpui::StyledText::new(plain).with_runs(runs)
+    }
+
+    /// A path, command, or key list: monospace in every theme.
+    fn code(&self, value: String) -> gpui::Div {
+        div().font_family(self.theme.mono).child(value)
+    }
+
+    fn code_field(&self, label: &str, value: String) -> Option<AnyElement> {
+        (!value.is_empty()).then(|| self.field(label, self.code(value)))
+    }
+
     /// A record chip that jumps to it (the plugin's `LinkChip`).
     fn link_chip(&self, target: &Record, prefix: &str, cx: &mut Context<Self>) -> AnyElement {
         let th = self.theme;
@@ -57,7 +92,7 @@ impl InventoryApp {
             .gap(r(5.))
             .h(r(24.))
             .px(r(8.))
-            .rounded(r(2.))
+            .rounded(th.round(2.))
             .border_1()
             .border_color(th.fg(0.22))
             .text_size(r(12.))
@@ -85,7 +120,7 @@ impl InventoryApp {
                 .gap(r(6.))
                 .h(r(26.))
                 .px(r(9.))
-                .rounded(r(2.))
+                .rounded(th.round(2.))
                 .border_1()
                 .border_color(th.fg(0.22))
                 .text_size(r(12.))
@@ -143,7 +178,7 @@ impl InventoryApp {
                         .gap(r(5.))
                         .h(r(26.))
                         .px(r(7.))
-                        .rounded(r(2.))
+                        .rounded(th.round(2.))
                         .border_1()
                         .border_color(th.fg(0.22))
                         .text_size(r(12.))
@@ -155,7 +190,7 @@ impl InventoryApp {
                         .child(
                             div()
                                 .text_color(th.accent)
-                                .font_weight(FontWeight::BOLD)
+                                .font_weight(th.strong)
                                 .child("+"),
                         )
                         .child(self.logo(&client, 15.))
@@ -251,7 +286,15 @@ impl InventoryApp {
             .flex()
             .flex_col()
             .overflow_y_scroll()
-            .pr(r(8.));
+            .pr(r(8.))
+            .when(th.cards, |d| {
+                d.bg(th.panel)
+                    .rounded(th.round(4.))
+                    .border_1()
+                    .border_color(th.border())
+                    .px(th.space(20.))
+                    .py(th.space(16.))
+            });
 
         // Title, state pill, kind.
         let state = state_label(&rec.state);
@@ -268,8 +311,8 @@ impl InventoryApp {
         col = col
             .child(
                 div()
-                    .text_size(r(17.))
-                    .font_weight(FontWeight::BOLD)
+                    .text_size(r(if th.cards { 19. } else { 17. }))
+                    .font_weight(th.strong)
                     .child(rec.name.clone()),
             )
             .child(
@@ -296,7 +339,7 @@ impl InventoryApp {
                                     .border_color(tone)
                                     .bg(Hsla { a: 0.18, ..tone })
                                     .text_color(th.foreground)
-                                    .font_weight(FontWeight::BOLD)
+                                    .font_weight(th.strong)
                                     .child(state),
                             )
                         },
@@ -333,8 +376,8 @@ impl InventoryApp {
                     div()
                         .mt(r(10.))
                         .p(r(11.))
-                        .rounded(r(3.))
-                        .bg(th.fg(0.05))
+                        .rounded(th.round(3.))
+                        .bg(if th.cards { th.background } else { th.fg(0.05) })
                         .border_1()
                         .border_color(th.fg(0.10))
                         .text_size(r(12.5))
@@ -374,11 +417,16 @@ impl InventoryApp {
                                         .child(t("detail.copyInstruction")),
                                 ),
                         )
-                        .child(div().text_color(th.fg(0.9)).child(rec.how.clone())),
+                        .child(
+                            div()
+                                .text_color(th.fg(0.9))
+                                .child(self.prose_with_code(&rec.how, th.fg(0.9))),
+                        ),
                 );
             } else if !rec.config_path.is_empty() {
-                col = col
-                    .child(self.field(&t("detail.controlledIn"), inv.short_path(&rec.config_path)));
+                col = col.children(
+                    self.code_field(&t("detail.controlledIn"), inv.short_path(&rec.config_path)),
+                );
             }
             if let Some(plugin) = self.plugin_of(rec) {
                 let chip = self.link_chip(plugin, "⧉", cx);
@@ -395,10 +443,10 @@ impl InventoryApp {
                 col = col.child(self.section(&t("detail.section.connection")));
                 col = col.children(self.text_field(&t("detail.transport"), rec.transport.clone()));
                 col = col.children(
-                    self.text_field(&t("detail.endpoint"), inv.short_path(&rec.endpoint)),
+                    self.code_field(&t("detail.endpoint"), inv.short_path(&rec.endpoint)),
                 );
                 col = col.children(
-                    self.text_field(&t("detail.envKeys"), rec.environment_keys.join(", ")),
+                    self.code_field(&t("detail.envKeys"), rec.environment_keys.join(", ")),
                 );
                 if rec.has_secret_risk {
                     col = col.child(
@@ -524,7 +572,7 @@ impl InventoryApp {
                     ),
                 ));
             }
-            col = col.children(self.text_field(&t("detail.source"), rec.lock_source.clone()));
+            col = col.children(self.code_field(&t("detail.source"), rec.lock_source.clone()));
             if rec.copy_count > 1 {
                 let key = match rec.drift.as_str() {
                     "version" => "detail.copiesVersion",
@@ -570,11 +618,17 @@ impl InventoryApp {
                         .py(r(2.))
                         .when(indent, |d| d.pl(r(14.)))
                         .text_size(r(12.5))
-                        .child(div().min_w_0().text_color(th.fg(0.8)).child(format!(
-                            "{}{}",
-                            if indent { "↳ " } else { "" },
-                            inv.short_path(&location.path)
-                        )))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .font_family(th.mono)
+                                .text_color(th.fg(0.8))
+                                .child(format!(
+                                    "{}{}",
+                                    if indent { "↳ " } else { "" },
+                                    inv.short_path(&location.path)
+                                )),
+                        )
                         .when(location.is_symlink, |d| {
                             d.child(
                                 div()
@@ -588,9 +642,11 @@ impl InventoryApp {
             if n == 1 {
                 let only = &rec.locations[0];
                 if !only.canonical_path.is_empty() && only.canonical_path != only.path {
-                    col = col.child(div().pt(r(6.)).child(
-                        self.field(&t("detail.pointsTo"), inv.short_path(&only.canonical_path)),
-                    ));
+                    col =
+                        col.child(div().pt(r(6.)).children(self.code_field(
+                            &t("detail.pointsTo"),
+                            inv.short_path(&only.canonical_path),
+                        )));
                 }
             }
             // Leftover staging folders (same rule as `doctor`).

@@ -8,11 +8,12 @@ use crate::input::TextInput;
 use crate::manage::{self, ManageRequest};
 use crate::model::{Kind, Owner, client_label};
 use crate::runner::{self, Finish, Phase, Plan, Status};
-use crate::settings::{self, ThemeMode};
+use crate::settings;
+use crate::theme::Theme;
 use crate::zoom;
 use gpui::{
-    AnyElement, ClickEvent, Context, Entity, Focusable, FontWeight, KeyDownEvent, SharedString,
-    Window, div, prelude::*,
+    AnyElement, ClickEvent, Context, Entity, Focusable, KeyDownEvent, SharedString, Window, div,
+    prelude::*,
 };
 
 pub enum Overlay {
@@ -259,7 +260,7 @@ impl InventoryApp {
     ) -> Option<AnyElement> {
         let (title, body, width): (String, AnyElement, f32) = match &self.overlay {
             Overlay::None => return None,
-            Overlay::Settings => (t("settings.title"), self.settings_sheet(cx), 640.),
+            Overlay::Settings => (t("settings.title"), self.settings_sheet(cx), 780.),
             Overlay::Form(_) => (t("header.add"), self.form_sheet(window, cx), 620.),
             Overlay::Picker(picker) => {
                 let key = match picker.action {
@@ -298,10 +299,10 @@ impl InventoryApp {
                         .max_h(gpui::relative(0.9))
                         .flex()
                         .flex_col()
-                        .bg(th.background)
+                        .bg(th.panel)
                         .border_1()
-                        .border_color(th.fg(0.2))
-                        .rounded(r(4.))
+                        .border_color(th.fg(if th.cards { 0.14 } else { 0.2 }))
+                        .rounded(th.round(4.))
                         .shadow_lg()
                         // Clicks inside the sheet do not close it.
                         .on_click(|_, _, cx| cx.stop_propagation())
@@ -320,7 +321,7 @@ impl InventoryApp {
                                     div()
                                         .min_w_0()
                                         .text_size(r(15.))
-                                        .font_weight(FontWeight::BOLD)
+                                        .font_weight(th.strong)
                                         .overflow_hidden()
                                         .line_clamp(1)
                                         .text_ellipsis()
@@ -375,7 +376,7 @@ impl InventoryApp {
             .gap(r(6.))
             .h(r(26.))
             .px(r(9.))
-            .rounded(r(2.))
+            .rounded(th.round(2.))
             .border_1()
             .border_color(if focused {
                 th.accent
@@ -384,12 +385,101 @@ impl InventoryApp {
             } else {
                 th.fg(0.18)
             })
-            .when(selected, |d| d.bg(th.surface).font_weight(FontWeight::BOLD))
+            .when(selected, |d| d.bg(th.surface).font_weight(th.strong))
             .text_size(r(12.5))
             .text_color(th.fg(if selected { 1.0 } else { 0.75 }))
             .cursor_pointer()
             .hover(|s| s.border_color(th.fg(0.6)))
             .child(label)
+    }
+
+    /// A theme in the picker: its name in its own font, a mini list row,
+    /// and its accent and status colors, on its own background.
+    fn theme_card(&self, p: Theme, selected: bool) -> gpui::Stateful<gpui::Div> {
+        let th = self.theme;
+        let swatch = |color: gpui::Hsla| div().size(r(10.)).rounded_full().bg(color);
+        div()
+            .id(SharedString::from(format!("theme-{}", p.id.id())))
+            .w(r(176.))
+            .flex()
+            .flex_col()
+            .gap(r(6.))
+            .p(r(10.))
+            .rounded(r(8.))
+            .border_2()
+            .border_color(if selected {
+                th.accent
+            } else {
+                gpui::transparent_black()
+            })
+            .cursor_pointer()
+            .hover(|d| d.border_color(th.fg(0.3)))
+            .child(
+                div()
+                    .h(r(70.))
+                    .flex()
+                    .flex_col()
+                    .gap(r(5.))
+                    .p(r(8.))
+                    .overflow_hidden()
+                    .rounded(p.round(3.))
+                    .bg(p.background)
+                    .border_1()
+                    .border_color(p.fg(0.18))
+                    .font_family(p.ui)
+                    .text_color(p.foreground)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(div().text_size(r(15.)).font_weight(p.strong).child("Aa"))
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap(r(4.))
+                                    .child(swatch(p.accent))
+                                    .child(swatch(p.ok))
+                                    .child(swatch(p.warning))
+                                    .child(swatch(p.urgent)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(r(6.))
+                            .px(r(6.))
+                            .py(r(3.))
+                            .rounded(p.round(2.))
+                            .bg(p.selection)
+                            .text_size(r(10.5))
+                            .child(div().text_color(p.accent).child("●"))
+                            .child(div().child("skill-name"))
+                            .child(
+                                div()
+                                    .font_family(p.mono)
+                                    .text_color(p.fg(0.55))
+                                    .child("~/.claude"),
+                            ),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(r(12.5))
+                    .font_weight(if selected {
+                        th.strong
+                    } else {
+                        gpui::FontWeight::NORMAL
+                    })
+                    .child(t(&p.id.label_key())),
+            )
+            .child(
+                div()
+                    .text_size(r(11.))
+                    .text_color(th.fg(0.55))
+                    .child(t(&p.id.hint_key())),
+            )
     }
 
     fn setting_row(&self, label: String, hint: Option<String>, choices: AnyElement) -> AnyElement {
@@ -445,7 +535,7 @@ impl InventoryApp {
                     .w(r(56.))
                     .flex()
                     .justify_center()
-                    .font_weight(FontWeight::BOLD)
+                    .font_weight(th.strong)
                     .child(format!("{}%", zoom::percent(self.zoom))),
             )
             .child(self.chip("zoom-in", "+".into(), false, false).on_click(
@@ -518,28 +608,19 @@ impl InventoryApp {
         col =
             col.child(self.setting_row(t("settings.remember"), None, remember.into_any_element()));
 
-        // Theme.
-        let mut themes = div().flex().flex_wrap().gap(r(6.));
-        for mode in ThemeMode::ALL {
-            let label = t(match mode {
-                ThemeMode::Auto => "desktop.themeAuto",
-                ThemeMode::Omarchy => "desktop.themeOmarchy",
-                ThemeMode::Light => "desktop.themeLight",
-                ThemeMode::Dark => "desktop.themeDark",
-            });
-            themes = themes.child(
-                self.chip(
-                    format!("theme-{}", mode.id()),
-                    label,
-                    s.theme == mode,
-                    false,
-                )
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.settings.theme = mode;
+        // Theme: a card per theme, drawn in its own colors and font, applied
+        // on click.
+        let mut themes = div().flex().flex_wrap().gap(r(10.));
+        for preview in self.previews.iter().copied() {
+            let id = preview.id;
+            themes = themes.child(self.theme_card(preview, self.theme.id == id).on_click(
+                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.run_theme = None;
+                    this.settings.theme = id;
                     this.save_settings();
                     this.apply_theme(cx);
-                })),
-            );
+                }),
+            ));
         }
         col = col.child(self.setting_row(
             t("desktop.theme"),
@@ -829,7 +910,9 @@ impl InventoryApp {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .when(mono_accent, |d| d.text_color(th.accent))
+                        .when(mono_accent, |d| {
+                            d.font_family(th.mono).text_color(th.accent)
+                        })
                         .child(value),
                 )
                 .into_any_element()
@@ -933,7 +1016,7 @@ impl InventoryApp {
                     .child(
                         div()
                             .text_color(th.urgent)
-                            .font_weight(FontWeight::BOLD)
+                            .font_weight(th.strong)
                             .child(format!("! {}", t("desktop.planRefused"))),
                     )
                     .child(div().text_color(th.fg(0.85)).child(message.clone()))
@@ -947,11 +1030,7 @@ impl InventoryApp {
             }
             Phase::Planned(plan) => {
                 col = col
-                    .child(
-                        div()
-                            .font_weight(FontWeight::BOLD)
-                            .child(t("desktop.planDryRun")),
-                    )
+                    .child(div().font_weight(th.strong).child(t("desktop.planDryRun")))
                     .child(self.plan_rows(plan))
                     .child(
                         div()
@@ -968,7 +1047,7 @@ impl InventoryApp {
                                 )
                                 .border_color(th.accent)
                                 .text_color(th.accent)
-                                .font_weight(FontWeight::BOLD)
+                                .font_weight(th.strong)
                                 .child(keycap(&th, "↵")),
                             )
                             .child(
@@ -1043,7 +1122,7 @@ impl InventoryApp {
                 .flex()
                 .gap(r(8.))
                 .text_color(color)
-                .font_weight(FontWeight::BOLD)
+                .font_weight(th.strong)
                 .child(glyph)
                 .child(tf(key, &[label])),
         );
@@ -1072,7 +1151,7 @@ impl InventoryApp {
                 .child(
                     div()
                         .p(r(8.))
-                        .rounded(r(2.))
+                        .rounded(th.round(2.))
                         .bg(th.fg(0.05))
                         .text_size(r(11.5))
                         .flex()

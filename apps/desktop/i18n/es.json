@@ -1,0 +1,19 @@
+{
+  "desktop.theme": "Tema",
+  "desktop.themeHint": "Se aplica al momento. Las rutas y los comandos siguen en monoespaciada en todos los temas.",
+  "desktop.themeActive": "Ahora: %1",
+  "desktop.theme.auto": "Sistema",
+  "desktop.theme.auto.hint": "Daylight o Nightfall, según tu sistema",
+  "desktop.theme.light": "Daylight",
+  "desktop.theme.light.hint": "Claro y sereno, Inter",
+  "desktop.theme.dark": "Nightfall",
+  "desktop.theme.dark.hint": "Oscuro suave, Inter",
+  "desktop.theme.porthole": "Porthole",
+  "desktop.theme.porthole.hint": "Azul marino y melocotón de Loadglass, IBM Plex Sans",
+  "desktop.theme.paper": "Paper",
+  "desktop.theme.paper.hint": "Cálido y descansado para la vista, IBM Plex Sans",
+  "desktop.theme.contrast": "Alto contraste",
+  "desktop.theme.contrast.hint": "Máximo contraste y texto más grande, claro u oscuro",
+  "desktop.theme.terminal": "Terminal",
+  "desktop.theme.terminal.hint": "Monoespaciada y tus colores de Omarchy, como el plugin"
+}

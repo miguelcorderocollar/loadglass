@@ -18,13 +18,13 @@ use crate::model::{Filter, Inventory, Kind, Owner, Record, Row, client_label, ow
 use crate::runner::{self, Phase, Status};
 use crate::scan::{self, Outcome, ScanJob};
 use crate::settings::Settings;
-use crate::theme::Theme;
+use crate::theme::{Fonts, Theme, ThemeId};
 use crate::zoom;
 use gpui::{
     AnyElement, App, ClickEvent, ClipboardItem, Context, DispatchPhase, Entity, FocusHandle,
-    Focusable, FontWeight, Hsla, KeyDownEvent, ListAlignment, ListState, Rems, ScrollDelta,
-    ScrollWheelEvent, SharedString, Subscription, Window, WindowAppearance, canvas, div, img, list,
-    prelude::*, px, rems,
+    Focusable, Hsla, KeyDownEvent, ListAlignment, ListState, Rems, ScrollDelta, ScrollWheelEvent,
+    SharedString, Subscription, Window, WindowAppearance, canvas, div, img, list, prelude::*, px,
+    rems,
 };
 use inventory_core::InventorySnapshot;
 use overlays::{Flow, Form, FormKind, Overlay, Picker, PickerAction};
@@ -85,6 +85,8 @@ pub struct Options {
     pub prefill: Option<String>,
     pub cli: String,
     pub language: Option<String>,
+    /// `--theme`: used for this run only, until a theme is picked in Settings.
+    pub theme: Option<ThemeId>,
     pub timing: bool,
     pub process_start: Instant,
 }
@@ -105,7 +107,11 @@ struct Toast {
 pub struct InventoryApp {
     theme: Theme,
     os_dark: bool,
-    font: SharedString,
+    fonts: Fonts,
+    /// `--theme` for this run; cleared when a theme is picked in Settings.
+    run_theme: Option<ThemeId>,
+    /// Each theme resolved for the current OS appearance (Settings previews).
+    previews: Vec<Theme>,
     settings: Settings,
     settings_error: Option<String>,
     snapshot: Option<Arc<InventorySnapshot>>,
@@ -149,8 +155,13 @@ impl InventoryApp {
         let settings = Settings::load();
         i18n::set_language(options.language.as_deref().unwrap_or(&settings.language));
         let os_dark = is_dark(window.appearance());
-        let theme = Theme::resolve(settings.theme, os_dark);
-        let font = pick_font(&cx.text_system().all_font_names());
+        let fonts = Fonts::detect(
+            &cx.text_system().all_font_names(),
+            crate::env_compat("LOADGLASS_FONT", "SKILLS_MCP_FONT"),
+        );
+        let run_theme = options.theme;
+        let theme = Theme::resolve(run_theme.unwrap_or(settings.theme), os_dark, fonts);
+        let previews = theme_previews(os_dark, fonts);
         let search = cx.new(|cx| {
             TextInput::new(
                 t("header.searchPlaceholder") + "   /",
@@ -202,7 +213,9 @@ impl InventoryApp {
         let mut app = InventoryApp {
             theme,
             os_dark,
-            font,
+            fonts,
+            run_theme,
+            previews,
             settings,
             settings_error: None,
             snapshot: None,
@@ -590,7 +603,12 @@ impl InventoryApp {
     // ------------------------------------------------------------- settings
 
     fn apply_theme(&mut self, cx: &mut Context<Self>) {
-        self.theme = Theme::resolve(self.settings.theme, self.os_dark);
+        let id = self.run_theme.unwrap_or(self.settings.theme);
+        self.theme = Theme::resolve(id, self.os_dark, self.fonts);
+        self.previews = theme_previews(self.os_dark, self.fonts);
+        // Text size and padding can differ per theme: measure rows again.
+        self.list_state.reset(self.rows.len());
+        self.list_state.scroll_to_reveal_item(self.selected);
         let colors = input_colors(&self.theme);
         self.search.update(cx, |input, cx| {
             input.colors = colors;
@@ -998,12 +1016,12 @@ impl InventoryApp {
     // ------------------------------------------------------------ rendering
 
     fn logo(&self, client: &str, size: f32) -> AnyElement {
-        match logos::source(client) {
+        match logos::source(client, !self.theme.dark) {
             Some(source) => img(source).size(r(size)).flex_none().into_any_element(),
             None => div()
                 .size(r(size))
                 .flex_none()
-                .rounded(r(3.))
+                .rounded(self.theme.round(3.))
                 .bg(self.theme.fg(0.2))
                 .into_any_element(),
         }
@@ -1027,7 +1045,7 @@ impl InventoryApp {
             .px(r(11.))
             .border_1()
             .border_color(th.fg(0.3))
-            .rounded(r(2.))
+            .rounded(th.round(2.))
             .text_size(r(12.5))
             .cursor_pointer()
             .hover(|s| s.bg(th.fg(0.07)).border_color(th.fg(0.6)))
@@ -1049,11 +1067,18 @@ impl InventoryApp {
                     .gap(r(8.))
                     .items_center()
                     .flex_none()
-                    .child(div().text_color(th.accent).child("◒"))
+                    .child(if th.cards {
+                        img(logos::brand())
+                            .size(r(22.))
+                            .flex_none()
+                            .into_any_element()
+                    } else {
+                        div().text_color(th.accent).child("◒").into_any_element()
+                    })
                     .child(
                         div()
                             .text_size(r(17.))
-                            .font_weight(FontWeight::BOLD)
+                            .font_weight(th.strong)
                             .child("Loadglass"),
                     ),
             )
@@ -1069,7 +1094,8 @@ impl InventoryApp {
                     .px(r(12.))
                     .border_1()
                     .border_color(if focused { th.accent } else { th.fg(0.15) })
-                    .bg(th.fg(0.03))
+                    .bg(if th.cards { th.panel } else { th.fg(0.03) })
+                    .when(th.cards, |d| d.rounded(th.round(3.)))
                     .text_size(r(13.))
                     .cursor_text()
                     .child(div().text_color(th.fg(0.45)).child("⌕"))
@@ -1137,7 +1163,7 @@ impl InventoryApp {
                     .size(r(34.))
                     .border_1()
                     .border_color(th.fg(0.3))
-                    .rounded(r(2.))
+                    .rounded(th.round(2.))
                     .text_size(r(15.))
                     .cursor_pointer()
                     .hover(|s| s.bg(th.fg(0.07)).border_color(th.fg(0.6)))
@@ -1167,7 +1193,7 @@ impl InventoryApp {
             .flex_col()
             .px(r(10.))
             .pt(r(6.))
-            .rounded(r(2.))
+            .rounded(th.round(2.))
             .cursor_pointer()
             .when(selected, |d| d.bg(th.surface))
             .hover(|s| s.bg(th.fg(0.05)))
@@ -1185,7 +1211,7 @@ impl InventoryApp {
                     } else {
                         0.85
                     } * dim))
-                    .when(selected, |d| d.font_weight(FontWeight::BOLD))
+                    .when(selected, |d| d.font_weight(th.strong))
                     .child(label)
                     .child(
                         div()
@@ -1202,7 +1228,7 @@ impl InventoryApp {
                 div()
                     .mt(r(4.))
                     .h(r(2.))
-                    .rounded(r(1.))
+                    .rounded(th.round(1.))
                     .when(selected, |d| d.bg(th.accent)),
             )
             .into_any_element()
@@ -1215,7 +1241,7 @@ impl InventoryApp {
             .map(|inv| inv.counts(&self.filter))
             .unwrap_or_default();
         let owner_enabled = self.filter.kind.has_owner();
-        let mut left = div().flex().flex_wrap().gap(r(4.));
+        let mut left = div().flex().gap(r(4.));
         for kind in Kind::ALL {
             left = left.child(self.tab(
                 format!("kind-{kind:?}").into(),
@@ -1252,14 +1278,15 @@ impl InventoryApp {
                 }),
             ));
         }
+        // The kinds keep their width; the owner groups wrap to a second
+        // line, right-aligned, when the window is narrow.
         div()
             .flex()
-            .flex_wrap()
             .justify_between()
             .items_end()
             .gap(r(8.))
-            .child(left)
-            .child(right)
+            .child(left.flex_none())
+            .child(right.flex_1().min_w_0().justify_end())
     }
 
     fn client_chips(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1277,7 +1304,7 @@ impl InventoryApp {
                 .flex_col()
                 .px(r(8.))
                 .pt(r(5.))
-                .rounded(r(2.))
+                .rounded(th.round(2.))
                 .cursor_pointer()
                 .when(selected, |d| d.bg(th.surface))
                 .hover(|s| s.bg(th.fg(0.05)))
@@ -1296,7 +1323,7 @@ impl InventoryApp {
                     .child(
                         div()
                             .text_color(th.fg(if all_selected { 1.0 } else { 0.8 }))
-                            .when(all_selected, |d| d.font_weight(FontWeight::BOLD))
+                            .when(all_selected, |d| d.font_weight(th.strong))
                             .child(t("filter.allClients")),
                     )
                     .child(underline(all_selected)),
@@ -1324,7 +1351,7 @@ impl InventoryApp {
                                 d.child(
                                     div()
                                         .text_color(th.fg(if selected { 1.0 } else { 0.8 }))
-                                        .when(selected, |d| d.font_weight(FontWeight::BOLD))
+                                        .when(selected, |d| d.font_weight(th.strong))
                                         .child(client_label(&client)),
                                 )
                             }),
@@ -1407,7 +1434,7 @@ impl InventoryApp {
                 .pb(r(6.))
                 .px(r(12.))
                 .text_size(r(11.5))
-                .font_weight(FontWeight::BOLD)
+                .font_weight(th.strong)
                 .text_color(th.fg(0.5))
                 .child(row.section.to_uppercase())
                 .into_any_element()
@@ -1482,14 +1509,15 @@ impl InventoryApp {
                     .flex()
                     .gap(r(10.))
                     .w_full()
-                    .px(r(12.))
-                    .py(r(7.))
+                    .px(th.space(12.))
+                    .py(th.space(7.))
                     .border_l_2()
-                    .border_color(if selected {
+                    .border_color(if selected && !th.cards {
                         th.accent
                     } else {
                         gpui::transparent_black()
                     })
+                    .when(th.cards, |d| d.rounded(th.round(3.)))
                     .when(selected, |d| d.bg(th.selection))
                     .when(!loaded, |d| d.opacity(0.5))
                     .hover(|s| s.bg(th.fg(0.04)))
@@ -1889,7 +1917,7 @@ impl Render for InventoryApp {
                 );
             });
         }
-        let rem = px(zoom::BASE_REM * self.zoom);
+        let rem = px(zoom::BASE_REM * self.zoom * self.theme.text_scale);
         if window.rem_size() != rem {
             window.set_rem_size(rem);
         }
@@ -1927,9 +1955,18 @@ impl Render for InventoryApp {
                         .w(gpui::relative(0.48))
                         .h_full()
                         .min_w_0()
+                        .when(th.cards, |d| {
+                            d.bg(th.panel)
+                                .rounded(th.round(4.))
+                                .border_1()
+                                .border_color(th.border())
+                                .p(th.space(6.))
+                        })
                         .child(self.list(cx)),
                 )
-                .child(div().w(px(1.)).h_full().bg(th.fg(0.12)))
+                .when(!th.cards, |d| {
+                    d.child(div().w(px(1.)).h_full().bg(th.fg(0.12)))
+                })
                 .child(div().flex_1().min_w_0().h_full().child(self.inspector(cx)))
                 .into_any_element()
         };
@@ -1941,22 +1978,22 @@ impl Render for InventoryApp {
             .size_full()
             .bg(th.background)
             .text_color(th.foreground)
-            .font_family(self.font.clone())
+            .font_family(th.ui)
             .text_size(r(13.))
             .child(
                 div()
                     .size_full()
                     .flex()
                     .flex_col()
-                    .gap(r(12.))
+                    .gap(th.space(12.))
                     .px(r(26.))
                     .pt(r(22.))
                     .pb(r(14.))
-                    .child(self.header(window, cx))
-                    .child(self.tabs(cx))
-                    .child(self.client_chips(cx))
+                    .child(div().flex_none().child(self.header(window, cx)))
+                    .child(div().flex_none().child(self.tabs(cx)))
+                    .child(div().flex_none().child(self.client_chips(cx)))
                     .child(body)
-                    .child(self.footer()),
+                    .child(div().flex_none().child(self.footer())),
             )
             .children(overlay)
             .child(self.zoom_wheel(cx))
@@ -1997,12 +2034,12 @@ fn bar(th: &Theme, width: f32, fraction: f32) -> impl IntoElement {
         .w(r(width))
         .h(r(3.))
         .flex_none()
-        .rounded(r(2.))
+        .rounded(th.round(2.))
         .bg(th.fg(0.1))
         .child(
             div()
                 .h_full()
-                .rounded(r(2.))
+                .rounded(th.round(2.))
                 .bg(th.accent)
                 .w(r(width * fraction)),
         )
@@ -2011,8 +2048,9 @@ fn bar(th: &Theme, width: f32, fraction: f32) -> impl IntoElement {
 /// A key name in a small box, like the plugin's `KeyCap`.
 fn keycap(th: &Theme, key: &str) -> AnyElement {
     div()
+        .font_family(th.mono)
         .px(r(4.))
-        .rounded(r(2.))
+        .rounded(th.round(2.))
         .border_1()
         .border_color(th.fg(0.25))
         .text_size(r(11.))
@@ -2048,23 +2086,10 @@ fn copy_root(path: &str) -> String {
     }
 }
 
-/// First installed monospace family the plugin's look relies on.
-fn pick_font(available: &[String]) -> SharedString {
-    const CANDIDATES: [&str; 7] = [
-        "JetBrainsMono Nerd Font",
-        "JetBrains Mono",
-        "SF Mono",
-        "Menlo",
-        "Cascadia Mono",
-        "Consolas",
-        "DejaVu Sans Mono",
-    ];
-    if let Some(family) = crate::env_compat("LOADGLASS_FONT", "SKILLS_MCP_FONT") {
-        return family.into();
-    }
-    CANDIDATES
-        .iter()
-        .find(|c| available.iter().any(|a| a == *c))
-        .map(|c| SharedString::from(*c))
-        .unwrap_or_else(|| ".SystemUIFont".into())
+/// Every theme resolved for the OS appearance, in picker order.
+fn theme_previews(os_dark: bool, fonts: Fonts) -> Vec<Theme> {
+    ThemeId::ALL
+        .into_iter()
+        .map(|id| Theme::resolve(id, os_dark, fonts))
+        .collect()
 }

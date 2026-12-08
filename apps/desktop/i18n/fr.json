@@ -1,0 +1,19 @@
+{
+  "desktop.theme": "Thème",
+  "desktop.themeHint": "S’applique tout de suite. Les chemins et commandes restent en chasse fixe dans tous les thèmes.",
+  "desktop.themeActive": "Actuel : %1",
+  "desktop.theme.auto": "Système",
+  "desktop.theme.auto.hint": "Daylight ou Nightfall, selon le système",
+  "desktop.theme.light": "Daylight",
+  "desktop.theme.light.hint": "Clair et apaisé, Inter",
+  "desktop.theme.dark": "Nightfall",
+  "desktop.theme.dark.hint": "Sombre et doux, Inter",
+  "desktop.theme.porthole": "Porthole",
+  "desktop.theme.porthole.hint": "Bleu marine et pêche de Loadglass, IBM Plex Sans",
+  "desktop.theme.paper": "Paper",
+  "desktop.theme.paper.hint": "Chaleureux et reposant, IBM Plex Sans",
+  "desktop.theme.contrast": "Contraste élevé",
+  "desktop.theme.contrast.hint": "Contraste maximal et texte plus grand, clair ou sombre",
+  "desktop.theme.terminal": "Terminal",
+  "desktop.theme.terminal.hint": "Chasse fixe et vos couleurs Omarchy, comme le plugin"
+}

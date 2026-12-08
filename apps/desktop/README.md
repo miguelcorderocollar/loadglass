@@ -32,17 +32,46 @@ Options (`--help` lists them):
 | `--search TEXT` / `--select ID_OR_NAME` | Start with a search / select a record once the scan is in |
 | `--zoom FACTOR` | Zoom, 0.6–2.0 in 10 % steps (overrides the saved zoom for this run, not saved) |
 | `--lang CODE` | UI language for this run (`en de es fr it ja ko pt-BR zh-CN`) |
+| `--theme ID` | Theme for this run, not saved (`auto light dark porthole paper contrast terminal`; `omarchy` = `terminal`) |
 | `--open settings\|install\|add-mcp\|update\|remove\|link\|unlink\|check\|update-all` | Open a sheet, or start a manage action, after the first scan. Manage actions only reach the dry-run plan; running still needs a confirmation |
 | `--settings` | Same as `--open settings` |
 | `--prefill TEXT` | First field of the install / add-MCP form |
 | `--cli PATH` or `LOADGLASS_CLI` | The `loadglass` used for manage (default: `loadglass` on `PATH`, else the pre-rename `skills-mcp-visualizer`) |
 | `--timing` or `LOADGLASS_DESKTOP_TIMING=1` | Print startup, scan, and first-frame timings to stderr |
-| `LOADGLASS_FONT=<family>` | Override the font (default: first installed of JetBrainsMono Nerd Font, JetBrains Mono, SF Mono, Menlo, Cascadia Mono, Consolas, DejaVu Sans Mono) |
+| `LOADGLASS_FONT=<family>` | Override the interface font in every theme. Paths and commands keep the monospace family: the first installed of JetBrainsMono Nerd Font, JetBrains Mono, SF Mono, Menlo, Cascadia Mono, Consolas, DejaVu Sans Mono, Liberation Mono |
 | `LOADGLASS_DESKTOP_SLOW_SCAN_MS=<ms>` | Dev aid: sleep this long per scanned source, to check the progress UI |
 
 `cargo test` runs the unit tests (model, zoom math, settings parse, i18n
 fallback and plurals, effective view, manage argv, plan/progress/report
 parsing, text-field word jumps).
+
+## Themes
+
+Settings → Theme shows each theme as a card in its own colors and font and
+applies it on click. Paths, commands, keys and code stay monospace in every
+theme. Screenshots: [`docs/images/themes/`](../../docs/images/themes/).
+
+| `theme =` | Name | Interface font | Notes |
+| --- | --- | --- | --- |
+| `auto` (default) | System | Inter | Daylight or Nightfall, following the OS appearance live |
+| `light` | Daylight | Inter | Cool off-white, periwinkle accent, white cards |
+| `dark` | Nightfall | Inter | Soft blue-grey dark |
+| `porthole` | Porthole | IBM Plex Sans | The mark's navy, periwinkle and peach |
+| `paper` | Paper | IBM Plex Sans | Warm paper, terracotta accent |
+| `contrast` | High contrast | Inter | Light or dark following the OS; text ≥ 7:1, larger text, stronger lines |
+| `terminal` | Terminal | monospace | The plugin's look; the Omarchy palette when present |
+
+Every theme except Terminal (whose palette can come from Omarchy) is checked
+by `cargo test` against WCAG 2.2 AA (4.5:1) for all text colors on every
+surface text sits on, including the faintest hint text; High contrast is
+checked at AAA (7:1). White client logos are drawn in a dark ink on light
+themes.
+
+**Fonts.** Inter 4.1 (Regular, SemiBold) and IBM Plex Sans 3.006 (Regular,
+SemiBold) are bundled under `assets/fonts/` with their SIL Open Font
+License 1.1 texts, unmodified, and registered at startup with
+`cx.text_system().add_fonts` (as Zed does). They add about 1.2 MB to the
+binary. If loading fails, GPUI falls back to a system font.
 
 ## Keys
 
@@ -94,7 +123,7 @@ src/settings.rs    desktop.toml (bounded, tolerant read; temp-file + rename writ
 src/i18n.rs        the plugin's catalogs (include_str!), region → base → en → key, CLDR plurals
 src/zoom.rs        zoom steps, keystroke and scroll-wheel mapping
 src/input.rs       single-line text field (EntityInputHandler: caret, selection, clipboard, IME)
-src/theme.rs       Omarchy palette, else a light/dark default following the OS
+src/theme.rs       theme registry (tokens, bundled fonts, WCAG contrast tests); Omarchy palette for Terminal
 src/logos.rs       the plugin's client SVGs, embedded with include_bytes!
 src/app.rs         the view: header, tabs, chips, virtualized list, footer, keys, polling
 src/app/inspector.rs  the inspector
@@ -129,8 +158,8 @@ src/app/overlays.rs   Settings, install/add-MCP form, link/unlink picker, manage
   (`~/.config/…` when unset; until the first save the app reads the
   pre-rename `skills-mcp-visualizer/desktop.toml`): `zoom`, `default_kind`, `default_owner`,
   `remember` (with a `[saved]` table of kind, owner, client, and search),
-  `theme` (`auto`, `omarchy`, `light`, `dark`), and `language` (`auto` or a
-  code). The read is capped at 64 KiB; a bad value falls back to its default
+  `theme` (see Themes below; the old `omarchy` value reads as `terminal`), and
+  `language` (`auto` or a code). The read is capped at 64 KiB; a bad value falls back to its default
   on its own.
 - **Translations** reuse `apps/omarchy/i18n/*.json`, embedded at build time.
   The language comes from Settings, else `LANGUAGE`/`LC_ALL`/`LC_MESSAGES`/
@@ -161,7 +190,7 @@ src/app/overlays.rs   Settings, install/add-MCP form, link/unlink picker, manage
 | Settings | ✓ (opens on, remember, launcher, notify, rescan) | – | ✓ (zoom, opens on, remember, theme, language) |
 | Translations | ✓ 9 languages | – | ✓ same catalogs |
 | Zoom | shell scale | terminal font | ✓ Ctrl+= / − / 0, Ctrl+wheel, saved |
-| Light / dark | Omarchy theme | Omarchy / ANSI | Omarchy palette, else OS light/dark (live) |
+| Themes | Omarchy theme | Omarchy / ANSI | 7 choices (below); System follows OS light/dark live |
 | Open in terminal UI (`t`) | ✓ | n/a | – |
 | Scope / origin / status / transport facets | scope | ✓ (`s`, `O`, `v`, `t`) | – |
 | Background rescan, notifications, bar widget | ✓ | – | – |
