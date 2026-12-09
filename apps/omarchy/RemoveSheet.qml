@@ -228,8 +228,11 @@ SheetCard {
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
               onClicked: {
-                sheet.modelRoot.removeSheetOpen = false
-                sheet.modelRoot.openSelectedPath()
+                // Closing the sheet empties `places` and destroys this row,
+                // so open the folder first and close through a local.
+                var model = sheet.modelRoot
+                model.openSelectedPath()
+                model.removeSheetOpen = false
               }
             }
             Accessible.role: Accessible.Button
@@ -272,8 +275,9 @@ SheetCard {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: {
-          sheet.modelRoot.removeSheetOpen = false
-          sheet.modelRoot.agentSheetMode = "toggle"
+          var model = sheet.modelRoot
+          model.removeSheetOpen = false
+          model.agentSheetMode = "toggle"
         }
       }
       Accessible.role: Accessible.Button

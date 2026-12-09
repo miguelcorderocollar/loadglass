@@ -38,10 +38,12 @@ SheetCard {
     if (sheet.modelRoot.manageRunning || !sheet.record) return
     var record = sheet.record
     var mode = sheet.mode
-    sheet.modelRoot.agentSheetMode = ""
-    if (mode === "link") sheet.modelRoot.linkSkill(record, String(row))
-    else if (mode === "keep") sheet.modelRoot.dedupeKeep(record, row)
-    else sheet.modelRoot.toggleReader(record, String(row))
+    // Closing empties the rows, so act through locals afterwards.
+    var model = sheet.modelRoot
+    model.agentSheetMode = ""
+    if (mode === "link") model.linkSkill(record, String(row))
+    else if (mode === "keep") model.dedupeKeep(record, row)
+    else model.toggleReader(record, String(row))
   }
 
   Column {
