@@ -52,6 +52,72 @@ document.querySelectorAll("[data-copy]").forEach((button) => {
   });
 });
 
+// ── Install tabs ──────────────────────────────────────────────
+// Without JS the option links jump to stacked panels. Here they become ARIA
+// tabs (automatic activation, arrow keys), and #install-<surface> picks a tab.
+const installTabs = document.querySelector("[data-install-tabs]");
+if (installTabs) {
+  const list = installTabs.querySelector(".itab-list");
+  const tabs = [...list.querySelectorAll(".itab")];
+  const panels = tabs.map((tab) => document.getElementById(tab.hash.slice(1)));
+  const section = document.getElementById("install");
+  if (panels.every(Boolean)) {
+    list.setAttribute("role", "tablist");
+    tabs.forEach((tab, i) => {
+      const panel = panels[i];
+      tab.id = `${panel.id}-tab`;
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", panel.id);
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+    });
+    installTabs.classList.add("is-tabs");
+
+    let current = -1;
+    const select = (index, { focus = false, updateHash = false } = {}) => {
+      if (index !== current) {
+        tabs.forEach((tab, i) => {
+          const on = i === index;
+          tab.setAttribute("aria-selected", String(on));
+          tab.tabIndex = on ? 0 : -1;
+          panels[i].hidden = !on;
+        });
+        current = index;
+      }
+      if (focus) tabs[index].focus();
+      if (updateHash) history.replaceState(null, "", `#${panels[index].id}`);
+    };
+    const indexFromHash = () => panels.findIndex((p) => `#${p.id}` === location.hash);
+    const showSection = (smooth) => section.scrollIntoView({ behavior: smooth && !reduceMotion.matches ? "smooth" : "auto", block: "start" });
+
+    const initial = indexFromHash();
+    select(initial < 0 ? 0 : initial);
+    if (initial >= 0) {
+      // The browser may scroll to the fragment after this runs; settle on the section once loaded.
+      showSection(false);
+      window.addEventListener("load", () => { if (indexFromHash() >= 0) showSection(false); }, { once: true });
+    }
+
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("click", (event) => { event.preventDefault(); select(i, { updateHash: true }); });
+      tab.addEventListener("keydown", (event) => {
+        const last = tabs.length - 1;
+        const next = { ArrowRight: i === last ? 0 : i + 1, ArrowLeft: i === 0 ? last : i - 1, Home: 0, End: last }[event.key];
+        if (next !== undefined) { event.preventDefault(); select(next, { focus: true, updateHash: true }); }
+        else if (event.key === " ") { event.preventDefault(); select(i, { updateHash: true }); }
+      });
+    });
+
+    // Links elsewhere on the page (hero, surface cards) name a surface: open its tab.
+    window.addEventListener("hashchange", () => {
+      const index = indexFromHash();
+      if (index < 0) return;
+      select(index);
+      showSection(true);
+    });
+  }
+}
+
 // ── Scroll reveal (once) ──────────────────────────────────────
 const revealables = document.querySelectorAll("[data-reveal], [data-reveal-group]");
 if ("IntersectionObserver" in window) {

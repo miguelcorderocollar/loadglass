@@ -470,35 +470,16 @@ summary { transition: color 150ms ease; }
   .term pre { font-size: 11px; }
 }
 
-/* ── Installer terminal ── */
-.installer {
-  position: relative; margin-top: 26px; border-radius: 10px; overflow: hidden;
-  background: linear-gradient(#040817, #040817) padding-box,
-              linear-gradient(135deg, color-mix(in srgb, var(--accent) 70%, transparent), var(--line) 40%, var(--line) 70%, color-mix(in srgb, var(--fg) 35%, transparent)) border-box;
-  border: 1px solid transparent;
-  box-shadow: 0 24px 70px -30px color-mix(in srgb, var(--accent) 55%, transparent);
-}
-.installer-bar { display: flex; align-items: center; gap: 12px; padding: 9px 10px 9px 14px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 60%, transparent); }
-.dots { display: flex; gap: 6px; }
-.dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--selection); }
-.dots i:first-child { background: color-mix(in srgb, var(--urgent) 70%, var(--selection)); }
-.dots i:nth-child(2) { background: color-mix(in srgb, var(--warn) 70%, var(--selection)); }
-.dots i:last-child { background: color-mix(in srgb, var(--ok) 70%, var(--selection)); }
-.installer-title { color: var(--muted); font-size: 12px; }
-.installer .copy { position: static; margin-left: auto; }
-.installer pre { margin: 0; padding: 18px 20px; overflow-x: auto; font-size: 13px; line-height: 1.9; }
-.installer code { display: block; white-space: normal; background: none; border: 0; padding: 0; color: var(--fg); font-size: inherit; }
-.installer .ln { display: block; position: relative; padding-left: 1.6em; white-space: pre; }
-.installer .ln::before { content: "$"; position: absolute; left: 0; color: var(--accent); font-weight: 700; user-select: none; }
-.installer .ln::after { content: "# " attr(data-hint); margin-left: 2ch; color: var(--muted); opacity: .7; user-select: none; }
-.installer .url { color: var(--accent-2); }
-.installer .flag { color: var(--warn); }
-.installer .ln-idle::after { content: none; }
-.installer .caret { display: inline-block; width: .6em; height: 1.15em; vertical-align: -.2em; background: var(--fg); animation: blink 1.1s steps(1, end) infinite; }
-@keyframes blink { 50% { opacity: 0; } }
-.installer-status { display: flex; flex-wrap: wrap; gap: 6px 20px; padding: 10px 20px; border-top: 1px solid var(--line); color: var(--ok); font-size: 12px; background: color-mix(in srgb, var(--ok) 5%, transparent); }
-@media (prefers-reduced-motion: reduce) { .installer .caret { animation: none; } }
-@media (max-width: 640px) { .installer pre { font-size: 11.5px; } }
+/* ── Install command box: commands and one Copy button. The $ prompts are
+   pseudo-elements, so they are neither selected nor copied. ── */
+.cmd { position: relative; border: 1px solid var(--line); border-radius: var(--radius); background: #040817; }
+.cmd .copy { top: 8px; right: 8px; }
+.cmd pre { margin: 0; padding: 14px 84px 14px 16px; font-size: 13px; line-height: 1.8; }
+.cmd code { display: block; background: none; border: 0; padding: 0; color: var(--fg); font-size: inherit; }
+.cmd .ln { display: block; position: relative; padding-left: 1.6em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cmd .ln::before { content: "$"; position: absolute; left: 0; color: var(--accent); font-weight: 700; user-select: none; }
+.cmd .url { color: var(--accent-2); }
+@media (max-width: 640px) { .cmd pre { font-size: 12px; padding-right: 76px; } }
 
 /* ── Support matrix ── */
 .clients .kicker code { text-transform: none; letter-spacing: 0; }
@@ -544,4 +525,57 @@ summary { transition: color 150ms ease; }
   .matrix tbody th small { display: none; }
   .matrix col.c-cap { width: 64px; }
   .matrix thead th:not(:first-child) { white-space: normal; line-height: 1.25; }
+}
+
+/* ── Install: one panel per surface ──
+   Without JS the option links jump to panels stacked below them.
+   main.js turns the links into ARIA tabs (.is-tabs) and shows one panel. */
+.install, .ipanel { scroll-margin-top: 74px; }
+.itabs { margin-top: 30px; }
+.itab-list {
+  display: flex; flex-wrap: wrap; gap: 4px; width: fit-content; max-width: 100%;
+  padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2);
+}
+.itab {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px 14px; border-radius: 3px; color: var(--muted); text-decoration: none; font-size: 14px;
+  transition: color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+.itab:hover { color: var(--fg); }
+.itab small { font-size: 11px; color: var(--muted); }
+.itab .itab-soon { color: var(--accent-2); border: 1px dashed var(--accent); border-radius: 999px; padding: 0 6px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; font-size: 10px; }
+.itab[aria-selected="true"] { color: var(--fg); background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--accent); font-weight: 700; }
+.itab:focus-visible { outline-offset: 1px; }
+
+.ipanel { padding: 0; }
+.ipanel + .ipanel { border-top: 0; }
+.itabs:not(.is-tabs) .ipanel { margin-top: 40px; }
+.itabs:not(.is-tabs) .ipanel + .ipanel { padding-top: 40px; border-top: 1px dashed var(--line); }
+.itabs.is-tabs .ipanel { margin-top: 26px; }
+.ipanel[hidden] { display: none; }
+.itabs.is-tabs .ipanel:not([hidden]) { animation: ipanel-in 220ms var(--ease-out); }
+@keyframes ipanel-in { from { opacity: 0; transform: translateY(6px); } }
+.ipanel-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.ipanel-head h3 { margin: 0; font-size: 18px; }
+.ipanel-desc { color: var(--fg-2); max-width: 68ch; margin: 10px 0 0; }
+.ipanel .cmd { margin-top: 18px; }
+.ipanel-note { color: var(--muted); font-size: 13px; margin: 12px 0 0; max-width: 80ch; }
+.ipanel-cta { margin-top: 20px; }
+.soon-q { margin: 14px 0 0; font-size: 12.5px; color: var(--muted); }
+.soon-q .badge { font-size: 10px; margin-right: 4px; vertical-align: 1px; }
+.soon-q a { color: var(--muted); white-space: nowrap; }
+.soon-q a:hover { color: var(--fg); }
+
+.surface-go { margin-top: 12px; font-size: 13px; text-decoration: none; }
+.surface-go:hover { text-decoration: underline; }
+.promise a { color: inherit; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.promise a:hover { color: var(--fg); }
+
+@media (max-width: 640px) {
+  .itab-list { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .itab { padding: 8px 10px; }
+  .itab:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .itabs.is-tabs .ipanel:not([hidden]) { animation: fade-in 150ms ease; }
 }
