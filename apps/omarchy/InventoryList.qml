@@ -21,8 +21,8 @@ Item {
     switch (normalizedClient(client)) {
     case "copilot": return Qt.resolvedUrl("assets/clients/copilot.svg")
     case "cowork": return Qt.resolvedUrl("assets/clients/microsoft-copilot.svg")
-    case "claude":
-    case "claude-desktop": return Qt.resolvedUrl("assets/clients/claude.svg")
+    case "claude": return Qt.resolvedUrl("assets/clients/claude.svg")
+    case "claude-desktop": return Qt.resolvedUrl("assets/clients/claude-desktop.svg")
     case "codex": return Qt.resolvedUrl("assets/clients/codex.svg")
     case "cursor": return Qt.resolvedUrl("assets/clients/cursor.svg")
     case "opencode": return Qt.resolvedUrl("assets/clients/opencode.svg")
