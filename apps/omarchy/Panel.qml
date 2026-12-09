@@ -64,6 +64,9 @@ Panel {
   readonly property bool launcherEntry: SettingsLib.flag(configuredSetting("launcherEntry", true), true)
   readonly property bool notifyNewItems: SettingsLib.flag(configuredSetting("notifyNewItems", false), false)
   readonly property bool notifyDiagnostics: SettingsLib.flag(configuredSetting("notifyDiagnostics", false), false)
+  // The footer key row. On by default here: the panel is keyboard-driven,
+  // as Omarchy panels are. Keycaps inside buttons are never shown.
+  readonly property bool showKeyHints: SettingsLib.flag(configuredSetting("showKeyHints", true), true)
   readonly property string browseStateRetention: {
     var configured = String(configuredSetting("browseStateRetention", "1 minute") || "")
       .toLowerCase().trim()
@@ -216,9 +219,22 @@ Panel {
     selectedRecord: root.selectedRecord
     strings: translations
     cliExecutable: String(root.scanner && root.scanner.cliExecutable || "loadglass")
-    // A manage run may have added, removed, or updated skills.
-    onManageFinished: root.refresh()
+    // A manage run may have added, removed, or updated skills. A queued
+    // run (Remove from several places) goes on while each step succeeds;
+    // the rescan waits for the last one.
+    onManageFinished: {
+      if (root.manageQueue.length > 0 && pathActions.manageExitCode === 0) {
+        var next = root.manageQueue[0]
+        root.manageQueue = root.manageQueue.slice(1)
+        pathActions.manageInTerminal(next.args, next.runLabel)
+        return
+      }
+      root.manageQueue = []
+      root.refresh()
+    }
   }
+  // Steps still to run after the current manage terminal: [{args, runLabel}].
+  property var manageQueue: []
 
   readonly property int recordsRevision: inventoryModel.recordsRevision
   readonly property var records: inventoryModel.records
@@ -568,6 +584,7 @@ Panel {
   function cancelScan() { root.scanner.cancel() }
 
   function copySelectedPath() { pathActions.copySelectedPath() }
+  function openSelectedFile() { pathActions.openSelectedFile() }
   function openSelectedPath() { pathActions.openSelectedPath() }
   function copyText(value, label) { pathActions.copyText(value, label) }
   // The skills-CLI name of a record: its display name, else its folder.
@@ -672,6 +689,7 @@ Panel {
 
   function runManage(args, label) {
     root.switchRunning = ""
+    root.manageQueue = []
     pathActions.manageInTerminal(args, label)
   }
 
@@ -704,6 +722,211 @@ Panel {
       .arg(name).arg(root.clientLabel(client))
     root.runManage(args, label)
     if (root.manageRunning) root.switchRunning = root.switchKey(record, client)
+  }
+
+  // Several manage runs, one terminal after another; each shows its plan
+  // and asks first. Stops at the first one that fails or is cancelled.
+  function runManageSequence(steps) {
+    if (!steps || steps.length === 0 || root.manageRunning) return
+    root.switchRunning = ""
+    pathActions.manageInTerminal(steps[0].args, steps[0].runLabel)
+    if (root.manageRunning) root.manageQueue = steps.slice(1)
+  }
+
+  // ---- The inspector's ⋯ menu and its sheets. Only items that apply to
+  // the record appear (manage actions, link targets, paths); the menu, the
+  // Remove sheet and the agent sheet only read these lists.
+  property bool actionsMenuOpen: false
+  property bool removeSheetOpen: false
+  // "" (closed), "link" (add to an agent), "toggle" (on/off per agent) or
+  // "keep" (keep one copy, link the others to it).
+  property string agentSheetMode: ""
+  property bool howSheetOpen: false
+  property bool shortcutsOpen: false
+  readonly property bool overlayOpen: root.actionsMenuOpen || root.removeSheetOpen || root.agentSheetMode !== ""
+    || root.howSheetOpen || root.shortcutsOpen
+  onSelectedRecordChanged: if (root.actionsMenuOpen) root.actionsMenuOpen = false
+
+  function openActionsMenu() {
+    if (!root.selectedRecord || root.menuItems(root.selectedRecord).length === 0) return
+    root.actionsMenuOpen = true
+  }
+
+  // Each item: { id, label, group: change|open|danger, danger, keys, ... }.
+  function menuItems(record) {
+    var items = []
+    if (!record) return items
+    var kind = record.kind
+    var actions = root.manageActions(record)
+    if (kind === "skill") {
+      for (var a = 0; a < actions.length; a++)
+        if (actions[a].args[1] === "update")
+          items.push({ id: "manage", group: "change", label: translations.t("menu.update"),
+            args: actions[a].args, runLabel: actions[a].runLabel, tooltip: actions[a].tooltip })
+      if (root.linkTargets(record).length > 0)
+        items.push({ id: "link", group: "change", label: translations.t("menu.addToAgent") })
+    }
+    if ((kind === "skill" || kind === "mcp") && root.switchClients(record).length > 0)
+      items.push({ id: "toggle", group: "change", label: translations.t("menu.toggle") })
+    if (root.keepableCopies(record).length > 0)
+      items.push({ id: "keep", group: "change", label: translations.t("menu.keepCopy") })
+    if (kind === "plugin") {
+      for (var p = 0; p < actions.length; p++)
+        if (!actions[p].danger)
+          items.push({ id: "manage", group: "change", label: actions[p].label,
+            args: actions[p].args, runLabel: actions[p].runLabel, tooltip: actions[p].tooltip })
+    }
+    if (root.howToTurnOff(record) !== null)
+      items.push({ id: "how", group: "change", label: translations.t("menu.howToTurnOff") })
+
+    var hasPath = String(record.path || "") !== ""
+    if (hasPath) {
+      var isFile = !/\/$/.test(record.path) && /\.[A-Za-z0-9]{1,8}$/.test(record.path)
+      if (kind === "mcp") {
+        items.push({ id: "openFile", group: "open", label: translations.t("menu.openConfig") })
+      } else {
+        items.push({ id: "open", group: "open", label: translations.t("menu.openFolder"), keys: "↵" })
+        if (isFile) items.push({ id: "openFile", group: "open", label: translations.t("menu.openFile") })
+      }
+      items.push({ id: "copyPath", group: "open", label: translations.t("menu.copyPath"), keys: "y" })
+    }
+    if (kind === "mcp" && String(record.endpoint || "") !== "")
+      items.push({ id: "copyEndpoint", group: "open", label: translations.t("menu.copyEndpoint") })
+    if (kind === "diagnostic" && String(record.recovery || "") !== "")
+      items.push({ id: "copyFix", group: "open", label: translations.t("menu.copyFix") })
+    if (root.pluginOf(record))
+      items.push({ id: "plugin", group: "open", label: translations.t("menu.showPlugin"), keys: "p" })
+    if (hasPath && ["skill", "mcp", "plugin"].indexOf(kind) >= 0)
+      items.push({ id: "terminal", group: "open", label: translations.t("menu.openTui"), keys: "t" })
+
+    if (root.removePlaces(record).some(function(place) { return place.enabled }))
+      items.push({ id: "remove", group: "danger", danger: true, label: translations.t("menu.remove") })
+    return items
+  }
+
+  function runMenuItem(item) {
+    root.actionsMenuOpen = false
+    var record = root.selectedRecord
+    if (!item || !record) return
+    switch (item.id) {
+    case "manage": root.runManage(item.args, item.runLabel); break
+    case "link": root.agentSheetMode = "link"; break
+    case "toggle": root.agentSheetMode = "toggle"; break
+    case "keep": root.agentSheetMode = "keep"; break
+    case "how": root.howSheetOpen = true; break
+    case "open": root.openSelectedPath(); break
+    case "openFile": pathActions.openSelectedFile(); break
+    case "copyPath": root.copySelectedPath(); break
+    case "copyEndpoint": root.copyText(record.endpoint, translations.t("action.copiedEndpoint")); break
+    case "copyFix": root.copyText(record.recovery, translations.t("action.copiedFix")); break
+    case "plugin": root.reveal(root.pluginOf(record)); break
+    case "terminal": root.openInTerminal(); break
+    case "remove": root.removeSheetOpen = true; break
+    }
+  }
+
+  // The manual way to turn a record off, when no command can: { how,
+  // file, steps } (steps from pluginSteps), or null.
+  function howToTurnOff(record) {
+    if (!record || ["skill", "mcp", "plugin"].indexOf(record.kind) < 0 || record.owner === "inactive") return null
+    var steps = inventoryModel.pluginSteps(record)
+    if (steps) return { how: "", file: "", steps: steps }
+    if (String(record.how || "") === "") return null
+    // A per-agent switch is the command; the instruction is not needed.
+    if (root.switchClients(record).length > 0) return null
+    // A plugin with Disable/Enable/Remove commands needs no instruction.
+    if (record.kind === "plugin" && root.manageActions(record).length > 0) return null
+    return { how: record.how, file: root.shortPath(record.configPath), steps: null }
+  }
+
+  // Where a record can be removed from, one row per place: { key, clients,
+  // where, method, args, runLabel, enabled, reason, covers }. `covers`
+  // names the rows a row already includes (the skills CLI removes the copy
+  // every agent reads), so checking it checks those too.
+  function removePlaces(record) {
+    var places = []
+    if (!record || record.owner === "inactive") return places
+    var actions = root.manageActions(record)
+    for (var i = 0; i < actions.length; i++) {
+      var action = actions[i]
+      if (!action.danger) continue
+      var verb = action.args[0] + " " + action.args[1]
+      if (verb === "skills remove") {
+        places.push({ key: "skills", clients: (record.readers || []).slice(), enabled: true, reason: "",
+          where: root.shortPath(root.sourceFolder(record)),
+          method: translations.t("remove.methodSkillsCli"), args: action.args, runLabel: action.runLabel,
+          covers: "unlink" })
+      } else if (action.args[0] === "unlink") {
+        var client = String(action.args[3] || "")
+        places.push({ key: "unlink:" + client, clients: [client], enabled: true, reason: "",
+          where: root.skillDirOf(client), method: translations.t("remove.methodUnlink"),
+          args: action.args, runLabel: action.runLabel, covers: "" })
+      } else if (verb === "mcp remove") {
+        places.push({ key: "mcp", clients: [record.client], enabled: true, reason: "",
+          where: root.shortPath(record.configPath !== "" ? record.configPath : record.path),
+          method: translations.t("remove.methodMcp"), args: action.args, runLabel: action.runLabel, covers: "" })
+      } else if (action.args[0] === "plugin") {
+        places.push({ key: "plugin", clients: [record.client], enabled: true, reason: "",
+          where: root.shortPath(record.path),
+          method: translations.t("remove.methodPlugin").arg(root.clientLabel(record.client)),
+          args: action.args, runLabel: action.runLabel, covers: "" })
+      }
+    }
+    // Where no command reaches, say why instead of offering a fake row.
+    if (places.length === 0 && ["skill", "mcp", "plugin"].indexOf(record.kind) >= 0
+        && ["in-client", "via-plugin", "via-owner", "no"].indexOf(record.canRemove) >= 0) {
+      places.push({ key: "none", clients: record.kind === "skill" ? (record.readers || []).slice() : [record.client],
+        where: root.shortPath(record.path), method: "", args: [], runLabel: "", covers: "",
+        enabled: false, reason: inventoryModel.removeSentence(record) })
+    }
+    return places
+  }
+
+  // The folder a skill's links point at: its first real (non-link) copy.
+  function sourceFolder(record) {
+    var locations = record.locations || []
+    var path = String(record.path || "")
+    for (var i = 0; i < locations.length; i++)
+      if (locations[i].isSymlink !== true) { path = String(locations[i].path || ""); break }
+    return path.replace(/\/SKILL\.md$/, "")
+  }
+
+  // What else goes with it, for the Remove sheet ("also removes …").
+  function removeEffect(record) {
+    if (!record || record.kind !== "plugin") return ""
+    var parts = inventoryModel.pluginParts(record)
+    return parts.length > 0
+      ? translations.t("manage.pluginRemoveEffect").arg(record.name).arg(parts.join(" · "))
+        .arg(root.clientLabel(record.client)) : ""
+  }
+
+  // Per-agent on/off for the icons, the menu and the toggles sheet: an
+  // agent has the record off when its switch says so, or when the scan's
+  // disabledFor does (another agent may still load it).
+  function offFor(record, client) {
+    if (!record) return false
+    var entry = root.readerSwitch(record, client)
+    if (entry && entry.off === true) return true
+    return record.state !== "disabled" && (record.offClients || []).indexOf(String(client)) >= 0
+  }
+  // Separate copies the CLI can keep, one becoming the copy the others link
+  // to (manage dedupe; the snapshot's group.canKeep).
+  function keepableCopies(record) {
+    if (!record || record.kind !== "skill" || record.copyCount < 2 || record.owner === "inactive") return []
+    if (root.manageName(record) === "") return []
+    return (record.locations || []).filter(function(location) {
+      return location.canKeep === true && location.isSymlink !== true && String(location.path || "").indexOf("/") === 0
+    })
+  }
+
+  // Agents whose switch a command can flip, in reader order.
+  function switchClients(record) {
+    if (!record || record.owner === "inactive") return []
+    var readers = root.readersOf(record).installed
+    return readers.filter(function(client) {
+      var entry = root.readerSwitch(record, client)
+      return !!entry && entry.switchable === true
+    })
   }
 
   function linkSkill(record, client) {

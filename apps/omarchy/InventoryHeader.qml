@@ -171,7 +171,8 @@ Column {
         anchors.leftMargin: Style.space(8)
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
-        text: header.modelRoot.strings.t("header.searchPlaceholder") + "   /"
+        // The `/` key only while the key row is on.
+        text: header.modelRoot.strings.t("header.searchPlaceholder") + (header.modelRoot.showKeyHints ? "   /" : "")
         color: header.foreground
         opacity: 0.4
         font.family: header.fontFamily
@@ -336,8 +337,6 @@ Column {
     height: Math.max(clientRow.implicitHeight, scopeRow.implicitHeight)
 
     readonly property var clients: header.modelRoot.clientChoices || []
-    // Labelled chips need roughly 120px each.
-    readonly property bool labelled: clientRow.width >= clients.length * Style.space(132) + Style.space(120)
     readonly property var scopes: header.modelRoot.scopeChoices || []
 
     function setFacet(facet, value) {
@@ -346,12 +345,13 @@ Column {
       header.modelRoot.touchBrowseState()
     }
 
-    Flow {
+    // One fixed-height row that never wraps.
+    Row {
       id: clientRow
       anchors.left: parent.left
-      anchors.right: scopeRow.visible ? scopeRow.left : parent.right
-      anchors.rightMargin: Style.space(12)
       spacing: Style.space(4)
+      width: Math.min(implicitWidth, filterBar.width - (scopeRow.visible ? scopeRow.width + Style.space(12) : 0))
+      clip: true
 
       TabChip {
         label: header.modelRoot.strings.t("filter.allClients")
@@ -359,83 +359,22 @@ Column {
         onActivated: filterBar.setFacet("client", "")
       }
 
+      // Agents as icons only, names in tooltips. The selected one gets
+      // an accent underline and a tinted circle; clicking it again clears.
       Repeater {
         model: filterBar.clients
-        delegate: Item {
-          id: clientChip
+        delegate: AgentIcon {
           required property var modelData
-          readonly property string clientId: String(modelData)
-          readonly property bool selected: header.modelRoot.clientFilter === clientId
-          readonly property string label: header.modelRoot.clientLabel(clientId)
-          implicitWidth: clientChipRow.implicitWidth + Style.space(12)
-          implicitHeight: Style.space(30)
-
-          Rectangle {
-            anchors.fill: parent
-            radius: Style.cornerRadius
-            color: clientChip.selected ? Style.selectedFillFor(header.foreground, Commons.Color.accent, Commons.Color.urgent)
-              : clientMouse.containsMouse ? Style.hoverFillFor(header.foreground, Commons.Color.accent, Commons.Color.urgent)
-              : "transparent"
-            Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
-          }
-
-          Rectangle {
-            anchors.fill: parent
-            radius: Style.cornerRadius
-            color: "transparent"
-            border.width: 1
-            border.color: Commons.Color.accent
-            visible: clientChip.selected
-          }
-
-          Row {
-            id: clientChipRow
-            anchors.centerIn: parent
-            spacing: Style.space(6)
-
-            ClientLogoStack {
-              anchors.verticalCenter: parent.verticalCenter
-              strings: header.modelRoot.strings
-              identities: [clientChip.clientId]
-              iconForClient: header.iconForClient
-              foreground: header.foreground
-              fontFamily: header.fontFamily
-              markSize: Style.space(18)
-              opacity: clientChip.selected || clientMouse.containsMouse || header.modelRoot.clientFilter === "" ? 1 : 0.55
-            }
-
-            // Names next to logos when the row has room (two Claude
-            // clients share a logo); only the selected one otherwise.
-            Text {
-              visible: clientChip.selected || filterBar.labelled
-              anchors.verticalCenter: parent.verticalCenter
-              textFormat: Text.PlainText
-              text: clientChip.label + (clientChip.selected ? "  ✕" : "")
-              color: header.foreground
-              opacity: clientChip.selected ? 1 : 0.7
-              font.family: header.fontFamily
-              font.pixelSize: Style.font.caption
-              font.bold: clientChip.selected
-            }
-          }
-
-          MouseArea {
-            id: clientMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: filterBar.setFacet("client", clientChip.clientId)
-          }
-
-          PanelToolTip {
-            visible: clientMouse.containsMouse && !clientChip.selected
-            text: header.modelRoot.strings.t("filter.clientTooltip").arg(clientChip.label) + " (c)"
-          }
-
-          Accessible.role: Accessible.Button
-          Accessible.name: header.modelRoot.strings.t("a11y.filterBy").arg(clientChip.label)
-          Accessible.checkable: true
-          Accessible.checked: clientChip.selected
+          clientId: String(modelData)
+          iconForClient: header.iconForClient
+          foreground: header.foreground
+          fontFamily: header.fontFamily
+          label: header.modelRoot.clientLabel(clientId)
+          selected: header.modelRoot.clientFilter === clientId
+          clickable: true
+          opacity: selected || hovered || header.modelRoot.clientFilter === "" ? 1 : 0.55
+          note: selected ? header.modelRoot.strings.t("filter.clearClient") : ""
+          onClicked: filterBar.setFacet("client", clientId)
         }
       }
     }

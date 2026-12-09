@@ -48,6 +48,12 @@ Item {
     sheet.chosen = next
   }
 
+  function selectAll(on) {
+    var next = {}
+    for (var i = 0; i < sheet.targets.length; i++) next[sheet.targets[i]] = on
+    sheet.chosen = next
+  }
+
   function close() {
     modelRoot.addSheetOpen = false
     if (sheet.keyCatcher) sheet.keyCatcher.forceActiveFocus()
@@ -199,19 +205,47 @@ Item {
         Keys.onEscapePressed: sheet.close()
       }
 
-      Text {
-        textFormat: Text.PlainText
-        text: sheet.mode === "mcp" ? sheet.strings.t("detail.addTo") : sheet.strings.t("add.installFor")
-        color: sheet.foreground
-        opacity: 0.6
-        font.family: sheet.fontFamily
-        font.pixelSize: Style.font.caption
+      // "Install for", then Select all · None as quiet links.
+      Row {
+        spacing: Style.space(10)
+        Text {
+          textFormat: Text.PlainText
+          text: sheet.mode === "mcp" ? sheet.strings.t("detail.addTo") : sheet.strings.t("add.installFor")
+          color: sheet.foreground
+          opacity: 0.6
+          font.family: sheet.fontFamily
+          font.pixelSize: Style.font.caption
+        }
+        Repeater {
+          model: sheet.targets.length > 1 ? [{ id: "all", label: sheet.strings.t("add.selectAll") },
+            { id: "none", label: sheet.strings.t("add.selectNone") }] : []
+          delegate: Text {
+            required property var modelData
+            textFormat: Text.PlainText
+            text: modelData.label
+            color: Commons.Color.accent
+            font.family: sheet.fontFamily
+            font.pixelSize: Style.font.caption
+            font.underline: linkMouse.containsMouse
+            MouseArea {
+              id: linkMouse
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: sheet.selectAll(modelData.id === "all")
+            }
+            Accessible.role: Accessible.Button
+            Accessible.name: modelData.label
+          }
+        }
       }
 
       Flow {
         width: parent.width
-        spacing: Style.space(6)
+        spacing: Style.space(8)
 
+        // The whole chip is the toggle. Selected: accent border, tinted
+        // fill, a check in a circle. Space or a click toggles it.
         Repeater {
           model: sheet.targets
           delegate: Item {
@@ -219,48 +253,59 @@ Item {
             required property var modelData
             readonly property string clientId: String(modelData)
             readonly property bool selected: sheet.chosen[clientId] === true
-            implicitWidth: pickRow.implicitWidth + Style.space(14)
-            implicitHeight: Style.space(28)
+            implicitWidth: pickRow.implicitWidth + Style.space(22)
+            implicitHeight: Style.space(36)
+            activeFocusOnTab: true
+
+            Keys.onSpacePressed: sheet.toggle(pick.clientId)
+            Keys.onEscapePressed: sheet.close()
+            Keys.onReturnPressed: sheet.submit()
+            Keys.onEnterPressed: sheet.submit()
 
             Rectangle {
               anchors.fill: parent
               radius: Style.cornerRadius
-              color: pick.selected ? Style.selectedFillFor(sheet.foreground, Commons.Color.accent, Commons.Color.urgent)
-                : pickMouse.containsMouse ? Style.hoverFillFor(sheet.foreground, Commons.Color.accent, Commons.Color.urgent)
-                : "transparent"
-            }
-            Rectangle {
-              anchors.fill: parent
-              radius: Style.cornerRadius
-              color: "transparent"
-              border.width: 1
-              border.color: pick.selected ? Commons.Color.accent
-                : Qt.rgba(sheet.foreground.r, sheet.foreground.g, sheet.foreground.b, 0.2)
+              color: pick.selected ? Qt.alpha(Commons.Color.accent, 0.12)
+                : pickMouse.containsMouse ? Qt.alpha(sheet.foreground, 0.05) : "transparent"
+              border.width: pick.activeFocus ? 2 : pick.selected ? 1.5 : 1
+              border.color: pick.selected || pick.activeFocus ? Commons.Color.accent : Qt.alpha(sheet.foreground, 0.2)
+              Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
             }
 
             Row {
               id: pickRow
               anchors.centerIn: parent
-              spacing: Style.space(6)
+              spacing: Style.space(8)
 
-              Text {
+              // 16px check circle: filled with ✓ when selected, empty when not.
+              Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
-                text: pick.selected ? "✓" : " "
-                color: Commons.Color.accent
-                font.family: sheet.fontFamily
-                font.pixelSize: Style.font.caption
-                font.bold: true
+                width: Style.space(16)
+                height: width
+                radius: width / 2
+                color: pick.selected ? Commons.Color.accent : "transparent"
+                border.width: pick.selected ? 0 : 1.5
+                border.color: Qt.alpha(sheet.foreground, 0.4)
+                Text {
+                  anchors.centerIn: parent
+                  visible: pick.selected
+                  textFormat: Text.PlainText
+                  text: "✓"
+                  color: sheet.background
+                  font.family: sheet.fontFamily
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                }
               }
-              ClientLogoStack {
+              AgentIcon {
                 anchors.verticalCenter: parent.verticalCenter
-                strings: sheet.strings
-                identities: [pick.clientId]
+                clientId: pick.clientId
                 iconForClient: sheet.iconForClient
                 foreground: sheet.foreground
                 fontFamily: sheet.fontFamily
+                label: sheet.modelRoot.clientLabel(pick.clientId)
                 markSize: Style.space(16)
-                opacity: pick.selected ? 1 : 0.5
+                hitSize: Style.space(18)
               }
               Text {
                 anchors.verticalCenter: parent.verticalCenter
@@ -270,6 +315,7 @@ Item {
                 opacity: pick.selected ? 1 : 0.6
                 font.family: sheet.fontFamily
                 font.pixelSize: Style.font.caption
+                font.bold: pick.selected
               }
             }
 
@@ -278,8 +324,14 @@ Item {
               anchors.fill: parent
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
-              onClicked: sheet.toggle(pick.clientId)
+              onClicked: { pick.forceActiveFocus(); sheet.toggle(pick.clientId) }
             }
+
+            Accessible.role: Accessible.CheckBox
+            Accessible.name: sheet.modelRoot.clientLabel(pick.clientId)
+            Accessible.checkable: true
+            Accessible.checked: pick.selected
+            Accessible.onPressAction: sheet.toggle(pick.clientId)
           }
         }
 
@@ -308,14 +360,14 @@ Item {
         width: parent.width
         height: submitButton.implicitHeight
 
+        // Not "Add": quiet text buttons on the left.
         Row {
-          spacing: Style.space(8)
+          spacing: Style.space(4)
           visible: sheet.mode === "skill"
           anchors.verticalCenter: parent.verticalCenter
 
           Button {
             text: sheet.strings.t("add.checkUpdates")
-            bordered: true
             foreground: sheet.foreground
             fontFamily: sheet.fontFamily
             fontSize: Style.font.caption
@@ -324,7 +376,6 @@ Item {
           }
           Button {
             text: sheet.strings.t("add.updateAll")
-            bordered: true
             foreground: sheet.foreground
             fontFamily: sheet.fontFamily
             fontSize: Style.font.caption
@@ -333,16 +384,20 @@ Item {
           }
         }
 
+        // The primary action, filled.
         Button {
           id: submitButton
           anchors.right: parent.right
-          text: (sheet.mode === "mcp" ? sheet.strings.t("add.submitMcp") : sheet.strings.t("add.submitSkill")) + "  ↵"
+          text: sheet.mode === "mcp" ? sheet.strings.t("add.submitMcp") : sheet.strings.t("add.submitSkill")
           bordered: true
-          foreground: Commons.Color.accent
+          foreground: sheet.background
+          accent: Commons.Color.accent
+          background: Commons.Color.accent
           fontFamily: sheet.fontFamily
           fontSize: Style.font.bodySmall
           enabled: !sheet.modelRoot.manageRunning
-          tooltipText: sheet.strings.t("add.submitTooltip")
+          opacity: enabled ? 1 : 0.5
+          tooltipText: sheet.strings.t("add.submitTooltip") + " (↵)"
           onClicked: sheet.submit()
         }
       }

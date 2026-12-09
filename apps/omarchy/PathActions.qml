@@ -24,6 +24,8 @@ Item {
   // closes it, so the panel waits (with a spinner) and rescans afterwards.
   property bool manageRunning: false
   property string manageLabel: ""
+  // Exit status of the last manage terminal, read in onManageFinished.
+  property int manageExitCode: 0
   signal manageFinished()
   property string status: ""
   property bool statusError: false
@@ -67,7 +69,8 @@ Item {
     id: pathDirectoryProcess
     command: []
     onExited: function(exitCode) {
-      var target = exitCode === 0
+      // A file opens its folder, unless the file itself was asked for.
+      var target = exitCode === 0 || root.pendingOpenFile
         ? root.pendingPath
         : root.containingDirectory(root.pendingPath)
       pathOpenProcess.command = ["uwsm-app", "--", "xdg-open", Util.fileUrl(target)]
@@ -123,6 +126,7 @@ Item {
     command: []
     onExited: function(exitCode) {
       root.manageRunning = false
+      root.manageExitCode = exitCode
       if (exitCode === 0) root.showSuccess(root.tr("action.manageDone").arg(root.manageLabel))
       else root.showError(root.tr("action.manageFailed").arg(exitCode).arg(root.manageLabel))
       root.manageFinished()
@@ -250,9 +254,20 @@ Item {
     pathExistsProcess.running = true
   }
 
+  // Open the selected path itself (a SKILL.md or config file) in its app.
+  property bool pendingOpenFile: false
+  function openSelectedFile() {
+    if (root.running) return
+    root.pendingOpenFile = true
+    root.openSelectedPath()
+    if (!root.running) root.pendingOpenFile = false
+  }
+
   function finishOpen(message) {
     root.running = false
-    if (String(message || "") === "") root.showSuccess(root.tr("action.openedFolder"))
+    var opened = root.pendingOpenFile ? "action.openedFile" : "action.openedFolder"
+    root.pendingOpenFile = false
+    if (String(message || "") === "") root.showSuccess(root.tr(opened))
     else root.showError(message)
   }
 }

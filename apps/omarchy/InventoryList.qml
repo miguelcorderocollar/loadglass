@@ -163,17 +163,25 @@ Item {
     }
   }
 
-  // Warnings sit apart from state, with a glyph, in the warning colour.
-  function warning(record) {
-    return record && record.hasSecretRisk ? "⚠ " + inventoryList.modelRoot.strings.t("badge.secret") : ""
-  }
-
-  // One notation for copies: ×N locations, ≠ when their content differs.
-  function copies(record) {
-    if (!record) return ""
-    var count = Math.max(record.copyCount || 1, record.duplicateLocationCount || 1)
-    if (count < 2) return ""
-    return "×" + Commons.I18n.formatNumber(count) + (record.copyCount > 1 && record.drift !== "none" ? " ≠" : "")
+  // Status badges, only when they add something: off, separate copies
+  // whose contents differ, a secret in the config. Identical copies and
+  // links are not news here; the inspector still lists them.
+  // [{ text, tone }]
+  function badges(record) {
+    if (!record) return []
+    var strings = inventoryList.modelRoot.strings
+    var result = []
+    var code = inventoryList.badge(record)
+    if (code !== "") {
+      var tone = code === "error" ? "danger" : code === "warning" ? "warn" : "muted"
+      result.push({ text: inventoryList.badgeLabel(code), tone: tone,
+        glyph: code === "disabled" ? "○" : tone === "muted" ? "" : "⚠" })
+    }
+    if (record.kind === "skill" && record.copyCount > 1 && record.drift !== "none")
+      result.push({ text: strings.tn("list.copiesDiffer", record.copyCount)
+        .arg(Commons.I18n.formatNumber(record.copyCount)), tone: "warn", glyph: "≠" })
+    if (record.hasSecretRisk) result.push({ text: strings.t("badge.secret"), tone: "warn", glyph: "⚠" })
+    return result
   }
 
   ListView {
@@ -231,9 +239,7 @@ Item {
       required property int index
       readonly property bool selected: index === inventoryList.modelRoot.selectedIndex
       readonly property var identities: inventoryList.clientIdentities(modelData)
-      readonly property string badgeText: inventoryList.badge(modelData)
-      readonly property string warningText: inventoryList.warning(modelData)
-      readonly property string copiesText: inventoryList.copies(modelData)
+      readonly property var badgeList: inventoryList.badges(modelData)
       readonly property bool faded: modelData.state === "inactive"
         || ["shadowed", "inactive"].indexOf(inventoryList.modelRoot.effectiveOf(modelData).status) >= 0
 
@@ -314,61 +320,56 @@ Item {
         spacing: Style.space(8)
         opacity: row.faded ? 0.55 : 1
 
-        Text {
-          visible: row.warningText !== ""
-          anchors.verticalCenter: parent.verticalCenter
-          textFormat: Text.PlainText
-          text: row.warningText
-          color: Commons.Color.flatColor("yellow", "#d6b25e")
-          font.family: inventoryList.fontFamily
-          font.pixelSize: Style.font.caption
+        Repeater {
+          model: row.badgeList
+          delegate: Badge {
+            required property var modelData
+            anchors.verticalCenter: parent.verticalCenter
+            text: modelData.text
+            tone: modelData.tone
+            glyph: modelData.glyph
+            foreground: inventoryList.foreground
+            fontFamily: inventoryList.fontFamily
+          }
         }
 
-        Text {
-          visible: row.badgeText !== ""
+        // The agents that read it, side by side; faded where it is off.
+        Row {
           anchors.verticalCenter: parent.verticalCenter
-          textFormat: Text.PlainText
-          text: inventoryList.badgeLabel(row.badgeText)
-          color: row.badgeText === "error" ? Commons.Color.urgent
-            : row.badgeText === "warning" ? Commons.Color.flatColor("yellow", "#d6b25e")
-            : inventoryList.foreground
-          opacity: row.badgeText === "error" || row.badgeText === "warning" ? 1 : 0.6
-          font.family: inventoryList.fontFamily
-          font.pixelSize: Style.font.caption
-        }
-
-        Text {
-          visible: row.copiesText !== ""
-          anchors.verticalCenter: parent.verticalCenter
-          textFormat: Text.PlainText
-          text: row.copiesText
-          color: row.copiesText.indexOf("≠") !== -1 ? Commons.Color.flatColor("yellow", "#d6b25e") : inventoryList.foreground
-          opacity: row.copiesText.indexOf("≠") !== -1 ? 1 : 0.5
-          font.family: inventoryList.fontFamily
-          font.pixelSize: Style.font.caption
-        }
-
-        ClientLogoStack {
-          anchors.verticalCenter: parent.verticalCenter
-          strings: inventoryList.modelRoot.strings
+          spacing: Style.space(6)
           visible: row.identities.length > 0
-          identities: row.identities
-          dimmed: modelData.offClients || []
-          offTip: inventoryList.modelRoot.offIn
-          iconForClient: inventoryList.clientIcon
-          foreground: inventoryList.foreground
-          fontFamily: inventoryList.fontFamily
-          markSize: Style.space(15)
-          // Side by side, not stacked: each logo must stay recognisable.
-          overlap: Style.space(18)
-          maxVisible: 4
 
-          HoverHandler { id: logoHover }
-          PanelToolTip {
-            visible: logoHover.hovered
-            text: inventoryList.modelRoot.strings.t("list.readBy").arg(row.identities.map(function(client) {
-              return inventoryList.modelRoot.clientLabel(client)
-            }).join(", "))
+          Repeater {
+            model: row.identities.slice(0, 4)
+            delegate: AgentIcon {
+              required property var modelData
+              clientId: String(modelData)
+              iconForClient: inventoryList.clientIcon
+              foreground: inventoryList.foreground
+              fontFamily: inventoryList.fontFamily
+              label: inventoryList.modelRoot.clientLabel(modelData)
+              offWord: inventoryList.modelRoot.strings.t("detail.offWord")
+              off: inventoryList.modelRoot.offFor(row.modelData, clientId)
+              markSize: Style.space(16)
+              hitSize: Style.space(18)
+            }
+          }
+          Text {
+            visible: row.identities.length > 4
+            anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText
+            text: "+" + Commons.I18n.formatNumber(row.identities.length - 4)
+            color: inventoryList.foreground
+            opacity: 0.6
+            font.family: inventoryList.fontFamily
+            font.pixelSize: Style.font.caption
+            HoverHandler { id: moreHover }
+            PanelToolTip {
+              visible: moreHover.hovered
+              text: inventoryList.modelRoot.strings.t("list.readBy").arg(row.identities.map(function(client) {
+                return inventoryList.modelRoot.clientLabel(client)
+              }).join(", "))
+            }
           }
         }
       }
@@ -406,8 +407,9 @@ Item {
     if (m.scopeFilter !== "") filters.push(strings.t("empty.scopeFilter").arg(m.scopeLabel(m.scopeFilter)))
     var filterText = filters.join(" · ")
     var actions = []
+    // The first scan shows skeleton rows instead (see below).
     if (m.scanning && m.records.length === 0)
-      return { glyph: m.spinner, tone: "accent", title: strings.t("empty.scanning"), hint: m.progressMessage, actions: [] }
+      return { glyph: "", tone: "accent", title: "", hint: "", actions: [] }
     if (m.lastError !== "" && m.records.length === 0)
       return { glyph: "!", tone: "urgent", title: strings.t("empty.failed"),
         hint: m.lastError + "\n" + strings.t("empty.failedHint"),
@@ -447,7 +449,7 @@ Item {
     anchors.centerIn: parent
     width: Math.min(parent.width - Style.space(40), Style.space(460))
     spacing: Style.space(8)
-    visible: recordList.count === 0
+    visible: recordList.count === 0 && !skeletonRows.visible
 
     Text {
       anchors.horizontalCenter: parent.horizontalCenter
@@ -500,6 +502,7 @@ Item {
 
           Button {
             anchors.verticalCenter: parent.verticalCenter
+            tooltipText: modelData.label + " (" + modelData.keys + ")"
             text: modelData.label
             bordered: true
             foreground: inventoryList.foreground
@@ -509,11 +512,71 @@ Item {
             onClicked: inventoryList.runEmptyAction(modelData.id)
           }
 
-          KeyCap {
-            anchors.verticalCenter: parent.verticalCenter
-            keys: modelData.keys
-            foreground: inventoryList.foreground
-            fontFamily: inventoryList.fontFamily
+        }
+      }
+    }
+  }
+
+  // First scan: eight skeleton rows at the real row height (name bar,
+  // description bar, three icon dots), pulsing until the data arrives.
+  Column {
+    id: skeletonRows
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.top: parent.top
+    visible: inventoryList.modelRoot.scanning && inventoryList.modelRoot.records.length === 0
+    spacing: Style.space(2)
+    SequentialAnimation on opacity {
+      running: skeletonRows.visible && Style.duration(600) > 0
+      loops: Animation.Infinite
+      NumberAnimation { from: 1; to: 0.45; duration: Style.duration(600); easing.type: Easing.InOutSine }
+      NumberAnimation { from: 0.45; to: 1; duration: Style.duration(600); easing.type: Easing.InOutSine }
+    }
+
+    Repeater {
+      model: [0.42, 0.3, 0.5, 0.36, 0.28, 0.46, 0.34, 0.4]
+      delegate: Item {
+        required property var modelData
+        width: skeletonRows.width
+        height: Style.space(46)
+
+        Rectangle {
+          x: Style.space(12)
+          y: Style.space(10)
+          width: Style.space(7)
+          height: width
+          radius: width / 2
+          color: Qt.alpha(inventoryList.foreground, 0.14)
+        }
+        Rectangle {
+          x: Style.space(29)
+          y: Style.space(8)
+          width: (parent.width - Style.space(120)) * modelData
+          height: Style.space(11)
+          radius: height / 2
+          color: Qt.alpha(inventoryList.foreground, 0.12)
+        }
+        Rectangle {
+          x: Style.space(29)
+          y: Style.space(26)
+          width: (parent.width - Style.space(120)) * (modelData + 0.35)
+          height: Style.space(8)
+          radius: height / 2
+          color: Qt.alpha(inventoryList.foreground, 0.08)
+        }
+        Row {
+          anchors.right: parent.right
+          anchors.rightMargin: Style.space(10)
+          y: Style.space(8)
+          spacing: Style.space(6)
+          Repeater {
+            model: 3
+            delegate: Rectangle {
+              width: Style.space(14)
+              height: width
+              radius: width / 2
+              color: Qt.alpha(inventoryList.foreground, 0.12)
+            }
           }
         }
       }

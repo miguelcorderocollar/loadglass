@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -55,6 +56,33 @@ Item {
   }
 
   Keys.onEscapePressed: sheet.close()
+
+  // Back from the shortcuts list (opened from here): keys return here.
+  Connections {
+    target: sheet.modelRoot
+    function onShortcutsOpenChanged() {
+      if (sheet.open && !sheet.modelRoot.shortcutsOpen) Qt.callLater(function() { closeButton.forceActiveFocus() })
+    }
+  }
+
+  // A group heading: Appearance, Start-up, Agents, Scanning, Keyboard.
+  component GroupTitle: Column {
+    property string text: ""
+    width: parent ? parent.width : 0
+    spacing: Style.space(6)
+    topPadding: Style.space(4)
+    Text {
+      textFormat: Text.PlainText
+      text: parent.text
+      color: sheet.foreground
+      font.family: sheet.fontFamily
+      font.pixelSize: Style.font.bodySmall
+      font.bold: true
+      Accessible.role: Accessible.Heading
+      Accessible.name: text
+    }
+    Rectangle { width: parent.width; height: 1; color: sheet.foreground; opacity: 0.12 }
+  }
 
   // A labelled row of mutually exclusive (or, with `toggle`, on/off) chips.
   component ChoiceRow: Column {
@@ -321,11 +349,18 @@ Item {
       contentHeight: content.implicitHeight
       boundsBehavior: Flickable.StopAtBounds
       interactive: contentHeight > height
+      readonly property bool overflows: contentHeight > height + 1
+      // A visible scrollbar whenever there is more below or above.
+      ScrollBar.vertical: ScrollBar {
+        policy: scroller.overflows ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+      }
 
       Column {
         id: content
-        width: scroller.width
+        width: scroller.width - (scroller.overflows ? Style.space(14) : 0)
         spacing: Style.space(16)
+
+        GroupTitle { text: sheet.strings.t("settings.group.appearance") }
 
         ChoiceRow {
           title: sheet.strings.t("settings.openAs")
@@ -355,6 +390,8 @@ Item {
           }
         }
 
+        GroupTitle { text: sheet.strings.t("settings.group.startup") }
+
         ChoiceRow {
           title: sheet.strings.t("settings.opensOn")
           options: sheet.modelRoot.kindTabs.map(function(tab) {
@@ -372,6 +409,28 @@ Item {
           current: sheet.modelRoot.defaultEvidenceMode
           onPicked: function(value, key) { sheet.save({ defaultEvidence: value }, "settings.showing", key) }
         }
+
+        ChoiceRow {
+          title: sheet.strings.t("settings.remember")
+          options: [
+            { value: "never", key: "settings.never", label: sheet.strings.t("settings.never") },
+            { value: "1 minute", key: "settings.minutes1", label: sheet.strings.t("settings.minutes1") },
+            { value: "5 minutes", key: "settings.minutes5", label: sheet.strings.t("settings.minutes5") },
+            { value: "15 minutes", key: "settings.minutes15", label: sheet.strings.t("settings.minutes15") },
+            { value: "always", key: "settings.always", label: sheet.strings.t("settings.always") }
+          ]
+          current: sheet.modelRoot.browseStateRetention
+          onPicked: function(value, key) { sheet.save({ browseStateRetention: value }, "settings.remember", key) }
+        }
+
+        // First-run welcome (WelcomeSheet.qml), opened again on demand.
+        ChoiceRow {
+          title: sheet.strings.t("welcome.settingsRow")
+          options: [{ value: "show", label: sheet.strings.t("welcome.showAgain") }]
+          current: ""
+          onPicked: function() { sheet.modelRoot.showWelcome() }
+        }
+        GroupTitle { text: sheet.strings.t("settings.group.agents") }
 
         // Agents shown everywhere (ADR-021): a CLI preference shared with
         // the TUI and desktop app. Only installed agents (and any still
@@ -440,6 +499,8 @@ Item {
           }
         }
 
+        GroupTitle { text: sheet.strings.t("settings.group.scanning") }
+
         ChoiceRow {
           title: sheet.strings.t("settings.rescan")
           hint: sheet.strings.t("settings.rescanHint")
@@ -477,26 +538,51 @@ Item {
           }
         }
 
+
+        GroupTitle { text: sheet.strings.t("settings.group.keyboard") }
+
         ChoiceRow {
-          title: sheet.strings.t("settings.remember")
-          options: [
-            { value: "never", key: "settings.never", label: sheet.strings.t("settings.never") },
-            { value: "1 minute", key: "settings.minutes1", label: sheet.strings.t("settings.minutes1") },
-            { value: "5 minutes", key: "settings.minutes5", label: sheet.strings.t("settings.minutes5") },
-            { value: "15 minutes", key: "settings.minutes15", label: sheet.strings.t("settings.minutes15") },
-            { value: "always", key: "settings.always", label: sheet.strings.t("settings.always") }
-          ]
-          current: sheet.modelRoot.browseStateRetention
-          onPicked: function(value, key) { sheet.save({ browseStateRetention: value }, "settings.remember", key) }
+          title: ""
+          hint: sheet.strings.t("settings.keyHintsHint")
+          toggle: true
+          options: [{ value: true, label: sheet.strings.t("settings.keyHints") }]
+          current: sheet.modelRoot.showKeyHints
+          onPicked: function() {
+            var next = !sheet.modelRoot.showKeyHints
+            sheet.save({ showKeyHints: next }, "settings.keyHints", next ? "settings.on" : "settings.off")
+          }
         }
 
-        // First-run welcome (WelcomeSheet.qml), opened again on demand.
         ChoiceRow {
-          title: sheet.strings.t("welcome.settingsRow")
-          options: [{ value: "show", label: sheet.strings.t("welcome.showAgain") }]
+          title: ""
+          options: [{ value: "keys", label: sheet.strings.t("settings.shortcuts") }]
           current: ""
-          onPicked: function() { sheet.modelRoot.showWelcome() }
+          onPicked: function() { sheet.modelRoot.shortcutsOpen = true }
         }
+      }
+    }
+
+    // Fade edges: more above, more below.
+    Rectangle {
+      anchors.left: scroller.left
+      anchors.right: scroller.right
+      anchors.top: scroller.top
+      height: Style.space(16)
+      visible: scroller.overflows && scroller.contentY > 1
+      gradient: Gradient {
+        GradientStop { position: 0; color: Qt.rgba(sheet.background.r, sheet.background.g, sheet.background.b, 1) }
+        GradientStop { position: 1; color: Qt.rgba(sheet.background.r, sheet.background.g, sheet.background.b, 0) }
+      }
+    }
+    Rectangle {
+      anchors.left: scroller.left
+      anchors.right: scroller.right
+      anchors.bottom: scroller.bottom
+      height: Style.space(16)
+      visible: scroller.overflows && scroller.contentY + scroller.height < scroller.contentHeight - 1
+      gradient: Gradient {
+        GradientStop { position: 0; color: Qt.rgba(sheet.background.r, sheet.background.g, sheet.background.b, 0) }
+        GradientStop { position: 1; color: Qt.rgba(sheet.background.r, sheet.background.g, sheet.background.b, 1) }
       }
     }
 
