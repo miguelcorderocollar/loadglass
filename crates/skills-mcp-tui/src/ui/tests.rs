@@ -285,7 +285,7 @@ fn skills_cli_installs_show_manage_keys() {
     let help = HELP
         .iter()
         .flat_map(|(_, keys)| keys.iter())
-        .any(|(key, _)| *key == "L  u  U  D");
+        .any(|(key, _)| *key == "L u U D T");
     assert!(help, "help lists the manage keys");
 }
 

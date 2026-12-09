@@ -560,6 +560,10 @@ Item {
                   // the exact command and asks before it runs.
                   foreground: modelData.danger ? Commons.Color.urgent : detail.foreground
                   accent: modelData.danger ? Commons.Color.urgent : Commons.Color.accent
+                  // A red tint so Remove reads as destructive at a glance.
+                  background: modelData.danger
+                    ? Qt.rgba(Commons.Color.urgent.r, Commons.Color.urgent.g, Commons.Color.urgent.b, 0.16)
+                    : "transparent"
                   fontFamily: detail.fontFamily
                   fontSize: Style.font.caption
                   Accessible.name: modelData.label

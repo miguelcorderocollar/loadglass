@@ -9,6 +9,7 @@ use crate::model::{
     self, Kind, Record, client_label, disable_sentence, owner_sentence, plugin_parts,
     remove_sentence, staging_root, state_label,
 };
+use crate::theme::Theme;
 use gpui::{AnyElement, ClickEvent, Context, Hsla, IntoElement, SharedString, div, prelude::*};
 
 impl InventoryApp {
@@ -226,6 +227,7 @@ impl InventoryApp {
                             this.request_manage(ManageAction::Remove, cx)
                         }),
                     )
+                    .map(|b| destructive(b, &th))
                     .child(keycap(&th, "D")),
                 );
         } else if can_remove_mcp {
@@ -237,6 +239,7 @@ impl InventoryApp {
                         this.request_manage(ManageAction::Remove, cx)
                     }),
                 )
+                .map(|b| destructive(b, &th))
                 .child(keycap(&th, "D")),
             );
         }
@@ -255,12 +258,7 @@ impl InventoryApp {
                         this.request_manage(ManageAction::Remove, cx)
                     }),
                 )
-                // `button` already sets the hover style (gpui allows one).
-                .text_color(th.urgent)
-                .border_color(Hsla {
-                    a: 0.6,
-                    ..th.urgent
-                })
+                .map(|b| destructive(b, &th))
             } else {
                 let verb = *verb;
                 let id_ = rec.id.clone();
@@ -764,4 +762,20 @@ impl InventoryApp {
         }
         col.into_any_element()
     }
+}
+
+/// Remove buttons: red text on a red tint, so they read as destructive at a
+/// glance. `button` already sets the hover style (gpui allows one).
+fn destructive(button: gpui::Stateful<gpui::Div>, th: &Theme) -> gpui::Stateful<gpui::Div> {
+    button
+        .text_color(th.urgent)
+        .font_weight(th.strong)
+        .bg(Hsla {
+            a: 0.14,
+            ..th.urgent
+        })
+        .border_color(Hsla {
+            a: 0.8,
+            ..th.urgent
+        })
 }
