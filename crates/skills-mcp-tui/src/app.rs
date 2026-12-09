@@ -2,6 +2,7 @@ use crate::args::Launch;
 use crate::effective::{self, Effective};
 use crate::forms::{Form, FormKind, Picker, PickerAction};
 use crate::manage::{self, ManageAction, ManageRequest};
+use crate::menu::{self, ActionsMenu, MenuAction};
 use crate::model::{
     Facet, Filters, KindFilter, Owner, Page, PathContext, Row, active_count, client_label,
     context_summary, cycle_facet, filter_rows, kind_counts, owner_counts, rows_for, rows_for_page,
@@ -72,6 +73,8 @@ pub struct App {
     pub pending_manage: Option<ManageRequest>,
     /// `L` / `U` client picker.
     pub picker: Option<Picker>,
+    /// `.` actions menu of the selected record.
+    pub menu: Option<ActionsMenu>,
     /// `a` / `M` input form.
     pub form: Option<Form>,
     /// Outcome of the last manage action, kept through the rescan it starts.
@@ -113,6 +116,7 @@ impl App {
             list_offset: Cell::new(0),
             pending_manage: None,
             picker: None,
+            menu: None,
             form: None,
             manage_outcome: None,
             logos: None,
@@ -491,6 +495,47 @@ impl App {
         )
     }
 
+    /// `.`: every action the selected record offers, with its key.
+    pub fn open_menu(&mut self) {
+        let Some(row) = self.selected_row() else {
+            self.message = Some("Select a record to see its actions".into());
+            return;
+        };
+        let items = menu::items(row, &self.snapshot_keys(row), self.plugin_of(row));
+        if items.is_empty() {
+            self.message = Some(format!("{} has no actions here", row.name));
+            return;
+        }
+        self.menu = Some(ActionsMenu {
+            title: row.name.clone(),
+            items,
+            selected: 0,
+            info: None,
+        });
+        self.help_open = false;
+        self.views_open = false;
+    }
+
+    /// Enter or an item's key in the menu: the direct key to run, after the
+    /// menu closes; a "How to…" item shows its text in the menu instead.
+    pub fn choose_menu(&mut self, key: Option<char>) -> Option<char> {
+        let menu = self.menu.as_mut()?;
+        let item = match key {
+            Some(key) => menu.by_key(key)?,
+            None => menu.current()?,
+        };
+        match item.action.clone() {
+            MenuAction::Key(key) => {
+                self.menu = None;
+                Some(key)
+            }
+            MenuAction::HowTo(text) => {
+                menu.info = Some(self.paths.text(&text));
+                None
+            }
+        }
+    }
+
     pub fn toggle_help(&mut self) {
         self.help_open = !self.help_open;
         self.views_open = false;
@@ -562,6 +607,34 @@ impl App {
             }
             return;
         }
+        if row.kind == "skill" && action == ManageAction::Remove {
+            if let Some(snapshot) = self.snapshot.as_ref() {
+                let places = manage::remove_places(&row, snapshot);
+                let removals = places
+                    .iter()
+                    .filter(|(choice, _)| !choice.starts_with("off:"))
+                    .count();
+                if removals > 1 || (removals == 1 && places.len() > 1) {
+                    let (options, labels) = places.into_iter().unzip();
+                    self.picker = Some(Picker {
+                        action: PickerAction::Remove,
+                        title: format!("Remove {} from…", row.name),
+                        hint: "Pick where; a link goes alone, a skills CLI remove reaches every agent reading its folder".into(),
+                        options,
+                        labels,
+                        selected: 0,
+                        row_id: row.id.clone(),
+                    });
+                    return;
+                }
+                if let [(choice, _)] = places.as_slice() {
+                    if let Some(request) = manage::remove_place_request(&row, snapshot, choice) {
+                        self.pending_manage = Some(request);
+                        return;
+                    }
+                }
+            }
+        }
         match manage::request(&row, action) {
             Some(request) => self.pending_manage = Some(request),
             None => {
@@ -602,6 +675,12 @@ impl App {
         }
         if !manage::unlink_sources(row, snapshot).is_empty() {
             keys.push(("U", "unlink"));
+        }
+        if !manage::remove_places(row, snapshot).is_empty() && !manage::can_manage(row) {
+            keys.push(("D", "remove"));
+        }
+        if self.can_keep_copy(row) {
+            keys.push(("S", "keep this copy"));
         }
         if !manage::toggle_targets(row, snapshot).is_empty() {
             keys.push(("T", "on/off per agent"));
@@ -644,7 +723,7 @@ impl App {
                     )
                 } else if matches!(row.kind.as_str(), "skill" | "mcp") {
                     format!(
-                        "No agent that reads {} documents a switch Loadglass can write; see TO DISABLE",
+                        "No agent that reads {} documents a switch Loadglass can write; . shows how to turn it off",
                         row.name
                     )
                 } else {
@@ -791,6 +870,7 @@ impl App {
             PickerAction::Link => manage::link_request(&row, snapshot, choice),
             PickerAction::Unlink => manage::unlink_request(&row, snapshot, choice),
             PickerAction::Toggle => manage::toggle_request(&row, snapshot, choice),
+            PickerAction::Remove => manage::remove_place_request(&row, snapshot, choice),
         };
         match request {
             Some(request) => self.pending_manage = Some(request),

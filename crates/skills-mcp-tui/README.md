@@ -71,40 +71,54 @@ the selected tab, chips, keycaps, and cards (see Themes below).
   logos (at most four plus `+N`). The columns use
   the glossary shared with the Omarchy panel and appear only when something
   is notable: the state word (`disabled`, `inactive`, `not loaded` with a
-  client facet, `shadowed`; loaded records have none, and the Inactive tab
-  does not repeat `inactive`), the warning (`⚠ secret` in the warning
-  colour, never shared with `disabled`), and copies (`×N` for several paths
-  to one skill, `×N ≠` when the copies' content differs; those rows also
-  show the folder each copy lives in). Logos are the plugin's SVGs as real
+  client facet, `shadowed`, `✕ off` when disabled; loaded records have none,
+  and the Inactive tab does not repeat `inactive`), the warning (`⚠ secret`
+  in the warning colour, never shared with `✕ off`), and `N copies ≠` when
+  same-named copies differ (those rows also show the folder each copy lives
+  in; identical copies and links are not marked in the list). An agent that
+  has the record turned off shows its badge dimmed. Logos are the plugin's SVGs as real
   images in Kitty and Ghostty (see Client logos); elsewhere they are
   two-letter badges in a stable colour per client (`CL`, `CX`, `CP`…;
   Claude orange). The selected record is a full-width `selection`-coloured
   bar with a thin accent `▎` on its left edge. On All, group headers
   (`INSTALLED BY YOU`…) separate the owner groups.
-- **Inspector**: the name, a state pill (accent-tinted while active) with the
-  kind and owner, then OWNERSHIP (Installed by, Can disable, Can remove, the
-  `TO DISABLE · <config file>` card on `lighter_background`, and `Manage`
-  keycaps `L link to client  u update  U unlink  T on/off per agent  D remove`,
-  ordered safe to destructive; without a theme there is a State and a Controlled in row and
-  the instruction is a `│` quote), CONNECTION for MCP servers (transport,
-  endpoint, env key names, `⚠ Secret` warning; values are never shown),
-  CLIENTS, and LOCATION(S). CLIENTS always lists `Read by` (installed
-  clients that read the record, as logo + name chips; a reader whose own
-  switch turned it off is dim and struck through, one whose plugin is off is
-  dim, so nothing moves when you toggle), then `Placed for: X (not installed)`, and
-  adds, when they apply: `For <client>` (the effective
-  view below), `Context` (`~N tokens always loaded · ~M when used`),
-  `Source` and `Lockfile` from the skills lockfile, and `Copies` with drift.
+- **Inspector**: information only, in the order the desktop app and the
+  plugin use (docs/design/ui-simplification.md). The name; a state badge
+  (`✓ Active`, `✕ Disabled`, a pill in a theme) with `Skill · Global · v1.4`
+  (`MCP server · stdio · Global`, `Plugin · Claude Code · v2.1`); `⚠ Secret
+  in config (value hidden)` for an MCP server with a literal secret; the
+  description. Then label/value rows, each only when it has a value, with
+  no section headings: `Read by` (installed clients that read the record,
+  as logo + name chips; a reader with the record off is dimmed in place,
+  and `Off in Codex` follows), `Placed for: X (not installed)`, `For
+  <client>` (the effective view below), `Command` or `URL` and `Env keys`
+  (names only) for MCP servers, `Contents` for plugins, `Source` (who put
+  it here and where from: `You · skills CLI · acme/skills  ✓ matches
+  source`, `⚠ edited locally` when the folder differs from the lock hash,
+  `Plugin github`, `Codex, built in`), `Context` (`~N tokens always · ~M
+  when used`), `Copies` (only when there are several: `2 copies (same)` or
+  `⚠ 2 copies, contents differ`), and `Location` (or the file several links
+  point to, then `Linked from`). Actions are in the `.` menu.
   Paths use `~` for the scanned home, `<project>/…` for scanned workspaces,
   and shorten long hash folders in plugin caches to `3f9a1c…e2d0`; MCP
   commands, scan steps, fix hints, and messages also show the home as `~`.
+- **Actions menu** (`.`): every action the selected record offers, grouped
+  change (Update, Add to agent…, Turn on or off for an agent… or a plugin's
+  Disable/Enable, How to turn it off… when no command can), open (Go to
+  plugin, Open folder or config file, Copy path), then danger in red
+  (Unlink from agent…, Remove…). Each item shows its direct key, which
+  still works without the menu; `↑↓` and `Enter`, or the key, run it.
+- **Remove** (`D`) on a skill asks where when there is more than one
+  place: `Claude Code: unlink only, the folder stays` for a link you made,
+  `Every agent: skills CLI remove` for a skills-CLI install, and the
+  reversible `Only turn it off for Codex instead`. One place runs as before.
 - **Footer**: the scan status on the left (spinner and step while scanning,
   `Scanned HH:MM · N shown · M active · ~T tokens always loaded` after;
   `M loaded by <client>` with a client facet; `some sources had issues` for
   a partial scan; the latest message first) and six to eight keycaps for the
-  current context on the right (two rows when they do not fit). `?` opens
-  the full keymap.
-- **Overlays** (help, views, link picker, add forms) are raised sheets with
+  current context on the right (two rows when they do not fit; `. actions`
+  stands for every action of the selection). `?` opens the full keymap.
+- **Overlays** (help, views, actions menu, pickers, add forms) are raised sheets with
   an accent border; the page behind them fades.
 
 Empty lists explain themselves, centred with a glyph, a headline, and hints:
@@ -134,9 +148,10 @@ the TUI test mirrors the CLI test case for case.
 Plugins are containers (ADR-019); the kind tabs stay primary. A plugin row
 summarizes what it brings like the CLI's `ls plugins`: `7 skills · 1 MCP
 server · LSP servers · commands` (zero counts are left out), then its
-marketplace and description. Its inspector adds CONTENTS: that summary and
+marketplace and description. Its inspector adds `Contents`: that summary and
 each skill and MCP server it contains with its state. A skill or MCP server
-that came with a plugin shows `Part of  <plugin>` in OWNERSHIP, and `p` jumps
+that came with a plugin shows `Source  Plugin <plugin>`, and `p` (or `Go to
+plugin` in the `.` menu) jumps
 to that plugin (switching to the Plugins tab and the plugin's owner group;
 the footer offers `p plugin` only then). Relationships come only from
 `control.pluginId`, never from matching names.

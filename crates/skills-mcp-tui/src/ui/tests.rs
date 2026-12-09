@@ -84,10 +84,7 @@ fn list_and_detail_at_both_sizes() {
     let wide = render(&app, WIDE);
     assert_snapshot("list_160x45", &wide);
     let text = screen(&wide);
-    assert!(
-        text.contains("Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded"),
-        "{text}"
-    );
+    assert!(text.contains("Scanned 00:00 UTC · 2 shown"), "{text}");
     assert!(text.contains("Skills 2"), "kind tab counts");
     assert!(text.contains("Yours 1"), "owner tab counts");
     assert!(
@@ -99,12 +96,12 @@ fn list_and_detail_at_both_sizes() {
         "group headers already name the owner groups"
     );
     assert!(text.contains("INSTALLED BY YOU"));
-    assert!(text.contains("OWNERSHIP"));
+    assert!(text.contains("Linked from"));
 
     let narrow = render(&app, NARROW);
     assert_snapshot("list_80x24", &narrow);
     assert!(
-        !screen(&narrow).contains("OWNERSHIP"),
+        !screen(&narrow).contains("Linked from"),
         "the inspector collapses on narrow terminals"
     );
 }
@@ -117,12 +114,19 @@ fn one_line_per_record_with_badges_and_marks() {
         .lines()
         .find(|line| line.contains("● deploy"))
         .expect("deploy row");
-    assert!(deploy.contains("×2  CL CX"), "{deploy}");
+    assert!(
+        deploy.contains("deploy") && deploy.ends_with("CL CX  │"),
+        "{deploy}"
+    );
+    assert!(
+        !deploy.contains("×2"),
+        "identical links are not news: {deploy}"
+    );
     let imagegen = text
         .lines()
         .find(|line| line.contains("● imagegen"))
         .expect("imagegen row");
-    assert!(imagegen.contains("×2 ≠"), "{imagegen}");
+    assert!(imagegen.contains("2 copies ≠"), "{imagegen}");
     assert!(
         imagegen.contains("imagegen  ~/.codex/skills"),
         "drifted copies lead with their folder: {imagegen}"
@@ -250,7 +254,7 @@ fn skills_cli_installs_show_manage_keys() {
         Palette::ansi(),
         80,
     ));
-    assert!(!before.contains("Manage"), "{before}");
+    assert!(before.contains(&field_text("Source", "You")), "{before}");
     if let Some(control) = row.control.as_mut() {
         control.installer = Some("skills".into());
     }
@@ -263,15 +267,22 @@ fn skills_cli_installs_show_manage_keys() {
         80,
     ));
     assert!(
-        after.contains(&field_text("Manage", "u update  ·  D remove")),
+        after.contains(&field_text(
+            "Source",
+            "You · skills CLI · acme/skills  ✓ matches source"
+        )),
         "{after}"
     );
-    let ordered = manage_keys(&row, &[("U", "unlink"), ("L", "link to client")])
-        .into_iter()
-        .map(|(key, _)| key)
-        .collect::<Vec<_>>();
-    assert_eq!(ordered, ["L", "u", "U", "D"], "safe to destructive");
-    assert!(after.contains("Manage"), "{after}");
+    assert!(
+        !after.contains("Manage"),
+        "actions live in the . menu: {after}"
+    );
+    let items = crate::menu::items(&row, &[("U", "unlink"), ("L", "link to client")], None);
+    let ordered = items
+        .iter()
+        .filter_map(crate::menu::MenuItem::key)
+        .collect::<String>();
+    assert_eq!(ordered, "uLeyUD", "change, open, then danger");
     assert_eq!(
         crate::manage::request(&row, crate::manage::ManageAction::Update).map(|r| r.args),
         Some(vec![
@@ -297,7 +308,8 @@ fn narrow_inspector_toggles_with_enter() {
     assert_snapshot("detail_80x24", &narrow);
     let text = screen(&narrow);
     assert!(text.contains("Enter back to the list"));
-    assert!(text.contains("OWNERSHIP"));
+    assert!(text.contains("Linked from"));
+    assert!(!text.contains("OWNERSHIP"), "no section headings");
 }
 
 #[test]
@@ -407,8 +419,12 @@ fn footer_keeps_a_few_contextual_hints() {
     let app = loaded();
     let wide = plain(&footer_line(&app, Palette::ansi(), 160));
     let hints = wide.trim().split("   ").count();
-    assert!((6..=9).contains(&hints), "{hints} hints: {wide}");
+    assert!((6..=10).contains(&hints), "{hints} hints: {wide}");
     assert!(wide.contains("? help"));
+    assert!(
+        wide.contains(". actions"),
+        "one hint for every action: {wide}"
+    );
     assert!(wide.contains("a add skill"), "{wide}");
     assert!(
         !wide.contains("a manage"),
@@ -468,20 +484,24 @@ fn field_text(label: &str, value: &str) -> String {
 fn mcp_detail_uses_plugin_wording_and_hides_secret_values() {
     let text = detail_text("github", Page::Mcps);
     for expected in [
-        "Disabled".to_owned(),
-        "OWNERSHIP".to_owned(),
-        field_text("Installed by", "The github plugin"),
-        field_text("Can disable", "Only by disabling its plugin"),
-        field_text("Can remove", "Only by uninstalling its plugin"),
-        "CONNECTION".to_owned(),
-        field_text("Transport", "http"),
-        field_text("Env keys", "GITHUB_TOKEN"),
-        "A literal secret is written in this config".to_owned(),
-        "⚠ Secret".to_owned(),
+        "✕ Disabled  MCP server · http · Global".to_owned(),
+        "⚠ Secret in config (value hidden)".to_owned(),
         field_text("Read by", "CL Claude Code"),
-        "~/.claude/plugins/github/.mcp.json".to_owned(),
+        field_text("URL", "https://api.example.test/mcp"),
+        field_text("Keys", "GITHUB_TOKEN"),
+        field_text("Source", "Plugin github"),
+        field_text("Location", "~/.claude/plugins/github/.mcp.json"),
     ] {
         assert!(text.contains(&expected), "missing `{expected}` in:\n{text}");
+    }
+    for cut in [
+        "OWNERSHIP",
+        "CONNECTION",
+        "Can disable",
+        "Transport",
+        "Controlled in",
+    ] {
+        assert!(!text.contains(cut), "`{cut}` is cut: {text}");
     }
     assert!(!text.contains("/home/tester"), "home must be shortened");
 }
@@ -490,36 +510,55 @@ fn mcp_detail_uses_plugin_wording_and_hides_secret_values() {
 fn skill_detail_shows_control_context_copies_and_provenance() {
     let text = detail_text("imagegen", Page::Skills);
     assert!(
-        text.contains(&field_text("Installed by", "Codex, built in")),
+        text.contains(&field_text("Source", "Codex, built in")),
         "{text}"
     );
-    assert!(text.contains(&field_text("Can disable", "Per client")));
-    assert!(text.contains(&field_text("Can remove", "No")));
     assert!(
-        text.contains("│ Set enabled = false under [[skills.config]] in config.toml"),
-        "the How instruction sits in a card: {text}"
+        !text.contains("Can remove"),
+        "the menu shows what is possible"
     );
-    assert!(text.contains(&field_text("Controlled in", "~/.codex/config.toml")));
-    assert!(text.contains(&field_text(
-        "Copies",
-        "2 separate files share this name — their contents differ"
-    )));
+    assert!(
+        !text.contains("Set enabled = false"),
+        "the instruction moved to the menu: {text}"
+    );
+    assert!(text.contains(&field_text("Copies", "⚠ 2 copies, contents differ")));
+    let snapshot = fixture::snapshot("complete");
+    let rows = crate::model::rows_for_page(&snapshot, Page::Skills);
+    let imagegen = rows
+        .iter()
+        .find(|row| row.name == "imagegen")
+        .expect("imagegen");
+    let how = crate::menu::items(imagegen, &[], None)
+        .into_iter()
+        .find(|item| item.label == "How to turn it off…")
+        .expect("how-to item");
+    assert!(
+        matches!(&how.action, crate::menu::MenuAction::HowTo(text) if text.contains("[[skills.config]]")),
+        "{how:?}"
+    );
 
     let text = detail_text("deploy", Page::Skills);
-    assert!(text.contains(&field_text("Installed by", "You")), "{text}");
-    assert!(text.contains("LOCATIONS  ·  2 LINKS TO ONE FILE"));
-    assert!(text.contains("~/.claude/skills/deploy/SKILL.md  link"));
+    assert!(text.contains("✓ Active  Skill · Global"), "{text}");
+    assert!(text.contains(&field_text("Location", "~/.agents/skills/deploy/SKILL.md")));
+    assert!(text.contains(&field_text(
+        "Linked from",
+        "~/.claude/skills/deploy/SKILL.md"
+    )));
     assert!(text.contains(&field_text("Read by", "CL Claude Code   CX Codex")));
     assert!(!text.contains("Client  "), "one label for readers");
-    assert!(text.contains(&field_text(
-        "Context",
-        "~42 tokens always loaded · ~910 when used"
-    )));
-    assert!(text.contains(&field_text("Source", "https://github.com/acme/skills")));
-    assert!(text.contains(&field_text(
-        "Lockfile",
-        "~/.agents/.skill-lock.json · matches the lock hash"
-    )));
+    assert!(text.contains(&field_text("Context", "~42 tokens always · ~910 when used")));
+    assert!(
+        text.contains(&field_text("Source", "You · acme/skills  ✓ matches source")),
+        "{text}"
+    );
+    assert!(
+        !text.contains("Lockfile"),
+        "the location says where: {text}"
+    );
+    assert!(
+        !text.contains("Read-only evidence"),
+        "not repeated per record"
+    );
 
     let text = detail_text("stale", Page::Skills);
     assert!(
@@ -588,10 +627,8 @@ fn inspector(app: &App) -> String {
     let related = Related {
         plugin: app.plugin_of(row),
         children: app.plugin_children(row),
-        keys: app.snapshot_keys(row),
         logos: None,
         readers: app.reader_states(row),
-        keep_copy: false,
     };
     text_of(&detail_lines(
         row,
@@ -614,9 +651,11 @@ fn plugins_list_their_contents_and_children_link_back() {
         "1 MCP server · LSP servers · commands"
     );
     let text = inspector(&app);
-    assert!(text.contains("CONTENTS"), "{text}");
     assert!(
-        text.contains("1 MCP server, LSP servers, commands. Disabling the plugin"),
+        text.contains(&field_text(
+            "Contents",
+            "1 MCP server · LSP servers · commands"
+        )),
         "{text}"
     );
     assert!(
@@ -627,12 +666,58 @@ fn plugins_list_their_contents_and_children_link_back() {
     select(&mut app, Page::Mcps, "github");
     let text = inspector(&app);
     assert!(
-        text.contains(&field_text("Part of", "github  ·  p jumps there")),
+        text.contains(&field_text("Source", "Plugin github")),
         "{text}"
+    );
+    app.open_menu();
+    let menu = app.menu.take().expect("menu");
+    assert!(
+        menu.items
+            .iter()
+            .any(|item| item.label == "Go to plugin github"),
+        "{menu:?}"
     );
     // Not related by name: the deploy skill has no plugin.
     select(&mut app, Page::Skills, "deploy");
-    assert!(!inspector(&app).contains("Part of"));
+    app.open_menu();
+    let menu = app.menu.take().expect("menu");
+    assert!(menu.by_key('p').is_none(), "{menu:?}");
+}
+
+#[test]
+fn actions_menu_at_both_sizes() {
+    let mut app = manage_app();
+    select(&mut app, Page::Skills, "deploy");
+    // As if the skills CLI had installed it: update and remove apply.
+    let index = app.selected;
+    if let Some(control) = app.visible_rows[index].control.as_mut() {
+        control.installer = Some("skills".into());
+    }
+    app.open_menu();
+    let wide = render(&app, WIDE);
+    assert_snapshot("menu_160x45", &wide);
+    let text = screen(&wide);
+    assert!(text.contains("Add to agent…"), "{text}");
+    assert!(
+        text.contains("Remove…") || text.contains("Unlink"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Enter run"),
+        "footer says what Enter does: {text}"
+    );
+    assert_snapshot("menu_80x24", &render(&app, NARROW));
+    let danger = app
+        .menu
+        .as_ref()
+        .map(|menu| {
+            menu.items
+                .iter()
+                .skip_while(|item| item.group != crate::menu::MenuGroup::Danger)
+                .all(|item| item.group == crate::menu::MenuGroup::Danger)
+        })
+        .unwrap_or_default();
+    assert!(danger, "danger items come last");
 }
 
 #[test]
@@ -746,10 +831,11 @@ fn install_overlay_renders_fields_clients_and_errors() {
 fn link_picker_lists_only_installed_clients_that_do_not_read_the_skill() {
     let mut app = manage_app();
     select(&mut app, Page::Skills, "deploy");
+    app.open_menu();
+    let menu = app.menu.take().expect("menu");
     assert!(
-        inspector(&app).contains("L link to client"),
-        "{}",
-        inspector(&app)
+        menu.items.iter().any(|item| item.label == "Add to agent…"),
+        "{menu:?}"
     );
     app.open_link_picker();
     let picker = app.picker.as_ref().expect("picker");
@@ -869,7 +955,7 @@ fn rows_keep_state_warning_and_copies_apart() {
         .find(|line| line.contains("○ github"))
         .expect("github row");
     assert!(
-        github.contains("disabled  ⚠ secret"),
+        github.contains("✕ off  ⚠ secret"),
         "state and warning are separate columns: {github}"
     );
 
@@ -976,7 +1062,7 @@ fn clickable_elements_register_hits() {
     assert_eq!(hit_of(&app, &buffer, "+ Add"), Some(Hit::Add));
     assert_eq!(hit_of(&app, &buffer, "Rescan"), Some(Hit::Rescan));
     assert_eq!(hit_of(&app, &buffer, "Search names"), Some(Hit::Search));
-    assert_eq!(hit_of(&app, &buffer, "OWNERSHIP"), Some(Hit::Detail));
+    assert_eq!(hit_of(&app, &buffer, "Linked from"), Some(Hit::Detail));
 
     // Narrow terminals have the same targets in their one-row header.
     let narrow = render(&app, NARROW);
@@ -1040,10 +1126,8 @@ fn read_by_spans(app: &App, p: Palette) -> Vec<Span<'static>> {
     let related = Related {
         plugin: app.plugin_of(row),
         children: app.plugin_children(row),
-        keys: app.snapshot_keys(row),
         logos: None,
         readers: app.reader_states(row),
-        keep_copy: false,
     };
     detail_lines(row, &app.paths, None, &related, p, 80)
         .into_iter()
@@ -1083,20 +1167,26 @@ fn read_by_marks_readers_turned_off_without_moving_them() {
         )
     );
     let claude = name_style(&spans, "Claude Code");
-    assert_eq!(claude, p.muted().add_modifier(Modifier::CROSSED_OUT));
+    assert_eq!(claude, p.muted().add_modifier(Modifier::DIM));
+    assert!(
+        inspector(&app).contains(&field_text("", "Off in Claude Code")),
+        "{}",
+        inspector(&app)
+    );
     // Switchable and on, and unsupported, render exactly as before.
     assert_eq!(name_style(&spans, "Codex"), p.text());
     assert_eq!(name_style(&spans, "Cursor / Grok Build"), p.text());
     assert_eq!(name_style(&unchanged, "Claude Code"), p.text());
-    // The one manage entry point lists it with the other manage keys.
-    assert!(
-        inspector(&app).contains("T on/off per agent"),
-        "{}",
-        inspector(&app)
-    );
-    assert!(!inspector(&before).contains("on/off per agent"));
+    // The actions menu offers it only where a switch exists.
+    let offers = |app: &mut App| {
+        app.open_menu();
+        let menu = app.menu.take().expect("menu");
+        menu.items.iter().any(|item| item.key() == Some('T'))
+    };
+    assert!(offers(&mut app));
+    assert!(!offers(&mut before));
 
-    // Without colour the names keep their places; off is struck through.
+    // Without colour the names keep their places; off is dimmed.
     let plain_spans = read_by_spans(&app, Palette::plain());
     assert_eq!(
         plain(&Line::from(plain_spans.clone())),
@@ -1105,7 +1195,7 @@ fn read_by_marks_readers_turned_off_without_moving_them() {
     assert!(
         name_style(&plain_spans, "Claude Code")
             .add_modifier
-            .contains(Modifier::CROSSED_OUT)
+            .contains(Modifier::DIM)
     );
 }
 
@@ -1115,8 +1205,15 @@ fn read_by_dims_readers_whose_plugin_is_off() {
     select(&mut app, Page::Mcps, "github");
     let p = Palette::ansi();
     let spans = read_by_spans(&app, p);
-    assert_eq!(name_style(&spans, "Claude Code"), p.muted());
-    assert!(!inspector(&app).contains("on/off per agent"));
+    assert_eq!(
+        name_style(&spans, "Claude Code"),
+        p.muted().add_modifier(Modifier::DIM)
+    );
+    assert!(
+        inspector(&app).contains("Off in Claude Code (its plugin is off)"),
+        "{}",
+        inspector(&app)
+    );
     app.open_toggle();
     assert!(app.pending_manage.is_none() && app.picker.is_none());
     assert!(
@@ -1166,4 +1263,53 @@ fn t_offers_one_entry_per_switchable_reader() {
         app.pending_manage.take().map(|request| request.label),
         Some("turn off deploy for Codex".into())
     );
+}
+
+#[test]
+fn remove_asks_where_when_there_is_more_than_one_place() {
+    let mut app = toggle_app();
+    select(&mut app, Page::Skills, "deploy");
+    let index = app.selected;
+    if let Some(control) = app.visible_rows[index].control.as_mut() {
+        control.installer = Some("skills".into());
+    }
+    let row = app.selected_row().expect("deploy").clone();
+    // The picker finds its row again among the records.
+    for record in app.records.iter_mut().filter(|r| r.id == row.id) {
+        record.control.clone_from(&row.control);
+    }
+    let snapshot = app.snapshot.clone().expect("snapshot");
+    let places = crate::manage::remove_places(&row, &snapshot);
+    let choices = places.iter().map(|(c, _)| c.as_str()).collect::<Vec<_>>();
+    assert!(choices.contains(&"skills"), "{places:?}");
+    assert!(
+        choices.iter().any(|c| c.starts_with("off:")),
+        "the reversible alternative is offered: {places:?}"
+    );
+    app.request_manage(crate::manage::ManageAction::Remove);
+    let picker = app.picker.clone().expect("where picker");
+    assert_eq!(picker.title, "Remove deploy from…");
+    let text = screen(&render(&app, WIDE));
+    assert!(text.contains("Every agent: skills CLI remove"), "{text}");
+    assert!(text.contains("Only turn it off for"), "{text}");
+    let skills = picker
+        .options
+        .iter()
+        .position(|o| o == "skills")
+        .expect("skills");
+    app.picker.as_mut().expect("picker").selected = skills;
+    app.confirm_picker();
+    assert_eq!(
+        app.pending_manage.take().map(|request| request.args),
+        Some(
+            ["skills", "remove", "deploy", "--global"]
+                .map(String::from)
+                .to_vec()
+        )
+    );
+    // One place and no alternative: D runs it directly, as before.
+    let mut app = loaded();
+    select(&mut app, Page::Skills, "deploy");
+    app.request_manage(crate::manage::ManageAction::Remove);
+    assert!(app.picker.is_none());
 }

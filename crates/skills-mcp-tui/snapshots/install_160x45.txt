@@ -8,29 +8,29 @@
   All clients   CL Claude Code   CX Codex
 
     INSTALLED BY YOU                                                                │  deploy
-                                                                                    │  Active  Skill  ·  Installed by you
-  ▎● deploy                                                              ×2  CL CX  │
+                                                                                    │  ✓ Active  Skill · Global
+  ▎● deploy                                                                  CL CX  │
   ▎   deploy summary                                                                │  deploy summary
                                                                                     │
-    BUILT INTO CLIENTS                                                              │  OWNERSHIP
-                                                ╭──────────────────────────────────────────────────────────────╮
-   ● imagegen  ~/.codex/skills                  │ Install skill                                                │
-      imagegen summary                          │ Runs `manage skills add … --global` for the clients below;   │
-                                                │ you see the plan first.                                      │
-                                                │                                                              │ client
+    BUILT INTO CLIENTS                                                              │  Read by         CL Claude Code   CX Codex
+                                                ╭──────────────────────────────────────────────────────────────╮e/skills  ✓ matches source
+   ● imagegen  ~/.codex/skills                  │ Install skill                                                │s always · ~910 when used
+      imagegen summary                          │ Runs `manage skills add … --global` for the clients below;   │/skills/deploy/SKILL.md
+                                                │ you see the plan first.                                      │/skills/deploy/SKILL.md
+                                                │                                                              │
                                                 │ Source                                                       │
                                                 │  acme/skills█                                                │
-                                                │                                                              │ Code   CX Codex
-                                                │ Clients  ·  Space toggles, a all                             │s always loaded · ~910 when used
-                                                │   [x] Claude Code                                            │ithub.com/acme/skills
-                                                │   [x] Codex                                                  │/.skill-lock.json · matches the lock hash
+                                                │                                                              │
+                                                │ Clients  ·  Space toggles, a all                             │
+                                                │   [x] Claude Code                                            │
+                                                │   [x] Codex                                                  │
                                                 │   [x] Cursor / Grok Build                                    │
-                                                │                                                              │ONE FILE
-                                                │ Enter shows the plan · Esc cancels                           │KILL.md
-                                                ╰──────────────────────────────────────────────────────────────╯KILL.md  link
-                                                                                    │  Points to       ~/.agents/skills/deploy/SKILL.md
+                                                │                                                              │
+                                                │ Enter shows the plan · Esc cancels                           │
+                                                ╰──────────────────────────────────────────────────────────────╯
                                                                                     │
-                                                                                    │  Read-only evidence · values redacted
+                                                                                    │
+                                                                                    │
                                                                                     │
                                                                                     │
                                                                                     │

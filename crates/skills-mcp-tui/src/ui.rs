@@ -19,10 +19,11 @@ use crate::app::{App, AppStatus};
 use crate::effective::Effective;
 use crate::forms::{Form, FormKind, Picker};
 use crate::logos::{LOGO_COLS, Logos};
-use crate::manage::{self, ReaderState};
+use crate::manage::ReaderState;
+use crate::menu::{ActionsMenu, MenuGroup};
 use crate::model::{
-    Facet, Owner, Page, PathContext, Row, client_label, disable_sentence, facet_values, has_owner,
-    kind_label, owner_sentence, remove_sentence, state_label,
+    Facet, Owner, Page, PathContext, Row, client_label, facet_values, has_owner, kind_label,
+    owner_sentence, state_label,
 };
 use crate::theme::Palette;
 use ratatui::Frame;
@@ -50,7 +51,6 @@ const ROUND_RIGHT: &str = "\u{e0b4}";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tone {
-    Text,
     Warn,
     Error,
     Muted,
@@ -58,7 +58,6 @@ enum Tone {
 
 fn tone(p: Palette, tone: Tone) -> Style {
     match tone {
-        Tone::Text => p.text(),
         Tone::Warn => p.warn(),
         Tone::Error => p.error(),
         Tone::Muted => p.muted(),
@@ -428,7 +427,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         draw_inventory(frame, margin(body), app, p);
     }
     draw_footer(frame, margin(footer_area), app, p);
-    let open = app.views_open || app.help_open || app.picker.is_some() || app.form.is_some();
+    let open = app.views_open
+        || app.help_open
+        || app.picker.is_some()
+        || app.form.is_some()
+        || app.menu.is_some();
     if open {
         scrim(frame.buffer_mut(), p);
     }
@@ -443,6 +446,9 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     }
     if let Some(form) = &app.form {
         draw_form(frame, area, app, form, p);
+    }
+    if let Some(menu) = &app.menu {
+        draw_menu(frame, area, app, menu, p);
     }
 }
 
@@ -1079,7 +1085,16 @@ fn list_lines(app: &App, p: Palette, width: usize, roomy: bool) -> Vec<ListLine>
     let badges = app
         .visible_rows
         .iter()
-        .map(|row| badges(row, app.effective_of(row), app.owner))
+        .map(|row| {
+            let mut badges = badges(row, app.effective_of(row), app.owner);
+            badges.off = app
+                .reader_states(row)
+                .into_iter()
+                .filter(|(_, state)| *state != ReaderState::On)
+                .map(|(client, _)| client)
+                .collect();
+            badges
+        })
         .collect::<Vec<_>>();
     let marks = app
         .visible_rows
@@ -1216,7 +1231,7 @@ fn row_line(
     if layout.marks_width > 0 {
         let used = chips_width(marks);
         right.push(Span::raw(" ".repeat(2 + layout.marks_width - used)));
-        right.extend(chip_spans(marks, logos, p));
+        right.extend(chip_spans(marks, &badges.off, logos, p));
     }
     let right_width = width_of(&right);
     let name_room = layout.width.saturating_sub(right_width + 4);
@@ -1272,6 +1287,8 @@ struct Badges {
     state: Option<(String, Tone)>,
     warning: Option<(String, Tone)>,
     copies: Option<(String, Tone)>,
+    /// Readers with the record turned off: their marks are dimmed.
+    off: BTreeSet<String>,
 }
 
 /// State word (`disabled`, `inactive`, `not loaded`, `shadowed`; nothing
@@ -1306,8 +1323,8 @@ fn badges(row: &Row, effective: Option<&Effective>, owner: Owner) -> Badges {
     badges.state = match effective.map(|e| e.status) {
         Some("shadowed") => Some(("shadowed".into(), Tone::Muted)),
         Some("inactive") => Some(("not loaded".into(), Tone::Muted)),
-        Some("disabled") => Some(("disabled".into(), Tone::Text)),
-        _ if row.state == "disabled" => Some(("disabled".into(), Tone::Text)),
+        Some("disabled") => Some(("✕ off".into(), Tone::Muted)),
+        _ if row.state == "disabled" => Some(("✕ off".into(), Tone::Muted)),
         _ if row.state == "inactive" && owner != Owner::Inactive => {
             Some(("inactive".into(), Tone::Muted))
         }
@@ -1316,15 +1333,8 @@ fn badges(row: &Row, effective: Option<&Effective>, owner: Owner) -> Badges {
     if row.has_secret_risk {
         badges.warning = Some(("⚠ secret".into(), Tone::Warn));
     }
-    badges.copies = if drifted(row) {
-        Some((format!("×{} ≠", row.copy_count), Tone::Warn))
-    } else if row.locations.len() > 1 {
-        Some((format!("×{}", row.locations.len()), Tone::Muted))
-    } else if row.copy_count > 1 {
-        Some((format!("×{}", row.copy_count), Tone::Muted))
-    } else {
-        None
-    };
+    // Identical copies and links are not news; the inspector still says so.
+    badges.copies = drifted(row).then(|| (format!("{} copies ≠", row.copy_count), Tone::Warn));
     badges
 }
 
@@ -1369,7 +1379,14 @@ fn chips_width(marks: &[(String, String)]) -> usize {
 
 /// Client logos side by side, like the plugin's logo stack; `+N` stays
 /// plain text.
-fn chip_spans(marks: &[(String, String)], logos: Option<&Logos>, p: Palette) -> Vec<Span<'static>> {
+/// A reader with the record off shows its monogram dimmed, even when
+/// logos are images (an image cannot be dimmed).
+fn chip_spans(
+    marks: &[(String, String)],
+    off: &BTreeSet<String>,
+    logos: Option<&Logos>,
+    p: Palette,
+) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
     for (index, (mark, client)) in marks.iter().enumerate() {
         if index > 0 {
@@ -1377,6 +1394,11 @@ fn chip_spans(marks: &[(String, String)], logos: Option<&Logos>, p: Palette) -> 
         }
         if client.is_empty() {
             spans.push(Span::styled(mark.clone(), p.muted()));
+        } else if off.contains(client) {
+            spans.push(Span::styled(
+                format!("{mark:<width$}", width = LOGO_COLS as usize),
+                p.muted().add_modifier(Modifier::DIM),
+            ));
         } else {
             spans.push(logo(logos, client, p));
         }
@@ -1559,10 +1581,8 @@ fn draw_detail(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette, full: b
         let related = Related {
             plugin: app.plugin_of(row),
             children: app.plugin_children(row),
-            keys: app.snapshot_keys(row),
             logos: app.logos.as_ref(),
             readers: app.reader_states(row),
-            keep_copy: app.can_keep_copy(row),
         };
         detail_lines(row, &app.paths, effective, &related, p, width)
     } else if app.status == AppStatus::Scanning {
@@ -1624,47 +1644,6 @@ fn section(text: &str, p: Palette) -> [Line<'static>; 2] {
     ]
 }
 
-/// The "TO DISABLE" card: a raised panel with a small uppercase heading
-/// and the instruction, like the plugin's.
-fn card_lines(heading: &str, text: &str, p: Palette, width: usize) -> Vec<Line<'static>> {
-    if !p.filled() {
-        return wrap(text, width.saturating_sub(2))
-            .into_iter()
-            .map(|chunk| {
-                Line::from(vec![
-                    Span::styled("│ ", p.accent()),
-                    Span::styled(chunk, p.text()),
-                ])
-            })
-            .collect();
-    }
-    let inner = width.saturating_sub(4).max(8);
-    let card_bg = p.bg(p.card_bg);
-    let blank = Line::from(Span::styled(" ".repeat(width), card_bg));
-    let heading = truncate(heading, inner);
-    let mut lines = vec![
-        blank.clone(),
-        Line::from(vec![
-            Span::styled("  ", card_bg),
-            Span::styled(heading.clone(), p.muted().patch(card_bg)),
-            Span::styled(
-                " ".repeat(width.saturating_sub(heading.chars().count() + 2)),
-                card_bg,
-            ),
-        ]),
-    ];
-    for chunk in wrap(text, inner) {
-        let pad = width.saturating_sub(chunk.chars().count() + 2);
-        lines.push(Line::from(vec![
-            Span::styled("  ", card_bg),
-            Span::styled(chunk, p.text().patch(card_bg)),
-            Span::styled(" ".repeat(pad), card_bg),
-        ]));
-    }
-    lines.push(blank);
-    lines
-}
-
 /// `label  [logo] Name  [logo] Name`, wrapping under the value column.
 /// Logo + name chips (`logos: None` for plain names joined by `, `, as
 /// without colour); `style` styles each client's name.
@@ -1722,15 +1701,11 @@ fn push_wrapped(lines: &mut Vec<Line<'static>>, text: &str, style: Style, width:
 pub(crate) struct Related<'a> {
     pub plugin: Option<&'a Row>,
     pub children: Vec<&'a Row>,
-    /// Manage keys that depend on the snapshot (`L` link, `U` unlink).
-    pub keys: Vec<(&'static str, &'static str)>,
     /// Client logos, when the terminal shows images.
     pub logos: Option<&'a Logos>,
     /// Per-agent switch state of each reader (`T`); readers without a
     /// switch are absent and render as plain chips.
     pub readers: BTreeMap<String, ReaderState>,
-    /// `S` applies: the skill has several copies and this one can be kept.
-    pub keep_copy: bool,
 }
 
 /// Inspector. `effective` is the client facet and what that client does with
@@ -1813,8 +1788,9 @@ pub(crate) fn detail_lines(
     lines
 }
 
-/// Inspector for skills, MCP servers and plugins, with the plugin's
-/// sections: what it is, who put it here, is it on, and where it lives.
+/// Inspector for skills, MCP servers and plugins: information only, in the
+/// order of the shared spec (what it is, who reads it, where it came from,
+/// what it costs, where it lives). Actions live in the `.` menu.
 fn owned_detail_lines(
     row: &Row,
     paths: &PathContext,
@@ -1823,149 +1799,26 @@ fn owned_detail_lines(
     p: Palette,
     width: usize,
 ) -> Vec<Line<'static>> {
-    let state = state_label(&row.state);
-    let state_style = match row.state.as_str() {
-        "disabled" => p.text(),
-        "inactive" => p.muted(),
-        _ => p.accent(),
-    };
-    let owner = Owner::from_id(&row.owner).map_or("", Owner::title);
-    // State pill, like the plugin's: accent-tinted while active.
-    let mut head = if p.filled() {
-        let bg = if row.state.as_str() == "active" || row.state.is_empty() {
-            p.tint_bg
-        } else {
-            p.card_bg
-        };
-        pill(state, state_style.add_modifier(Modifier::BOLD), bg, p)
-    } else {
-        vec![Span::styled(state.to_owned(), state_style)]
-    };
-    let mut kind = kind_label(&row.kind).to_owned();
-    if row.kind == "mcp" && !row.transport.is_empty() {
-        kind.push_str(&format!("  ·  {}", row.transport));
-    }
-    head.push(Span::styled(format!("  {kind}  ·  {owner}"), p.muted()));
     let mut lines = vec![
         Line::from(Span::styled(
             row.name.clone(),
             p.text().add_modifier(Modifier::BOLD),
         )),
-        Line::from(head),
+        Line::from(head_spans(row, p)),
     ];
+    if row.kind == "mcp" && row.has_secret_risk {
+        lines.push(Line::from(Span::styled(
+            "⚠ Secret in config (value hidden)",
+            p.warn(),
+        )));
+    }
     if row.kind != "mcp" && !row.summary.is_empty() {
         lines.push(Line::from(""));
         push_wrapped(&mut lines, &paths.text(&row.summary), p.text(), width);
     }
+    lines.push(Line::from(""));
 
-    lines.extend(section("Ownership", p));
-    if let Some(control) = &row.control {
-        lines.extend(field_lines(
-            "Installed by",
-            &owner_sentence(row),
-            p.text(),
-            p,
-            width,
-        ));
-        // The pill already shows the state in a theme.
-        if !p.filled() {
-            lines.extend(field_lines("State", state, state_style, p, width));
-        }
-        lines.extend(field_lines(
-            "Can disable",
-            disable_sentence(row),
-            p.text(),
-            p,
-            width,
-        ));
-        lines.extend(field_lines(
-            "Can remove",
-            &remove_sentence(row),
-            p.text(),
-            p,
-            width,
-        ));
-        let config_path = control
-            .config_path
-            .as_deref()
-            .filter(|path| !path.is_empty())
-            .map(|path| paths.display(path));
-        // In a theme the card names the file; otherwise it is a field.
-        let card = p.filled() && control.how.is_some();
-        if let Some(path) = config_path.as_deref().filter(|_| !card) {
-            lines.extend(field_lines("Controlled in", path, p.text(), p, width));
-        }
-        if let Some(how) = control.how.as_deref() {
-            let heading = match &config_path {
-                Some(path) => format!("TO DISABLE  ·  {path}"),
-                None => "TO DISABLE".to_owned(),
-            };
-            lines.push(Line::from(""));
-            lines.extend(card_lines(&heading, &paths.text(how), p, width));
-            lines.push(Line::from(""));
-        }
-        if let Some(plugin) = related.plugin {
-            lines.push(Line::from(vec![
-                Span::styled(format!("{:<LABEL_WIDTH$}", "Part of"), p.muted()),
-                Span::styled(plugin.name.clone(), p.accent().add_modifier(Modifier::BOLD)),
-                Span::styled("  ·  ", p.muted()),
-                Span::styled("p", p.accent().add_modifier(Modifier::BOLD)),
-                Span::styled(" jumps there", p.muted()),
-            ]));
-        }
-        let keys = manage_keys(row, &related.keys);
-        if !keys.is_empty() {
-            let mut spans = vec![Span::styled(
-                format!("{:<LABEL_WIDTH$}", "Manage"),
-                p.muted(),
-            )];
-            let gap = if p.filled() { "   " } else { "  ·  " };
-            for (index, (key, label)) in keys.iter().enumerate() {
-                if index > 0 {
-                    spans.push(Span::styled(gap, p.muted()));
-                }
-                spans.extend(keycap(key, p));
-                spans.push(Span::styled(format!(" {label}"), p.text()));
-            }
-            lines.push(Line::from(spans));
-        }
-    } else {
-        lines.extend(field_lines("State", state, state_style, p, width));
-        lines.extend(field_lines(
-            "Installed by",
-            "No control evidence in this snapshot (older CLI)",
-            p.text(),
-            p,
-            width,
-        ));
-    }
-
-    if row.kind == "mcp" {
-        lines.extend(section("Connection", p));
-        let endpoint = paths.text(&row.endpoint);
-        for (label, value) in [
-            ("Transport", row.transport.as_str()),
-            ("Endpoint", endpoint.as_str()),
-        ] {
-            if !value.is_empty() {
-                lines.extend(field_lines(label, value, p.text(), p, width));
-            }
-        }
-        if !row.environment_keys.is_empty() {
-            lines.extend(field_lines(
-                "Env keys",
-                &row.environment_keys.join(", "),
-                p.text(),
-                p,
-                width,
-            ));
-        }
-        if row.has_secret_risk {
-            lines.extend(field_lines("⚠ Secret", SECRET_WARNING, p.warn(), p, width));
-        }
-    }
-
-    lines.extend(section("Clients", p));
+    lines.extend(reader_lines(row, related, p, width));
     if let Some((client, outcome)) = effective {
         let (text, style) = match outcome {
             Some(outcome) => (
@@ -1986,8 +1839,126 @@ fn owned_detail_lines(
             width,
         ));
     }
-    // Installed readers, always labelled "Read by" (shared glossary), then
-    // the clients it was placed for that are not installed.
+
+    if row.kind == "mcp" {
+        let endpoint = paths.text(&row.endpoint);
+        if !endpoint.is_empty() {
+            let label = if row.transport == "stdio" {
+                "Command"
+            } else {
+                "URL"
+            };
+            lines.extend(field_lines(label, &endpoint, p.text(), p, width));
+        }
+        if !row.environment_keys.is_empty() {
+            let label = if row.transport == "stdio" {
+                "Env keys"
+            } else {
+                "Keys"
+            };
+            lines.extend(field_lines(
+                label,
+                &row.environment_keys.join(", "),
+                p.text(),
+                p,
+                width,
+            ));
+        }
+    }
+    if row.kind == "plugin" {
+        lines.extend(contents_lines(row, related, p, width));
+    }
+
+    lines.extend(source_lines(row, related, p, width));
+    if let Some((always, full)) = row.context {
+        lines.extend(field_lines(
+            "Context",
+            &format!("~{always} tokens always · ~{full} when used"),
+            p.text(),
+            p,
+            width,
+        ));
+    }
+    if row.copy_count > 1 {
+        let (text, style) = match row.drift.as_str() {
+            "version" => (
+                format!("⚠ {} copies, versions differ", row.copy_count),
+                p.warn(),
+            ),
+            "content" => (
+                format!("⚠ {} copies, contents differ", row.copy_count),
+                p.warn(),
+            ),
+            _ => (format!("{} copies (same)", row.copy_count), p.text()),
+        };
+        lines.extend(field_lines("Copies", &text, style, p, width));
+    }
+    lines.extend(location_lines(row, paths, p, width));
+    lines
+}
+
+/// `✓ Active  Skill · Global · v1.4`: the state badge, then what it is.
+fn head_spans(row: &Row, p: Palette) -> Vec<Span<'static>> {
+    let (glyph, style) = match row.state.as_str() {
+        "disabled" => ("✕", p.muted()),
+        "inactive" => ("✕", p.muted()),
+        _ => ("✓", p.accent()),
+    };
+    let state = state_label(&row.state);
+    let badge = if state.is_empty() {
+        String::new()
+    } else {
+        format!("{glyph} {state}")
+    };
+    let mut spans = if badge.is_empty() {
+        Vec::new()
+    } else if p.filled() {
+        let bg = if style == p.accent() {
+            p.tint_bg
+        } else {
+            p.card_bg
+        };
+        pill(&badge, style.add_modifier(Modifier::BOLD), bg, p)
+    } else {
+        vec![Span::styled(badge, style.add_modifier(Modifier::BOLD))]
+    };
+    let scope = if !row.workspace.is_empty() {
+        format!("Project {}", row.workspace)
+    } else {
+        capitalize(&row.scope)
+    };
+    let mut parts = vec![kind_label(&row.kind).to_owned()];
+    match row.kind.as_str() {
+        "mcp" => parts.extend([row.transport.clone(), scope]),
+        "plugin" => parts.push(client_label(&row.client)),
+        _ => parts.push(scope),
+    }
+    if !row.version.is_empty() {
+        parts.push(format!("v{}", row.version.trim_start_matches('v')));
+    }
+    let text = parts
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    if !spans.is_empty() {
+        spans.push(Span::raw("  "));
+    }
+    spans.push(Span::styled(text, p.muted()));
+    spans
+}
+
+fn capitalize(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
+}
+
+/// `Read by` chips (an agent with the record off is dimmed), then
+/// `Off in Codex` and the clients it was placed for that are not installed.
+fn reader_lines(row: &Row, related: &Related<'_>, p: Palette, width: usize) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
     let mut seen = BTreeSet::new();
     let readers = row
         .clients
@@ -2009,15 +1980,11 @@ fn owned_detail_lines(
             "Every client that reads the shared ~/.agents folder"
         };
         lines.extend(field_lines("Read by", text, p.text(), p, width));
-    } else if p.is_plain() && related.readers.is_empty() {
-        let text = readers.keys().cloned().collect::<Vec<_>>().join(", ");
-        lines.extend(field_lines("Read by", &text, p.text(), p, width));
     } else {
-        // A reader turned off keeps its place and width: dim and struck
-        // through when its own switch is off, dim when its plugin is off.
         let style = |client: &str| match related.readers.get(client) {
-            Some(ReaderState::Off) => p.muted().add_modifier(Modifier::CROSSED_OUT),
-            Some(ReaderState::PluginOff) => p.muted(),
+            Some(ReaderState::Off | ReaderState::PluginOff) => {
+                p.muted().add_modifier(Modifier::DIM)
+            }
             _ => p.text(),
         };
         lines.extend(logo_chip_lines(
@@ -2025,6 +1992,33 @@ fn owned_detail_lines(
             &readers,
             (!p.is_plain()).then_some(related.logos),
             style,
+            p,
+            width,
+        ));
+    }
+    let off = |wanted: ReaderState| {
+        related
+            .readers
+            .iter()
+            .filter(|(_, state)| **state == wanted)
+            .map(|(client, _)| client_label(client))
+            .collect::<Vec<_>>()
+    };
+    let (own, plugin) = (off(ReaderState::Off), off(ReaderState::PluginOff));
+    if !own.is_empty() {
+        lines.extend(field_lines(
+            "",
+            &format!("Off in {}", own.join(", ")),
+            p.muted(),
+            p,
+            width,
+        ));
+    }
+    if !plugin.is_empty() {
+        lines.extend(field_lines(
+            "",
+            &format!("Off in {} (its plugin is off)", plugin.join(", ")),
+            p.muted(),
             p,
             width,
         ));
@@ -2044,184 +2038,159 @@ fn owned_detail_lines(
             width,
         ));
     }
-    if let Some((always, full)) = row.context {
-        lines.extend(field_lines(
-            "Context",
-            &format!("~{always} tokens always loaded · ~{full} when used"),
-            p.text(),
-            p,
-            width,
-        ));
-    }
-    if !row.lock_source.is_empty() {
-        lines.extend(field_lines("Source", &row.lock_source, p.text(), p, width));
-    }
-    if !row.lock_file.is_empty() {
-        let hash = match row.lock_hash.as_str() {
-            "match" => " · matches the lock hash",
-            "modified" => " · modified since install",
-            _ => "",
-        };
-        lines.extend(field_lines(
-            "Lockfile",
-            &format!("{}{hash}", paths.display(&row.lock_file)),
-            if row.lock_hash == "modified" {
-                p.warn()
-            } else {
-                p.text()
-            },
-            p,
-            width,
-        ));
-    }
-    if row.copy_count > 1 {
-        let drift = match row.drift.as_str() {
-            "version" => "declared versions differ",
-            "content" => "their contents differ",
-            _ => "identical",
-        };
-        lines.extend(field_lines(
-            "Copies",
-            &format!(
-                "{} separate files share this name — {drift}",
-                row.copy_count
-            ),
-            if drifted(row) { p.warn() } else { p.text() },
-            p,
-            width,
-        ));
-    }
-    if !row.marketplace.is_empty() {
-        lines.extend(field_lines(
-            "Marketplace",
-            &row.marketplace,
-            p.text(),
-            p,
-            width,
-        ));
-    }
-    if !row.workspace.is_empty() {
-        lines.extend(field_lines("Workspace", &row.workspace, p.text(), p, width));
-    }
-
-    if row.kind == "plugin" {
-        lines.extend(section("Contents", p));
-        if row.parts.is_empty() {
-            push_wrapped(
-                &mut lines,
-                "No skills or MCP servers found in this plugin",
-                p.muted(),
-                width,
-            );
-        } else {
-            let mut text = row.parts.join(", ");
-            if !related.children.is_empty() {
-                text.push_str(". Disabling the plugin turns all of these off.");
-            }
-            push_wrapped(&mut lines, &text, p.text(), width);
-        }
-        for child in &related.children {
-            let (mark, style) = state_mark(child, None, p);
-            lines.push(Line::from(vec![
-                Span::styled(format!("{mark} "), style),
-                Span::styled(format!("{:<12}", kind_label(&child.kind)), p.muted()),
-                Span::styled(truncate(&child.name, width.saturating_sub(14)), p.text()),
-            ]));
-        }
-    }
-
-    if !row.locations.is_empty() {
-        let targets = row
-            .locations
-            .iter()
-            .map(|l| {
-                if l.canonical_path.is_empty() {
-                    l.path.as_str()
-                } else {
-                    l.canonical_path.as_str()
-                }
-            })
-            .collect::<BTreeSet<_>>();
-        let heading = if row.locations.len() > 1 {
-            format!(
-                "Locations  ·  {}{}",
-                row.locations.len(),
-                if targets.len() == 1 {
-                    " links to one file"
-                } else {
-                    " copies"
-                }
-            )
-        } else {
-            "Location".to_owned()
-        };
-        lines.extend(section(&heading, p));
-        for location in &row.locations {
-            let path = paths.display(&location.path);
-            let link = if location.is_symlink { "  link" } else { "" };
-            let mut wrapped = wrap(&path, width.saturating_sub(link.len()));
-            let last = wrapped.pop().unwrap_or_default();
-            for chunk in wrapped {
-                lines.push(Line::from(Span::styled(chunk, p.text())));
-            }
-            lines.push(Line::from(vec![
-                Span::styled(last, p.text()),
-                Span::styled(link, p.muted()),
-            ]));
-        }
-        if related.keep_copy {
-            let mut spans = keycap("S", p);
-            spans.push(Span::styled(
-                " Keep this one, link the others to it",
-                p.text(),
-            ));
-            lines.push(Line::from(spans));
-        }
-        if targets.len() == 1 {
-            if let Some(target) = targets.into_iter().next() {
-                if row.locations.iter().any(|l| l.path != target) {
-                    lines.extend(field_lines(
-                        "Points to",
-                        &paths.display(target),
-                        p.text(),
-                        p,
-                        width,
-                    ));
-                }
-            }
-        }
-    }
-    lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
-        "Read-only evidence · values redacted",
-        p.muted(),
-    )));
     lines
 }
 
-/// Manage keys for a record, safe to destructive: link, update, unlink,
-/// remove.
-fn manage_keys(
-    row: &Row,
-    snapshot_keys: &[(&'static str, &'static str)],
-) -> Vec<(&'static str, &'static str)> {
-    let mut keys = manage::row_keys(row)
-        .into_iter()
-        .chain(snapshot_keys.iter().copied())
-        .collect::<Vec<_>>();
-    let rank = |key: &str| match key {
-        "L" => 0,
-        "u" => 1,
-        "U" => 2,
-        "T" => 3,
-        "D" => 4,
-        _ => 5,
+/// `Source  You · skills CLI · acme/skills  ✓ matches source`: who put it
+/// here and where from, in one row.
+fn source_lines(row: &Row, related: &Related<'_>, p: Palette, width: usize) -> Vec<Line<'static>> {
+    let mut parts = Vec::new();
+    match &row.control {
+        Some(control) => {
+            let skills_cli = control.installed_by == "skills-cli" || row.installer() == "skills";
+            if skills_cli {
+                parts.push("You · skills CLI".to_owned());
+            } else if control.installed_by == "plugin" {
+                let name = related
+                    .plugin
+                    .map_or(row.installer(), |plugin| &plugin.name);
+                parts.push(format!("Plugin {name}"));
+            } else {
+                parts.push(owner_sentence(row));
+            }
+        }
+        None => parts.push("No control evidence in this snapshot (older CLI)".to_owned()),
+    }
+    if !row.lock_source.is_empty() {
+        parts.push(short_source(&row.lock_source));
+    }
+    if row.kind == "plugin" && !row.marketplace.is_empty() {
+        parts.push(row.marketplace.clone());
+    }
+    let mut lines = field_lines("Source", &parts.join(" · "), p.text(), p, width);
+    let badge = match row.lock_hash.as_str() {
+        "match" => Some(("✓ matches source", p.accent())),
+        "modified" => Some(("⚠ edited locally", p.warn())),
+        _ => None,
     };
-    keys.sort_by_key(|(key, _)| rank(key));
-    keys
+    if let Some((text, style)) = badge {
+        let fits = lines
+            .last()
+            .is_some_and(|line| line.width() + 2 + text.chars().count() <= width);
+        if let (true, Some(line)) = (fits, lines.last_mut()) {
+            line.spans.push(Span::raw("  "));
+            line.spans.push(Span::styled(text, style));
+        } else {
+            lines.extend(field_lines("", text, style, p, width));
+        }
+    }
+    lines
 }
 
-pub(crate) const SECRET_WARNING: &str = "A literal secret is written in this config (value hidden). Move it to an environment variable.";
+/// `https://github.com/acme/skills.git` → `acme/skills`; other sources as
+/// they are.
+fn short_source(source: &str) -> String {
+    let trimmed = source.trim_end_matches('/').trim_end_matches(".git");
+    trimmed
+        .strip_prefix("https://github.com/")
+        .or_else(|| trimmed.strip_prefix("github.com/"))
+        .unwrap_or(trimmed)
+        .to_owned()
+}
+
+/// A plugin's contents: the counts, then each bundled record with its state.
+fn contents_lines(
+    row: &Row,
+    related: &Related<'_>,
+    p: Palette,
+    width: usize,
+) -> Vec<Line<'static>> {
+    let text = if row.parts.is_empty() {
+        "No skills or MCP servers found".to_owned()
+    } else {
+        row.parts.join(" · ")
+    };
+    let style = if row.parts.is_empty() {
+        p.muted()
+    } else {
+        p.text()
+    };
+    let mut lines = field_lines("Contents", &text, style, p, width);
+    for child in &related.children {
+        let (mark, style) = state_mark(child, None, p);
+        lines.push(Line::from(vec![
+            Span::raw(" ".repeat(LABEL_WIDTH)),
+            Span::styled(format!("{mark} "), style),
+            Span::styled(format!("{:<12}", kind_label(&child.kind)), p.muted()),
+            Span::styled(
+                truncate(&child.name, width.saturating_sub(LABEL_WIDTH + 14)),
+                p.text(),
+            ),
+        ]));
+    }
+    lines
+}
+
+/// `Location` (one path), or the file several links point to with each
+/// link under `Linked from`, or every copy under `Locations`.
+fn location_lines(row: &Row, paths: &PathContext, p: Palette, width: usize) -> Vec<Line<'static>> {
+    let target_of = |l: &crate::model::Location| {
+        if l.canonical_path.is_empty() {
+            l.path.clone()
+        } else {
+            l.canonical_path.clone()
+        }
+    };
+    let targets = row.locations.iter().map(target_of).collect::<BTreeSet<_>>();
+    let mut lines = Vec::new();
+    match (row.locations.len(), targets.len()) {
+        (0, _) => {}
+        (1, _) => {
+            let location = &row.locations[0];
+            let mut text = paths.display(&location.path);
+            if location.is_symlink {
+                text.push_str("  link");
+            }
+            lines.extend(field_lines("Location", &text, p.text(), p, width));
+        }
+        (_, 1) => {
+            let target = targets.into_iter().next().unwrap_or_default();
+            lines.extend(field_lines(
+                "Location",
+                &paths.display(&target),
+                p.text(),
+                p,
+                width,
+            ));
+            for (index, location) in row
+                .locations
+                .iter()
+                .filter(|l| l.path != target)
+                .enumerate()
+            {
+                let label = if index == 0 { "Linked from" } else { "" };
+                lines.extend(field_lines(
+                    label,
+                    &paths.display(&location.path),
+                    p.text(),
+                    p,
+                    width,
+                ));
+            }
+        }
+        _ => {
+            for (index, location) in row.locations.iter().enumerate() {
+                let label = if index == 0 { "Locations" } else { "" };
+                let mut text = paths.display(&location.path);
+                if location.is_symlink {
+                    text.push_str("  link");
+                }
+                lines.extend(field_lines(label, &text, p.text(), p, width));
+            }
+        }
+    }
+    lines
+}
 
 // ------------------------------------------------------------------ overview
 
@@ -2290,7 +2259,12 @@ fn draw_overview(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
         }
         for row in rows {
             let mark = client_mark(&row.client);
-            let mut spans = chip_spans(&[(mark, row.client.clone())], app.logos.as_ref(), p);
+            let mut spans = chip_spans(
+                &[(mark, row.client.clone())],
+                &BTreeSet::new(),
+                app.logos.as_ref(),
+                p,
+            );
             spans.push(Span::raw("  "));
             spans.push(Span::styled(
                 format!("{:<16}", client_label(&row.name)),
@@ -2419,7 +2393,6 @@ fn draw_footer(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
 
 fn footer_line(app: &App, p: Palette, width: usize) -> Line<'static> {
     let narrow = width + (MARGIN as usize * 2) < SPLIT_WIDTH as usize;
-    let manage_hint: String;
     let mut hints: Vec<(&str, &str)> = Vec::new();
     if app.form.is_some() {
         hints.push(("Enter", "show plan"));
@@ -2431,6 +2404,12 @@ fn footer_line(app: &App, p: Palette, width: usize) -> Line<'static> {
         hints.push(("↑↓", "choose"));
         hints.push(("Enter", "show plan"));
         hints.push(("Esc", "cancel"));
+    } else if app.menu.as_ref().is_some_and(|menu| menu.info.is_some()) {
+        hints.push(("any key", "back"));
+    } else if app.menu.is_some() {
+        hints.push(("↑↓", "choose"));
+        hints.push(("Enter", "run"));
+        hints.push(("Esc", "close"));
     } else if app.help_open {
         hints.push(("Esc", "close help"));
     } else if app.views_open {
@@ -2468,19 +2447,10 @@ fn footer_line(app: &App, p: Palette, width: usize) -> Line<'static> {
                 hints.push(("p", "plugin"));
             }
             hints.push(("g", "views"));
-            // The selection's manage keys in one hint (safe to destructive),
-            // then the add key for this kind; `?` lists the rest (K, A).
-            let keys = app
-                .selected_row()
-                .map(|row| manage_keys(row, &app.snapshot_keys(row)))
-                .unwrap_or_default();
-            if !keys.is_empty() {
-                manage_hint = keys
-                    .iter()
-                    .map(|(key, _)| *key)
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                hints.push((manage_hint.as_str(), "manage"));
+            // One hint for every action of the selection: the `.` menu
+            // lists them with their direct keys; `?` lists the rest.
+            if app.selected_row().is_some() {
+                hints.push((".", "actions"));
             }
             if app.page == Page::Mcps {
                 hints.push(("M", "add MCP"));
@@ -2547,6 +2517,7 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
         "Act",
         &[
             ("a  M", "Add skill; add MCP"),
+            (".", "Actions of the selection, each with its key"),
             (
                 "L u U T D S",
                 "Link, update, unlink, on/off, remove, keep one duplicate",
@@ -2639,6 +2610,68 @@ fn choice_line(label: String, focused: bool, p: Palette) -> Line<'static> {
         Span::styled(marker, p.accent()),
         Span::styled(label, style),
     ])
+}
+
+/// `.` actions menu: change, open, then danger (red), split by rules,
+/// each item with its direct key on the right.
+fn draw_menu(frame: &mut Frame<'_>, area: Rect, app: &App, menu: &ActionsMenu, p: Palette) {
+    let width = 48;
+    let inner = overlay_inner(width, p);
+    let mut lines;
+    if let Some(info) = &menu.info {
+        lines = overlay_head(
+            &format!("How to turn off {}", menu.title),
+            "No command here can do it; do this yourself",
+            p,
+            inner,
+        );
+        push_wrapped(&mut lines, info, p.text(), inner);
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled("Any key goes back", p.muted())));
+    } else {
+        lines = overlay_head(&menu.title, "Actions", p, inner);
+        let mut group = None;
+        for (index, item) in menu.items.iter().enumerate() {
+            if group.is_some_and(|group| group != item.group) {
+                lines.push(Line::from(Span::styled(
+                    "─".repeat(inner),
+                    p.muted().add_modifier(Modifier::DIM),
+                )));
+            }
+            group = Some(item.group);
+            let focused = index == menu.selected;
+            let danger = item.group == MenuGroup::Danger;
+            let style = match (danger, focused) {
+                (true, true) => p.error().add_modifier(Modifier::BOLD),
+                (true, false) => p.error(),
+                (false, true) => p.accent().add_modifier(Modifier::BOLD),
+                (false, false) => p.text(),
+            };
+            let key = item.key().map(String::from).unwrap_or_default();
+            let label = truncate(&item.label, inner.saturating_sub(6));
+            let pad = inner.saturating_sub(2 + label.chars().count() + key.chars().count());
+            lines.push(Line::from(vec![
+                Span::styled(if focused { "› " } else { "  " }, p.accent()),
+                Span::styled(label, style),
+                Span::raw(" ".repeat(pad)),
+                Span::styled(key, p.muted()),
+            ]));
+        }
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            "Changes show the plan before anything runs.",
+            p.muted(),
+        )));
+    }
+    let target = centered(area, width, lines.len() as u16 + overlay_chrome(p));
+    frame.render_widget(Clear, target);
+    hit(app, target, Hit::Overlay);
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(overlay(p))
+            .wrap(Wrap { trim: false }),
+        target,
+    );
 }
 
 fn draw_picker(frame: &mut Frame<'_>, area: Rect, app: &App, picker: &Picker, p: Palette) {

@@ -8,28 +8,15 @@
   All clients   CL Claude Code   CX Codex
 
     INSTALLED BY YOU                                                                │  deploy
-                                                                                    │  Active  Skill  ·  Installed by you
-  ▎● deploy                                                              ×2  CL CX  │
+                                                                                    │  ✓ Active  Skill · Global
+  ▎● deploy                                                                  CL CX  │
   ▎   deploy summary                                                                │  deploy summary
                                                                                     │
-    BUILT INTO CLIENTS                                                              │  OWNERSHIP
-                                                                                    │  Installed by    You
-   ● imagegen  ~/.codex/skills                                         ×2 ≠     CX  │  State           Active
-      imagegen summary                                                              │  Can disable     Yes
-                                                                                    │  Can remove      Yes
-                                                                                    │
-                                                                                    │  CLIENTS
-                                                                                    │  Read by         CL Claude Code   CX Codex
-                                                                                    │  Context         ~42 tokens always loaded · ~910 when used
-                                                                                    │  Source          https://github.com/acme/skills
-                                                                                    │  Lockfile        ~/.agents/.skill-lock.json · matches the lock hash
-                                                                                    │
-                                                                                    │  LOCATIONS  ·  2 LINKS TO ONE FILE
-                                                                                    │  ~/.agents/skills/deploy/SKILL.md
-                                                                                    │  ~/.claude/skills/deploy/SKILL.md  link
-                                                                                    │  Points to       ~/.agents/skills/deploy/SKILL.md
-                                                                                    │
-                                                                                    │  Read-only evidence · values redacted
+    BUILT INTO CLIENTS                                                              │  Read by         CL Claude Code   CX Codex
+                                                                                    │  Source          You · acme/skills  ✓ matches source
+   ● imagegen  ~/.codex/skills                                   2 copies ≠     CX  │  Context         ~42 tokens always · ~910 when used
+      imagegen summary                                                              │  Location        ~/.agents/skills/deploy/SKILL.md
+                                                                                    │  Linked from     ~/.claude/skills/deploy/SKILL.md
                                                                                     │
                                                                                     │
                                                                                     │
@@ -42,4 +29,17 @@
                                                                                     │
                                                                                     │
                                                                                     │
-  Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded           ↑↓ move   ←→ kind   o owner   / search   c client   g views   a add skill   ? help   q quit
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+  Scanned 00:00 UTC · 2 shown                          ↑↓ move   ←→ kind   o owner   / search   c client   g views   . actions   a add skill   ? help   q quit

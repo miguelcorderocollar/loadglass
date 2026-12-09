@@ -1,0 +1,24 @@
+  ◒ Loadglass   ⌕ Search names, descriptions, paths…   /   [+ Add]   [Rescan]
+
+  Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1
+  ▔▔▔▔▔▔▔▔
+  Yours 1   Built-in 1   Inactive 1   All 2
+                ╭──────────────────────────────────────────────╮
+  All clients   │ deploy                                       │
+                │ Actions                                      │
+    INSTALLED BY│                                              │
+  ▎● deploy     │ › Update                                   u │        CL CX
+  ▎   deploy sum│   Add to agent…                            L │
+                │ ──────────────────────────────────────────── │
+    BUILT INTO C│   Open folder                              e │
+   ● imagegen  ~│   Copy path                                y │pies ≠     CX
+      imagegen s│ ──────────────────────────────────────────── │
+                │   Remove…                                  D │
+                │                                              │
+                │ Changes show the plan before anything runs.  │
+                ╰──────────────────────────────────────────────╯
+
+
+
+
+  Scanned 00:00 UTC · 2 shown                ↑↓ choose   Enter run   Esc close

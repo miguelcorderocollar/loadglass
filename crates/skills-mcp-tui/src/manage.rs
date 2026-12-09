@@ -665,6 +665,56 @@ pub fn toggle_label(client: &str, off: bool) -> String {
     )
 }
 
+/// `D` on a skill: every place it can be removed from, as (choice, label):
+/// `unlink:<client>` for a link you made, `skills` for a skills-CLI
+/// install (every agent reading its folder), then the reversible
+/// `off:<client>` alternative for each agent that loads it now.
+pub fn remove_places(row: &Row, snapshot: &InventorySnapshot) -> Vec<(String, String)> {
+    if row.kind != "skill" {
+        return Vec::new();
+    }
+    let mut places = unlink_sources(row, snapshot)
+        .into_iter()
+        .map(|client| {
+            let label = format!("{}: unlink only, the folder stays", client_label(&client));
+            (format!("unlink:{client}"), label)
+        })
+        .collect::<Vec<_>>();
+    if request(row, ManageAction::Remove).is_some() {
+        places.push((
+            "skills".to_owned(),
+            "Every agent: skills CLI remove".to_owned(),
+        ));
+    }
+    if places.is_empty() {
+        return places;
+    }
+    for (client, off) in toggle_targets(row, snapshot) {
+        if !off {
+            let label = format!("Only turn it off for {} instead", client_label(&client));
+            places.push((format!("off:{client}"), label));
+        }
+    }
+    places
+}
+
+/// The request behind a [`remove_places`] choice.
+pub fn remove_place_request(
+    row: &Row,
+    snapshot: &InventorySnapshot,
+    choice: &str,
+) -> Option<ManageRequest> {
+    if let Some(client) = choice.strip_prefix("unlink:") {
+        unlink_request(row, snapshot, client)
+    } else if let Some(client) = choice.strip_prefix("off:") {
+        toggle_request(row, snapshot, client)
+    } else if choice == "skills" {
+        request(row, ManageAction::Remove)
+    } else {
+        None
+    }
+}
+
 /// `manage skills|mcp enable|disable NAME --client CLIENT`, plus `--file`
 /// when that client configures the server in several files.
 pub fn toggle_request(

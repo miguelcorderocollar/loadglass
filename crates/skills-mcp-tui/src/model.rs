@@ -395,6 +395,8 @@ pub struct Row {
     /// What a plugin brings, as in the CLI's `plugin_contents`: `7 skills`,
     /// `1 MCP server`, then declared parts (`LSP servers`, `commands`…).
     pub parts: Vec<String>,
+    /// Declared version of a skill or plugin; empty when none.
+    pub version: String,
 }
 
 impl Row {
@@ -594,6 +596,7 @@ fn skill_rows(skills: &[SkillRecord]) -> Vec<Row> {
                 lock_file: lock.map(|l| l.lockfile_path.clone()).unwrap_or_default(),
                 lock_hash: lock.and_then(|l| l.hash_status.clone()).unwrap_or_default(),
                 lock_scope: lock.and_then(|l| l.lock_scope.clone()).unwrap_or_default(),
+                version: primary.version.clone().unwrap_or_default(),
                 ..Row::default()
             })
         })
@@ -701,6 +704,7 @@ pub fn rows_for(snapshot: &InventorySnapshot) -> Vec<Row> {
             clients: vec![plugin.client.clone()],
             locations: single_location(&plugin.id, &plugin.path),
             parts: plugin_parts(skills, mcps, &plugin.capabilities),
+            version: plugin.version.clone().unwrap_or_default(),
             ..Row::default()
         });
     }
@@ -1220,32 +1224,6 @@ pub fn owner_sentence(row: &Row) -> String {
             other => other.into(),
         },
         _ => "Unknown".into(),
-    }
-}
-
-pub fn disable_sentence(row: &Row) -> &'static str {
-    match row.control.as_ref().map(|c| c.can_disable.as_str()) {
-        Some("yes") => "Yes",
-        Some("via-plugin") => "Only by disabling its plugin",
-        Some("per-client") => "Per client",
-        Some("no") => "No",
-        _ => "Not known for this client",
-    }
-}
-
-pub fn remove_sentence(row: &Row) -> String {
-    match row.control.as_ref().map(|c| c.can_remove.as_str()) {
-        Some("yes") => "Yes".into(),
-        Some("via-plugin") => "Only by uninstalling its plugin".into(),
-        Some("via-owner") => format!(
-            "Comes back when {} updates",
-            if row.installer() == "omarchy" {
-                "Omarchy"
-            } else {
-                "its owner"
-            }
-        ),
-        _ => "No".into(),
     }
 }
 
