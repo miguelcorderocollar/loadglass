@@ -7,6 +7,7 @@ the client associated with an inventory record.
 | File | SVGL source | Brand guidance |
 | --- | --- | --- |
 | `claude.svg` | [`claude-ai-icon.svg`](https://svgl.app/library/claude-ai-icon.svg) | [Claude](https://claude.ai/) |
+| `claude-desktop.svg` | `claude.svg` plus a Loadglass-drawn monitor badge, bottom right | [Claude](https://claude.ai/) used for Claude Desktop |
 | `codex.svg` | [`codex_dark.svg`](https://svgl.app/library/codex_dark.svg) | [OpenAI Codex](https://openai.com/codex/) |
 | `copilot.svg` | [`copilot_dark.svg`](https://svgl.app/library/copilot_dark.svg) | [GitHub Copilot](https://github.com/features/copilot) |
 | `microsoft-copilot.svg` | [`microsoft-copilot.svg`](https://api.svgl.app/svg/microsoft-copilot.svg) | [Microsoft Copilot](https://copilot.microsoft.com/) used for Cowork |

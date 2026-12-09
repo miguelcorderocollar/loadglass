@@ -34,7 +34,8 @@ fn bytes_for(client: &str) -> Option<&'static [u8]> {
     Some(match client {
         "copilot" => logo!("copilot.svg"),
         "cowork" => logo!("microsoft-copilot.svg"),
-        "claude" | "claude-desktop" => logo!("claude.svg"),
+        "claude" => logo!("claude.svg"),
+        "claude-desktop" => logo!("claude-desktop.svg"),
         "codex" => logo!("codex.svg"),
         "cursor" => logo!("cursor.svg"),
         "opencode" => logo!("opencode.svg"),
@@ -171,6 +172,8 @@ mod tests {
                 assert!(!svg.contains(white), "{client} still has {white}");
             }
         }
+        // Claude Desktop carries a monitor badge so it reads apart from Claude Code.
+        assert_ne!(bytes_for("claude"), bytes_for("claude-desktop"));
         // Colored logos keep their own colors.
         assert!(!white_ink("claude") && !white_ink("vscode") && !white_ink("opencode"));
         assert!(matches!(
