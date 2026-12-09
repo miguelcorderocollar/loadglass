@@ -415,16 +415,19 @@ fn run_dedupe(
         );
     };
     let cancelled = || CANCELLED.load(Ordering::Relaxed);
-    let (backup, copies) = match progress.with_spinner("Linking copies", || {
-        dedupe::execute(planned, &report, &cancelled)
-    }) {
-        Ok(done) => done,
-        Err(message) => return report_failure(json, plan, None, message, None),
+    let removing = planned.operation == "remove";
+    let title = match planned.operation {
+        "remove" => "Moving the copy to a backup",
+        "undo" => "Restoring copies",
+        _ => "Linking copies",
     };
-    let changed = copies
-        .iter()
-        .filter(|c| matches!(c.status, "linked" | "restored"))
-        .count();
+    let (backup, copies) =
+        match progress.with_spinner(title, || dedupe::execute(planned, &report, &cancelled)) {
+            Ok(done) => done,
+            Err(message) => return report_failure(json, plan, None, message, None),
+        };
+    let done = |status: &str| matches!(status, "linked" | "restored" | "removed");
+    let changed = copies.iter().filter(|c| done(c.status)).count();
     progress.emit(
         "run",
         if changed == total {
@@ -461,6 +464,11 @@ fn run_dedupe(
     let (status, message) = if changed == total && !cancelled() {
         let message = if undoing {
             format!("restored {changed} of {total}")
+        } else if removing {
+            format!(
+                "removed; the folder is in {backup_text}. Undo: {}",
+                undo.as_deref().unwrap_or_default()
+            )
         } else {
             format!(
                 "linked {changed} of {total}; the replaced folders are in {backup_text}. Undo: {}",
@@ -471,7 +479,7 @@ fn run_dedupe(
     } else {
         let problems: Vec<String> = copies
             .iter()
-            .filter(|c| !matches!(c.status, "linked" | "restored"))
+            .filter(|c| !done(c.status))
             .map(|c| format!("{}: {}", c.folder, c.message))
             .collect();
         let undo_hint = undo
@@ -536,7 +544,7 @@ fn print_json<T: Serialize>(value: &T) -> Result<(), String> {
 }
 
 /// `text` with the home folder written as `~` (whole path components only).
-fn tilde(text: &str, home: Option<&str>) -> String {
+pub(super) fn tilde(text: &str, home: Option<&str>) -> String {
     let Some(home) = home
         .map(|h| h.trim_end_matches('/'))
         .filter(|h| !h.is_empty())
@@ -649,7 +657,21 @@ fn print_dedupe(plan: &super::DedupePlan, label: &dyn Fn(&str) -> String, home: 
             format!("  ({})", list.join(", "))
         }
     };
-    if plan.operation == "undo" {
+    if plan.operation == "remove" {
+        for item in &plan.replace {
+            out!(
+                "  {}{}{}",
+                label("Remove:"),
+                t(&item.folder),
+                clients(&item.clients)
+            );
+            out!(
+                "  {}move to backup; nothing links here afterwards",
+                label("")
+            );
+        }
+        out!("  {}{}/<time of run>/", label("Backup:"), t(&plan.backup));
+    } else if plan.operation == "undo" {
         out!("  {}{}", label("Backup:"), t(&plan.backup));
         for item in &plan.replace {
             out!("  {}{}", label("Restore:"), t(&item.folder));

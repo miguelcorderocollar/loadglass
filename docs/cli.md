@@ -567,6 +567,7 @@ loadglass manage skills check                      # npx skills check
 loadglass manage skills update [NAME] [--global]   # npx skills update
 loadglass manage skills add owner/repo --skill web --agent claude --global
 loadglass manage skills remove web --global        # only skills-CLI-owned skills
+loadglass manage skills remove web --from codex    # one agent's copy, by its owner
 loadglass manage mcp add https://mcp.example.test/mcp --name demo --agent cursor
 loadglass manage mcp remove demo --agent cursor
 loadglass manage link web --to codex               # symlink into another client
@@ -584,6 +585,27 @@ loadglass manage undo-dedupe                       # put the last dedupe's folde
 hand: it removes the entry in the client's global skills directory only when
 that entry is a symlink, and leaves the folder it points to alone. A real
 folder is refused with a message naming the tool that should remove it.
+
+`skills remove NAME --from CLIENT` removes one agent's copy with whatever
+owns it (`--global` picks the global copy when there is also a project one):
+
+- a copy the skills CLI installed, its folder or its link, runs `npx skills
+  remove NAME --agent <id>` (plus `--global` for the global lock) so the lock
+  stays right; `--from shared` (`~/.agents/skills`) removes it for every agent
+  reading that folder, and the plan says so;
+- a link you made runs `unlink`;
+- a real folder no tool owns is **moved** to the backup folder `dedupe` uses
+  (`~/.local/state/loadglass/backups/<UTC time>/`), never deleted;
+  `undo-dedupe` moves it back. It is refused while another agent links to it
+  (the link would dangle), and a copy a plugin, the agent itself, an account
+  sync or the OS would re-create is refused with what to do instead;
+- an agent with no copy of its own (it reads another agent's folder) is
+  refused with the `--from` that reaches that folder, and `skills disable
+  NAME --client CLIENT` to turn it off only there.
+
+The plan's action is `skills.remove`, `unlink`, or `skills.remove-copy`
+(`plan.dedupe.operation` = `remove`; `result.copies[].status` = `removed`).
+Paths in the plan and messages use `~`.
 
 Every action is a **dry run** unless `--yes` (`-y`) is given. The dry run
 prints the exact command, the environment it adds, why, and whether it uses the
@@ -765,7 +787,8 @@ with the undo for the ones that changed. `--json` adds `plan.dedupe`
 (`operation`, `skill`, `keep`, `replace[]` with `folder`, `clients`,
 `backup`, `linkTo`, `differences`, `skipped[]`, `backup`, `undo`) and, when
 executed, `result.copies[]` (`folder`, `status`: `linked`, `restored`,
-`failed` or `not-run`, `message`), `result.backup`, and `result.undo`.
+`removed` (`skills remove --from`), `failed` or `not-run`, `message`),
+`result.backup`, and `result.undo`.
 Progress uses the link steps (`plan`, `run`, `rescan`, `diff`), with one
 `run` event per backup and link (`1/2 Backing up …`). See ADR-024.
 

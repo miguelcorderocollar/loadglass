@@ -485,3 +485,167 @@ fn dedupe_links_copies_with_a_backup_and_undo_puts_them_back() {
             .contains("edited")
     );
 }
+
+// ---------------------------------------------------------------- remove --from
+
+fn write_skill(dir: &Path, name: &str, body: &str) {
+    fs::create_dir_all(dir).unwrap();
+    fs::write(
+        dir.join("SKILL.md"),
+        format!("---\nname: {name}\ndescription: d\n---\n{body}\n"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn remove_from_unlinks_a_link_and_backs_up_an_unowned_copy() {
+    let sandbox = Sandbox::new("remove-from");
+    let home = sandbox.root.join("home");
+    let claude = home.join(".claude/skills/web");
+    let codex = home.join(".codex/skills/web");
+    let cursor = home.join(".cursor/skills/web");
+    write_skill(&claude, "web", "kept");
+    write_skill(&codex, "web", "edited");
+    fs::create_dir_all(cursor.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&claude, &cursor).unwrap();
+
+    // A real folder another agent links to is refused: the link would dangle.
+    let refused = sandbox.run("ok", &["skills", "remove", "web", "--from", "claude"]);
+    assert!(!refused.status.success());
+    assert!(
+        text(&refused.stderr).contains("cursor link to it"),
+        "{}",
+        text(&refused.stderr)
+    );
+
+    // The link goes; the folder it points to stays.
+    let dry = sandbox.run("ok", &["skills", "remove", "web", "--from", "cursor"]);
+    assert!(dry.status.success(), "{}", text(&dry.stderr));
+    assert!(text(&dry.stdout).contains("only the link is removed"));
+    assert!(
+        fs::symlink_metadata(&cursor).is_ok(),
+        "dry run changes nothing"
+    );
+    let run = sandbox.run(
+        "ok",
+        &["skills", "remove", "web", "--from", "cursor", "--yes"],
+    );
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    assert!(fs::symlink_metadata(&cursor).is_err());
+    assert!(claude.join("SKILL.md").is_file());
+
+    // An unowned copy moves to the backup, shown with `~`.
+    let dry = sandbox.run("ok", &["skills", "remove", "web", "--from", "codex"]);
+    assert!(dry.status.success(), "{}", text(&dry.stderr));
+    let plan = text(&dry.stdout);
+    assert!(
+        plan.contains("Remove:") && plan.contains("~/.codex/skills/web"),
+        "{plan}"
+    );
+    assert!(plan.contains("~/.local/state/loadglass/backups"), "{plan}");
+    assert!(
+        !plan.contains(&home.display().to_string()),
+        "paths are redacted: {plan}"
+    );
+    assert!(codex.is_dir(), "dry run changes nothing");
+
+    let run = sandbox.run(
+        "ok",
+        &[
+            "skills", "remove", "web", "--from", "codex", "--yes", "--json",
+        ],
+    );
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&run.stdout).unwrap();
+    assert_eq!(report["plan"]["action"], "skills.remove-copy", "{report}");
+    assert_eq!(report["result"]["status"], "done", "{report}");
+    assert_eq!(report["result"]["copies"][0]["status"], "removed");
+    let backup = PathBuf::from(report["result"]["backup"].as_str().unwrap());
+    assert!(backup.starts_with(home.join(".local/state/loadglass/backups")));
+    assert!(fs::symlink_metadata(&codex).is_err(), "the copy is gone");
+    assert!(claude.join("SKILL.md").is_file(), "other copies stay");
+    assert!(
+        !sandbox.log().exists(),
+        "no npx for links and unowned copies"
+    );
+
+    let undo = sandbox.run("ok", &["undo-dedupe", "--yes"]);
+    assert!(undo.status.success(), "{}", text(&undo.stderr));
+    assert!(
+        fs::read_to_string(codex.join("SKILL.md"))
+            .unwrap()
+            .contains("edited"),
+        "undo-dedupe moves it back"
+    );
+
+    for (args, expected) in [
+        (
+            ["skills", "remove", "web", "--from", "nope"],
+            "unknown client",
+        ),
+        (
+            ["skills", "remove", "web", "--from", "cursor"],
+            "cursor has no copy",
+        ),
+        (
+            ["skills", "remove", "nope", "--from", "codex"],
+            "no active skill",
+        ),
+    ] {
+        let output = sandbox.run("ok", &args);
+        assert!(!output.status.success(), "{args:?}");
+        assert!(
+            text(&output.stderr).contains(expected),
+            "{args:?}: {}",
+            text(&output.stderr)
+        );
+    }
+}
+
+#[test]
+fn remove_from_routes_skills_cli_installs_to_skills_remove() {
+    let sandbox = Sandbox::new("remove-from-cli");
+    let home = sandbox.root.join("home");
+    let shared = home.join(".agents/skills/lockd");
+    write_skill(&shared, "lockd", "from the CLI");
+    fs::write(
+        home.join(".agents/.skill-lock.json"),
+        r#"{"version":3,"skills":{"lockd":{"source":"acme/skills","sourceType":"github","installedAt":"2026-11-02T09:15:00.000Z","updatedAt":"2026-12-01T18:40:12.345Z"}}}"#,
+    )
+    .unwrap();
+    let claude = home.join(".claude/skills/lockd");
+    std::os::unix::fs::symlink(&shared, &claude).unwrap();
+
+    // The CLI's own link: `skills remove --agent`, not a raw unlink.
+    let run = sandbox.run(
+        "ok",
+        &["skills", "remove", "lockd", "--from", "claude", "--yes"],
+    );
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    let argv = logged(&sandbox.log());
+    assert!(
+        argv.windows(2).any(|w| w == ["--agent", "claude-code"]),
+        "{argv:?}"
+    );
+    assert!(argv.contains(&"remove".to_owned()) && argv.contains(&"--global".to_owned()));
+    assert!(
+        fs::symlink_metadata(&claude).is_ok(),
+        "only the skills CLI changes it"
+    );
+
+    // The shared folder: every agent, said so in the plan.
+    let dry = sandbox.run("ok", &["skills", "remove", "lockd", "--from", "shared"]);
+    assert!(dry.status.success(), "{}", text(&dry.stderr));
+    let plan = text(&dry.stdout);
+    assert!(plan.contains("every agent reading that folder"), "{plan}");
+    assert!(!plan.contains("--agent"), "{plan}");
+
+    // Codex reads the shared folder: say how to reach it instead.
+    let codex = sandbox.run("ok", &["skills", "remove", "lockd", "--from", "codex"]);
+    assert!(!codex.status.success());
+    let message = text(&codex.stderr);
+    assert!(
+        message.contains("--from shared") || message.contains("has no copy"),
+        "{message}"
+    );
+}

@@ -486,6 +486,13 @@ Decision:
   inspector's Location list, only when the skill has two or more copies, and
   runs through the existing manage confirm flow.
 
+Addendum (2026-12-09): `manage skills remove NAME --from CLIENT` reuses
+this backup for the one case no tool covers, removing a real folder nobody
+owns (for example one diverged copy). The folder is moved to the same dated
+backup with a manifest entry that has no link, so `undo-dedupe` restores it.
+Skills-CLI installs still go through `npx skills remove --agent`, links you
+made through `unlink`, and a folder another agent links to is refused.
+
 Rejected: deleting the other copies (no undo, and an agent that does not
 read the kept folder would lose the skill); merging contents (the user is the
 only one who knows which edits matter); relative links (they break when a
