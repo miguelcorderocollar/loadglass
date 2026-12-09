@@ -519,7 +519,7 @@ summary { transition: color 150ms ease; }
 .matrix tr.tgroup th { display: table-cell; text-align: left; padding: 14px 16px 6px; color: var(--accent-2); font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; background: var(--bg); }
 .matrix tbody tr:not(.tgroup):hover { background: color-mix(in srgb, var(--fg) 3%, transparent); }
 .matrix { table-layout: fixed; }
-.matrix col.c-cap { width: 118px; }
+.matrix col.c-cap { width: 132px; }
 .matrix-wrap .matrix-more { margin: 0; padding: 0; border-top: 1px solid var(--line); border-bottom: 0; }
 .matrix-more > summary { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 10px 16px; cursor: pointer; list-style: none; color: var(--accent-2); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; background: var(--bg); user-select: none; }
 .matrix-more > summary::-webkit-details-marker { display: none; }
