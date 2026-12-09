@@ -10,15 +10,15 @@
    Enter back to the list
 
    deploy
-   Active  Skill  ·  Installed by you
+   ✓ Active  Skill · Global
 
    deploy summary
 
-   OWNERSHIP
-   Installed by    You
-   State           Active
-   Can disable     Yes
-   Can remove      Yes
+   Read by         CL Claude Code   CX Codex
+   Source          You · acme/skills  ✓ matches source
+   Context         ~42 tokens always · ~910 when used
+   Location        ~/.agents/skills/deploy/SKILL.md
+   Linked from     ~/.claude/skills/deploy/SKILL.md
 
   Scanned 00:00 UTC · 2 shown
   ↑↓ scroll   Enter back to list   y copy path   ? help   q quit

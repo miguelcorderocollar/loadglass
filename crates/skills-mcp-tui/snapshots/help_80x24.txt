@@ -14,6 +14,7 @@
 │ s  O  v  t   Scope, origin, status, transport facets; x clears               │
 │ ACT                                                                          │
 │ a  M         Add skill; add MCP                                              │
+│ .            Actions of the selection, each with its key                     │
 │ L u U T D S  Link, update, unlink, on/off, remove, keep one duplicate        │
 │ K  A         Check skills for updates / update all global skills             │
 │ y  e         Copy / open the selected source path                            │
@@ -21,4 +22,3 @@
 │ ?  q         This help; quit                                                 │
 │ Changes show the CLI's plan and ask first; MCP servers are never run.        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded        Esc close help

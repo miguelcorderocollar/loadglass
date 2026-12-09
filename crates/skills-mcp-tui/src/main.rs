@@ -7,6 +7,7 @@ mod fixture;
 mod forms;
 mod logos;
 mod manage;
+mod menu;
 mod model;
 mod runner;
 mod theme;
@@ -171,7 +172,12 @@ fn handle_mouse(app: &mut App, mouse: MouseEvent, split: bool) {
     let target = ui::hit_at(app, mouse.column, mouse.row);
     match mouse.kind {
         MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
-            if app.form.is_some() || app.picker.is_some() || app.help_open || app.views_open {
+            if app.form.is_some()
+                || app.picker.is_some()
+                || app.menu.is_some()
+                || app.help_open
+                || app.views_open
+            {
                 return;
             }
             let delta = if mouse.kind == MouseEventKind::ScrollUp {
@@ -187,6 +193,12 @@ fn handle_mouse(app: &mut App, mouse: MouseEvent, split: bool) {
         }
         MouseEventKind::Down(MouseButton::Left) => {
             if app.form.is_some() || app.picker.is_some() {
+                return;
+            }
+            if app.menu.is_some() {
+                if target != Some(Hit::Overlay) {
+                    app.menu = None;
+                }
                 return;
             }
             if app.help_open || app.views_open {
@@ -295,6 +307,10 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         handle_picker_key(app, key);
         return;
     }
+    if app.menu.is_some() {
+        handle_menu_key(app, key);
+        return;
+    }
     if app.help_open {
         match key.code {
             KeyCode::Char('q') | KeyCode::Char('Q') => app.quit(),
@@ -335,6 +351,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Char('?') => app.toggle_help(),
         KeyCode::Char('p') => app.jump_to_plugin(),
         KeyCode::Char('g') => app.toggle_views(),
+        KeyCode::Char('.') => app.open_menu(),
         KeyCode::Esc => app.escape(),
         KeyCode::Char('/') => app.begin_search(),
         KeyCode::Char('r') | KeyCode::Char('R') => app.refresh(),
@@ -400,6 +417,45 @@ fn handle_form_key(app: &mut App, key: KeyEvent) {
             form.type_char(value)
         }
         _ => {}
+    }
+}
+
+/// Menu keys: ↑↓ choose, Enter runs, an item's own key runs it directly,
+/// Esc (or `.` again) closes; in the "How to…" text, any key goes back.
+fn handle_menu_key(app: &mut App, key: KeyEvent) {
+    let Some(menu) = app.menu.as_mut() else {
+        return;
+    };
+    if let Some(info) = &menu.info {
+        match key.code {
+            KeyCode::Char('q') => app.menu = None,
+            KeyCode::Char('y') => {
+                let text = info.text.clone();
+                app.copy_text(&text, "instruction copied to clipboard");
+            }
+            _ => menu.info = None,
+        }
+        return;
+    }
+    let chosen = match key.code {
+        KeyCode::Esc | KeyCode::Char('.') | KeyCode::Char('q') => {
+            app.menu = None;
+            None
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            menu.move_by(-1);
+            None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            menu.move_by(1);
+            None
+        }
+        KeyCode::Enter => app.choose_menu(None),
+        KeyCode::Char(value) => app.choose_menu(Some(value)),
+        _ => None,
+    };
+    if let Some(value) = chosen {
+        handle_key(app, KeyEvent::new(KeyCode::Char(value), KeyModifiers::NONE));
     }
 }
 
@@ -498,6 +554,71 @@ mod tests {
         assert!(!app.views_open);
         press(&mut app, KeyCode::Right);
         assert_eq!(app.page, Page::Skills, "arrows return to the kind tabs");
+    }
+
+    #[test]
+    fn dot_opens_the_actions_menu_and_its_keys_run_the_action() {
+        let mut app = App::new("definitely-not-installed-skills-cli".into(), None);
+        app.apply_test_result(runner::ScanResult {
+            snapshot: Some(fixture::snapshot("complete")),
+            warning: None,
+            error: None,
+        });
+        let press =
+            |app: &mut App, code: KeyCode| handle_key(app, KeyEvent::new(code, KeyModifiers::NONE));
+        app.set_owner(model::Owner::All);
+        press(&mut app, KeyCode::Char('.'));
+        let menu = app.menu.as_ref().expect("menu");
+        assert_eq!(menu.title, "deploy");
+        // Keys the menu does not list do nothing while it is open.
+        press(&mut app, KeyCode::Char('f'));
+        assert_eq!(app.page, Page::Skills);
+        assert!(app.menu.is_some());
+        press(&mut app, KeyCode::Esc);
+        assert!(app.menu.is_none(), "Esc closes");
+
+        // A "How to…" item shows its text; any key goes back to the list.
+        press(&mut app, KeyCode::Char('j'));
+        assert_eq!(
+            app.selected_row().map(|r| r.name.as_str()),
+            Some("imagegen")
+        );
+        press(&mut app, KeyCode::Char('.'));
+        let index = app
+            .menu
+            .as_ref()
+            .and_then(|m| m.items.iter().position(|i| i.key().is_none()))
+            .expect("how-to item");
+        for _ in 0..index {
+            press(&mut app, KeyCode::Down);
+        }
+        press(&mut app, KeyCode::Enter);
+        let info = app
+            .menu
+            .as_ref()
+            .and_then(|m| m.info.clone())
+            .expect("info");
+        assert!(info.text.contains("[[skills.config]]"), "{info:?}");
+        assert!(
+            info.file
+                .as_deref()
+                .is_some_and(|file| file.ends_with(".codex/config.toml")),
+            "{info:?}"
+        );
+        press(&mut app, KeyCode::Char('x'));
+        let menu = app.menu.as_ref().expect("back to the list");
+        assert!(menu.info.is_none());
+        assert_eq!(app.filters, model::Filters::default(), "x did not leak");
+        press(&mut app, KeyCode::Esc);
+
+        // An item's own key runs it, after the menu closes: `p` on a
+        // plugin's MCP server jumps to the plugin.
+        app.set_page(Page::Mcps);
+        press(&mut app, KeyCode::Char('.'));
+        assert!(app.menu.as_ref().is_some_and(|m| m.by_key('p').is_some()));
+        press(&mut app, KeyCode::Char('p'));
+        assert!(app.menu.is_none());
+        assert_eq!(app.page, Page::Plugins);
     }
 
     #[test]

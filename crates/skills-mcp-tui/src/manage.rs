@@ -7,7 +7,7 @@
 
 use crate::model::{Row, client_label, installed_clients};
 use inventory_core::{ControlRecord, InventorySnapshot, SkillRecord};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 use std::process::Command;
@@ -546,40 +546,58 @@ pub enum ReaderState {
     PluginOff,
 }
 
-/// The scanned occurrences behind a displayed record (every grouped skill
-/// copy, or the one MCP record): the clients that read each, and its control.
-fn occurrences<'a>(
-    row: &Row,
-    snapshot: &'a InventorySnapshot,
-) -> Vec<(Vec<&'a str>, Option<&'a ControlRecord>)> {
-    match row.kind.as_str() {
-        "skill" => {
-            let ids: BTreeSet<&str> = row
+/// Readers and control of each scanned skill and MCP record, by id: built
+/// once (per frame for the list) so per-row lookups do not rescan the
+/// snapshot.
+pub struct RecordIndex<'a> {
+    skills: HashMap<&'a str, Occurrence<'a>>,
+    mcps: HashMap<&'a str, Occurrence<'a>>,
+}
+
+type Occurrence<'a> = (Vec<&'a str>, Option<&'a ControlRecord>);
+
+impl<'a> RecordIndex<'a> {
+    pub fn new(snapshot: &'a InventorySnapshot) -> Self {
+        let skills = snapshot
+            .skills
+            .iter()
+            .map(|record| {
+                let readers = std::iter::once(&record.primary_client)
+                    .chain(&record.compatible_clients)
+                    .map(String::as_str)
+                    .collect();
+                (record.id.as_str(), (readers, record.control.as_ref()))
+            })
+            .collect();
+        let mcps = snapshot
+            .mcps
+            .iter()
+            .map(|record| {
+                (
+                    record.id.as_str(),
+                    (vec![record.client.as_str()], record.control.as_ref()),
+                )
+            })
+            .collect();
+        Self { skills, mcps }
+    }
+
+    /// The scanned occurrences behind a displayed record (every grouped
+    /// skill copy, or the one MCP record).
+    fn occurrences(&self, row: &Row) -> Vec<&Occurrence<'a>> {
+        match row.kind.as_str() {
+            "skill" => row
                 .locations
                 .iter()
                 .map(|location| location.id.as_str())
                 .chain(std::iter::once(row.id.as_str()))
-                .collect();
-            snapshot
-                .skills
-                .iter()
-                .filter(|record| ids.contains(record.id.as_str()))
-                .map(|record| {
-                    let readers = std::iter::once(&record.primary_client)
-                        .chain(&record.compatible_clients)
-                        .map(String::as_str)
-                        .collect();
-                    (readers, record.control.as_ref())
-                })
-                .collect()
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .filter_map(|id| self.skills.get(id))
+                .collect(),
+            "mcp" => self.mcps.get(row.id.as_str()).into_iter().collect(),
+            _ => Vec::new(),
         }
-        "mcp" => snapshot
-            .mcps
-            .iter()
-            .filter(|record| record.id == row.id)
-            .map(|record| (vec![record.client.as_str()], record.control.as_ref()))
-            .collect(),
-        _ => Vec::new(),
     }
 }
 
@@ -588,6 +606,11 @@ fn occurrences<'a>(
 /// reader (plugin contents never). Off: one of those is disabled for it.
 /// Only readers the inspector shows (installed, not hidden) are included.
 pub fn reader_states(row: &Row, snapshot: &InventorySnapshot) -> BTreeMap<String, ReaderState> {
+    reader_states_in(row, &RecordIndex::new(snapshot))
+}
+
+/// [`reader_states`] against an index built once.
+pub fn reader_states_in(row: &Row, index: &RecordIndex<'_>) -> BTreeMap<String, ReaderState> {
     let shown: BTreeSet<&str> = row
         .clients
         .iter()
@@ -596,9 +619,10 @@ pub fn reader_states(row: &Row, snapshot: &InventorySnapshot) -> BTreeMap<String
         .map(String::as_str)
         .collect();
     let mut states = BTreeMap::new();
-    for (readers, control) in occurrences(row, snapshot) {
+    for (readers, control) in index.occurrences(row) {
         let readers: Vec<&str> = readers
-            .into_iter()
+            .iter()
+            .copied()
             .filter(|reader| shown.contains(reader))
             .collect();
         let Some(control) = control.filter(|control| control.state != "inactive") else {
@@ -663,6 +687,56 @@ pub fn toggle_label(client: &str, off: bool) -> String {
         if off { "on" } else { "off" },
         client_label(client)
     )
+}
+
+/// `D` on a skill: every place it can be removed from, as (choice, label):
+/// `unlink:<client>` for a link you made, `skills` for a skills-CLI
+/// install (every agent reading its folder), then the reversible
+/// `off:<client>` alternative for each agent that loads it now.
+pub fn remove_places(row: &Row, snapshot: &InventorySnapshot) -> Vec<(String, String)> {
+    if row.kind != "skill" {
+        return Vec::new();
+    }
+    let mut places = unlink_sources(row, snapshot)
+        .into_iter()
+        .map(|client| {
+            let label = format!("Unlink from {}", client_label(&client));
+            (format!("unlink:{client}"), label)
+        })
+        .collect::<Vec<_>>();
+    if request(row, ManageAction::Remove).is_some() {
+        places.push((
+            "skills".to_owned(),
+            "Remove for every agent (skills CLI)".to_owned(),
+        ));
+    }
+    if places.is_empty() {
+        return places;
+    }
+    for (client, off) in toggle_targets(row, snapshot) {
+        if !off {
+            let label = format!("Only turn off for {}", client_label(&client));
+            places.push((format!("off:{client}"), label));
+        }
+    }
+    places
+}
+
+/// The request behind a [`remove_places`] choice.
+pub fn remove_place_request(
+    row: &Row,
+    snapshot: &InventorySnapshot,
+    choice: &str,
+) -> Option<ManageRequest> {
+    if let Some(client) = choice.strip_prefix("unlink:") {
+        unlink_request(row, snapshot, client)
+    } else if let Some(client) = choice.strip_prefix("off:") {
+        toggle_request(row, snapshot, client)
+    } else if choice == "skills" {
+        request(row, ManageAction::Remove)
+    } else {
+        None
+    }
 }
 
 /// `manage skills|mcp enable|disable NAME --client CLIENT`, plus `--file`

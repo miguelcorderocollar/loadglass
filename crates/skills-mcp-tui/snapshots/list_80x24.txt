@@ -7,11 +7,11 @@
   All clients   CL Claude Code   CX Codex
 
     INSTALLED BY YOU
-  ▎● deploy                                                         ×2  CL CX
+  ▎● deploy                                                             CL CX
   ▎   deploy summary
 
     BUILT INTO CLIENTS
-   ● imagegen  ~/.codex/skills                                    ×2 ≠     CX
+   ● imagegen  ~/.codex/skills                              2 copies ≠     CX
       imagegen summary
 
 

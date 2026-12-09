@@ -1,0 +1,45 @@
+
+               ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮ ╭───────╮ ╭────────╮
+  ◒ Loadglass  │ ⌕ Search names, descriptions, paths…   /                                                                               │ │ + Add │ │ Rescan │
+               ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ╰───────╯ ╰────────╯
+
+  Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1                                                              Yours 1   Built-in 1   Inactive 1   All 2
+  ▔▔▔▔▔▔▔▔                                                                                                                                              ▔▔▔▔▔
+  All clients   CL Claude Code   CX Codex
+
+    INSTALLED BY YOU                                                                │  deploy
+                                                                                    │  ✓ Active  Skill · Global
+  ▎● deploy                                                                  CL CX  │
+  ▎   deploy summary                                                                │  deploy summary
+                                                                                    │
+    BUILT INTO CLIENTS                                                              │  Read by         CL Claude Code   CX Codex
+                                                        ╭──────────────────────────────────────────────╮ou · skills CLI · acme/skills  ✓ matches source
+   ● imagegen  ~/.codex/skills                          │ deploy                                       │42 tokens always · ~910 when used
+      imagegen summary                                  │ Actions                                      │/.agents/skills/deploy/SKILL.md
+                                                        │                                              │/.claude/skills/deploy/SKILL.md
+                                                        │ › Update                                   u │
+                                                        │   Add to agent…                            L │
+                                                        │ ──────────────────────────────────────────── │
+                                                        │   Open folder                              e │
+                                                        │   Copy path                                y │
+                                                        │ ──────────────────────────────────────────── │
+                                                        │   Remove…                                  D │
+                                                        │                                              │
+                                                        │ Changes show the plan before anything runs.  │
+                                                        ╰──────────────────────────────────────────────╯
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+  Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded                                                                     ↑↓ choose   Enter run   Esc close

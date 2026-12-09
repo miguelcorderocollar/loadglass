@@ -13,6 +13,8 @@ pub enum PickerAction {
     Unlink,
     /// `manage skills|mcp disable|enable NAME --client <choice>`.
     Toggle,
+    /// `D` on a skill: one of `manage::remove_places`.
+    Remove,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
