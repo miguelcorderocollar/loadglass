@@ -1562,6 +1562,7 @@ fn draw_detail(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette, full: b
             keys: app.snapshot_keys(row),
             logos: app.logos.as_ref(),
             readers: app.reader_states(row),
+            keep_copy: app.can_keep_copy(row),
         };
         detail_lines(row, &app.paths, effective, &related, p, width)
     } else if app.status == AppStatus::Scanning {
@@ -1728,6 +1729,8 @@ pub(crate) struct Related<'a> {
     /// Per-agent switch state of each reader (`T`); readers without a
     /// switch are absent and render as plain chips.
     pub readers: BTreeMap<String, ReaderState>,
+    /// `S` applies: the skill has several copies and this one can be kept.
+    pub keep_copy: bool,
 }
 
 /// Inspector. `effective` is the client facet and what that client does with
@@ -2166,6 +2169,14 @@ fn owned_detail_lines(
                 Span::styled(link, p.muted()),
             ]));
         }
+        if related.keep_copy {
+            let mut spans = keycap("S", p);
+            spans.push(Span::styled(
+                " Keep this one, link the others to it",
+                p.text(),
+            ));
+            lines.push(Line::from(spans));
+        }
         if targets.len() == 1 {
             if let Some(target) = targets.into_iter().next() {
                 if row.locations.iter().any(|l| l.path != target) {
@@ -2537,8 +2548,8 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
         &[
             ("a  M", "Add skill; add MCP"),
             (
-                "L u U T D",
-                "Link, update, unlink, on/off (per agent, plugin), remove",
+                "L u U T D S",
+                "Link, update, unlink, on/off, remove, keep one duplicate",
             ),
             (
                 "K  A",
@@ -2570,7 +2581,7 @@ fn draw_help(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
         )));
         for (key, text) in *keys {
             lines.push(Line::from(vec![
-                Span::styled(format!("{key:<12}"), p.accent()),
+                Span::styled(format!("{key:<13}"), p.accent()),
                 Span::styled((*text).to_owned(), p.text()),
             ]));
         }

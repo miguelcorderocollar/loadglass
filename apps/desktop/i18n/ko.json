@@ -24,5 +24,19 @@
   "desktop.themeGroup.dark": "다크",
   "desktop.plan.file": "파일",
   "desktop.plan.newFile": "%1 (새 파일)",
-  "desktop.plan.backup": "백업"
+  "desktop.plan.backup": "백업",
+  "desktop.dedupeRun": "나머지를 이 복사본에 연결",
+  "desktop.cannotKeep": "'이것 유지'는 복사본이 여러 개이고 다른 복사본이 연결할 수 있는 스킬에서만 쓸 수 있습니다",
+  "desktop.planKeep": "유지",
+  "desktop.planReplace": "교체",
+  "desktop.planReplaceHow": "백업으로 옮긴 뒤 유지할 복사본에 연결",
+  "desktop.planDiffers": "다름: %1",
+  "desktop.planOnlyHere": "이 복사본에만 있음(백업에 남음): %1",
+  "desktop.planOnlyKept": "유지할 복사본에만 있음: %1",
+  "desktop.planMoreFiles": "외 %1개 파일",
+  "desktop.planIdentical": "유지할 복사본과 파일 및 내용이 같음",
+  "desktop.planIncomplete": "너무 커서 모두 비교할 수 없음",
+  "desktop.planSkip": "그대로 둠",
+  "desktop.planBackup": "백업",
+  "desktop.planRestore": "복원"
 }

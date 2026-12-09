@@ -969,6 +969,16 @@ Item {
         Repeater {
           id: locationRepeater
           readonly property bool linked: parent.linked
+          // Separate copies of one skill: a copy the CLI can keep (the
+          // snapshot's group.canKeep) can become the one the others link to
+          // (manage dedupe; the terminal shows the plan and asks).
+          readonly property bool canDedupe: !!detail.record && detail.record.kind === "skill"
+            && detail.record.copyCount > 1 && detail.record.owner !== "inactive"
+            && detail.modelRoot.manageName(detail.record) !== ""
+          function canKeep(location) {
+            return canDedupe && !!location && location.canKeep === true
+              && location.isSymlink !== true && String(location.path || "").indexOf("/") === 0
+          }
           model: parent.ordered
           delegate: Item {
             required property var modelData
@@ -979,6 +989,7 @@ Item {
               id: pathText
               x: modelData.isSymlink === true && locationRepeater.linked ? Style.space(14) : 0
               width: parent.width - x - linkTag.width - Style.space(6)
+                - (keepAction.visible ? keepAction.implicitWidth + Style.space(8) : 0)
               textFormat: Text.PlainText
               text: (modelData.isSymlink === true && locationRepeater.linked ? "↳ " : "")
                 + detail.modelRoot.shortPath(modelData.path)
@@ -1000,6 +1011,36 @@ Item {
               opacity: 0.45
               font.family: detail.fontFamily
               font.pixelSize: Style.font.caption
+            }
+
+            Text {
+              id: keepAction
+              x: Math.min(parent.width - implicitWidth,
+                pathText.x + pathText.contentWidth + Style.space(8)
+                + (linkTag.visible ? linkTag.implicitWidth + Style.space(8) : 0))
+              visible: locationRepeater.canKeep(modelData) && !detail.modelRoot.manageRunning
+              textFormat: Text.PlainText
+              text: visible ? detail.strings.t("detail.keepThisCopy") : ""
+              color: Commons.Color.accent
+              opacity: keepMouse.containsMouse ? 1 : 0.8
+              font.family: detail.fontFamily
+              font.pixelSize: Style.font.caption
+              font.underline: keepMouse.containsMouse
+              Accessible.role: Accessible.Button
+              Accessible.name: text
+
+              MouseArea {
+                id: keepMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: detail.modelRoot.dedupeKeep(detail.record, modelData)
+              }
+
+              PanelToolTip {
+                visible: keepMouse.containsMouse
+                text: detail.strings.t("detail.keepThisCopyTooltip").arg(detail.modelRoot.manageName(detail.record))
+              }
             }
           }
         }

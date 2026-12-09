@@ -285,7 +285,7 @@ fn skills_cli_installs_show_manage_keys() {
     let help = HELP
         .iter()
         .flat_map(|(_, keys)| keys.iter())
-        .any(|(key, _)| *key == "L u U T D");
+        .any(|(key, _)| *key == "L u U T D S");
     assert!(help, "help lists the manage keys");
 }
 
@@ -591,6 +591,7 @@ fn inspector(app: &App) -> String {
         keys: app.snapshot_keys(row),
         logos: None,
         readers: app.reader_states(row),
+        keep_copy: false,
     };
     text_of(&detail_lines(
         row,
@@ -1042,6 +1043,7 @@ fn read_by_spans(app: &App, p: Palette) -> Vec<Span<'static>> {
         keys: app.snapshot_keys(row),
         logos: None,
         readers: app.reader_states(row),
+        keep_copy: false,
     };
     detail_lines(row, &app.paths, None, &related, p, 80)
         .into_iter()

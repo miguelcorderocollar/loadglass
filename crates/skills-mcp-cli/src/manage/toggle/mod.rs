@@ -122,6 +122,7 @@ pub(super) fn plan(
             "loadglass manage {group} {} {name} --client {client}",
             if enable { "disable" } else { "enable" }
         )),
+        ..Plan::default()
     };
     if plan.edits.is_empty() {
         plan.undo = None;

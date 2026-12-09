@@ -71,6 +71,7 @@ pub(super) fn plan(
         edits: Vec::new(),
         undo: None,
         notes,
+        ..Plan::default()
     })
 }
 

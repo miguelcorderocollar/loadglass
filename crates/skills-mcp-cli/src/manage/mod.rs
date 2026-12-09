@@ -16,6 +16,7 @@
 //! running it touches the network. User-provided values are validated before
 //! they can reach an argv.
 
+mod dedupe;
 mod link;
 mod plugin;
 mod run;
@@ -30,6 +31,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+pub(crate) use dedupe::DedupePlan;
 pub(crate) use link::LinkPlan;
 pub(crate) use plugin::suggestion as plugin_suggestion;
 
@@ -136,6 +138,9 @@ pub(crate) struct Plan {
     pub(crate) command: Option<CommandPlan>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) link: Option<LinkPlan>,
+    /// `dedupe` and `undo-dedupe`: the copies to replace or restore.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) dedupe: Option<DedupePlan>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) notes: Vec<String>,
     /// Config files a per-agent switch changes (`skills|mcp disable|enable`).
@@ -173,6 +178,19 @@ pub(crate) struct Registry {
     skill_dirs: BTreeMap<String, PathBuf>,
     /// Host context the paths were resolved for (absent in unit tests).
     pub(crate) context: Option<HostContext>,
+    /// The scan's home, for `~/` in paths given by the user.
+    pub(crate) home: PathBuf,
+    /// Where `dedupe` keeps the folders it replaces.
+    pub(crate) backups: PathBuf,
+    /// `--home` as given, repeated in printed undo commands.
+    pub(crate) home_arg: Option<PathBuf>,
+}
+
+/// ` --home <path>` when `--home` was given, so a printed command acts on
+/// the same home; empty otherwise.
+pub(crate) fn home_flag(home: Option<&Path>) -> String {
+    home.map(|h| format!(" --home {}", quote(&h.display().to_string())))
+        .unwrap_or_default()
 }
 
 impl Registry {
@@ -183,6 +201,15 @@ impl Registry {
                 .into_iter()
                 .map(|client| (client.to_owned(), global_skill_dir(&context, client))),
         );
+        // `--home` keeps backups inside that home, so a demo or test home
+        // never writes to the real state directory.
+        let state = std::env::var_os("XDG_STATE_HOME")
+            .map(PathBuf::from)
+            .filter(|path| common.home.is_none() && path.is_absolute())
+            .unwrap_or_else(|| context.home.join(".local/state"));
+        registry.backups = state.join("loadglass/backups");
+        registry.home = context.home.clone();
+        registry.home_arg = common.home.clone();
         registry.context = Some(context);
         Ok(registry)
     }
@@ -201,6 +228,9 @@ impl Registry {
             clients,
             skill_dirs,
             context: None,
+            home: PathBuf::new(),
+            backups: PathBuf::new(),
+            home_arg: None,
         }
     }
 
@@ -622,6 +652,10 @@ pub(crate) fn build_plan(
             link::plan_unlink(skill, from, registry, scanned()?)
         }
         ManageAction::Plugin(action) => plugin::plan(action, registry, scanned()?),
+        ManageAction::Dedupe { skill, keep } => {
+            dedupe::plan(skill, keep, registry, scanned()?, cwd)
+        }
+        ManageAction::UndoDedupe { backup } => dedupe::plan_undo(backup.as_deref(), registry, cwd),
     }
 }
 
@@ -690,6 +724,17 @@ pub(crate) fn suggestion(name: &str, records: &[&SkillRecord]) -> Option<String>
             )
         }
         None => format!("loadglass manage link {name} --to <CLIENT>"),
+    })
+    .map(|line| {
+        let copies = records
+            .iter()
+            .filter_map(|r| r.group.as_ref())
+            .any(|g| g.copy_count > 1);
+        if copies {
+            format!("{line} · loadglass manage dedupe {name} --keep <PATH>")
+        } else {
+            line
+        }
     })
 }
 

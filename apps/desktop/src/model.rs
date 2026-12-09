@@ -201,7 +201,7 @@ pub struct Record {
 }
 
 impl Record {
-    fn new(kind: Kind, id: &str, name: &str, control: Option<&ControlRecord>) -> Self {
+    pub(crate) fn new(kind: Kind, id: &str, name: &str, control: Option<&ControlRecord>) -> Self {
         let owner = match control {
             Some(c) => owner_of(kind, c),
             None => Owner::Unknown,

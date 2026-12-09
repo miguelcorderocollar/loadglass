@@ -673,6 +673,34 @@ impl App {
         }
     }
 
+    /// Whether `S` (keep this copy, link the others) applies to `row`.
+    pub fn can_keep_copy(&self, row: &Row) -> bool {
+        self.snapshot
+            .as_ref()
+            .is_some_and(|snapshot| crate::dedupe::keep_path(row, snapshot).is_some())
+    }
+
+    /// `S`: keep the selected copy and link the skill's other copies to it.
+    pub fn request_dedupe(&mut self) {
+        let Some(row) = self.selected_row().cloned() else {
+            return;
+        };
+        if self.manage_blocked() {
+            return;
+        }
+        let request = self
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| crate::dedupe::request(&row, snapshot));
+        match request {
+            Some(request) => self.pending_manage = Some(request),
+            None => self.message = Some(
+                "Only a skill with several copies can keep one; select a real folder you installed"
+                    .into(),
+            ),
+        }
+    }
+
     /// `L`: pick an installed client to link the selected skill into.
     pub fn open_link_picker(&mut self) {
         let Some(row) = self.selected_row().cloned() else {

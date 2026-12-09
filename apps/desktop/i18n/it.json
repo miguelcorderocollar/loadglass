@@ -24,5 +24,19 @@
   "desktop.themeGroup.dark": "Scuro",
   "desktop.plan.file": "File",
   "desktop.plan.newFile": "%1 (nuovo file)",
-  "desktop.plan.backup": "Backup"
+  "desktop.plan.backup": "Backup",
+  "desktop.dedupeRun": "Collega le altre a questa",
+  "desktop.cannotKeep": "«Tieni questa» richiede una skill con più copie e una copia a cui le altre possano collegarsi",
+  "desktop.planKeep": "Tieni",
+  "desktop.planReplace": "Sostituisci",
+  "desktop.planReplaceHow": "spostata in un backup, poi collegata alla copia tenuta",
+  "desktop.planDiffers": "Diverso: %1",
+  "desktop.planOnlyHere": "Solo in questa copia (resta nel backup): %1",
+  "desktop.planOnlyKept": "Solo nella copia tenuta: %1",
+  "desktop.planMoreFiles": "e altri %1 file",
+  "desktop.planIdentical": "Stessi file e contenuti della copia tenuta",
+  "desktop.planIncomplete": "Troppo grande per un confronto completo",
+  "desktop.planSkip": "Lascia com'è",
+  "desktop.planBackup": "Backup",
+  "desktop.planRestore": "Ripristina"
 }

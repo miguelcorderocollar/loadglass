@@ -462,10 +462,12 @@ Every skill carries a `group` summary for all skills that share its name
 | `mountCount` | Paths, including symlinks, that reach this record's real file |
 | `copyCount` | Distinct real files with this name that a client loads (inactive caches excluded) |
 | `drift` | `version` when declared versions differ, `content` when files differ, else `none` |
+| `canKeep` | Present and `true` when `manage dedupe` could keep this copy and link at least one other copy to it (snapshot evidence; the CLI re-checks the disk). Surfaces show "Keep this one" only here |
 
 `ls` prints `×N` for mounts and `N copies (differ)` for diverged copies; `show`
 lists the other copies with the verdict. The plugin shows the same as a
-`N copies ≠` badge and a "Copies" line in the inspector.
+`N copies ≠` badge and a "Copies" line in the inspector, and every surface
+offers "Keep this one" on copies with `canKeep` (see Duplicate copies).
 
 ### skills CLI lockfile provenance
 
@@ -571,6 +573,8 @@ loadglass manage plugin disable superpowers [--client claude]
 loadglass manage plugin enable superpowers
 loadglass manage skills disable web --client codex  # off for one agent (ADR-023)
 loadglass manage mcp enable demo --client codex     # back on for one agent
+loadglass manage dedupe web --keep ~/.agents/skills/web  # keep one copy, link the others
+loadglass manage undo-dedupe                       # put the last dedupe's folders back
 ```
 
 `unlink` is the undo for `link` and the uninstall for a skill you linked by
@@ -681,11 +685,6 @@ and `Network: no`. Safety:
 - A name matching several config files of the same agent asks for
   `--file PATH`.
 
-`show` adds a `Manage:` line with the suggested command: `manage skills
-update/remove NAME` for skills the skills CLI owns, otherwise `manage link
-NAME --to <CLIENT>`; for a plugin, its `manage plugin …` commands, or the
-agent where it can be changed by hand.
-
 ### Plugins
 
 `manage plugin remove|disable|enable NAME [--client CLIENT]` never deletes or
@@ -712,6 +711,66 @@ read (Gemini's `extension-enablement.json`, Copilot's `config.json`
 `installedPlugins`). Asking for the state a plugin is already in prints
 "already on/off. Nothing to do." Everything else is refused before anything
 runs, exits 1, and prints numbered steps for doing it in the agent itself.
+
+### Duplicate copies: `dedupe`
+
+`dedupe SKILL --keep COPY` resolves duplicate and drifted copies (the `×2` and
+`2 copies (differ)` badges): it keeps one copy and replaces each other copy
+with a symlink to it, the layout the skills CLI itself uses. `COPY` is the
+kept copy's folder or `SKILL.md` path (`~/` works) or its record id from
+`scan --format json`.
+
+The dry run lists the kept folder, each folder it would replace with the
+agents that read it, which files differ (`differs:`, `only in this copy`,
+`only in the kept copy`; names only, never contents), the copies it leaves
+alone and why, and where backups go. With `--yes`, each replaced folder is
+**moved** to `~/.local/state/loadglass/backups/<UTC time>/` (`$XDG_STATE_HOME`
+when set; inside `--home` when that is given), never deleted, and only then
+replaced by the link. Each move is recorded in a `manifest.json` there
+before it happens (if that write fails, the copy is not touched), so even an
+interrupted run can be undone. The undo command repeats `--home` when it was
+given. Then the CLI rescans and prints the diff and the undo:
+
+```text
+  ✓ ~/.claude/skills/web — backed up to ~/.local/state/loadglass/backups/20261208T101500Z/01-claude-skills-web
+Undo: loadglass manage undo-dedupe ~/.local/state/loadglass/backups/20261208T101500Z
+```
+
+`undo-dedupe [BACKUP]` (dry run first, like every action) removes those links
+and moves the folders back; without an argument it picks the most recent
+backup with something left to restore. A link or folder changed since is left
+alone and reported.
+
+Copies are left alone, with the reason, when:
+
+- a tool would put them back: the skills CLI lock (keep that copy instead, or
+  `manage skills remove NAME` first), a plugin, an agent's bundled skills, an
+  account sync, or the OS;
+- they are in another scope. A global copy only replaces other global
+  copies, and a project copy only other copies in the same project: projects
+  keep their own skills on purpose, and a link inside a repository would point
+  into one person's home;
+- an agent that reads them is not documented to load linked skill folders
+  (Claude Code, Codex, Copilot CLI, Gemini CLI, OpenCode, Pi, Qwen Code, Crush,
+  Cline and Factory Droid are) and does not read the kept copy directly, so
+  linking never hides a skill from an agent;
+- they are already a link, or nested in the kept copy.
+
+A copy that changes between the plan and the run (for example it became a
+link) fails on its own; the others still run, and the result is `partial`
+with the undo for the ones that changed. `--json` adds `plan.dedupe`
+(`operation`, `skill`, `keep`, `replace[]` with `folder`, `clients`,
+`backup`, `linkTo`, `differences`, `skipped[]`, `backup`, `undo`) and, when
+executed, `result.copies[]` (`folder`, `status`: `linked`, `restored`,
+`failed` or `not-run`, `message`), `result.backup`, and `result.undo`.
+Progress uses the link steps (`plan`, `run`, `rescan`, `diff`), with one
+`run` event per backup and link (`1/2 Backing up …`). See ADR-024.
+
+`show` adds a `Manage:` line with the suggested command: `manage skills
+update/remove NAME` for skills the skills CLI owns, otherwise `manage link
+NAME --to <CLIENT>`, plus `manage dedupe NAME --keep <PATH>` when the skill
+has several copies; for a plugin, its `manage plugin …` commands, or the
+agent where it can be changed by hand.
 
 Upstream gaps: `add-mcp` 2.6.1 does not update servers; re-run `mcp add` to
 replace one. `skills` has no per-agent `update`. Agents the upstream tools do

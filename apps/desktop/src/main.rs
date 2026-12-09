@@ -5,6 +5,7 @@
 //! See `--help` and apps/desktop/README.md.
 
 mod app;
+mod dedupe;
 mod effective;
 #[cfg(test)]
 mod fixture;

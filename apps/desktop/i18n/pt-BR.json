@@ -24,5 +24,19 @@
   "desktop.themeGroup.dark": "Escuro",
   "desktop.plan.file": "Arquivo",
   "desktop.plan.newFile": "%1 (arquivo novo)",
-  "desktop.plan.backup": "Backup"
+  "desktop.plan.backup": "Backup",
+  "desktop.dedupeRun": "Vincular as outras a esta",
+  "desktop.cannotKeep": "\"Manter esta\" precisa de uma skill com várias cópias e de uma cópia à qual as outras possam se vincular",
+  "desktop.planKeep": "Manter",
+  "desktop.planReplace": "Substituir",
+  "desktop.planReplaceHow": "movida para um backup e depois vinculada à cópia mantida",
+  "desktop.planDiffers": "Difere: %1",
+  "desktop.planOnlyHere": "Só nesta cópia (fica no backup): %1",
+  "desktop.planOnlyKept": "Só na cópia mantida: %1",
+  "desktop.planMoreFiles": "e mais %1 arquivos",
+  "desktop.planIdentical": "Mesmos arquivos e conteúdo da cópia mantida",
+  "desktop.planIncomplete": "Grande demais para comparar por completo",
+  "desktop.planSkip": "Deixar como está",
+  "desktop.planBackup": "Backup",
+  "desktop.planRestore": "Restaurar"
 }

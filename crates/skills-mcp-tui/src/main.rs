@@ -1,5 +1,6 @@
 mod app;
 mod args;
+mod dedupe;
 mod effective;
 #[cfg(test)]
 mod fixture;
@@ -346,6 +347,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         // Plugins: the agent's own on/off; skills and MCP: per agent.
         KeyCode::Char('T') if app.selected_is_plugin() => app.request_plugin_toggle(),
         KeyCode::Char('T') => app.open_toggle(),
+        KeyCode::Char('S') => app.request_dedupe(),
         KeyCode::Char('a') => app.open_form(forms::FormKind::InstallSkill),
         KeyCode::Char('M') => app.open_form(forms::FormKind::AddMcp),
         KeyCode::Char('K') => app.request_global(manage::check_request()),

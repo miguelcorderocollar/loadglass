@@ -3,7 +3,10 @@
 //! Steps, reported as `ProgressEvent`s with `--progress jsonl`: `plan`,
 //! `check-tool`, `run`, `rescan`, `diff`, then `done` or `failed`.
 
-use super::{CommandPlan, Plan, Registry, build_plan, common_args, link, shell_words, toggle};
+use super::dedupe::{self, CopyOutcome};
+use super::{
+    CommandPlan, Plan, Registry, build_plan, common_args, link, quote, shell_words, toggle,
+};
 use crate::args::{CommonArgs, ManageAction, ManageArgs, ProgressFormat};
 use crate::commands::build_options;
 use crate::diff::{SnapshotDiff, diff_snapshots, render, summary_line};
@@ -61,6 +64,14 @@ struct RunResult {
     message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     diff: Option<SnapshotDiff>,
+    /// `dedupe`/`undo-dedupe`: what happened to each planned folder.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    copies: Vec<CopyOutcome>,
+    /// `dedupe`: the dated backup folder, and the command that undoes it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    backup: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    undo: Option<String>,
 }
 
 fn needs_snapshot(action: &ManageAction) -> bool {
@@ -69,6 +80,7 @@ fn needs_snapshot(action: &ManageAction) -> bool {
         ManageAction::Link { .. }
             | ManageAction::Unlink { .. }
             | ManageAction::Plugin(_)
+            | ManageAction::Dedupe { .. }
             | ManageAction::Skills(crate::args::ManageSkills::Remove { .. })
             | ManageAction::Skills(crate::args::ManageSkills::Update { name: Some(_), .. })
             | ManageAction::Skills(crate::args::ManageSkills::Disable { .. })
@@ -121,6 +133,9 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
         print_plan(&plan, false, home.as_deref());
     }
     let before = before.expect("executed plans always scan first");
+    if let Some(plan_dedupe) = &plan.dedupe {
+        return run_dedupe(args, &common, &plan, plan_dedupe, &before, progress);
+    }
 
     if plan.command.is_none() && plan.link.is_none() && plan.edits.is_empty() {
         // Nothing to change (already in the requested state).
@@ -138,6 +153,9 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                     exit_code: Some(0),
                     message: message.clone(),
                     diff: None,
+                    copies: Vec::new(),
+                    backup: None,
+                    undo: None,
                 }),
             })?;
         }
@@ -310,6 +328,9 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                         exit_code: code,
                         message: message.clone(),
                         diff,
+                        copies: Vec::new(),
+                        backup: None,
+                        undo: None,
                     }),
                 })?;
             } else {
@@ -354,6 +375,9 @@ fn report_failure(
                 exit_code: code,
                 message: message.clone(),
                 diff,
+                copies: Vec::new(),
+                backup: None,
+                undo: None,
             }),
         })?;
     } else if diff.as_ref().is_some_and(|d| !d.summary.is_empty()) {
@@ -361,6 +385,148 @@ fn report_failure(
         print_diff(diff.as_ref());
     }
     Err(message)
+}
+
+/// `dedupe` / `undo-dedupe`: change each folder, then rescan and diff.
+/// Some folders changing while others fail is reported as `partial`.
+fn run_dedupe(
+    args: &ManageArgs,
+    common: &CommonArgs,
+    plan: &Plan,
+    planned: &super::DedupePlan,
+    before: &InventorySnapshot,
+    progress: &Progress,
+) -> Result<Outcome, String> {
+    let json = args.options.json;
+    let total = planned.replace.len();
+    progress.emit(
+        "run",
+        "started",
+        Some(&format!(
+            "{total} {}",
+            if total == 1 { "copy" } else { "copies" }
+        )),
+    );
+    let report = |index: usize, total: usize, message: &str| {
+        progress.emit(
+            "run",
+            "progress",
+            Some(&format!("{index}/{total} {message}")),
+        );
+    };
+    let cancelled = || CANCELLED.load(Ordering::Relaxed);
+    let (backup, copies) = match progress.with_spinner("Linking copies", || {
+        dedupe::execute(planned, &report, &cancelled)
+    }) {
+        Ok(done) => done,
+        Err(message) => return report_failure(json, plan, None, message, None),
+    };
+    let changed = copies
+        .iter()
+        .filter(|c| matches!(c.status, "linked" | "restored"))
+        .count();
+    progress.emit(
+        "run",
+        if changed == total {
+            "completed"
+        } else {
+            "failed"
+        },
+        Some(&format!("{changed}/{total} done")),
+    );
+
+    let after = progress.with_spinner("Rescanning", || scan_quiet(common));
+    let diff = match &after {
+        Ok(after) => {
+            progress.emit("rescan", "completed", None);
+            let diff = diff_snapshots(before, "before", after, "after")?;
+            progress.emit("diff", "completed", Some(&summary_line(&diff.summary)));
+            Some(diff)
+        }
+        Err(error) => {
+            progress.emit("rescan", "failed", Some(error));
+            None
+        }
+    };
+
+    let undoing = planned.operation == "undo";
+    let backup_text = backup.display().to_string();
+    let undo = (!undoing && changed > 0).then(|| {
+        format!(
+            "loadglass manage undo-dedupe {}{}",
+            quote(&backup_text),
+            super::home_flag(common.home.as_deref())
+        )
+    });
+    let (status, message) = if changed == total && !cancelled() {
+        let message = if undoing {
+            format!("restored {changed} of {total}")
+        } else {
+            format!(
+                "linked {changed} of {total}; the replaced folders are in {backup_text}. Undo: {}",
+                undo.as_deref().unwrap_or_default()
+            )
+        };
+        ("done", message)
+    } else {
+        let problems: Vec<String> = copies
+            .iter()
+            .filter(|c| !matches!(c.status, "linked" | "restored"))
+            .map(|c| format!("{}: {}", c.folder, c.message))
+            .collect();
+        let undo_hint = undo
+            .as_deref()
+            .map(|u| format!("\n  Undo the linked ones: {u}"))
+            .unwrap_or_default();
+        let head = if cancelled() {
+            format!("cancelled after {changed} of {total}")
+        } else if changed > 0 {
+            format!("partly done: {changed} of {total} changed")
+        } else {
+            format!("nothing changed (0 of {total})")
+        };
+        (
+            if changed > 0 { "partial" } else { "failed" },
+            format!("{head}\n  {}{undo_hint}", problems.join("\n  ")),
+        )
+    };
+    if json {
+        print_json(&JsonReport {
+            dry_run: false,
+            plan,
+            result: Some(RunResult {
+                status,
+                exit_code: None,
+                message: message.clone(),
+                diff,
+                copies,
+                backup: (!undoing && changed > 0).then_some(backup_text),
+                undo: undo.clone(),
+            }),
+        })?;
+    } else {
+        let style = Style::detect();
+        for copy in &copies {
+            let mark = match copy.status {
+                "linked" | "restored" => style.bold("✓"),
+                "not-run" => "·".to_owned(),
+                _ => style.bold("✗"),
+            };
+            out!("  {mark} {} — {}", copy.folder, copy.message);
+        }
+        print_diff(diff.as_ref());
+        if let Some(undo) = &undo {
+            out!("Undo: {undo}");
+        }
+    }
+    if status == "done" {
+        if let Err(error) = &after {
+            return Err(format!("{message}, but the rescan failed: {error}"));
+        }
+        Ok(Outcome::Done(message))
+    } else {
+        Err(message)
+    }
 }
 
 fn print_json<T: Serialize>(value: &T) -> Result<(), String> {
@@ -451,6 +617,9 @@ fn print_plan(plan: &Plan, dry_run: bool, home: Option<&str>) {
     if let Some(undo) = &plan.undo {
         out!("  {}{}", label("Undo:"), tilde(undo, home));
     }
+    if let Some(dedupe) = &plan.dedupe {
+        print_dedupe(dedupe, &label, home);
+    }
     out!("  {}{}", label("Why:"), plan.explanation);
     let network = match &plan.command {
         Some(command) if command.network => {
@@ -469,6 +638,90 @@ fn print_plan(plan: &Plan, dry_run: bool, home: Option<&str>) {
     if dry_run && (plan.command.is_some() || plan.link.is_some() || !plan.edits.is_empty()) {
         out!("Run the same command with --yes to execute it.");
     }
+}
+
+fn print_dedupe(plan: &super::DedupePlan, label: &dyn Fn(&str) -> String, home: Option<&str>) {
+    let t = |text: &str| tilde(text, home);
+    let clients = |list: &[String]| {
+        if list.is_empty() {
+            String::new()
+        } else {
+            format!("  ({})", list.join(", "))
+        }
+    };
+    if plan.operation == "undo" {
+        out!("  {}{}", label("Backup:"), t(&plan.backup));
+        for item in &plan.replace {
+            out!("  {}{}", label("Restore:"), t(&item.folder));
+            out!(
+                "  {}remove the link, move {} back",
+                label(""),
+                t(&item.backup)
+            );
+        }
+    } else {
+        out!(
+            "  {}{}{}",
+            label("Keep:"),
+            t(&plan.keep.folder),
+            clients(&plan.keep.clients)
+        );
+        for item in &plan.replace {
+            out!(
+                "  {}{}{}",
+                label("Replace:"),
+                t(&item.folder),
+                clients(&item.clients)
+            );
+            out!("  {}move to backup, then link to the kept copy", label(""));
+            if let Some(diff) = &item.differences {
+                for line in difference_lines(diff) {
+                    out!("  {}{line}", label(""));
+                }
+            }
+        }
+        out!("  {}{}/<time of run>/", label("Backup:"), t(&plan.backup));
+    }
+    for item in &plan.skipped {
+        out!(
+            "  {}{}{} — {}",
+            label("Skip:"),
+            t(&item.folder),
+            clients(&item.clients),
+            item.reason
+        );
+    }
+    out!("  {}{}", label("Undo:"), t(&plan.undo));
+}
+
+/// The file-level comparison, names only.
+fn difference_lines(diff: &dedupe::Differences) -> Vec<String> {
+    if diff.identical() {
+        return vec!["same files and contents as the kept copy".into()];
+    }
+    let mut lines = Vec::new();
+    if !diff.changed.is_empty() {
+        lines.push(format!("differs: {}", diff.changed.join(", ")));
+    }
+    if !diff.only_here.is_empty() {
+        lines.push(format!(
+            "only in this copy (kept in the backup): {}",
+            diff.only_here.join(", ")
+        ));
+    }
+    if !diff.only_kept.is_empty() {
+        lines.push(format!(
+            "only in the kept copy: {}",
+            diff.only_kept.join(", ")
+        ));
+    }
+    if diff.more > 0 {
+        lines.push(format!("and {} more files", diff.more));
+    }
+    if diff.incomplete {
+        lines.push("too large to compare completely".into());
+    }
+    lines
 }
 
 fn print_diff(diff: Option<&SnapshotDiff>) {

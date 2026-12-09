@@ -5,6 +5,7 @@
 //! versioned `InventorySnapshot` contract.
 
 mod control;
+pub mod dedupe;
 mod discovery;
 mod groups;
 #[cfg(test)]

@@ -444,6 +444,23 @@ pub(crate) enum ManageAction {
         #[arg(long, value_name = "CLIENT")]
         from: String,
     },
+    /// Keep one copy of a skill and replace the other copies with a link
+    /// to it. Each replaced folder is moved to a dated backup first, never
+    /// deleted; `undo-dedupe` puts it back.
+    Dedupe {
+        /// Skill name as shown by `ls`.
+        skill: String,
+        /// The copy to keep: its folder or `SKILL.md` path, or its record id
+        /// from `scan --format json`.
+        #[arg(long, value_name = "PATH|ID")]
+        keep: String,
+    },
+    /// Undo a `dedupe`: remove its links and move the backed-up folders
+    /// back. Without an argument, undoes the most recent one.
+    UndoDedupe {
+        /// The backup folder (or its name) that `dedupe` printed.
+        backup: Option<String>,
+    },
 }
 
 #[derive(Debug, Subcommand, Clone)]

@@ -83,6 +83,9 @@ pub struct Plan {
     pub explanation: String,
     pub command: Option<CommandPlan>,
     pub link: Option<LinkPlan>,
+    /// `dedupe` / `undo-dedupe`: the copies to replace or restore.
+    #[serde(default)]
+    pub dedupe: Option<Box<crate::dedupe::DedupePlan>>,
     #[serde(default)]
     pub notes: Vec<String>,
     /// Config edits Loadglass makes itself (per-agent switches).

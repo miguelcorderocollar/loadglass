@@ -303,6 +303,14 @@ pub struct SkillGroupRecord {
     pub copy_count: usize,
     /// `none`, `content`, or `version`, across loaded copies.
     pub drift: String,
+    /// `loadglass manage dedupe` can keep this record's copy and link at
+    /// least one other copy to it (snapshot evidence; ADR-024).
+    #[serde(rename = "canKeep", default, skip_serializing_if = "is_false")]
+    pub can_keep: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
