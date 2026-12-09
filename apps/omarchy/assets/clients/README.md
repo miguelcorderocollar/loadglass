@@ -34,9 +34,18 @@ because SVGL has no entry for them:
 | `cline.svg` | [`assets/branding/logos/cline-icon-white.svg`](https://github.com/cline/cline/blob/main/assets/branding/logos/cline-icon-white.svg) | [Cline](https://cline.bot/) |
 | `junie.svg` | `https://resources.jetbrains.com/storage/products/company/brand/logos/Junie_icon.svg` | [JetBrains brand](https://www.jetbrains.com/company/brand/) |
 
-Crush and Roo Code publish no SVG mark (Roo Code ships PNG only), and Amp's
-favicon is dark text on a dark tile that is unreadable at chip size, so these
-keep the letter chip. Every file was checked for scripts, embedded images, and
+These were retrieved on 2026-12-09, again from each project's own assets:
+
+| File | Source | Brand guidance |
+| --- | --- | --- |
+| `crush.svg` | [`internal/oauth/callback/heartbit.svg`](https://github.com/charmbracelet/crush/blob/6523d64b34ef581835f44abc768e1930282923dd/internal/oauth/callback/heartbit.svg), the HeartBit mark Crush labels "Crush", unchanged | [Crush](https://github.com/charmbracelet/crush) by Charm |
+| `amp.svg` | `https://ampcode.com/logo-dark.svg`, linked from the [Amp press kit](https://ampcode.com/press-kit); no public Amp repository ships it | [Amp press kit](https://ampcode.com/press-kit) |
+| `roo-code.svg` | [`src/assets/icons/icon.svg`](https://github.com/RooCodeInc/Roo-Code/blob/b867ec9145750d0ae1ff7f02d35406e9bf2a0b16/src/assets/icons/icon.svg) | [Roo Code](https://roocode.com/) |
+
+`amp.svg` is the white wordmark with its viewBox cropped to the ink.
+`roo-code.svg` is the icon's single path, filled `#ffffff` as in the project's
+own white logo (the original is black through a CSS class), with its viewBox
+cropped to the ink. Every file was checked for scripts, embedded images, and
 external references before it was vendored.
 
 Qt SVG (SVG Tiny 1.2) draws nothing for masks, blur filters, and nested

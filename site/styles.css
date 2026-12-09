@@ -518,6 +518,21 @@ summary { transition: color 150ms ease; }
 .matrix td.no { color: var(--selection); }
 .matrix tr.tgroup th { display: table-cell; text-align: left; padding: 14px 16px 6px; color: var(--accent-2); font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; background: var(--bg); }
 .matrix tbody tr:not(.tgroup):hover { background: color-mix(in srgb, var(--fg) 3%, transparent); }
+.matrix { table-layout: fixed; }
+.matrix col.c-cap { width: 118px; }
+.matrix-wrap .matrix-more { margin: 0; padding: 0; border-top: 1px solid var(--line); border-bottom: 0; }
+.matrix-more > summary { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 10px 16px; cursor: pointer; list-style: none; color: var(--accent-2); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; background: var(--bg); user-select: none; }
+.matrix-more > summary::-webkit-details-marker { display: none; }
+.matrix-more > summary::after { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); transition: transform .2s ease; }
+.matrix-more[open] > summary::after { content: ""; transform: translateY(2px) rotate(-135deg); }
+.matrix-more > summary small { color: var(--muted); font-weight: 500; letter-spacing: .04em; text-transform: none; font-size: 11.5px; }
+.matrix-more > summary:hover { color: var(--fg); }
+.matrix-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.matrix-more .when-open, .matrix-more[open] .when-closed, .matrix-more[open] > summary small { display: none; }
+.matrix-more[open] .when-open { display: inline; }
+.matrix-more[open] > summary { border-bottom: 1px solid var(--line); }
+.matrix .sr-head th { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+@media (prefers-reduced-motion: reduce) { .matrix-more > summary::after { transition: none; } }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .surface-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .surface h3 { font-size: 15px; }
@@ -527,4 +542,6 @@ summary { transition: color 150ms ease; }
   .matrix th, .matrix td { padding: 8px 10px; }
   .matrix thead th { font-size: 10px; letter-spacing: .04em; }
   .matrix tbody th small { display: none; }
+  .matrix col.c-cap { width: 64px; }
+  .matrix thead th:not(:first-child) { white-space: normal; line-height: 1.25; }
 }
