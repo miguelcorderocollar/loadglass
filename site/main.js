@@ -99,11 +99,13 @@ function initPanel(panel, demo) {
     opencode: "OpenCode", vscode: "VS Code", "gemini-cli": "Gemini CLI", windsurf: "Windsurf", zed: "Zed",
     amp: "Amp", crush: "Crush", junie: "Junie", "factory-droid": "Factory Droid", "cline-cli": "Cline",
     "kiro-cli": "Kiro CLI", "qwen-code": "Qwen Code", pi: "Pi", antigravity: "Antigravity", "kilo-code": "Kilo Code",
+    "claude-desktop": "Claude Desktop", cowork: "Cowork", "grok-build": "Grok Build CLI", "grok-bot": "Grok Bot", "roo-code": "Roo Code",
   };
   const ICONS = {
     claude: "claude", codex: "codex", copilot: "copilot", cursor: "cursor", opencode: "opencode", vscode: "vscode",
     "gemini-cli": "gemini", windsurf: "windsurf", zed: "zed", junie: "junie", "factory-droid": "factory",
     "cline-cli": "cline", "kiro-cli": "kiro", "qwen-code": "qwen", pi: "pi", antigravity: "antigravity", "kilo-code": "kilo-code",
+    "claude-desktop": "claude-desktop", cowork: "microsoft-copilot", "grok-build": "xai", "grok-bot": "grok",
   };
   const ownerRank = (id) => { const i = OWNERS.findIndex((o) => o.id === id); return i < 0 ? OWNERS.length : i; };
   const ownerTab = (id) => OWNERS.find((o) => o.id === id) || OWNERS[OWNERS.length - 1];
