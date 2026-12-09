@@ -53,6 +53,8 @@ pub enum Open {
     AddMcp,
     Update,
     Remove,
+    /// Disable or enable the selected plugin (`T`).
+    Toggle,
     Link,
     Unlink,
     Check,
@@ -67,6 +69,7 @@ impl Open {
             "add-mcp" | "mcp" => Open::AddMcp,
             "update" => Open::Update,
             "remove" => Open::Remove,
+            "toggle" | "disable" | "enable" => Open::Toggle,
             "link" => Open::Link,
             "unlink" => Open::Unlink,
             "check" => Open::Check,
@@ -733,6 +736,7 @@ impl InventoryApp {
             Open::AddMcp => self.open_form(FormKind::AddMcp, cx),
             Open::Update => self.request_manage(ManageAction::Update, cx),
             Open::Remove => self.request_manage(ManageAction::Remove, cx),
+            Open::Toggle => self.request_plugin_toggle(cx),
             Open::Link => self.open_picker(PickerAction::Link, cx),
             Open::Unlink => self.open_picker(PickerAction::Unlink, cx),
             Open::Check => self.start_manage(manage::check_request(), cx),
@@ -834,12 +838,49 @@ impl InventoryApp {
         };
         let request = if r.kind == Kind::Mcp && action == ManageAction::Remove {
             manage::mcp_remove_request(&r, &self.cwd)
+        } else if r.kind == Kind::Plugin && action == ManageAction::Remove {
+            // The agent's own uninstall; agents without one show steps instead.
+            manage::plugin_request(&r, "remove").ok_or_else(|| {
+                manage::plugin_steps(&r)
+                    .map(|steps| steps.reason)
+                    .unwrap_or_else(|| t("desktop.cannotManage"))
+            })
         } else {
             manage::request(&r, action).ok_or_else(|| t("desktop.cannotManage"))
         };
         match request {
             Ok(request) => self.start_manage(request, cx),
             Err(message) => self.show_toast(message, Tone::Bad, cx),
+        }
+    }
+
+    /// A Disable or Enable button on the inspector.
+    pub(super) fn request_plugin_verb(&mut self, id: &str, verb: &str, cx: &mut Context<Self>) {
+        let Some(r) = self.selected_record().filter(|r| r.id == id).cloned() else {
+            return;
+        };
+        match manage::plugin_request(&r, verb) {
+            Some(request) => self.start_manage(request, cx),
+            None => self.show_toast(t("desktop.cannotManage"), Tone::Bad, cx),
+        }
+    }
+
+    /// `T` on a plugin: disable it while it is on, enable it while it is off.
+    fn request_plugin_toggle(&mut self, cx: &mut Context<Self>) {
+        let Some(r) = self.selected_record().cloned() else {
+            return;
+        };
+        if r.kind != Kind::Plugin {
+            return;
+        }
+        match manage::plugin_toggle_request(&r) {
+            Some(request) => self.start_manage(request, cx),
+            None => {
+                let message = manage::plugin_steps(&r)
+                    .map(|steps| steps.reason)
+                    .unwrap_or_else(|| t("desktop.cannotManage"));
+                self.show_toast(message, Tone::Bad, cx);
+            }
         }
     }
 
@@ -1023,6 +1064,7 @@ impl InventoryApp {
             }
             "u" => self.request_manage(ManageAction::Update, cx),
             "D" => self.request_manage(ManageAction::Remove, cx),
+            "T" => self.request_plugin_toggle(cx),
             "L" => self.open_picker(PickerAction::Link, cx),
             "U" => self.open_picker(PickerAction::Unlink, cx),
             "a" => self.open_form(FormKind::InstallSkill, cx),

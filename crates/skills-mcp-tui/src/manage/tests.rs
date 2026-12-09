@@ -22,6 +22,7 @@ fn row(name: &str, path: &str, installer: &str, scope: &str) -> Row {
             config_path: None,
             plugin_id: None,
             disabled_for: None,
+            manage_actions: Vec::new(),
         }),
         ..Row::default()
     }
@@ -342,4 +343,41 @@ fn client_choices_are_installed_and_supported() {
         client_choices(Some(&other), SKILLS_CLIENTS),
         strings(&["crush"])
     );
+}
+
+fn plugin(client: &str, actions: &[&str], can: &str) -> Row {
+    let mut row = row("superpowers", "/p", "", "");
+    row.kind = "plugin".into();
+    row.client = client.into();
+    if let Some(control) = row.control.as_mut() {
+        control.installed_by = "user".into();
+        control.can_remove = can.into();
+        control.can_disable = can.into();
+        control.manage_actions = strings(actions);
+    }
+    row
+}
+
+#[test]
+fn plugin_keys_follow_the_agents_commands() {
+    let row = plugin("claude", &["remove", "disable"], "yes");
+    assert_eq!(row_keys(&row), vec![("T", "disable"), ("D", "remove")]);
+    let toggle = plugin_toggle_request(&row).unwrap();
+    assert_eq!(
+        toggle.args,
+        strings(&["plugin", "disable", "superpowers", "--client", "claude"])
+    );
+    let remove = plugin_request(&row, "remove").unwrap();
+    assert_eq!(remove.args[1], "remove");
+
+    let off = plugin("claude", &["remove", "enable"], "yes");
+    assert_eq!(plugin_toggle_request(&off).unwrap().args[1], "enable");
+}
+
+#[test]
+fn plugins_without_a_command_get_no_keys() {
+    let row = plugin("cursor", &[], "in-client");
+    assert!(row_keys(&row).is_empty());
+    let reason = plugin_request(&row, "remove").unwrap_err();
+    assert!(reason.contains("Cursor has no command"), "{reason}");
 }

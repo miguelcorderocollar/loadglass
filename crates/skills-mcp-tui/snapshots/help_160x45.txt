@@ -26,7 +26,7 @@
                                         │                                                                              │
                                         │ ACT                                                                          │
                                         │ a  M        Add skill; add MCP                                               │
-                                        │ L  u  U  D  Link, update, unlink, remove; D also removes an MCP you added    │ link
+                                        │ L u U D T   Link, update, unlink, remove (MCP, plugin too); T plugin off/on  │ link
                                         │ K  A        Check skills for updates / update all global skills              │deploy/SKILL.md
                                         │ y  e        Copy / open the selected source path                             │
                                         │ r           Rescan; Esc cancels a running scan                               │ted

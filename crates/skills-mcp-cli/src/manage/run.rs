@@ -68,6 +68,7 @@ fn needs_snapshot(action: &ManageAction) -> bool {
         action,
         ManageAction::Link { .. }
             | ManageAction::Unlink { .. }
+            | ManageAction::Plugin(_)
             | ManageAction::Skills(crate::args::ManageSkills::Remove { .. })
             | ManageAction::Skills(crate::args::ManageSkills::Update { name: Some(_), .. })
     )
@@ -120,11 +121,20 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
             let program = match find_on_path(&command.program) {
                 Some(program) => program,
                 None => {
-                    let error = format!(
-                        "`{}` was not found on PATH; install Node.js 18+ (it provides npx), \
-                         or run the printed command yourself",
-                        command.program
-                    );
+                    let error = if command.program == "npx" {
+                        format!(
+                            "`{}` was not found on PATH; install Node.js 18+ (it provides npx), \
+                             or run the printed command yourself",
+                            command.program
+                        )
+                    } else {
+                        format!(
+                            "`{}` was not found on PATH; it is the agent's own command, so run \
+                             the printed command where that agent is installed, or use the \
+                             agent's plugin menu",
+                            command.program
+                        )
+                    };
                     return report_failure(options.json, &plan, None, error, None);
                 }
             };
@@ -322,6 +332,9 @@ fn print_plan(plan: &Plan, dry_run: bool) {
         Some(command) if command.network => {
             "yes, only when executed: npx downloads the tool from the npm registry, \
              and the tool may contact GitHub or its own registry"
+        }
+        Some(command) if command.program != "npx" => {
+            "not by Loadglass; the agent's own command changes its local files"
         }
         _ => "no",
     };

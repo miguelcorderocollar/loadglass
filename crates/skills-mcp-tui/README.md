@@ -227,6 +227,7 @@ previous snapshot and say so.
 | `c` `s` `O` `v` `t`, `x` | Client, scope, origin, status, transport facets; clear facets |
 | `y`, `e` | Copy / open the selected source path (argv/stdin only) |
 | `u`, `D` | Update / remove a skill the skills CLI installed; `D` also removes an MCP server you added (dry run, then asks) |
+| `T`, `D` on a plugin | Disable or enable / remove it with the agent's own command (`loadglass manage plugin …`, dry run, then asks); agents with no command (Cursor) show steps in the inspector instead |
 | `L`, `U` | Link the skill into another installed client; unlink a skill you linked |
 | `a`, `M` | Add skill (install from a source); add MCP (form with client checkboxes) |
 | `K`, `A` | Check skills for updates; update all global skills |

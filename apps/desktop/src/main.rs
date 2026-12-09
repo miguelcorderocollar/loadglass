@@ -39,7 +39,7 @@ loadglass-desktop [options]
   --lang CODE                              UI language (en, de, es, fr, it, ja, ko, pt-BR, zh-CN)
   --theme ID                               theme for this run, not saved (auto, light,
                                            dark, porthole, paper, contrast, terminal)
-  --open settings|install|add-mcp|update|remove|link|unlink|check|update-all
+  --open settings|install|add-mcp|update|remove|toggle|link|unlink|check|update-all
                                            open a sheet or start a manage
                                            action (dry run only) after the scan
   --prefill TEXT                           first field of the install/add-MCP form

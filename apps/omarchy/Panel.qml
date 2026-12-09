@@ -662,9 +662,13 @@ Panel {
       actions.push({ label: translations.t("manage.remove"), danger: true, args: mcpArgs,
         runLabel: translations.t("manage.removeRun").arg(record.name),
         tooltip: translations.t("manage.removeMcpTooltip").arg(root.clientLabel(record.client)) })
+    } else if (record.kind === "plugin") {
+      actions = inventoryModel.pluginActions(record)
     }
     return actions
   }
+
+  function pluginSteps(record) { return inventoryModel.pluginSteps(record) }
 
   function runManage(args, label) {
     pathActions.manageInTerminal(args, label)

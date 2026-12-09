@@ -957,6 +957,9 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
             field(&style, "  MCP", &truncate(&mcps.join(", "), room));
         }
         field(&style, "Path", &plugin.path);
+        if let Some(line) = crate::manage::plugin_suggestion(plugin) {
+            field(&style, "Manage", &line);
+        }
         out!();
     }
     Ok(())
@@ -1000,6 +1003,7 @@ fn print_control(style: &Style, control: Option<&ControlRecord>) {
         "yes" => "yes",
         "via-plugin" => "only by disabling its plugin",
         "per-client" => "per client",
+        "in-client" => "only inside the agent itself (no command)",
         "no" => "no",
         _ => "unknown",
     };
@@ -1007,6 +1011,7 @@ fn print_control(style: &Style, control: Option<&ControlRecord>) {
         "yes" => "yes",
         "via-plugin" => "only by uninstalling its plugin",
         "via-owner" => "comes back when its owner updates",
+        "in-client" => "only inside the agent itself (no command)",
         _ => "no",
     };
     field(style, "Can disable", disable);
@@ -1328,6 +1333,7 @@ mod tests {
             config_path: None,
             plugin_id: None,
             disabled_for: None,
+            manage_actions: Vec::new(),
         };
         assert_eq!(group_of(Some(&control("user", "active"))), "mine");
         assert_eq!(group_of(Some(&control("skills-cli", "disabled"))), "mine");

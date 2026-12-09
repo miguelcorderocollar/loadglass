@@ -308,48 +308,22 @@ Item {
       keyCatcher: keyCatcher
     }
 
-    BorderSurface {
-      id: actionToast
+    // Result of the last action; a spinner while a terminal is still open.
+    ActionToast {
       z: 20
       anchors.right: parent.right
       anchors.rightMargin: surface.pad + Style.space(10)
       anchors.bottom: parent.bottom
       anchors.bottomMargin: surface.pad + Style.space(28)
-      visible: surface.modelRoot.actionStatus !== ""
-      width: Math.min(parent.width - Style.space(24), toastRow.implicitWidth + Style.space(24))
-      height: toastRow.implicitHeight + Style.space(12)
-      radius: Style.cornerRadius
-      property color toneColor: surface.modelRoot.actionStatusError
-        ? Commons.Color.urgent
-        : Commons.Color.flatColor("green", "#6fba7a")
-      color: Qt.rgba(surface.background.r, surface.background.g, surface.background.b, 0.96)
-      borderSpec: Border.flat(toneColor, Math.max(1, Style.space(1)))
-
-      Row {
-        id: toastRow
-        anchors.centerIn: parent
-        spacing: Style.space(8)
-
-        Text {
-          textFormat: Text.PlainText
-          text: surface.modelRoot.actionStatusError ? "!" : "✓"
-          color: actionToast.toneColor
-          font.family: surface.fontFamily
-          font.pixelSize: Style.font.caption
-          font.bold: true
-        }
-
-        Text {
-          textFormat: Text.PlainText
-          text: surface.modelRoot.actionStatus
-          color: surface.foreground
-          font.family: surface.fontFamily
-          font.pixelSize: Style.font.caption
-          elide: Text.ElideRight
-          maximumLineCount: 1
-          width: Math.min(implicitWidth, Math.max(0, surface.width - Style.space(80)))
-        }
-      }
+      status: surface.modelRoot.actionStatus
+      error: surface.modelRoot.actionStatusError
+      running: surface.modelRoot.manageRunning || surface.modelRoot.pathActionRunning
+      spinner: surface.modelRoot.actionSpinner
+      foreground: surface.foreground
+      background: surface.background
+      fontFamily: surface.fontFamily
+      maxWidth: parent.width - Style.space(24)
+      maxTextWidth: Math.max(0, surface.width - Style.space(80))
     }
   }
 

@@ -341,6 +341,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Char('y') => app.copy_selected_path(),
         KeyCode::Char('u') => app.request_manage(manage::ManageAction::Update),
         KeyCode::Char('D') => app.request_manage(manage::ManageAction::Remove),
+        KeyCode::Char('T') => app.request_plugin_toggle(),
         KeyCode::Char('L') => app.open_link_picker(),
         KeyCode::Char('U') => app.open_unlink(),
         KeyCode::Char('a') => app.open_form(forms::FormKind::InstallSkill),

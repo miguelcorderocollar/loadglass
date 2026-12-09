@@ -2178,7 +2178,7 @@ fn manage_keys(
         .collect::<Vec<_>>();
     let rank = |key: &str| match key {
         "L" => 0,
-        "u" => 1,
+        "u" | "T" => 1,
         "U" => 2,
         "D" => 3,
         _ => 4,
@@ -2514,8 +2514,8 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
         &[
             ("a  M", "Add skill; add MCP"),
             (
-                "L  u  U  D",
-                "Link, update, unlink, remove; D also removes an MCP you added",
+                "L u U D T",
+                "Link, update, unlink, remove (MCP, plugin too); T plugin off/on",
             ),
             (
                 "K  A",

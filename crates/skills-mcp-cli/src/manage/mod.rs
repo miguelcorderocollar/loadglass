@@ -1,7 +1,8 @@
 //! `manage`: opt-in management delegated to upstream tools (ADR-018).
 //!
 //! Install, update, and remove are delegated to `npx skills`
-//! (vercel-labs/skills) and `npx add-mcp` (neon add-mcp); this module never
+//! (vercel-labs/skills) and `npx add-mcp` (neon add-mcp), and plugin
+//! actions to each agent's own command (`claude plugin`, …); this module never
 //! reimplements their logic and never edits client configuration itself. The
 //! only native operation is `link`, which creates one symlink and never
 //! overwrites anything.
@@ -12,6 +13,7 @@
 //! they can reach an argv.
 
 mod link;
+mod plugin;
 mod run;
 
 use crate::args::{CommonArgs, ManageAction, ManageArgs, ManageMcp, ManageSkills};
@@ -24,6 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 pub(crate) use link::LinkPlan;
+pub(crate) use plugin::suggestion as plugin_suggestion;
 
 /// Upstream packages, pinned to the major version whose flags were verified
 /// (`skills` 1.10.1 and `add-mcp` 2.6.1, checked 2026-12-07).
@@ -574,6 +577,7 @@ pub(crate) fn build_plan(
         ManageAction::Unlink { skill, from } => {
             link::plan_unlink(skill, from, registry, scanned()?)
         }
+        ManageAction::Plugin(action) => plugin::plan(action, registry, scanned()?),
     }
 }
 

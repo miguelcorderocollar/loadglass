@@ -202,6 +202,55 @@ QtObject {
     return parts
   }
 
+  // ---- Plugin actions. Each runs the agent's own command through
+  // `loadglass manage plugin …` (`claude plugin uninstall …`); the
+  // scan lists only the actions that agent has a command for
+  // (`control.manageActions`). Buttons: [{label, tooltip, args, danger}].
+  function pluginActions(record) {
+    var actions = []
+    if (!record || record.kind !== "plugin" || record.owner === "inactive") return actions
+    if (!/^[A-Za-z0-9._-]{1,100}$/.test(record.name) || !/^[a-z0-9-]{1,40}$/.test(record.client)) return actions
+    var agent = root.clientLabel(record.client)
+    var offered = record.manageActions || []
+    // Toggles first; the destructive one last.
+    var verbs = [
+      { verb: "disable", label: "manage.disable", run: "manage.disableRun", tip: "manage.pluginDisableTooltip" },
+      { verb: "enable", label: "manage.enable", run: "manage.enableRun", tip: "manage.pluginEnableTooltip" },
+      { verb: "remove", label: "manage.remove", run: "manage.removeRun", tip: "manage.pluginRemoveTooltip" }
+    ]
+    for (var v = 0; v < verbs.length; v++) {
+      var entry = verbs[v]
+      if (offered.indexOf(entry.verb) < 0) continue
+      actions.push({ label: root.tr(entry.label), danger: entry.verb === "remove",
+        args: ["plugin", entry.verb, record.name, "--client", record.client],
+        runLabel: root.tr(entry.run).arg(record.name),
+        tooltip: root.tr(entry.tip).arg(agent) })
+    }
+    return actions
+  }
+
+  // Manual steps for plugin actions an agent has no command for:
+  // { title, reason, steps, note, hideHow } or null. hideHow: the card
+  // replaces the How card.
+  function pluginSteps(record) {
+    if (!record || record.kind !== "plugin" || record.owner === "inactive") return null
+    var name = record.name
+    var offered = record.manageActions || []
+    if (record.client === "cursor" && (record.canRemove === "in-client" || record.canDisable === "in-client")) {
+      return { title: root.tr("steps.removeIn").arg("Cursor"),
+        reason: root.tr("steps.noCommand").arg("Cursor"),
+        steps: [root.tr("steps.cursor.1"), root.tr("steps.cursor.2").arg(name), root.tr("steps.cursor.3")],
+        note: root.tr("steps.cursor.note"), hideHow: true }
+    }
+    if (record.client === "codex" && record.canDisable === "yes" && offered.indexOf("disable") < 0) {
+      return { title: root.tr("steps.toggleIn").arg("Codex"),
+        reason: root.tr("steps.noToggleCommand").arg("Codex"),
+        steps: [root.tr("steps.codex.1"), root.tr("steps.codex.2").arg(name)],
+        note: "", hideHow: true }
+    }
+    return null
+  }
+
   // Skills and MCP servers a plugin record contains, skills first.
   function pluginChildren(record) {
     if (!record || record.kind !== "plugin" || record.id === "") return []
@@ -376,6 +425,7 @@ QtObject {
     case "yes": return root.tr("control.yes")
     case "via-plugin": return root.tr("control.disableViaPlugin")
     case "per-client": return root.tr("control.perClient")
+    case "in-client": return root.tr("control.inClient").arg(root.agentAppName(record.client))
     case "no": return root.tr("control.no")
     default: return root.tr("control.disableUnknown")
     }
@@ -386,10 +436,18 @@ QtObject {
     switch (record.canRemove) {
     case "yes": return root.tr("control.yes")
     case "via-plugin": return root.tr("control.removeViaPlugin")
+    case "in-client": return root.tr("control.inClient").arg(root.agentAppName(record.client))
     case "via-owner": return record.installer === "omarchy"
       ? root.tr("control.returnsWithOwner").arg("Omarchy") : root.tr("control.returnsWithItsOwner")
     default: return root.tr("control.no")
     }
+  }
+
+  // The app a person opens to change a plugin by hand. Cursor's client
+  // label also names Grok Build (it reads ~/.cursor), but only Cursor's own
+  // Settings can remove a Cursor plugin.
+  function agentAppName(client) {
+    return String(client) === "cursor" ? "Cursor" : root.clientLabel(client)
   }
 
   function shortPath(path) {
@@ -477,6 +535,8 @@ QtObject {
       how: control ? String(control.how || "") : "",
       configPath: control ? String(control.configPath || "") : "",
       pluginId: control ? String(control.pluginId || "") : "",
+      // Plugins: `manage plugin` actions the agent has a command for.
+      manageActions: control && Array.isArray(control.manageActions) ? control.manageActions.map(String) : [],
       capabilities: Array.isArray(record.capabilities) ? record.capabilities.map(String) : [],
       workspace: String(workspace || ""),
       transport: String(transport || ""),

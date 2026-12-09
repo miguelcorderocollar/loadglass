@@ -69,6 +69,8 @@ lists 17 MCP entries for 13 servers.
 | grok-build 0.2.1 | Claude Code, `xai-grok-build` | Enabled | [xai-org/grok-build-plugin-cc](https://github.com/xai-org/grok-build-plugin-cc) | Plugin with commands and agents but no skills |
 | pstack 0.15.51 | Claude Code, `cursor-plugins` | Disabled in `enabledPlugins` | [cursor/plugins](https://github.com/cursor/plugins/tree/main/pstack) | Disabled plugin; its skills show as disabled |
 | pstack 0.15.51 | Cursor, `~/.cursor/plugins` | Installed | [cursor/plugins](https://github.com/cursor/plugins/tree/main/pstack) | Same plugin in another harness |
+| figma | Cursor marketplace cache, `cursor-public` | Installed (7 skills, 1 MCP server) | Figma's plugin from Cursor's public marketplace | A plugin Cursor can only remove or switch off in its own Settings, so Loadglass shows steps instead of buttons |
+| linear | Codex, `openai-curated` | Enabled in `config.toml` | Linear's plugin from the [Codex plugin directory](https://developers.openai.com/codex/plugins) | A Codex plugin that `codex plugin remove` can uninstall but no command can switch off |
 | code-review 1.0.1 | Claude Code cache only | Not installed | [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-review) | Stale cache entry (`doctor` note) |
 
 ## Names resolved from the request

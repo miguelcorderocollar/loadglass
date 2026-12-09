@@ -545,6 +545,13 @@ impl App {
         if self.manage_blocked() {
             return;
         }
+        if row.kind == "plugin" && action == ManageAction::Remove {
+            match manage::plugin_request(&row, "remove") {
+                Ok(request) => self.pending_manage = Some(request),
+                Err(reason) => self.message = Some(reason),
+            }
+            return;
+        }
         if row.kind == "mcp" && action == ManageAction::Remove {
             let cwd = std::env::current_dir()
                 .map(|dir| dir.display().to_string())
@@ -563,6 +570,20 @@ impl App {
                     action.verb()
                 ))
             }
+        }
+    }
+
+    /// `T` on a plugin: disable it while it is on, enable it while it is off.
+    pub fn request_plugin_toggle(&mut self) {
+        let Some(row) = self.selected_row().cloned() else {
+            return;
+        };
+        if row.kind != "plugin" || self.manage_blocked() {
+            return;
+        }
+        match manage::plugin_toggle_request(&row) {
+            Ok(request) => self.pending_manage = Some(request),
+            Err(reason) => self.message = Some(reason),
         }
     }
 

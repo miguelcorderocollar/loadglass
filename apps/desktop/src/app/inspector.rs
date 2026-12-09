@@ -9,6 +9,7 @@ use crate::model::{
     self, Kind, Record, client_label, disable_sentence, owner_sentence, plugin_parts,
     remove_sentence, staging_root, state_label,
 };
+use crate::theme::Theme;
 use gpui::{AnyElement, ClickEvent, Context, Hsla, IntoElement, SharedString, div, prelude::*};
 
 impl InventoryApp {
@@ -156,7 +157,13 @@ impl InventoryApp {
         let unlinks = manage::unlink_sources(rec, snapshot);
         let can_manage = manage::can_manage(rec);
         let can_remove_mcp = manage::can_remove_mcp(rec);
-        if targets.is_empty() && unlinks.is_empty() && !can_manage && !can_remove_mcp {
+        let plugin_actions = manage::plugin_actions(rec);
+        if targets.is_empty()
+            && unlinks.is_empty()
+            && !can_manage
+            && !can_remove_mcp
+            && plugin_actions.is_empty()
+        {
             return None;
         }
         let mut column = div().flex().flex_col().gap(r(8.));
@@ -220,6 +227,7 @@ impl InventoryApp {
                             this.request_manage(ManageAction::Remove, cx)
                         }),
                     )
+                    .map(|b| destructive(b, &th))
                     .child(keycap(&th, "D")),
                 );
         } else if can_remove_mcp {
@@ -231,8 +239,39 @@ impl InventoryApp {
                         this.request_manage(ManageAction::Remove, cx)
                     }),
                 )
+                .map(|b| destructive(b, &th))
                 .child(keycap(&th, "D")),
             );
+        }
+        // Plugins: the agent's own command; toggles first, remove last and red.
+        for verb in &plugin_actions {
+            let (id, label, key) = match *verb {
+                "disable" => ("plugin-disable", t("manage.disable"), "T"),
+                "enable" => ("plugin-enable", t("manage.enable"), "T"),
+                _ => ("plugin-remove", t("manage.remove"), "D"),
+            };
+            let mut button = if *verb == "remove" {
+                self.button(
+                    id,
+                    label,
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.request_manage(ManageAction::Remove, cx)
+                    }),
+                )
+                .map(|b| destructive(b, &th))
+            } else {
+                let verb = *verb;
+                let id_ = rec.id.clone();
+                self.button(
+                    id,
+                    label,
+                    cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.request_plugin_verb(&id_, verb, cx)
+                    }),
+                )
+            };
+            button = button.child(keycap(&th, key));
+            buttons = buttons.child(button);
         }
         for client in unlinks {
             let id = rec.id.clone();
@@ -266,6 +305,49 @@ impl InventoryApp {
                 .child(div().flex_1().min_w_0().child(column))
                 .into_any_element(),
         )
+    }
+
+    /// An agent with no command for this (Cursor): the exact steps to do it
+    /// there. Never a fake action.
+    fn steps_card(&self, steps: manage::PluginSteps) -> AnyElement {
+        let th = self.theme;
+        let mut card = div()
+            .mt(r(10.))
+            .p(r(11.))
+            .rounded(th.round(3.))
+            .bg(if th.cards { th.background } else { th.fg(0.05) })
+            .border_1()
+            .border_color(th.fg(0.10))
+            .text_size(r(12.5))
+            .flex()
+            .flex_col()
+            .gap(r(6.))
+            .child(
+                div()
+                    .text_color(th.fg(0.5))
+                    .child(steps.title.to_uppercase()),
+            )
+            .child(div().text_color(th.fg(0.9)).child(steps.reason));
+        for (index, step) in steps.steps.into_iter().enumerate() {
+            card = card.child(
+                div()
+                    .flex()
+                    .gap(r(8.))
+                    .child(
+                        div()
+                            .w(r(14.))
+                            .flex_none()
+                            .text_color(th.accent)
+                            .font_weight(th.strong)
+                            .child((index + 1).to_string()),
+                    )
+                    .child(div().flex_1().min_w_0().text_color(th.fg(0.9)).child(step)),
+            );
+        }
+        if !steps.note.is_empty() {
+            card = card.child(div().text_color(th.warning).child(steps.note));
+        }
+        card.into_any_element()
     }
 
     pub(super) fn inspector(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -366,7 +448,10 @@ impl InventoryApp {
                 .child(self.field(&t("detail.installedBy"), owner_sentence(rec)))
                 .child(self.field(&t("detail.canDisable"), disable_sentence(rec)))
                 .child(self.field(&t("detail.canRemove"), remove_sentence(rec)));
-            if !rec.how.is_empty() {
+            let steps = manage::plugin_steps(rec);
+            // Hidden when buttons do it, or the steps card says it.
+            let has_buttons = !manage::plugin_actions(rec).is_empty();
+            if !rec.how.is_empty() && !steps.as_ref().is_some_and(|s| s.hide_how) && !has_buttons {
                 let mut label = t("detail.toDisable");
                 if !rec.config_path.is_empty() {
                     label = format!("{label}  ·  {}", inv.short_path(&rec.config_path));
@@ -434,6 +519,9 @@ impl InventoryApp {
             }
             if let Some(block) = self.manage_block(rec, cx) {
                 col = col.child(block);
+            }
+            if let Some(steps) = steps {
+                col = col.child(self.steps_card(steps));
             }
         }
 
@@ -674,4 +762,20 @@ impl InventoryApp {
         }
         col.into_any_element()
     }
+}
+
+/// Remove buttons: red text on a red tint, so they read as destructive at a
+/// glance. `button` already sets the hover style (gpui allows one).
+fn destructive(button: gpui::Stateful<gpui::Div>, th: &Theme) -> gpui::Stateful<gpui::Div> {
+    button
+        .text_color(th.urgent)
+        .font_weight(th.strong)
+        .bg(Hsla {
+            a: 0.14,
+            ..th.urgent
+        })
+        .border_color(Hsla {
+            a: 0.8,
+            ..th.urgent
+        })
 }

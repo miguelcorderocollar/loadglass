@@ -330,3 +330,74 @@ fn client_choices_are_installed_and_supported() {
         strings(&["crush"])
     );
 }
+
+fn plugin(client: &str, name: &str, actions: &[&str]) -> Record {
+    let mut row = Record::blank(Kind::Plugin, name);
+    row.client = client.into();
+    row.owner = Owner::Mine;
+    row.installed_by = "user".into();
+    row.state = "active".into();
+    row.can_disable = "yes".into();
+    row.can_remove = "yes".into();
+    row.manage_actions = strings(actions);
+    row
+}
+
+#[test]
+fn plugin_buttons_follow_the_agents_commands() {
+    let claude = plugin("claude", "superpowers", &["remove", "disable"]);
+    assert_eq!(plugin_actions(&claude), ["disable", "remove"]);
+    let remove = plugin_request(&claude, "remove").expect("remove");
+    assert_eq!(
+        remove.args,
+        strings(&["plugin", "remove", "superpowers", "--client", "claude"])
+    );
+    assert!(remove.destructive());
+    let toggle = plugin_toggle_request(&claude).expect("toggle");
+    assert_eq!(toggle.args[1], "disable");
+    assert!(!toggle.destructive());
+    assert!(plugin_request(&claude, "enable").is_none());
+
+    let off = plugin("claude", "pstack", &["remove", "enable"]);
+    assert_eq!(
+        plugin_toggle_request(&off).expect("toggle").args[1],
+        "enable"
+    );
+
+    // Nothing offered (Cursor), inactive, or unsafe names: no buttons.
+    let mut cursor = plugin("cursor", "figma", &[]);
+    cursor.can_remove = "in-client".into();
+    assert!(plugin_actions(&cursor).is_empty());
+    let mut stale = plugin("claude", "old", &["remove"]);
+    stale.owner = Owner::Inactive;
+    assert!(plugin_actions(&stale).is_empty());
+    assert!(plugin_actions(&plugin("claude", "a b", &["remove"])).is_empty());
+}
+
+#[test]
+fn unsupported_plugins_get_steps_not_buttons() {
+    let mut cursor = plugin("cursor", "figma", &[]);
+    cursor.can_remove = "in-client".into();
+    cursor.can_disable = "in-client".into();
+    let steps = plugin_steps(&cursor).expect("cursor steps");
+    assert_eq!(steps.steps.len(), 3);
+    assert!(steps.steps[1].contains("figma"), "{:?}", steps.steps);
+    assert!(steps.hide_how);
+    assert!(steps.title.contains("Cursor") && !steps.title.contains("Grok"));
+
+    // Codex removes with a command but toggles only in /plugins.
+    let codex = plugin("codex", "linear", &["remove"]);
+    let steps = plugin_steps(&codex).expect("codex steps");
+    assert!(steps.hide_how, "one card, not the How card and the steps");
+    assert!(plugin_steps(&plugin("claude", "superpowers", &["remove", "disable"])).is_none());
+
+    let mut figma = plugin("cursor", "figma", &[]);
+    figma.child_skills = 7;
+    figma.child_mcps = 1;
+    let effect = plugin_remove_effect(&figma);
+    assert!(
+        effect.contains("figma") && effect.contains('7') && effect.contains('1'),
+        "{effect}"
+    );
+    assert!(plugin_remove_effect(&plugin("claude", "lsp", &["remove"])).is_empty());
+}

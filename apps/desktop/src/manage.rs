@@ -8,7 +8,8 @@
 //! gets here and nothing goes through a shell. The CLI stays the only thing
 //! that changes disk, and repeats every check this module makes.
 
-use crate::model::{Kind, Owner, Record};
+use crate::i18n::{t, tf};
+use crate::model::{Kind, Owner, Record, agent_app_name, client_label};
 use inventory_core::{InventorySnapshot, SkillRecord};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -90,6 +91,13 @@ impl ManageRequest {
             label: label.into(),
             args,
         }
+    }
+
+    /// Removes something (a skill, server, link, or plugin): the dialog's
+    /// confirm button is drawn as destructive.
+    pub fn destructive(&self) -> bool {
+        self.args.first().is_some_and(|a| a == "unlink")
+            || self.args.get(1).is_some_and(|a| a == "remove")
     }
 }
 
@@ -448,6 +456,110 @@ pub fn unlink_request(
         format!("unlink {name} from {from}"),
         argv(&["unlink", &name, "--from", from]),
     ))
+}
+
+// ------------------------------------------------------------------ plugins
+
+/// `manage plugin` actions a plugin row offers, in button order (toggles
+/// first, the destructive one last). Only what the scan says the agent has
+/// a command for (`control.manageActions`); the CLI checks it again.
+pub fn plugin_actions(row: &Record) -> Vec<&'static str> {
+    if row.kind != Kind::Plugin
+        || row.owner == Owner::Inactive
+        || !is_safe_name(&row.name)
+        || !is_safe_name(&row.client)
+    {
+        return Vec::new();
+    }
+    ["disable", "enable", "remove"]
+        .into_iter()
+        .filter(|verb| row.manage_actions.iter().any(|a| a == verb))
+        .collect()
+}
+
+/// `manage plugin VERB NAME --client CLIENT`, when the row offers VERB.
+pub fn plugin_request(row: &Record, verb: &str) -> Option<ManageRequest> {
+    let verb = plugin_actions(row).into_iter().find(|v| *v == verb)?;
+    Some(ManageRequest::new(
+        format!(
+            "{verb} plugin {} in {}",
+            row.name,
+            client_label(&row.client)
+        ),
+        argv(&["plugin", verb, &row.name, "--client", &row.client]),
+    ))
+}
+
+/// `T`: disable while on, enable while off (disable when both are offered).
+pub fn plugin_toggle_request(row: &Record) -> Option<ManageRequest> {
+    plugin_request(row, "disable").or_else(|| plugin_request(row, "enable"))
+}
+
+/// "Removing figma also removes 7 skills, 1 MCP server from Cursor.", or
+/// empty when the plugin bundles neither.
+pub fn plugin_remove_effect(row: &Record) -> String {
+    if row.kind != Kind::Plugin {
+        return String::new();
+    }
+    let mut parts = Vec::new();
+    if row.child_skills > 0 {
+        parts.push(Kind::Skill.count(row.child_skills));
+    }
+    if row.child_mcps > 0 {
+        parts.push(Kind::Mcp.count(row.child_mcps));
+    }
+    if parts.is_empty() {
+        return String::new();
+    }
+    tf(
+        "manage.pluginRemoveEffect",
+        &[&row.name, &parts.join(", "), &client_label(&row.client)],
+    )
+}
+
+/// Manual steps for what an agent has no command for (the plugin's
+/// `pluginSteps`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginSteps {
+    pub title: String,
+    pub reason: String,
+    pub steps: Vec<String>,
+    pub note: String,
+    /// The steps say what the `how` card would; hide that card.
+    pub hide_how: bool,
+}
+
+pub fn plugin_steps(row: &Record) -> Option<PluginSteps> {
+    if row.kind != Kind::Plugin || row.owner == Owner::Inactive {
+        return None;
+    }
+    let agent = agent_app_name(&row.client);
+    if row.client == "cursor" && (row.can_remove == "in-client" || row.can_disable == "in-client") {
+        return Some(PluginSteps {
+            title: tf("steps.removeIn", &[&agent]),
+            reason: tf("steps.noCommand", &[&agent]),
+            steps: vec![
+                t("steps.cursor.1"),
+                tf("steps.cursor.2", &[&row.name]),
+                t("steps.cursor.3"),
+            ],
+            note: t("steps.cursor.note"),
+            hide_how: true,
+        });
+    }
+    if row.client == "codex"
+        && row.can_disable == "yes"
+        && !row.manage_actions.iter().any(|a| a == "disable")
+    {
+        return Some(PluginSteps {
+            title: tf("steps.toggleIn", &[&agent]),
+            reason: tf("steps.noToggleCommand", &[&agent]),
+            steps: vec![t("steps.codex.1"), tf("steps.codex.2", &[&row.name])],
+            note: String::new(),
+            hide_how: true,
+        });
+    }
+    None
 }
 
 // ------------------------------------------------------------------ global

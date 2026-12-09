@@ -166,7 +166,18 @@ env = { SUPABASE_ACCESS_TOKEN = "sbp_DEMO0000000000000000000000REDACTME" }
 [[skills.config]]
 name = "pdf"
 enabled = false
+
+[plugins."linear@openai-curated"]
+enabled = true
 TOML
+# Linear from Codex's curated marketplace: `codex plugin remove` uninstalls
+# it, but turning it off is only possible in /plugins or config.toml.
+linear=$home/.codex/plugins/cache/openai-curated/linear/5e0b7d21
+mkdir -p "$linear/.codex-plugin"
+printf '{"name":"linear","version":"1.4.0","description":"Find, create, and update Linear issues and projects from Codex.","author":{"name":"Linear"}}\n' \
+    > "$linear/.codex-plugin/plugin.json"
+skill "$linear/skills/linear-triage" linear-triage "Triage new Linear issues: label, prioritize, and assign."
+printf '{"mcpServers":{"linear":{"url":"https://mcp.linear.app/mcp"}}}\n' > "$linear/.mcp.json"
 
 # --- Cursor: pstack installed as a Cursor plugin, plus a hand-made skill ----
 pstack=$home/.cursor/plugins/pstack
@@ -177,6 +188,18 @@ JSON
 skill "$pstack/skills/poteto-mode" poteto-mode "$d_poteto"
 skill "$pstack/skills/interrogate" interrogate "$d_interrogate"
 skill "$pstack/skills/unslop" unslop "Cut AI tells from any writing."
+# Figma from Cursor's marketplace: Cursor keeps it in a cache folder and
+# offers no command to remove it (only Settings → Plugins).
+figma=$home/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e
+mkdir -p "$figma/.cursor-plugin"
+cat > "$figma/.cursor-plugin/plugin.json" <<'JSON'
+{"name":"figma","displayName":"Figma","version":"2.1.0","description":"Bring Figma designs into code: implement designs, generate libraries, and keep design systems in sync.","author":{"name":"Figma"},"repository":"https://github.com/figma/mcp-server-guide","skills":"./skills/"}
+JSON
+for s in figma-use figma-implement-design figma-generate-library figma-generate-design \
+    figma-create-new-file figma-create-design-system-rules figma-code-connect; do
+    skill "$figma/skills/$s" "$s" "Figma workflow: $(printf '%s' "${s#figma-}" | tr '-' ' ')."
+done
+printf '{"mcpServers":{"figma":{"url":"https://mcp.figma.com/mcp"}}}\n' > "$figma/.mcp.json"
 skill "$home/.cursor/skills/review-animations" review-animations \
     "Reviews animation and motion code against a high craft bar derived from Emil Kowalski's design engineering philosophy."
 cat > "$home/.cursor/mcp.json" <<'JSON'

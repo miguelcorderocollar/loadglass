@@ -493,3 +493,185 @@ fn unlink_removes_only_a_symlink() {
     assert!(real.unwrap_err().contains("real folder"));
     assert!(source.join("SKILL.md").exists());
 }
+
+fn plugin_snapshot() -> InventorySnapshot {
+    let mut snapshot = snapshot(serde_json::json!([skill(
+        "brainstorming",
+        "/c/superpowers/skills/brainstorming/SKILL.md",
+        serde_json::json!({"installedBy": "plugin", "installer": "superpowers", "state": "active",
+            "canDisable": "via-plugin", "canRemove": "via-plugin", "pluginId": "plugin-sp"}),
+        None,
+    )]));
+    let plugin =
+        |id: &str, name: &str, client: &str, market: Option<&str>, control: serde_json::Value| {
+            let mut value = serde_json::json!({
+                "id": id, "name": name, "client": client, "scope": "global", "status": "available",
+                "path": format!("/c/{client}/{name}"), "origin": "plugin", "sourcePrecedence": 100,
+                "fingerprint": "f", "isInstalled": true, "control": control
+            });
+            if let Some(market) = market {
+                value["marketplaceName"] = market.into();
+            }
+            serde_json::from_value::<inventory_core::PluginRecord>(value).expect("plugin")
+        };
+    snapshot.plugins = vec![
+        plugin(
+            "plugin-sp",
+            "superpowers",
+            "claude",
+            Some("claude-plugins-official"),
+            serde_json::json!({
+            "installedBy": "user", "state": "active", "enabled": true, "canDisable": "yes",
+            "canRemove": "yes", "manageActions": ["remove", "disable"]}),
+        ),
+        plugin(
+            "plugin-figma",
+            "figma",
+            "cursor",
+            None,
+            serde_json::json!({
+            "installedBy": "user", "state": "installed", "canDisable": "in-client",
+            "canRemove": "in-client"}),
+        ),
+        plugin(
+            "plugin-ps-c",
+            "pstack",
+            "claude",
+            Some("cursor-plugins"),
+            serde_json::json!({
+            "installedBy": "user", "state": "disabled", "enabled": false, "canDisable": "yes",
+            "canRemove": "yes", "manageActions": ["remove", "enable"]}),
+        ),
+        plugin(
+            "plugin-ps-cu",
+            "pstack",
+            "cursor",
+            None,
+            serde_json::json!({
+            "installedBy": "user", "state": "installed", "canDisable": "unknown", "canRemove": "yes"}),
+        ),
+    ];
+    snapshot
+}
+
+#[test]
+fn plugin_plans_delegate_to_the_agents_own_command() {
+    let root = temp_dir("plugin-plans");
+    let registry = Registry::from_sources(
+        ["claude", "cursor", "codex"]
+            .into_iter()
+            .map(|c| (c.to_owned(), None)),
+    );
+    let snapshot = plugin_snapshot();
+    let plan = |args: &[&str]| build_plan(&action(args), &registry, Some(&snapshot), &root);
+
+    let remove = plan(&["plugin", "remove", "superpowers"]).expect("plan");
+    assert_eq!(remove.action, "plugin.remove");
+    let command = remove.command.expect("command");
+    assert_eq!(
+        shell_words(&command.program, &command.argv),
+        "claude plugin uninstall superpowers@claude-plugins-official --scope user"
+    );
+    assert!(!command.network);
+    assert_eq!(
+        command.env.get("DO_NOT_TRACK").map(String::as_str),
+        Some("1")
+    );
+    assert!(
+        remove.explanation.contains("also removes its 1 skill"),
+        "{}",
+        remove.explanation
+    );
+
+    let disable = plan(&["plugin", "disable", "superpowers"]).expect("plan");
+    assert_eq!(
+        disable.command.expect("command").argv,
+        [
+            "plugin",
+            "disable",
+            "superpowers@claude-plugins-official",
+            "--scope",
+            "user"
+        ]
+    );
+    assert!(disable.explanation.contains("Nothing is deleted"));
+
+    // Two agents have pstack: --client picks one.
+    let error = plan(&["plugin", "enable", "pstack"]).unwrap_err();
+    assert!(error.contains("several agents (claude, cursor)"), "{error}");
+    let enable = plan(&["plugin", "enable", "pstack", "--client", "claude"]).expect("plan");
+    assert_eq!(
+        enable.command.expect("command").argv,
+        [
+            "plugin",
+            "enable",
+            "pstack@cursor-plugins",
+            "--scope",
+            "user"
+        ]
+    );
+}
+
+#[test]
+fn plugin_plans_refuse_with_steps_where_no_command_exists() {
+    let root = temp_dir("plugin-refusals");
+    let registry = Registry::from_sources(
+        ["claude", "cursor"]
+            .into_iter()
+            .map(|c| (c.to_owned(), None)),
+    );
+    let snapshot = plugin_snapshot();
+    let plan = |args: &[&str]| build_plan(&action(args), &registry, Some(&snapshot), &root);
+
+    let error = plan(&["plugin", "remove", "figma"]).unwrap_err();
+    assert!(error.contains("Cursor has no command"), "{error}");
+    assert!(error.contains("1. Open Cursor"), "{error}");
+    assert!(
+        plan(&["plugin", "disable", "figma"])
+            .unwrap_err()
+            .contains("Settings → Plugins")
+    );
+    // Only the toggle that fits the state is offered.
+    assert!(
+        plan(&["plugin", "enable", "superpowers"])
+            .unwrap_err()
+            .contains("is already on in Claude Code. Nothing to do.")
+    );
+    assert!(
+        plan(&["plugin", "remove", "nope"])
+            .unwrap_err()
+            .contains("no plugin named `nope`")
+    );
+    assert!(
+        plan(&["plugin", "remove", "figma", "--client", "warp"])
+            .unwrap_err()
+            .contains("unknown client")
+    );
+    assert!(
+        plan(&["plugin", "remove", "figma", "--client", "claude"])
+            .unwrap_err()
+            .contains("for `claude`")
+    );
+    assert!(
+        plan(&["plugin", "remove", "a;b"])
+            .unwrap_err()
+            .contains("invalid plugin name")
+    );
+}
+
+#[test]
+fn plugin_show_line_names_the_command_or_the_agent() {
+    let snapshot = plugin_snapshot();
+    assert_eq!(
+        plugin::suggestion(&snapshot.plugins[0]).as_deref(),
+        Some(
+            "loadglass manage plugin remove superpowers --client claude · \
+             loadglass manage plugin disable superpowers --client claude"
+        )
+    );
+    assert_eq!(
+        plugin::suggestion(&snapshot.plugins[1]).as_deref(),
+        Some("only in Cursor (no command exists); see How")
+    );
+    assert_eq!(plugin::suggestion(&snapshot.plugins[3]), None);
+}

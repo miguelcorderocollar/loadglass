@@ -240,11 +240,16 @@
         "installer": { "type": ["string", "null"], "description": "Plugin name, harness client, distro, or account sync source." },
         "state": { "type": "string", "enum": ["active", "disabled", "installed", "inactive"], "description": "inactive: on disk but not registered or enabled (stale cache, catalog). installed: present, enabled flag not stated." },
         "enabled": { "type": ["boolean", "null"] },
-        "canDisable": { "type": "string", "enum": ["yes", "via-plugin", "per-client", "no", "unknown"] },
-        "canRemove": { "type": "string", "enum": ["yes", "via-plugin", "via-owner", "no"] },
+        "canDisable": { "type": "string", "enum": ["yes", "via-plugin", "per-client", "in-client", "no", "unknown"], "description": "in-client: only in the agent's own app or menu; no command exists." },
+        "canRemove": { "type": "string", "enum": ["yes", "via-plugin", "via-owner", "in-client", "no"], "description": "in-client: only in the agent's own app or menu; no command exists." },
         "how": { "type": ["string", "null"] },
         "configPath": { "type": ["string", "null"] },
         "pluginId": { "type": ["string", "null"] },
+        "manageActions": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["remove", "disable", "enable"] },
+          "description": "Plugins only: the `loadglass manage plugin` actions available now, each delegated to the agent's own command. Absent when the agent has no command for it."
+        },
         "disabledFor": {
           "type": "array",
           "items": { "type": "string" },

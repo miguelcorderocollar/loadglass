@@ -135,7 +135,7 @@ Item {
     if (root.manageRunning) return
     // Flags come from a fixed list; values never start with `-` and carry
     // no control characters. argv reaches the CLI as "$@", never as code.
-    var flags = ["--global", "--agent", "--name", "--to", "--from", "--skill"]
+    var flags = ["--global", "--agent", "--name", "--to", "--from", "--skill", "--client"]
     var safe = (args || []).every(function(arg) {
       var value = String(arg)
       if (value.indexOf("-") === 0) return flags.indexOf(value) >= 0
