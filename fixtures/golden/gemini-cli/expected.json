@@ -219,6 +219,7 @@
         "control": {
           "canDisable": "via-plugin",
           "canRemove": "via-plugin",
+          "enabled": true,
           "how": "Comes with the gemini-demo plugin; disable or uninstall that plugin",
           "installedBy": "plugin",
           "installer": "gemini-demo",
@@ -301,14 +302,14 @@
         "control": {
           "canDisable": "yes",
           "canRemove": "yes",
+          "enabled": true,
           "how": "Run `gemini extensions disable gemini-demo`; `gemini extensions uninstall gemini-demo` removes it",
           "installedBy": "user",
           "manageActions": [
             "remove",
-            "disable",
-            "enable"
+            "disable"
           ],
-          "state": "installed"
+          "state": "active"
         },
         "fingerprint": "plugin-fingerprint-#15",
         "id": "plugin-#12",

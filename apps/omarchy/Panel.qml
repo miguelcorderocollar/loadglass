@@ -668,9 +668,7 @@ Panel {
     return actions
   }
 
-  function pluginRemoveEffect(record) { return inventoryModel.pluginRemoveEffect(record) }
   function pluginSteps(record) { return inventoryModel.pluginSteps(record) }
-  function openAgent(program) { pathActions.openProgramInTerminal(program) }
 
   function runManage(args, label) {
     pathActions.manageInTerminal(args, label)

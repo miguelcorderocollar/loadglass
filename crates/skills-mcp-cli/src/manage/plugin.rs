@@ -50,12 +50,9 @@ pub(super) fn plan(
                 .unwrap_or_default()
         ),
     };
-    let mut notes = vec![format!(
+    let notes = vec![format!(
         "{agent} sessions that are already open pick this up after a restart."
     )];
-    if record.client == "claude" {
-        notes.push("Only the user-scope install is changed (--scope user).".into());
-    }
     Ok(Plan {
         action: format!("plugin.{verb}"),
         explanation,

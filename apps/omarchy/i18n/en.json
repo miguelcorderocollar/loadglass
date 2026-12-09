@@ -319,8 +319,6 @@
   "state.inactive": "Inactive",
   "state.installed": "Installed",
 
-  "action.agentMissing": "%1 is not installed here. Follow the steps in the app instead.",
-  "action.openedAgent": "Opened %1 in a terminal",
   "control.inClient": "Only in %1",
   "manage.disable": "Disable",
   "manage.disableRun": "Disable %1",
@@ -338,8 +336,6 @@
   "steps.cursor.note": "Deleting its cache folder does not remove it: Cursor can download it again.",
   "steps.noCommand": "%1 has no command for this, so Loadglass cannot do it for you. In %1:",
   "steps.noToggleCommand": "%1 can remove it with a command, but has none to turn it off. In %1:",
-  "steps.open": "Open %1",
-  "steps.openTooltip": "Opens the agent in a terminal; nothing is changed until you do it there",
   "steps.removeIn": "Remove or turn off in %1",
   "steps.toggleIn": "Turn on or off in %1",
   "terminal.nothingRun": "Nothing was run.",

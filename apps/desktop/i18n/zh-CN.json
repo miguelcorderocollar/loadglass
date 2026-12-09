@@ -21,6 +21,5 @@
   "desktop.welcome.themeKeys": "试试主题",
   "desktop.themeGroup.system": "跟随系统",
   "desktop.themeGroup.light": "浅色",
-  "desktop.themeGroup.dark": "深色",
-  "desktop.copiedAgent": "已复制 %1：未找到终端启动器，请自行在终端中运行"
+  "desktop.themeGroup.dark": "深色"
 }

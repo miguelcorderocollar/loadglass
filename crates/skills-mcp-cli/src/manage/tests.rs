@@ -635,7 +635,7 @@ fn plugin_plans_refuse_with_steps_where_no_command_exists() {
     assert!(
         plan(&["plugin", "enable", "superpowers"])
             .unwrap_err()
-            .contains("is not disabled")
+            .contains("is already on in Claude Code. Nothing to do.")
     );
     assert!(
         plan(&["plugin", "remove", "nope"])

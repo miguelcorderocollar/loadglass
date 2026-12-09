@@ -21,6 +21,5 @@
   "desktop.welcome.themeKeys": "Themes durchprobieren",
   "desktop.themeGroup.system": "Folgt dem System",
   "desktop.themeGroup.light": "Hell",
-  "desktop.themeGroup.dark": "Dunkel",
-  "desktop.copiedAgent": "%1 kopiert: Kein Terminal-Starter gefunden, starte es selbst in einem Terminal"
+  "desktop.themeGroup.dark": "Dunkel"
 }

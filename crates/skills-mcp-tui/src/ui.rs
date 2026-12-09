@@ -2514,12 +2514,8 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
         &[
             ("a  M", "Add skill; add MCP"),
             (
-                "L  u  U  D",
-                "Link, update, unlink, remove; D also removes an MCP you added",
-            ),
-            (
-                "T  D",
-                "Plugin: disable or enable, remove (the agent's own command)",
+                "L u U D T",
+                "Link, update, unlink, remove (MCP, plugin too); T plugin off/on",
             ),
             (
                 "K  A",

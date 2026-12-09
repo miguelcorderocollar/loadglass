@@ -240,8 +240,7 @@
           "installedBy": "user",
           "manageActions": [
             "remove",
-            "disable",
-            "enable"
+            "disable"
           ],
           "state": "installed"
         },

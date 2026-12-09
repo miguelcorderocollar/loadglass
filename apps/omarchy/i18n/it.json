@@ -319,8 +319,6 @@
   "state.inactive": "Inattivo",
   "state.installed": "Installato",
 
-  "action.agentMissing": "%1 non è installato qui. Segui invece i passaggi nell’app.",
-  "action.openedAgent": "%1 aperto in un terminale",
   "control.inClient": "Solo in %1",
   "manage.disable": "Disattiva",
   "manage.disableRun": "Disattiva %1",
@@ -338,8 +336,6 @@
   "steps.cursor.note": "Eliminare la sua cartella di cache non lo rimuove: Cursor può scaricarlo di nuovo.",
   "steps.noCommand": "%1 non ha un comando per questo, quindi Loadglass non può farlo al posto tuo. In %1:",
   "steps.noToggleCommand": "%1 può rimuoverlo con un comando, ma non ne ha uno per disattivarlo. In %1:",
-  "steps.open": "Apri %1",
-  "steps.openTooltip": "Apre l’agente in un terminale; nulla cambia finché non lo fai lì",
   "steps.removeIn": "Rimuovi o disattiva in %1",
   "steps.toggleIn": "Attiva o disattiva in %1",
   "terminal.nothingRun": "Non è stato eseguito nulla.",

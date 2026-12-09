@@ -229,21 +229,9 @@ QtObject {
     return actions
   }
 
-  // What removing a plugin takes with it, e.g. "Removing figma also removes
-  // 7 skills, 1 MCP server from Cursor." Empty when it bundles nothing.
-  function pluginRemoveEffect(record) {
-    if (!record || record.kind !== "plugin") return ""
-    var parts = []
-    if (record.childSkills > 0) parts.push(root.trn("count.skill", record.childSkills))
-    if (record.childMcps > 0) parts.push(root.trn("count.mcp", record.childMcps))
-    if (parts.length === 0) return ""
-    return root.tr("manage.pluginRemoveEffect").arg(record.name).arg(parts.join(", "))
-      .arg(root.clientLabel(record.client))
-  }
-
   // Manual steps for plugin actions an agent has no command for:
-  // { title, reason, steps, note, program, hideHow } or null. `program` is
-  // the agent's own terminal app, opened by the card's "Open" button.
+  // { title, reason, steps, note, hideHow } or null. hideHow: the card
+  // replaces the How card.
   function pluginSteps(record) {
     if (!record || record.kind !== "plugin" || record.owner === "inactive") return null
     var name = record.name
@@ -252,13 +240,13 @@ QtObject {
       return { title: root.tr("steps.removeIn").arg("Cursor"),
         reason: root.tr("steps.noCommand").arg("Cursor"),
         steps: [root.tr("steps.cursor.1"), root.tr("steps.cursor.2").arg(name), root.tr("steps.cursor.3")],
-        note: root.tr("steps.cursor.note"), program: "cursor-agent", hideHow: true }
+        note: root.tr("steps.cursor.note"), hideHow: true }
     }
     if (record.client === "codex" && record.canDisable === "yes" && offered.indexOf("disable") < 0) {
       return { title: root.tr("steps.toggleIn").arg("Codex"),
         reason: root.tr("steps.noToggleCommand").arg("Codex"),
         steps: [root.tr("steps.codex.1"), root.tr("steps.codex.2").arg(name)],
-        note: "", program: "codex", hideHow: false }
+        note: "", hideHow: true }
     }
     return null
   }

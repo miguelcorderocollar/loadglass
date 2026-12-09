@@ -319,8 +319,6 @@
   "state.inactive": "Inativo",
   "state.installed": "Instalado",
 
-  "action.agentMissing": "%1 não está instalado aqui. Siga os passos no aplicativo.",
-  "action.openedAgent": "%1 aberto em um terminal",
   "control.inClient": "Só no %1",
   "manage.disable": "Desativar",
   "manage.disableRun": "Desativar %1",
@@ -338,8 +336,6 @@
   "steps.cursor.note": "Apagar a pasta de cache não o remove: o Cursor pode baixá-lo de novo.",
   "steps.noCommand": "O %1 não tem um comando para isso, então o Loadglass não pode fazer por você. No %1:",
   "steps.noToggleCommand": "O %1 consegue removê-lo com um comando, mas não tem nenhum para desativá-lo. No %1:",
-  "steps.open": "Abrir %1",
-  "steps.openTooltip": "Abre o agente em um terminal; nada muda até você fazer por lá",
   "steps.removeIn": "Remover ou desativar no %1",
   "steps.toggleIn": "Ativar ou desativar no %1",
   "terminal.nothingRun": "Nada foi executado.",

@@ -319,8 +319,6 @@
   "state.inactive": "非アクティブ",
   "state.installed": "インストール済み",
 
-  "action.agentMissing": "%1 はこのコンピューターにインストールされていません。アプリで手順に従ってください。",
-  "action.openedAgent": "ターミナルで %1 を開きました",
   "control.inClient": "%1 内でのみ",
   "manage.disable": "無効にする",
   "manage.disableRun": "%1 を無効にする",
@@ -338,8 +336,6 @@
   "steps.cursor.note": "キャッシュフォルダーを削除しても消えません。Cursor が再ダウンロードすることがあります。",
   "steps.noCommand": "%1 にはこの操作のコマンドがないため、Loadglass では実行できません。%1 で次の手順を行います:",
   "steps.noToggleCommand": "%1 にはコマンドでの削除はありますが、無効化のコマンドはありません。%1 で次の手順を行います:",
-  "steps.open": "%1 を開く",
-  "steps.openTooltip": "エージェントをターミナルで開きます。そこで操作するまで何も変わりません",
   "steps.removeIn": "%1 で削除または無効化",
   "steps.toggleIn": "%1 で有効化・無効化",
   "terminal.nothingRun": "何も実行されませんでした。",

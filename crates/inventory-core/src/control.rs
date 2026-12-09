@@ -29,7 +29,16 @@ struct ClientState {
     /// `installed_plugins.json`.
     claude_scopes: BTreeMap<PathBuf, String>,
     copilot_plugins: PathBuf,
+    /// `name@marketplace` and bare names → enabled, from Copilot's
+    /// `config.json` `installedPlugins` and `settings.json` `enabledPlugins`.
+    copilot_enabled: BTreeMap<String, bool>,
     gemini_extensions: PathBuf,
+    /// Gemini's home folder; `--scope user` rules in
+    /// `extension-enablement.json` are written for it.
+    gemini_home: PathBuf,
+    /// Extension name → override rules from `extension-enablement.json`.
+    /// `None` when the file exists but cannot be read.
+    gemini_enablement: Option<BTreeMap<String, Vec<String>>>,
     cursor_cache: PathBuf,
     claude_enabled: BTreeMap<String, bool>,
     claude_denied_skills: BTreeSet<String>,
@@ -172,12 +181,13 @@ fn load_state(walk: &WalkContext) -> ClientState {
         ..ClientState::default()
     };
     state.codex_config = state.codex_home.join("config.toml");
-    state.copilot_plugins = env_path(c, "COPILOT_HOME")
-        .unwrap_or_else(|| c.home.join(".copilot"))
-        .join("installed-plugins");
-    state.gemini_extensions = env_path(c, "GEMINI_CLI_HOME")
-        .unwrap_or_else(|| c.home.clone())
-        .join(".gemini/extensions");
+    let copilot_home = env_path(c, "COPILOT_HOME").unwrap_or_else(|| c.home.join(".copilot"));
+    state.copilot_plugins = copilot_home.join("installed-plugins");
+    load_copilot_enabled(&copilot_home, &mut state.copilot_enabled);
+    state.gemini_home = env_path(c, "GEMINI_CLI_HOME").unwrap_or_else(|| c.home.clone());
+    state.gemini_extensions = state.gemini_home.join(".gemini/extensions");
+    state.gemini_enablement =
+        load_gemini_enablement(&state.gemini_extensions.join("extension-enablement.json"));
     state.cursor_cache = c.home.join(".cursor/plugins/cache");
 
     if let Some(registry) = read_json(&state.claude_dir.join("plugins/installed_plugins.json")) {
@@ -496,6 +506,11 @@ fn plugin_control(state: &ClientState, plugin: &mut PluginRecord) -> ControlReco
                     .map(str::to_owned);
             }
             control.can_disable = "yes".into();
+            let enabled = plugin_key(plugin)
+                .and_then(|key| state.copilot_enabled.get(&key))
+                .or_else(|| state.copilot_enabled.get(&plugin.name))
+                .copied();
+            set_enabled(&mut control, enabled);
             offer_toggle(&mut control, true);
             let selector = plugin_key(plugin).unwrap_or_else(|| plugin.name.clone());
             control.how = Some(format!(
@@ -504,6 +519,13 @@ fn plugin_control(state: &ClientState, plugin: &mut PluginRecord) -> ControlReco
         }
         "gemini-cli" if plugin.scope == "global" && path.starts_with(&state.gemini_extensions) => {
             control.can_disable = "yes".into();
+            let enabled = state.gemini_enablement.as_ref().map(|rules| {
+                gemini_enabled(
+                    rules.get(&plugin.name).map_or(&[][..], Vec::as_slice),
+                    &state.gemini_home,
+                )
+            });
+            set_enabled(&mut control, enabled);
             offer_toggle(&mut control, true);
             control.how = Some(format!(
                 "Run `gemini extensions disable {}`; `gemini extensions uninstall {}` removes it",
@@ -526,20 +548,109 @@ fn plugin_control(state: &ClientState, plugin: &mut PluginRecord) -> ControlReco
 }
 
 /// Offer `remove` (when `with_remove`) and the toggle that fits the state:
-/// `disable` while it is on, `enable` while it is off, both when the agent
-/// does not say.
+/// `enable` while it is off, otherwise `disable`. When the agent's state
+/// cannot be read, only `disable` is offered, never both.
 fn offer_toggle(control: &mut ControlRecord, with_remove: bool) {
     if with_remove {
         control.manage_actions.push("remove".into());
     }
-    match control.state.as_str() {
-        "active" => control.manage_actions.push("disable".into()),
-        "disabled" => control.manage_actions.push("enable".into()),
-        _ => {
-            control.manage_actions.push("disable".into());
-            control.manage_actions.push("enable".into());
+    if control.state == "disabled" {
+        control.manage_actions.push("enable".into());
+    } else {
+        control.manage_actions.push("disable".into());
+    }
+}
+
+/// Copilot CLI keeps installed plugins in `config.json` (`installedPlugins`,
+/// each with `name`, `marketplace` and `enabled`) and the declarative
+/// `enabledPlugins` map in `settings.json`.
+fn load_copilot_enabled(home: &Path, out: &mut BTreeMap<String, bool>) {
+    if let Some(config) = read_json(&home.join("config.json")) {
+        let list = config
+            .get("installedPlugins")
+            .or_else(|| config.get("installed_plugins"))
+            .and_then(Value::as_array);
+        for entry in list.into_iter().flatten() {
+            let (Some(name), Some(enabled)) = (
+                entry.get("name").and_then(Value::as_str),
+                entry.get("enabled").and_then(Value::as_bool),
+            ) else {
+                continue;
+            };
+            match entry.get("marketplace").and_then(Value::as_str) {
+                Some(market) if !market.is_empty() => {
+                    out.insert(format!("{name}@{market}"), enabled);
+                }
+                _ => {
+                    out.insert(name.to_owned(), enabled);
+                }
+            }
         }
     }
+    if let Some(settings) = read_json(&home.join("settings.json")) {
+        if let Some(map) = settings.get("enabledPlugins").and_then(Value::as_object) {
+            for (key, value) in map {
+                if let Some(flag) = value.as_bool() {
+                    out.insert(key.clone(), flag);
+                }
+            }
+        }
+    }
+}
+
+/// A missing file means every extension is on (Gemini's default); a file
+/// that exists but does not parse means the state is unknown.
+fn load_gemini_enablement(file: &Path) -> Option<BTreeMap<String, Vec<String>>> {
+    if !file.exists() {
+        return Some(BTreeMap::new());
+    }
+    let value = read_json(file)?;
+    let mut rules = BTreeMap::new();
+    for (name, entry) in value.as_object()? {
+        let overrides = entry
+            .get("overrides")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        rules.insert(name.clone(), overrides);
+    }
+    Some(rules)
+}
+
+/// Gemini's own rule: extensions are on by default, and the last override
+/// matching the folder wins. `!` disables; a trailing `*` covers subfolders.
+fn gemini_enabled(overrides: &[String], home: &Path) -> bool {
+    let mut folder = home.display().to_string();
+    if !folder.ends_with('/') {
+        folder.push('/');
+    }
+    let mut enabled = true;
+    for rule in overrides {
+        let (disable, rule) = match rule.strip_prefix('!') {
+            Some(rest) => (true, rest),
+            None => (false, rule.as_str()),
+        };
+        let (subdirs, base) = match rule.strip_suffix('*') {
+            Some(base) => (true, base),
+            None => (false, rule),
+        };
+        let mut base = base.to_owned();
+        if !base.ends_with('/') {
+            base.push('/');
+        }
+        let matches = if subdirs {
+            folder.starts_with(&base)
+        } else {
+            folder == base
+        };
+        if matches {
+            enabled = !disable;
+        }
+    }
+    enabled
 }
 
 fn mark_stale(plugin: &mut PluginRecord, control: &mut ControlRecord, why: &str) {
@@ -914,7 +1025,34 @@ fn read_toml(path: &Path) -> Option<toml::Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::wildcard_match;
+    use super::{gemini_enabled, load_gemini_enablement, wildcard_match};
+    use std::path::Path;
+
+    #[test]
+    fn gemini_extensions_follow_the_last_matching_override() {
+        let home = Path::new("/home/u");
+        let rules = |list: &[&str]| list.iter().map(|r| (*r).to_owned()).collect::<Vec<_>>();
+        assert!(gemini_enabled(&[], home), "on by default");
+        assert!(!gemini_enabled(&rules(&["!/home/u/*"]), home));
+        assert!(gemini_enabled(&rules(&["!/home/u/*", "/home/u/*"]), home));
+        // A rule for one project does not change the user scope.
+        assert!(gemini_enabled(&rules(&["!/home/u/work/app/"]), home));
+        assert!(!gemini_enabled(&rules(&["!/*"]), home));
+    }
+
+    #[test]
+    fn unreadable_gemini_enablement_is_unknown_and_missing_is_on() {
+        let dir = std::env::temp_dir().join(format!("lg-gemini-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("extension-enablement.json");
+        assert_eq!(load_gemini_enablement(&file), Some(Default::default()));
+        std::fs::write(&file, "{not json").unwrap();
+        assert_eq!(load_gemini_enablement(&file), None);
+        std::fs::write(&file, r#"{"conductor":{"overrides":["!/home/u/*"]}}"#).unwrap();
+        let rules = load_gemini_enablement(&file).unwrap();
+        assert_eq!(rules["conductor"], vec!["!/home/u/*".to_owned()]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn wildcard_patterns_match_like_opencode() {

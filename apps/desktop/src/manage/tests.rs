@@ -380,7 +380,6 @@ fn unsupported_plugins_get_steps_not_buttons() {
     cursor.can_remove = "in-client".into();
     cursor.can_disable = "in-client".into();
     let steps = plugin_steps(&cursor).expect("cursor steps");
-    assert_eq!(steps.program, "cursor-agent");
     assert_eq!(steps.steps.len(), 3);
     assert!(steps.steps[1].contains("figma"), "{:?}", steps.steps);
     assert!(steps.hide_how);
@@ -389,8 +388,7 @@ fn unsupported_plugins_get_steps_not_buttons() {
     // Codex removes with a command but toggles only in /plugins.
     let codex = plugin("codex", "linear", &["remove"]);
     let steps = plugin_steps(&codex).expect("codex steps");
-    assert_eq!(steps.program, "codex");
-    assert!(!steps.hide_how);
+    assert!(steps.hide_how, "one card, not the How card and the steps");
     assert!(plugin_steps(&plugin("claude", "superpowers", &["remove", "disable"])).is_none());
 
     let mut figma = plugin("cursor", "figma", &[]);

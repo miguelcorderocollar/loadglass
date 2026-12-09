@@ -311,8 +311,10 @@ Item {
         // The exact instruction, in a quiet card with a copy action.
         Rectangle {
           width: parent.width
-          // The steps card below says the same thing, step by step.
-          visible: detail.record && detail.record.how !== "" && !(detail.pluginSteps && detail.pluginSteps.hideHow)
+          // Hidden when buttons do it, or the steps card below says it.
+          visible: detail.record && detail.record.how !== ""
+            && !(detail.pluginSteps && detail.pluginSteps.hideHow)
+            && !(detail.record.kind === "plugin" && detail.modelRoot.manageActions(detail.record).length > 0)
           height: visible ? howLabel.implicitHeight + howText.implicitHeight + Style.space(20) : 0
           radius: Style.cornerRadius
           color: Qt.rgba(detail.foreground.r, detail.foreground.g, detail.foreground.b, 0.05)
@@ -565,27 +567,11 @@ Item {
                 }
               }
             }
-
-            // What removing a plugin takes with it, before anyone clicks.
-            Text {
-              width: parent.width
-              readonly property bool removable: manageBlock.actions.some(function(action) {
-                return action.args[0] === "plugin" && action.args[1] === "remove"
-              })
-              visible: removable && text !== ""
-              textFormat: Text.PlainText
-              text: removable ? detail.modelRoot.pluginRemoveEffect(detail.record) : ""
-              color: detail.foreground
-              opacity: 0.6
-              font.family: detail.fontFamily
-              font.pixelSize: Style.font.caption
-              wrapMode: Text.WordWrap
-            }
           }
         }
 
         // An agent with no command for this (Cursor): the exact steps to do
-        // it there, and a way to open the agent. Never a fake button.
+        // it there. Never a fake button.
         Rectangle {
           id: stepsCard
           readonly property var info: detail.pluginSteps
@@ -671,20 +657,6 @@ Item {
               font.family: detail.fontFamily
               font.pixelSize: Style.font.caption
               wrapMode: Text.WordWrap
-            }
-
-            Button {
-              visible: !!stepsCard.info && stepsCard.info.program !== ""
-              iconText: detail.modelRoot.pathActionRunning ? detail.modelRoot.actionSpinner : ">_"
-              text: stepsCard.info ? detail.strings.t("steps.open").arg(stepsCard.info.program) : ""
-              tooltipText: detail.strings.t("steps.openTooltip")
-              bordered: true
-              foreground: detail.foreground
-              fontFamily: detail.fontFamily
-              fontSize: Style.font.caption
-              enabled: !detail.modelRoot.pathActionRunning
-              Accessible.name: text
-              onClicked: detail.modelRoot.openAgent(stepsCard.info.program)
             }
           }
         }

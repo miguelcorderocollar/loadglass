@@ -121,34 +121,31 @@ fn refusal(plugin: &PluginRecord, action: &str) -> String {
     let agent = agent_name(&plugin.client);
     let control = plugin.control.as_ref();
     let state = control.map_or("", |c| c.state.as_str());
-    let why = if !plugin.is_installed || state == "inactive" {
-        format!(
-            "`{}` is not installed in {agent} (a stale cache or catalog entry); nothing loads it",
-            plugin.name
-        )
-    } else if action == "enable" && state != "disabled" {
-        format!("`{}` is not disabled in {agent}", plugin.name)
-    } else if action == "disable" && state == "disabled" {
-        format!("`{}` is already disabled in {agent}", plugin.name)
-    } else if control.is_some_and(|c| c.installed_by == "harness") && action == "remove" {
-        format!(
-            "`{}` ships with {agent} and cannot be removed; disable it instead",
-            plugin.name
-        )
-    } else {
-        format!(
-            "{agent} has no command Loadglass can run to {action} `{}`",
-            plugin.name
-        )
-    };
+    let name = &plugin.name;
+    // Already in the requested state: say so plainly, with no steps.
+    if plugin.is_installed && action == "enable" && state == "active" {
+        return format!("`{name}` is already on in {agent}. Nothing to do.");
+    }
+    if plugin.is_installed && action == "disable" && state == "disabled" {
+        return format!("`{name}` is already off in {agent}. Nothing to do.");
+    }
     let stale = !plugin.is_installed || state == "inactive";
+    let why = if stale {
+        format!(
+            "`{name}` is not installed in {agent} (a stale cache or catalog entry); nothing loads it"
+        )
+    } else if control.is_some_and(|c| c.installed_by == "harness") && action == "remove" {
+        format!("`{name}` ships with {agent} and cannot be removed; disable it instead")
+    } else {
+        format!("{agent} has no command Loadglass can run to {action} `{name}`")
+    };
     let steps = if stale {
         Vec::new()
     } else {
         manual_steps(plugin, action)
     };
     if steps.is_empty() {
-        format!("refusing to {action} `{}`: {why}.", plugin.name)
+        format!("refusing to {action} `{name}`: {why}.")
     } else {
         let numbered: Vec<String> = steps
             .iter()
@@ -156,8 +153,7 @@ fn refusal(plugin: &PluginRecord, action: &str) -> String {
             .map(|(index, step)| format!("  {}. {step}", index + 1))
             .collect();
         format!(
-            "refusing to {action} `{}`: {why}. Do it in {agent} instead:\n{}",
-            plugin.name,
+            "refusing to {action} `{name}`: {why}. Do it in {agent} instead:\n{}",
             numbered.join("\n")
         )
     }
@@ -196,16 +192,24 @@ pub fn manual_steps(plugin: &PluginRecord, action: &str) -> Vec<String> {
         ("opencode", "remove") => vec![format!(
             "Delete `{name}` from ~/.config/opencode/plugins, or remove its entry from the plugin list in opencode.json."
         )],
-        ("claude", _) => vec![
-            format!(
-                "Run `claude plugin {} {key}` in the project that installed it, with its --scope.",
-                match action {
-                    "remove" => "uninstall",
-                    other => other,
-                }
-            ),
-            "Or run /plugin in Claude Code and use the Installed tab.".into(),
-        ],
+        // Project and local installs only; user installs have commands.
+        ("claude", _)
+            if plugin
+                .control
+                .as_ref()
+                .is_some_and(|c| c.manage_actions.is_empty()) =>
+        {
+            vec![
+                format!(
+                    "Run `claude plugin {} {key}` in the project that installed it, with its --scope.",
+                    match action {
+                        "remove" => "uninstall",
+                        other => other,
+                    }
+                ),
+                "Or run /plugin in Claude Code and use the Installed tab.".into(),
+            ]
+        }
         _ => Vec::new(),
     }
 }
@@ -351,7 +355,17 @@ mod tests {
 
         let claude = plugin("claude", "superpowers", Some("m"), &["remove", "disable"]);
         let error = plugin_command(&claude, "enable").unwrap_err();
-        assert!(error.contains("is not disabled"), "{error}");
+        assert_eq!(
+            error,
+            "`superpowers` is already on in Claude Code. Nothing to do."
+        );
+        let mut off = plugin("claude", "superpowers", Some("m"), &["remove", "enable"]);
+        off.control.as_mut().unwrap().state = "disabled".into();
+        let error = plugin_command(&off, "disable").unwrap_err();
+        assert_eq!(
+            error,
+            "`superpowers` is already off in Claude Code. Nothing to do."
+        );
         assert!(
             plugin_command(&claude, "purge")
                 .unwrap_err()

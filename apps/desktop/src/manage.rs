@@ -525,8 +525,6 @@ pub struct PluginSteps {
     pub reason: String,
     pub steps: Vec<String>,
     pub note: String,
-    /// The agent's own terminal app, for the card's "Open" button.
-    pub program: &'static str,
     /// The steps say what the `how` card would; hide that card.
     pub hide_how: bool,
 }
@@ -546,7 +544,6 @@ pub fn plugin_steps(row: &Record) -> Option<PluginSteps> {
                 t("steps.cursor.3"),
             ],
             note: t("steps.cursor.note"),
-            program: "cursor-agent",
             hide_how: true,
         });
     }
@@ -559,8 +556,7 @@ pub fn plugin_steps(row: &Record) -> Option<PluginSteps> {
             reason: tf("steps.noToggleCommand", &[&agent]),
             steps: vec![t("steps.codex.1"), tf("steps.codex.2", &[&row.name])],
             note: String::new(),
-            program: "codex",
-            hide_how: false,
+            hide_how: true,
         });
     }
     None

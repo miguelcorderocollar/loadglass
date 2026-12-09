@@ -319,8 +319,6 @@
   "state.inactive": "Inactif",
   "state.installed": "Installé",
 
-  "action.agentMissing": "%1 n’est pas installé ici. Suivez plutôt les étapes dans l’application.",
-  "action.openedAgent": "%1 ouvert dans un terminal",
   "control.inClient": "Uniquement dans %1",
   "manage.disable": "Désactiver",
   "manage.disableRun": "Désactiver %1",
@@ -338,8 +336,6 @@
   "steps.cursor.note": "Supprimer son dossier de cache ne le retire pas : Cursor peut le télécharger à nouveau.",
   "steps.noCommand": "%1 n’a pas de commande pour cela, Loadglass ne peut donc pas le faire à votre place. Dans %1 :",
   "steps.noToggleCommand": "%1 peut le supprimer par une commande, mais n’en a aucune pour le désactiver. Dans %1 :",
-  "steps.open": "Ouvrir %1",
-  "steps.openTooltip": "Ouvre l’agent dans un terminal ; rien ne change tant que vous ne le faites pas là",
   "steps.removeIn": "Supprimer ou désactiver dans %1",
   "steps.toggleIn": "Activer ou désactiver dans %1",
   "terminal.nothingRun": "Rien n’a été exécuté.",

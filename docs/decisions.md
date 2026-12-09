@@ -374,6 +374,8 @@ Decision:
   agents where the only way is the agent's own app or menu (Cursor
   marketplace plugins). Surfaces show buttons only for `manageActions`, and
   numbered manual steps otherwise. The schema stays v3: both are additive.
+  Only one toggle is offered: enable while the agent says the plugin is off,
+  disable otherwise (also when its state cannot be read).
 - Everything without a command is refused before anything runs, with exit 1
   and the exact steps. Claude Code gets `--scope user` explicitly; project
   and local installs are left to that project.

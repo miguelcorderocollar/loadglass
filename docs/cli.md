@@ -650,10 +650,12 @@ servers it bundles, and the plan says how many.
 
 Only user-scope Claude Code installs get a command; project and local
 installs belong to one project. Plugins that ship with an agent (Codex
-`openai-bundled`) cannot be removed. A disable is only offered while the
-plugin is on, an enable while it is off, and both when the agent does not say.
-Everything else is refused before anything runs, exits 1, and prints numbered
-steps for doing it in the agent itself.
+`openai-bundled`) cannot be removed. An enable is only offered while the
+plugin is off, and a disable otherwise, including when its state cannot be
+read (Gemini's `extension-enablement.json`, Copilot's `config.json`
+`installedPlugins`). Asking for the state a plugin is already in prints
+"already on/off. Nothing to do." Everything else is refused before anything
+runs, exits 1, and prints numbered steps for doing it in the agent itself.
 
 Upstream gaps: `add-mcp` 2.6.1 does not update servers; re-run `mcp add` to
 replace one. `skills` has no per-agent `update`. Agents the upstream tools do

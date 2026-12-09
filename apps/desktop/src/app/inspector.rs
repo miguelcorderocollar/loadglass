@@ -290,12 +290,6 @@ impl InventoryApp {
             );
         }
         column = column.child(buttons);
-        if plugin_actions.contains(&"remove") {
-            let effect = manage::plugin_remove_effect(rec);
-            if !effect.is_empty() {
-                column = column.child(div().text_size(r(12.)).text_color(th.fg(0.6)).child(effect));
-            }
-        }
         Some(
             div()
                 .flex()
@@ -316,10 +310,9 @@ impl InventoryApp {
     }
 
     /// An agent with no command for this (Cursor): the exact steps to do it
-    /// there, and a button that opens the agent. Never a fake action.
-    fn steps_card(&self, steps: manage::PluginSteps, cx: &mut Context<Self>) -> AnyElement {
+    /// there. Never a fake action.
+    fn steps_card(&self, steps: manage::PluginSteps) -> AnyElement {
         let th = self.theme;
-        let program = steps.program;
         let mut card = div()
             .mt(r(10.))
             .p(r(11.))
@@ -356,17 +349,7 @@ impl InventoryApp {
         if !steps.note.is_empty() {
             card = card.child(div().text_color(th.warning).child(steps.note));
         }
-        card.child(
-            div().flex().pt(r(4.)).child(
-                self.button(
-                    SharedString::from(format!("open-{program}")),
-                    tf("steps.open", &[program]),
-                    cx.listener(move |this, _: &ClickEvent, _, cx| this.open_agent(program, cx)),
-                )
-                .child(div().text_color(th.accent).child(">_")),
-            ),
-        )
-        .into_any_element()
+        card.into_any_element()
     }
 
     pub(super) fn inspector(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -468,7 +451,9 @@ impl InventoryApp {
                 .child(self.field(&t("detail.canDisable"), disable_sentence(rec)))
                 .child(self.field(&t("detail.canRemove"), remove_sentence(rec)));
             let steps = manage::plugin_steps(rec);
-            if !rec.how.is_empty() && !steps.as_ref().is_some_and(|s| s.hide_how) {
+            // Hidden when buttons do it, or the steps card says it.
+            let has_buttons = !manage::plugin_actions(rec).is_empty();
+            if !rec.how.is_empty() && !steps.as_ref().is_some_and(|s| s.hide_how) && !has_buttons {
                 let mut label = t("detail.toDisable");
                 if !rec.config_path.is_empty() {
                     label = format!("{label}  ·  {}", inv.short_path(&rec.config_path));
@@ -538,7 +523,7 @@ impl InventoryApp {
                 col = col.child(block);
             }
             if let Some(steps) = steps {
-                col = col.child(self.steps_card(steps, cx));
+                col = col.child(self.steps_card(steps));
             }
         }
 
