@@ -485,7 +485,7 @@ fn mcp_detail_uses_plugin_wording_and_hides_secret_values() {
     let text = detail_text("github", Page::Mcps);
     for expected in [
         "✕ Disabled  MCP server · http · Global".to_owned(),
-        "⚠ Secret in config (value hidden)".to_owned(),
+        "⚠ Secret in config (value hidden). Move it to an environment variable.".to_owned(),
         field_text("Read by", "CL Claude Code"),
         field_text("URL", "https://api.example.test/mcp"),
         field_text("Keys", "GITHUB_TOKEN"),
@@ -533,7 +533,7 @@ fn skill_detail_shows_control_context_copies_and_provenance() {
         .find(|item| item.label == "How to turn it off…")
         .expect("how-to item");
     assert!(
-        matches!(&how.action, crate::menu::MenuAction::HowTo(text) if text.contains("[[skills.config]]")),
+        matches!(&how.action, crate::menu::MenuAction::HowTo { text, file } if text.contains("[[skills.config]]") && file.as_deref().is_some_and(|f| f.ends_with(".codex/config.toml"))),
         "{how:?}"
     );
 
@@ -1290,8 +1290,18 @@ fn remove_asks_where_when_there_is_more_than_one_place() {
     let picker = app.picker.clone().expect("where picker");
     assert_eq!(picker.title, "Remove deploy from…");
     let text = screen(&render(&app, WIDE));
-    assert!(text.contains("Every agent: skills CLI remove"), "{text}");
-    assert!(text.contains("Only turn it off for"), "{text}");
+    assert!(
+        text.contains("Remove for every agent (skills CLI)"),
+        "{text}"
+    );
+    assert!(
+        text.contains("› Only turn off for"),
+        "starts on the reversible choice: {text}"
+    );
+    assert!(
+        picker.options[picker.selected].starts_with("off:"),
+        "{picker:?}"
+    );
     let skills = picker
         .options
         .iter()
@@ -1312,4 +1322,98 @@ fn remove_asks_where_when_there_is_more_than_one_place() {
     select(&mut app, Page::Skills, "deploy");
     app.request_manage(crate::manage::ManageAction::Remove);
     assert!(app.picker.is_none());
+}
+
+#[test]
+fn how_to_names_the_file_and_plan_footer_needs_a_change() {
+    let mut app = manage_app();
+    select(&mut app, Page::Skills, "imagegen");
+    app.open_menu();
+    let index = app
+        .menu
+        .as_ref()
+        .and_then(|m| m.items.iter().position(|i| i.key().is_none()))
+        .expect("how-to item");
+    app.menu.as_mut().expect("menu").selected = index;
+    assert_eq!(app.choose_menu(None), None);
+    let text = screen(&render(&app, WIDE));
+    assert!(text.contains("Edit ~/.codex/config.toml"), "{text}");
+    assert!(text.contains("y copy the instruction"), "{text}");
+
+    // With Add to agent… the menu can change something: the footer shows.
+    app.menu.as_mut().expect("menu").info = None;
+    let text = screen(&render(&app, WIDE));
+    assert!(text.contains("Changes show the plan"), "{text}");
+    // No installed client to link to and no switch: nothing changes.
+    let mut app = loaded();
+    app.set_owner(Owner::All);
+    select(&mut app, Page::Skills, "imagegen");
+    app.open_menu();
+    let text = screen(&render(&app, WIDE));
+    assert!(text.contains("How to turn it off…"), "{text}");
+    assert!(!text.contains("Changes show the plan"), "{text}");
+}
+
+#[test]
+fn removals_are_red_in_the_where_picker() {
+    let mut app = toggle_app();
+    select(&mut app, Page::Skills, "deploy");
+    let index = app.selected;
+    if let Some(control) = app.visible_rows[index].control.as_mut() {
+        control.installer = Some("skills".into());
+    }
+    app.request_manage(crate::manage::ManageAction::Remove);
+    let buffer = render(&app, WIDE);
+    let p = app.palette;
+    let y = row_of(&buffer, "Remove for every agent");
+    let line = (0..buffer.area.width)
+        .map(|x| buffer[(x, y)].symbol())
+        .collect::<String>();
+    let x = line[..line.find("Remove for").expect("label")]
+        .chars()
+        .count() as u16;
+    assert_eq!(buffer[(x, y)].fg, p.error().fg.unwrap_or_default());
+    let y = row_of(&buffer, "Only turn off for");
+    let line = (0..buffer.area.width)
+        .map(|x| buffer[(x, y)].symbol())
+        .collect::<String>();
+    let x = line[..line.find("Only turn").expect("label")]
+        .chars()
+        .count() as u16;
+    assert_ne!(buffer[(x, y)].fg, p.error().fg.unwrap_or_default());
+}
+
+#[test]
+fn a_linked_only_skill_lists_unlink_once() {
+    let mut value = fixture::snapshot_json("complete");
+    value["scan"]["detectedClients"] = serde_json::json!(["claude", "codex"]);
+    value["scan"]["clientSkillDirs"] = serde_json::json!({
+        "claude": format!("{}/.claude/skills", fixture::HOME),
+    });
+    for skill in value["skills"].as_array_mut().expect("skills") {
+        if skill["name"] == "deploy" {
+            skill["control"]["installedBy"] = serde_json::json!("user");
+        }
+    }
+    let mut app = app_from(
+        value,
+        Launch {
+            owner: Owner::All,
+            ..Launch::default()
+        },
+    );
+    select(&mut app, Page::Skills, "deploy");
+    let row = app.selected_row().expect("deploy").clone();
+    let keys = app.snapshot_keys(&row);
+    assert!(keys.iter().any(|(key, _)| *key == "U"), "{keys:?}");
+    assert!(!keys.iter().any(|(key, _)| *key == "D"), "{keys:?}");
+    app.open_menu();
+    let menu = app.menu.take().expect("menu");
+    let danger = menu
+        .items
+        .iter()
+        .filter(|i| i.group == crate::menu::MenuGroup::Danger)
+        .map(|i| i.label.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(danger, ["Unlink from agent…"]);
 }

@@ -17,9 +17,9 @@
 
 use crate::app::{App, AppStatus};
 use crate::effective::Effective;
-use crate::forms::{Form, FormKind, Picker};
+use crate::forms::{Form, FormKind, Picker, PickerAction};
 use crate::logos::{LOGO_COLS, Logos};
-use crate::manage::ReaderState;
+use crate::manage::{self, ReaderState};
 use crate::menu::{ActionsMenu, MenuGroup};
 use crate::model::{
     Facet, Owner, Page, PathContext, Row, client_label, facet_values, has_owner, kind_label,
@@ -1082,13 +1082,17 @@ fn list_lines(app: &App, p: Palette, width: usize, roomy: bool) -> Vec<ListLine>
     // Text starts one column in, after the selection bar.
     let width = width.saturating_sub(2);
     let logos = app.logos.as_ref();
+    // One index per frame, not a snapshot scan per row.
+    let index = app.snapshot.as_ref().map(manage::RecordIndex::new);
     let badges = app
         .visible_rows
         .iter()
         .map(|row| {
             let mut badges = badges(row, app.effective_of(row), app.owner);
-            badges.off = app
-                .reader_states(row)
+            badges.off = index
+                .as_ref()
+                .map(|index| manage::reader_states_in(row, index))
+                .unwrap_or_default()
                 .into_iter()
                 .filter(|(_, state)| *state != ReaderState::On)
                 .map(|(client, _)| client)
@@ -1807,10 +1811,12 @@ fn owned_detail_lines(
         Line::from(head_spans(row, p)),
     ];
     if row.kind == "mcp" && row.has_secret_risk {
-        lines.push(Line::from(Span::styled(
-            "⚠ Secret in config (value hidden)",
+        push_wrapped(
+            &mut lines,
+            "⚠ Secret in config (value hidden). Move it to an environment variable.",
             p.warn(),
-        )));
+            width,
+        );
     }
     if row.kind != "mcp" && !row.summary.is_empty() {
         lines.push(Line::from(""));
@@ -1930,7 +1936,12 @@ fn head_spans(row: &Row, p: Palette) -> Vec<Span<'static>> {
     let mut parts = vec![kind_label(&row.kind).to_owned()];
     match row.kind.as_str() {
         "mcp" => parts.extend([row.transport.clone(), scope]),
-        "plugin" => parts.push(client_label(&row.client)),
+        "plugin" => {
+            parts.push(client_label(&row.client));
+            if !row.workspace.is_empty() {
+                parts.push(scope);
+            }
+        }
         _ => parts.push(scope),
     }
     if !row.version.is_empty() {
@@ -2625,9 +2636,16 @@ fn draw_menu(frame: &mut Frame<'_>, area: Rect, app: &App, menu: &ActionsMenu, p
             p,
             inner,
         );
-        push_wrapped(&mut lines, info, p.text(), inner);
+        if let Some(file) = &info.file {
+            push_wrapped(&mut lines, &format!("Edit {file}"), p.muted(), inner);
+        }
+        push_wrapped(&mut lines, &info.text, p.text(), inner);
         lines.push(Line::from(""));
-        lines.push(Line::from(Span::styled("Any key goes back", p.muted())));
+        let mut keys = keycap("y", p);
+        keys.push(Span::styled(" copy the instruction   ", p.muted()));
+        keys.extend(keycap("any key", p));
+        keys.push(Span::styled(" back", p.muted()));
+        lines.push(Line::from(keys));
     } else {
         lines = overlay_head(&menu.title, "Actions", p, inner);
         let mut group = None;
@@ -2657,11 +2675,20 @@ fn draw_menu(frame: &mut Frame<'_>, area: Rect, app: &App, menu: &ActionsMenu, p
                 Span::styled(key, p.muted()),
             ]));
         }
-        lines.push(Line::from(""));
-        lines.push(Line::from(Span::styled(
-            "Changes show the plan before anything runs.",
-            p.muted(),
-        )));
+        // Only menus that can change something run through a plan.
+        let changes = menu
+            .items
+            .iter()
+            .any(|item| matches!(item.key(), Some('u' | 'L' | 'T' | 'S' | 'U' | 'D')));
+        if changes {
+            lines.push(Line::from(""));
+            push_wrapped(
+                &mut lines,
+                "Changes show the plan before anything runs.",
+                p.muted(),
+                inner,
+            );
+        }
     }
     let target = centered(area, width, lines.len() as u16 + overlay_chrome(p));
     frame.render_widget(Clear, target);
@@ -2684,17 +2711,28 @@ fn draw_picker(frame: &mut Frame<'_>, area: Rect, app: &App, picker: &Picker, p:
             .get(index)
             .cloned()
             .unwrap_or_else(|| format!("{}  {}", client_label(client), client));
-        lines.push(choice_line(
-            truncate(&label, inner - 2),
-            index == picker.selected,
-            p,
-        ));
+        let focused = index == picker.selected;
+        let mut line = choice_line(truncate(&label, inner - 2), focused, p);
+        // Removing is red; the reversible "only turn it off" is not.
+        if picker.action == PickerAction::Remove && !client.starts_with("off:") {
+            let style = if focused {
+                p.error().add_modifier(Modifier::BOLD)
+            } else {
+                p.error()
+            };
+            if let Some(span) = line.spans.last_mut() {
+                span.style = style;
+            }
+        }
+        lines.push(line);
     }
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
+    push_wrapped(
+        &mut lines,
         "Enter shows the plan; nothing changes until you confirm.",
         p.muted(),
-    )));
+        inner,
+    );
     let target = centered(area, width, lines.len() as u16 + overlay_chrome(p));
     frame.render_widget(Clear, target);
     hit(app, target, Hit::Overlay);

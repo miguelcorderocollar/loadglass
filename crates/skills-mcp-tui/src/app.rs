@@ -529,8 +529,11 @@ impl App {
                 self.menu = None;
                 Some(key)
             }
-            MenuAction::HowTo(text) => {
-                menu.info = Some(self.paths.text(&text));
+            MenuAction::HowTo { text, file } => {
+                menu.info = Some(crate::menu::HowTo {
+                    text: self.paths.text(&text),
+                    file: file.map(|file| self.paths.display(&file)),
+                });
                 None
             }
         }
@@ -615,14 +618,19 @@ impl App {
                     .filter(|(choice, _)| !choice.starts_with("off:"))
                     .count();
                 if removals > 1 || (removals == 1 && places.len() > 1) {
+                    // Start on the reversible choice when there is one.
+                    let selected = places
+                        .iter()
+                        .position(|(choice, _)| choice.starts_with("off:"))
+                        .unwrap_or(0);
                     let (options, labels) = places.into_iter().unzip();
                     self.picker = Some(Picker {
                         action: PickerAction::Remove,
                         title: format!("Remove {} from…", row.name),
-                        hint: "Pick where; a link goes alone, a skills CLI remove reaches every agent reading its folder".into(),
+                        hint: "Unlinking leaves the folder; the skills CLI removes it for every agent reading it".into(),
                         options,
                         labels,
-                        selected: 0,
+                        selected,
                         row_id: row.id.clone(),
                     });
                     return;
@@ -675,9 +683,6 @@ impl App {
         }
         if !manage::unlink_sources(row, snapshot).is_empty() {
             keys.push(("U", "unlink"));
-        }
-        if !manage::remove_places(row, snapshot).is_empty() && !manage::can_manage(row) {
-            keys.push(("D", "remove"));
         }
         if self.can_keep_copy(row) {
             keys.push(("S", "keep this copy"));
@@ -1051,6 +1056,12 @@ impl App {
             self.message = Some("selected record has no source path".into());
             return;
         };
+        self.copy_text(&path, "source path copied to clipboard");
+    }
+
+    /// Put `text` on the clipboard; `done` is the message on success.
+    pub fn copy_text(&mut self, text: &str, done: &str) {
+        let path = text;
 
         for (program, args) in clipboard_commands() {
             let Ok(mut child) = Command::new(program)
@@ -1066,7 +1077,7 @@ impl App {
                 .map_or(Ok(()), |mut stdin| stdin.write_all(path.as_bytes()));
             let exited = child.wait().is_ok_and(|status| status.success());
             if wrote.is_ok() && exited {
-                self.message = Some("source path copied to clipboard".into());
+                self.message = Some(done.into());
                 return;
             }
         }

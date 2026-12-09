@@ -12,8 +12,9 @@ use crate::model::{Row, has_owner};
 pub enum MenuAction {
     /// Run the direct key, as if it had been pressed in the list.
     Key(char),
-    /// Show the instruction for turning the record off by hand.
-    HowTo(String),
+    /// Show the instruction for turning the record off by hand, and the
+    /// file it applies to when known.
+    HowTo { text: String, file: Option<String> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -35,9 +36,16 @@ impl MenuItem {
     pub fn key(&self) -> Option<char> {
         match self.action {
             MenuAction::Key(key) => Some(key),
-            MenuAction::HowTo(_) => None,
+            MenuAction::HowTo { .. } => None,
         }
     }
+}
+
+/// The instruction and the file to edit, both ready to show (`~` paths).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HowTo {
+    pub text: String,
+    pub file: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,8 +53,8 @@ pub struct ActionsMenu {
     pub title: String,
     pub items: Vec<MenuItem>,
     pub selected: usize,
-    /// The "How to turn it off…" text, shown in place of the list.
-    pub info: Option<String>,
+    /// The "How to turn it off…" view, shown in place of the list.
+    pub info: Option<HowTo>,
 }
 
 impl ActionsMenu {
@@ -137,12 +145,15 @@ pub fn items(
     // No command turns it off: the instruction moves here from the body.
     let switch = keys.iter().any(|(key, _)| *key == "T");
     if has_owner(&row.kind) && !switch {
-        if let Some(how) = row.control.as_ref().and_then(|c| c.how.clone()) {
-            items.push(MenuItem {
-                action: MenuAction::HowTo(how),
-                label: "How to turn it off…".into(),
-                group: MenuGroup::Change,
-            });
+        if let Some(control) = row.control.as_ref() {
+            if let Some(how) = control.how.clone() {
+                let file = control.config_path.clone().filter(|path| !path.is_empty());
+                items.push(MenuItem {
+                    action: MenuAction::HowTo { text: how, file },
+                    label: "How to turn it off…".into(),
+                    group: MenuGroup::Change,
+                });
+            }
         }
     }
     if let Some(plugin) = plugin {
@@ -235,11 +246,9 @@ mod tests {
     fn how_to_appears_only_without_a_switch() {
         let row = skill(None, Some("Set enabled = false"));
         let items = items(&row, &[], None);
-        assert!(
-            items
-                .iter()
-                .any(|i| i.action == MenuAction::HowTo("Set enabled = false".into()))
-        );
+        assert!(items.iter().any(
+            |i| matches!(&i.action, MenuAction::HowTo { text, .. } if text == "Set enabled = false")
+        ));
         let items = super::items(&row, &[("T", "on/off per agent")], None);
         assert!(items.iter().all(|i| i.key().is_some()));
         assert!(

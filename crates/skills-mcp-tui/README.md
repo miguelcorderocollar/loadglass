@@ -70,8 +70,8 @@ the selected tab, chips, keycaps, and cards (see Themes below).
   inactive or not loaded), the name, then right-aligned columns and client
   logos (at most four plus `+N`). The columns use
   the glossary shared with the Omarchy panel and appear only when something
-  is notable: the state word (`disabled`, `inactive`, `not loaded` with a
-  client facet, `shadowed`, `✕ off` when disabled; loaded records have none,
+  is notable: the state word (`inactive`, `not loaded` with a
+  client facet, `shadowed`, `✕ off` for a disabled record; loaded records have none,
   and the Inactive tab does not repeat `inactive`), the warning (`⚠ secret`
   in the warning colour, never shared with `✕ off`), and `N copies ≠` when
   same-named copies differ (those rows also show the folder each copy lives
@@ -91,27 +91,33 @@ the selected tab, chips, keycaps, and cards (see Themes below).
   no section headings: `Read by` (installed clients that read the record,
   as logo + name chips; a reader with the record off is dimmed in place,
   and `Off in Codex` follows), `Placed for: X (not installed)`, `For
-  <client>` (the effective view below), `Command` or `URL` and `Env keys`
-  (names only) for MCP servers, `Contents` for plugins, `Source` (who put
+  <client>` (the effective view below), `Command` and `Env keys` for a stdio
+  MCP server, `URL` and `Keys` (header and query names) for an HTTP one
+  (names only, never values), `Contents` for plugins, `Source` (who put
   it here and where from: `You · skills CLI · acme/skills  ✓ matches
   source`, `⚠ edited locally` when the folder differs from the lock hash,
   `Plugin github`, `Codex, built in`), `Context` (`~N tokens always · ~M
   when used`), `Copies` (only when there are several: `2 copies (same)` or
   `⚠ 2 copies, contents differ`), and `Location` (or the file several links
-  point to, then `Linked from`). Actions are in the `.` menu.
+  point to, then `Linked from`; copies that are separate folders are listed
+  under `Locations`). Actions are in the `.` menu.
   Paths use `~` for the scanned home, `<project>/…` for scanned workspaces,
   and shorten long hash folders in plugin caches to `3f9a1c…e2d0`; MCP
   commands, scan steps, fix hints, and messages also show the home as `~`.
 - **Actions menu** (`.`): every action the selected record offers, grouped
   change (Update, Add to agent…, Turn on or off for an agent… or a plugin's
-  Disable/Enable, How to turn it off… when no command can), open (Go to
+  Disable/Enable, Keep this copy, link the others…, How to turn it off…
+  when no command can: the instruction and the file to edit, `y` copies
+  it), open (Go to
   plugin, Open folder or config file, Copy path), then danger in red
   (Unlink from agent…, Remove…). Each item shows its direct key, which
   still works without the menu; `↑↓` and `Enter`, or the key, run it.
 - **Remove** (`D`) on a skill asks where when there is more than one
-  place: `Claude Code: unlink only, the folder stays` for a link you made,
-  `Every agent: skills CLI remove` for a skills-CLI install, and the
-  reversible `Only turn it off for Codex instead`. One place runs as before.
+  place: `Unlink from Claude Code` for a link you made (the folder stays),
+  `Remove for every agent (skills CLI)` for a skills-CLI install, and the
+  reversible `Only turn off for Codex`, which is preselected; removals are
+  red. One place runs as before. A skill that is only linked lists
+  `Unlink from agent…` once in the menu, not also `Remove…`.
 - **Footer**: the scan status on the left (spinner and step while scanning,
   `Scanned HH:MM · N shown · M active · ~T tokens always loaded` after;
   `M loaded by <client>` with a client facet; `some sources had issues` for
@@ -137,7 +143,7 @@ Choosing a client with `c` shows what that client actually loads, using the
 same rules as `loadglass ls --for <client>`: workspace beats
 global, the client's own folder beats the shared `~/.agents` root, disabled
 and stale copies never load, and the rest are shadowed by the winner. Rows
-are badged `shadowed` / `not loaded` / `disabled`, the inspector says
+are badged `shadowed` / `not loaded` / `✕ off`, the inspector says
 `For Claude Code  Loaded · from the shared ~/.agents root` (or `Shadowed by
 …`, `Disabled: …`), and the title line counts what is loaded. The resolver
 lives in `src/effective.rs`; the CLI keeps its copy private to its binary, so

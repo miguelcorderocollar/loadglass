@@ -10,27 +10,27 @@
     INSTALLED BY YOU                    │ Keys · any key closes                                                        │
                                         │                                                                              │
   ▎● deploy                             │ BROWSE                                                                       │
-  ▎   deploy summary                    │ ↑ ↓  j k    Move; PgUp PgDn by ten, Home End to the ends                     │
-                                        │ ← →  Tab    Switch kind: Skills, MCP, Plugins, Catalogs, Issues              │
-    BUILT INTO CLIENTS                  │ 1 – 5       Jump to a kind                                                   │CX Codex
-                                        │ o  I        Next / previous owner group (Yours, From plugins, Built-in…)     │  ✓ matches source
-   ● imagegen  ~/.codex/skills          │ Enter       Open the inspector (narrow terminals)                            │ · ~910 when used
-      imagegen summary                  │ p           Jump from a skill or MCP server to its plugin                    │deploy/SKILL.md
-                                        │ g           Other views: Overview, All, Sources, Clients, Workspaces         │deploy/SKILL.md
+  ▎   deploy summary                    │ ↑ ↓  j k     Move; PgUp PgDn by ten, Home End to the ends                    │
+                                        │ ← →  Tab     Switch kind: Skills, MCP, Plugins, Catalogs, Issues             │
+    BUILT INTO CLIENTS                  │ 1 – 5        Jump to a kind                                                  │CX Codex
+                                        │ o  I         Next / previous owner group (Yours, From plugins, Built-in…)    │  ✓ matches source
+   ● imagegen  ~/.codex/skills          │ Enter        Open the inspector (narrow terminals)                           │ · ~910 when used
+      imagegen summary                  │ p            Jump from a skill or MCP server to its plugin                   │deploy/SKILL.md
+                                        │ g            Other views: Overview, All, Sources, Clients, Workspaces        │deploy/SKILL.md
                                         │                                                                              │
                                         │ FILTER                                                                       │
-                                        │ /           Search names, descriptions, paths; Esc clears                    │
-                                        │ c           Client facet: shows what that client actually loads              │
-                                        │ s  O  v  t  Scope, origin, status, transport facets; x clears                │
+                                        │ /            Search names, descriptions, paths; Esc clears                   │
+                                        │ c            Client facet: shows what that client actually loads             │
+                                        │ s  O  v  t   Scope, origin, status, transport facets; x clears               │
                                         │                                                                              │
                                         │ ACT                                                                          │
-                                        │ a  M        Add skill; add MCP                                               │
-                                        │ .           Actions of the selection, each with its key                      │
-                                        │ L u U T D   Link, update, unlink, on/off (per agent, plugin), remove         │
-                                        │ K  A        Check skills for updates / update all global skills              │
-                                        │ y  e        Copy / open the selected source path                             │
-                                        │ r           Rescan; Esc cancels a running scan                               │
-                                        │ ?  q        This help; quit                                                  │
+                                        │ a  M         Add skill; add MCP                                              │
+                                        │ .            Actions of the selection, each with its key                     │
+                                        │ L u U T D S  Link, update, unlink, on/off, remove, keep one duplicate        │
+                                        │ K  A         Check skills for updates / update all global skills             │
+                                        │ y  e         Copy / open the selected source path                            │
+                                        │ r            Rescan; Esc cancels a running scan                              │
+                                        │ ?  q         This help; quit                                                 │
                                         │                                                                              │
                                         │ Changes show the CLI's plan and ask first; MCP servers are never run.        │
                                         ╰──────────────────────────────────────────────────────────────────────────────╯

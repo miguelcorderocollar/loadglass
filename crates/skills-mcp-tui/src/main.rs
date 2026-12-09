@@ -426,9 +426,13 @@ fn handle_menu_key(app: &mut App, key: KeyEvent) {
     let Some(menu) = app.menu.as_mut() else {
         return;
     };
-    if menu.info.is_some() {
+    if let Some(info) = &menu.info {
         match key.code {
             KeyCode::Char('q') => app.menu = None,
+            KeyCode::Char('y') => {
+                let text = info.text.clone();
+                app.copy_text(&text, "instruction copied to clipboard");
+            }
             _ => menu.info = None,
         }
         return;
@@ -594,7 +598,13 @@ mod tests {
             .as_ref()
             .and_then(|m| m.info.clone())
             .expect("info");
-        assert!(info.contains("[[skills.config]]"), "{info}");
+        assert!(info.text.contains("[[skills.config]]"), "{info:?}");
+        assert!(
+            info.file
+                .as_deref()
+                .is_some_and(|file| file.ends_with(".codex/config.toml")),
+            "{info:?}"
+        );
         press(&mut app, KeyCode::Char('x'));
         let menu = app.menu.as_ref().expect("back to the list");
         assert!(menu.info.is_none());
