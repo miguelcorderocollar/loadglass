@@ -25,6 +25,12 @@ ZIP_NAME="$APP_NAME-macOS-universal-$VERSION.zip"
 ZIP_PATH="$DIST_DIR/$ZIP_NAME"
 CHECKSUM_PATH="$ZIP_PATH.sha256"
 
+# Keep local paths (the home folder, the checkout location) out of the shipped
+# binaries: Rust panic locations and Swift #file literals embed them otherwise.
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$ROOT_DIR=. --remap-path-prefix=$HOME=~"
+export CARGO_PROFILE_RELEASE_STRIP=true
+SWIFT_PATH_FLAGS=(-Xswiftc -file-prefix-map -Xswiftc "$ROOT_DIR=." -Xswiftc -file-prefix-map -Xswiftc "$HOME=~")
+
 ARM64_BIN=""
 X86_64_BIN=""
 RESOURCE_BUNDLE=""
@@ -75,9 +81,9 @@ mkdir -p "$DIST_DIR"
 rm -rf "$STAGING_DIR" "$ZIP_PATH" "$CHECKSUM_PATH"
 
 for ARCH in arm64 x86_64; do
-  swift build --package-path "$MACOS_PACKAGE_DIR" -c release --arch "$ARCH"
-  BIN_PATH="$(swift build --package-path "$MACOS_PACKAGE_DIR" -c release --arch "$ARCH" --show-bin-path)/$APP_NAME"
-  RESOURCE_PATH="$(swift build --package-path "$MACOS_PACKAGE_DIR" -c release --arch "$ARCH" --show-bin-path)/${APP_NAME}_${APP_NAME}.bundle"
+  swift build --package-path "$MACOS_PACKAGE_DIR" -c release --arch "$ARCH" "${SWIFT_PATH_FLAGS[@]}"
+  BIN_PATH="$(swift build --package-path "$MACOS_PACKAGE_DIR" -c release --arch "$ARCH" "${SWIFT_PATH_FLAGS[@]}" --show-bin-path)/$APP_NAME"
+  RESOURCE_PATH="$(swift build --package-path "$MACOS_PACKAGE_DIR" -c release --arch "$ARCH" "${SWIFT_PATH_FLAGS[@]}" --show-bin-path)/${APP_NAME}_${APP_NAME}.bundle"
 
   if [[ "$ARCH" == "arm64" ]]; then
     ARM64_BIN="$BIN_PATH"
@@ -126,6 +132,14 @@ cat > "$INFO_PLIST" <<PLIST
 </dict>
 </plist>
 PLIST
+
+strip -S -x "$APP_BINARY" "$APP_HELPERS/$CLI_NAME"
+for shipped in "$APP_BINARY" "$APP_HELPERS/$CLI_NAME"; do
+  if grep -aqF -- "$HOME" "$shipped"; then
+    echo "error: $(basename "$shipped") still contains your home folder path; refusing to package it" >&2
+    exit 1
+  fi
+done
 
 codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null
 codesign --verify --deep --strict "$APP_BUNDLE"
