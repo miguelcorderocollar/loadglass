@@ -649,8 +649,26 @@ fn read_skill_lock(
                 lock_scope: Some(scope.into()),
                 lock_version: version,
                 hash_status: None,
+                installed_at: lock_time(entry.get("installedAt")),
+                updated_at: lock_time(entry.get("updatedAt")),
             });
     }
+}
+
+/// An RFC 3339 timestamp from a lock entry (`2026-12-01T10:00:00.000Z`);
+/// anything else is dropped rather than shown as a date.
+fn lock_time(value: Option<&Value>) -> Option<String> {
+    let text = value.and_then(Value::as_str)?.trim();
+    let bytes = text.as_bytes();
+    let date = bytes.len() >= 10
+        && bytes.len() <= 40
+        && bytes[..4].iter().all(u8::is_ascii_digit)
+        && bytes[4] == b'-'
+        && bytes[7] == b'-';
+    let plain = text
+        .chars()
+        .all(|c| c.is_ascii_digit() || matches!(c, '-' | ':' | '.' | '+' | 'T' | 'Z'));
+    (date && plain).then(|| text.to_owned())
 }
 
 fn lock_string(value: Option<&Value>) -> Option<String> {
@@ -1812,5 +1830,23 @@ mod compat_tests {
             "/h/.claude/plugins/cache/m/p/1/skills/x/SKILL.md"
         )));
         assert!(!is_plugin_path(Path::new("/h/.claude/skills/x/SKILL.md")));
+    }
+
+    #[test]
+    fn lock_times_keep_only_rfc3339_values() {
+        let at = |v: serde_json::Value| lock_time(Some(&v));
+        assert_eq!(
+            at(serde_json::json!("2026-12-01T18:40:12.345Z")).as_deref(),
+            Some("2026-12-01T18:40:12.345Z")
+        );
+        assert_eq!(
+            at(serde_json::json!("2026-12-01T18:40:12+01:00")).as_deref(),
+            Some("2026-12-01T18:40:12+01:00")
+        );
+        for bad in ["x", "", "yesterday", "2026-12-01 <script>", "12/01/2026"] {
+            assert_eq!(at(serde_json::json!(bad)), None, "{bad}");
+        }
+        assert_eq!(at(serde_json::json!(1_733_000_000)), None);
+        assert_eq!(lock_time(None), None);
     }
 }

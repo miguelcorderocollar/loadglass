@@ -857,6 +857,18 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
                 _ => "",
             };
             field(&style, "Lock", &format!("{lock_label}{hash_note}"));
+            // The date only: the lock records UTC times to the millisecond.
+            let day = |at: &str| at.get(..10).unwrap_or(at).to_owned();
+            match (&lock.installed_at, &lock.updated_at) {
+                (Some(installed), Some(updated)) if day(installed) != day(updated) => field(
+                    &style,
+                    "Updated",
+                    &format!("{} (installed {})", day(updated), day(installed)),
+                ),
+                (_, Some(updated)) => field(&style, "Updated", &day(updated)),
+                (Some(installed), None) => field(&style, "Installed", &day(installed)),
+                (None, None) => {}
+            }
         }
         field(&style, "File", &first.canonical_path);
         let manage = (group.group != "inactive")

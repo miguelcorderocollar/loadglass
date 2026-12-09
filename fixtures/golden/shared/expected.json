@@ -85,8 +85,9 @@
         "control": {
           "canDisable": "per-client",
           "canRemove": "yes",
-          "how": "Read by several clients; disable it in each client's own config",
-          "installedBy": "user",
+          "how": "Read by several clients; disable it in each client's own config. Remove with `npx skills remove -g shared-global`",
+          "installedBy": "skills-cli",
+          "installer": "skills",
           "state": "active",
           "toggleFor": [
             "claude",
@@ -121,6 +122,20 @@
           "runtimeAvailability": "unobserved"
         },
         "isSymlink": false,
+        "lockfileProvenance": {
+          "contentHash": null,
+          "installedAt": "2026-11-02T09:15:00.000Z",
+          "lockScope": "global",
+          "lockVersion": 3,
+          "lockfilePath": "<FIXTURE>/home/.agents/.skill-lock.json",
+          "pluginName": null,
+          "reference": null,
+          "skillPath": "skills/shared-global/SKILL.md",
+          "source": "example/skills",
+          "sourceType": "github",
+          "sourceURL": "https://github.com/example/skills.git",
+          "updatedAt": "2026-12-01T18:40:12.345Z"
+        },
         "name": "shared-global",
         "origin": "shared",
         "path": "<FIXTURE>/home/.agents/skills/shared-global/SKILL.md",

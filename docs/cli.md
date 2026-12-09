@@ -479,8 +479,10 @@ carry `lockfileProvenance` and `control.installedBy = "skills-cli"`:
   path is under `~/.agents/skills` (or entries with `installMode: "copy"`), so a
   hand-made skill that happens to share a name is not attributed to the CLI.
   `lockScope` is `global`; `source`, `sourceURL` (redacted), `reference`,
-  `commit`, and `skillPath` are copied. The global `skillFolderHash` is a GitHub
-  tree SHA and is intentionally not reported as `contentHash`.
+  `commit`, and `skillPath` are copied, and `installedAt` / `updatedAt` when the
+  lock records them as RFC 3339 times (anything else is dropped). The global
+  `skillFolderHash` is a GitHub tree SHA and is intentionally not reported as
+  `contentHash`.
 - **Project lock** — `skills-lock.json` next to, or up to two levels above, a
   skills root (v1 and v2). `lockScope` is `project`. For v2, the scanner
   recomputes the portable folder hash offline (same algorithm as the `skills`
@@ -489,7 +491,8 @@ carry `lockfileProvenance` and `control.installedBy = "skills-cli"`:
 - Malformed locks produce a `skills.lock.invalid` diagnostic; the skills are
   still listed. No network is used — "update available" is M3 work.
 
-`show <name>` prints the source, ref, commit, and lock status;
+`show <name>` prints the source, ref, commit, lock status, and the day it was
+last updated (`Updated: 2026-12-01 (installed 2026-11-02)`) when the lock has it;
 `control.how` reads, for example, ``Remove with `npx skills remove -g name` ``.
 
 ## Baseline and diff

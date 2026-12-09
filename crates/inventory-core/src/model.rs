@@ -349,6 +349,17 @@ pub struct SkillLockProvenanceRecord {
         skip_serializing_if = "Option::is_none"
     )]
     pub hash_status: Option<String>,
+    /// When the skills CLI first installed it (RFC 3339, as the lock
+    /// records it). Global lock only; absent when not recorded.
+    #[serde(
+        rename = "installedAt",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub installed_at: Option<String>,
+    /// When the skills CLI last installed or updated it (RFC 3339).
+    #[serde(rename = "updatedAt", default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
