@@ -301,7 +301,9 @@
         "commit": { "type": ["string", "null"] },
         "lockScope": { "enum": ["global", "project", null] },
         "lockVersion": { "type": ["integer", "null"], "minimum": 0 },
-        "hashStatus": { "enum": ["match", "modified", "unknown", null] }
+        "hashStatus": { "enum": ["match", "modified", "unknown", null] },
+        "installedAt": { "type": ["string", "null"], "format": "date-time" },
+        "updatedAt": { "type": ["string", "null"], "format": "date-time" }
       }
     }
   }

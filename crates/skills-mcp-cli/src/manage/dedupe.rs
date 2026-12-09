@@ -355,6 +355,52 @@ pub(crate) fn plan(
     })
 }
 
+/// `manage skills remove NAME --from CLIENT` for a real folder no tool
+/// owns: the same dated backup as `dedupe`, with no link made afterwards.
+/// `undo-dedupe` moves it back.
+pub(crate) fn plan_remove(
+    name: &str,
+    record: &SkillRecord,
+    folder: &Path,
+    clients: Vec<String>,
+    registry: &Registry,
+) -> Plan {
+    let folder = folder.display().to_string();
+    let backups = registry.backups.display().to_string();
+    Plan {
+        action: "skills.remove-copy".into(),
+        explanation: format!(
+            "Remove this copy of `{name}`: its folder is moved to a backup, not deleted, and no tool re-creates it."
+        ),
+        dedupe: Some(DedupePlan {
+            operation: "remove",
+            skill: name.to_owned(),
+            keep: KeptCopy {
+                id: String::new(),
+                folder: String::new(),
+                clients: Vec::new(),
+                installed_by: String::new(),
+            },
+            replace: vec![Replacement {
+                id: record.id.clone(),
+                backup: backup_entry_name(0, &folder),
+                folder,
+                clients,
+                link_to: String::new(),
+                differences: None,
+            }],
+            skipped: Vec::new(),
+            undo: format!(
+                "loadglass manage undo-dedupe {}/<time of run>{}",
+                quote(&backups),
+                home_flag(registry.home_arg.as_deref())
+            ),
+            backup: backups,
+        }),
+        ..Plan::default()
+    }
+}
+
 /// `03-claude-grill-me`-style name for a backed-up folder: its position,
 /// then the last two path parts, so the backup folder stays readable.
 fn backup_entry_name(index: usize, folder: &str) -> String {
@@ -619,16 +665,23 @@ pub(crate) fn plan_undo(
     }
     Ok(Plan {
         action: "undo-dedupe".into(),
-        explanation: format!(
-            "Remove {} link{} made by dedupe and move the backed-up {} back.",
-            replace.len(),
-            if replace.len() == 1 { "" } else { "s" },
-            if replace.len() == 1 {
-                "folder"
-            } else {
-                "folders"
-            }
-        ),
+        explanation: if manifest.keep.is_empty() {
+            format!(
+                "Move the removed `{}` folder back from the backup.",
+                manifest.skill
+            )
+        } else {
+            format!(
+                "Remove {} link{} made by dedupe and move the backed-up {} back.",
+                replace.len(),
+                if replace.len() == 1 { "" } else { "s" },
+                if replace.len() == 1 {
+                    "folder"
+                } else {
+                    "folders"
+                }
+            )
+        },
         command: None,
         link: None,
         dedupe: Some(DedupePlan {
@@ -643,12 +696,21 @@ pub(crate) fn plan_undo(
             replace,
             skipped,
             backup: dir.display().to_string(),
-            undo: format!(
-                "loadglass manage dedupe {} --keep {}{}",
-                manifest.skill,
-                quote(&manifest.keep),
-                home_flag(registry.home_arg.as_deref())
-            ),
+            undo: if manifest.keep.is_empty() {
+                // A `remove --from` backup: nothing was kept or linked.
+                format!(
+                    "loadglass manage skills remove {} --from <agent>{}",
+                    manifest.skill,
+                    home_flag(registry.home_arg.as_deref())
+                )
+            } else {
+                format!(
+                    "loadglass manage dedupe {} --keep {}{}",
+                    manifest.skill,
+                    quote(&manifest.keep),
+                    home_flag(registry.home_arg.as_deref())
+                )
+            },
         }),
         notes: Vec::new(),
         ..Plan::default()
@@ -725,7 +787,8 @@ pub(crate) fn execute(
             status: "failed",
             message,
         };
-        if !is_real_dir(keep) {
+        let removing = plan.operation == "remove";
+        if !removing && !is_real_dir(keep) {
             outcomes.push(fail(format!(
                 "the kept copy {} is gone; nothing was changed here",
                 keep.display()
@@ -760,6 +823,14 @@ pub(crate) fn execute(
                 let _ = write_manifest(&dir, &manifest);
             }
             outcomes.push(fail(format!("could not move it to the backup: {error}")));
+            continue;
+        }
+        if removing {
+            outcomes.push(CopyOutcome {
+                folder: item.folder.clone(),
+                status: "removed",
+                message: format!("moved to {}", backup.display()),
+            });
             continue;
         }
         report(

@@ -113,9 +113,11 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
     let plan = build_plan(&args.action, &registry, before.as_ref(), &cwd)?;
     progress.emit("plan", "completed", Some(&plan.explanation));
     // Config edits print `~` for the home folder, in the File: line and diff.
+    // Without a scan (an `undo-dedupe` dry run), the registry's home.
     let home = before
         .as_ref()
-        .and_then(|snapshot| snapshot.scan.home.clone());
+        .and_then(|snapshot| snapshot.scan.home.clone())
+        .or_else(|| Some(registry.home.display().to_string()));
 
     if !options.yes {
         if options.json {
@@ -183,7 +185,7 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                             command.program
                         )
                     };
-                    return report_failure(options.json, &plan, None, error, None);
+                    return report_failure(options.json, &plan, None, error, None, home.as_deref());
                 }
             };
             progress.emit(
@@ -231,7 +233,14 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                     Ok(Some(0))
                 }
                 Err(message) => {
-                    return report_failure(options.json, &plan, None, message, None);
+                    return report_failure(
+                        options.json,
+                        &plan,
+                        None,
+                        message,
+                        None,
+                        home.as_deref(),
+                    );
                 }
             }
         }
@@ -317,6 +326,7 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                     code,
                     format!("the command {message} but the rescan failed: {error}"),
                     None,
+                    home.as_deref(),
                 );
             }
             if options.json {
@@ -334,12 +344,12 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                     }),
                 })?;
             } else {
-                print_diff(diff.as_ref());
+                print_diff(diff.as_ref(), home.as_deref());
                 if let Some(link) = &plan.link {
-                    out!("Undo: {}", link.undo);
+                    out!("Undo: {}", tilde(&link.undo, home.as_deref()));
                 }
                 if let Some(undo) = &plan.undo {
-                    out!("Undo: {undo}");
+                    out!("Undo: {}", tilde(undo, home.as_deref()));
                 }
             }
             Ok(Outcome::Done(message))
@@ -354,7 +364,14 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                     error.stderr_tail.join("\n  ")
                 )
             };
-            report_failure(options.json, &plan, error.code, message, diff)
+            report_failure(
+                options.json,
+                &plan,
+                error.code,
+                message,
+                diff,
+                home.as_deref(),
+            )
         }
     }
 }
@@ -365,6 +382,7 @@ fn report_failure(
     code: Option<i32>,
     message: String,
     diff: Option<SnapshotDiff>,
+    home: Option<&str>,
 ) -> Result<Outcome, String> {
     if json {
         print_json(&JsonReport {
@@ -382,9 +400,9 @@ fn report_failure(
         })?;
     } else if diff.as_ref().is_some_and(|d| !d.summary.is_empty()) {
         out!("The command failed, but some records changed:");
-        print_diff(diff.as_ref());
+        print_diff(diff.as_ref(), home);
     }
-    Err(message)
+    Err(tilde(&message, home))
 }
 
 /// `dedupe` / `undo-dedupe`: change each folder, then rescan and diff.
@@ -398,6 +416,7 @@ fn run_dedupe(
     progress: &Progress,
 ) -> Result<Outcome, String> {
     let json = args.options.json;
+    let home = before.scan.home.as_deref();
     let total = planned.replace.len();
     progress.emit(
         "run",
@@ -411,20 +430,23 @@ fn run_dedupe(
         progress.emit(
             "run",
             "progress",
-            Some(&format!("{index}/{total} {message}")),
+            Some(&tilde(&format!("{index}/{total} {message}"), home)),
         );
     };
     let cancelled = || CANCELLED.load(Ordering::Relaxed);
-    let (backup, copies) = match progress.with_spinner("Linking copies", || {
-        dedupe::execute(planned, &report, &cancelled)
-    }) {
-        Ok(done) => done,
-        Err(message) => return report_failure(json, plan, None, message, None),
+    let removing = planned.operation == "remove";
+    let title = match planned.operation {
+        "remove" => "Moving the copy to a backup",
+        "undo" => "Restoring copies",
+        _ => "Linking copies",
     };
-    let changed = copies
-        .iter()
-        .filter(|c| matches!(c.status, "linked" | "restored"))
-        .count();
+    let (backup, copies) =
+        match progress.with_spinner(title, || dedupe::execute(planned, &report, &cancelled)) {
+            Ok(done) => done,
+            Err(message) => return report_failure(json, plan, None, message, None, home),
+        };
+    let done = |status: &str| matches!(status, "linked" | "restored" | "removed");
+    let changed = copies.iter().filter(|c| done(c.status)).count();
     progress.emit(
         "run",
         if changed == total {
@@ -461,6 +483,11 @@ fn run_dedupe(
     let (status, message) = if changed == total && !cancelled() {
         let message = if undoing {
             format!("restored {changed} of {total}")
+        } else if removing {
+            format!(
+                "removed; the folder is in {backup_text}. Undo: {}",
+                undo.as_deref().unwrap_or_default()
+            )
         } else {
             format!(
                 "linked {changed} of {total}; the replaced folders are in {backup_text}. Undo: {}",
@@ -471,7 +498,7 @@ fn run_dedupe(
     } else {
         let problems: Vec<String> = copies
             .iter()
-            .filter(|c| !matches!(c.status, "linked" | "restored"))
+            .filter(|c| !done(c.status))
             .map(|c| format!("{}: {}", c.folder, c.message))
             .collect();
         let undo_hint = undo
@@ -508,17 +535,23 @@ fn run_dedupe(
         let style = Style::detect();
         for copy in &copies {
             let mark = match copy.status {
-                "linked" | "restored" => style.bold("✓"),
+                "linked" | "restored" | "removed" => style.bold("✓"),
                 "not-run" => "·".to_owned(),
                 _ => style.bold("✗"),
             };
-            out!("  {mark} {} — {}", copy.folder, copy.message);
+            out!(
+                "  {mark} {} — {}",
+                tilde(&copy.folder, home),
+                tilde(&copy.message, home)
+            );
         }
-        print_diff(diff.as_ref());
+        print_diff(diff.as_ref(), home);
         if let Some(undo) = &undo {
-            out!("Undo: {undo}");
+            out!("Undo: {}", tilde(undo, home));
         }
     }
+    // The progress stream and the error line show `~`, like the plan.
+    let message = tilde(&message, home);
     if status == "done" {
         if let Err(error) = &after {
             return Err(format!("{message}, but the rescan failed: {error}"));
@@ -536,7 +569,7 @@ fn print_json<T: Serialize>(value: &T) -> Result<(), String> {
 }
 
 /// `text` with the home folder written as `~` (whole path components only).
-fn tilde(text: &str, home: Option<&str>) -> String {
+pub(super) fn tilde(text: &str, home: Option<&str>) -> String {
     let Some(home) = home
         .map(|h| h.trim_end_matches('/'))
         .filter(|h| !h.is_empty())
@@ -583,16 +616,21 @@ fn print_plan(plan: &Plan, dry_run: bool, home: Option<&str>) {
             out!(
                 "  {}{} → {}",
                 label("Remove link:"),
-                link.target,
-                link.source
+                tilde(&link.target, home),
+                tilde(&link.source, home)
             );
         } else {
-            out!("  {}{} → {}", label("Link:"), link.source, link.target);
+            out!(
+                "  {}{} → {}",
+                label("Link:"),
+                tilde(&link.source, home),
+                tilde(&link.target, home)
+            );
         }
         if link.creates_parent {
             out!("  {}creates the missing skills directory first", label(""));
         }
-        out!("  {}{}", label("Undo:"), link.undo);
+        out!("  {}{}", label("Undo:"), tilde(&link.undo, home));
     }
     for edit in &plan.edits {
         let what = if edit.creates { "creates" } else { "edits" };
@@ -620,7 +658,7 @@ fn print_plan(plan: &Plan, dry_run: bool, home: Option<&str>) {
     if let Some(dedupe) = &plan.dedupe {
         print_dedupe(dedupe, &label, home);
     }
-    out!("  {}{}", label("Why:"), plan.explanation);
+    out!("  {}{}", label("Why:"), tilde(&plan.explanation, home));
     let network = match &plan.command {
         Some(command) if command.network => {
             "yes, only when executed: npx downloads the tool from the npm registry, \
@@ -633,7 +671,7 @@ fn print_plan(plan: &Plan, dry_run: bool, home: Option<&str>) {
     };
     out!("  {}{}", label("Network:"), network);
     for note in &plan.notes {
-        out!("  {}{}", label("Note:"), note);
+        out!("  {}{}", label("Note:"), tilde(note, home));
     }
     if dry_run && (plan.command.is_some() || plan.link.is_some() || !plan.edits.is_empty()) {
         out!("Run the same command with --yes to execute it.");
@@ -649,15 +687,31 @@ fn print_dedupe(plan: &super::DedupePlan, label: &dyn Fn(&str) -> String, home: 
             format!("  ({})", list.join(", "))
         }
     };
-    if plan.operation == "undo" {
+    if plan.operation == "remove" {
+        for item in &plan.replace {
+            out!(
+                "  {}{}{}",
+                label("Remove:"),
+                t(&item.folder),
+                clients(&item.clients)
+            );
+            out!(
+                "  {}move to backup; nothing links here afterwards",
+                label("")
+            );
+        }
+        out!("  {}{}/<time of run>/", label("Backup:"), t(&plan.backup));
+    } else if plan.operation == "undo" {
         out!("  {}{}", label("Backup:"), t(&plan.backup));
         for item in &plan.replace {
             out!("  {}{}", label("Restore:"), t(&item.folder));
-            out!(
-                "  {}remove the link, move {} back",
-                label(""),
-                t(&item.backup)
-            );
+            // A `remove --from` backup has no link to take away.
+            let step = if item.link_to.is_empty() {
+                format!("move {} back", t(&item.backup))
+            } else {
+                format!("remove the link, move {} back", t(&item.backup))
+            };
+            out!("  {}{step}", label(""));
         }
     } else {
         out!(
@@ -724,13 +778,13 @@ fn difference_lines(diff: &dedupe::Differences) -> Vec<String> {
     lines
 }
 
-fn print_diff(diff: Option<&SnapshotDiff>) {
+fn print_diff(diff: Option<&SnapshotDiff>, home: Option<&str>) {
     let Some(diff) = diff else {
         out!("Rescan failed; run `loadglass ls` to check the result.");
         return;
     };
     for line in render(diff, &Style::detect(), width()) {
-        out!("{line}");
+        out!("{}", tilde(&line, home));
     }
 }
 

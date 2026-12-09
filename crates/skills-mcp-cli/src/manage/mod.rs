@@ -19,6 +19,7 @@
 mod dedupe;
 mod link;
 mod plugin;
+mod remove_from;
 mod run;
 pub(crate) mod toggle;
 
@@ -528,7 +529,16 @@ pub(crate) fn build_plan(
             }
             Ok(plan)
         }
-        ManageAction::Skills(ManageSkills::Remove { name, global }) => {
+        ManageAction::Skills(ManageSkills::Remove {
+            name,
+            global,
+            from: Some(from),
+        }) => remove_from::plan(name, from, *global, registry, scanned()?),
+        ManageAction::Skills(ManageSkills::Remove {
+            name,
+            global,
+            from: None,
+        }) => {
             let name = validate_name("skill name", name)?;
             let records = skills_named(scanned()?, name);
             if records.is_empty() {

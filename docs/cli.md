@@ -479,8 +479,10 @@ carry `lockfileProvenance` and `control.installedBy = "skills-cli"`:
   path is under `~/.agents/skills` (or entries with `installMode: "copy"`), so a
   hand-made skill that happens to share a name is not attributed to the CLI.
   `lockScope` is `global`; `source`, `sourceURL` (redacted), `reference`,
-  `commit`, and `skillPath` are copied. The global `skillFolderHash` is a GitHub
-  tree SHA and is intentionally not reported as `contentHash`.
+  `commit`, and `skillPath` are copied, and `installedAt` / `updatedAt` when the
+  lock records them as RFC 3339 times (anything else is dropped). The global
+  `skillFolderHash` is a GitHub tree SHA and is intentionally not reported as
+  `contentHash`.
 - **Project lock** — `skills-lock.json` next to, or up to two levels above, a
   skills root (v1 and v2). `lockScope` is `project`. For v2, the scanner
   recomputes the portable folder hash offline (same algorithm as the `skills`
@@ -489,7 +491,8 @@ carry `lockfileProvenance` and `control.installedBy = "skills-cli"`:
 - Malformed locks produce a `skills.lock.invalid` diagnostic; the skills are
   still listed. No network is used — "update available" is M3 work.
 
-`show <name>` prints the source, ref, commit, and lock status;
+`show <name>` prints the source, ref, commit, lock status, and the day it was
+last updated (`Updated: 2026-12-01 (installed 2026-11-02)`) when the lock has it;
 `control.how` reads, for example, ``Remove with `npx skills remove -g name` ``.
 
 ## Baseline and diff
@@ -564,6 +567,7 @@ loadglass manage skills check                      # npx skills check
 loadglass manage skills update [NAME] [--global]   # npx skills update
 loadglass manage skills add owner/repo --skill web --agent claude --global
 loadglass manage skills remove web --global        # only skills-CLI-owned skills
+loadglass manage skills remove web --from codex    # one agent's copy, by its owner
 loadglass manage mcp add https://mcp.example.test/mcp --name demo --agent cursor
 loadglass manage mcp remove demo --agent cursor
 loadglass manage link web --to codex               # symlink into another client
@@ -581,6 +585,33 @@ loadglass manage undo-dedupe                       # put the last dedupe's folde
 hand: it removes the entry in the client's global skills directory only when
 that entry is a symlink, and leaves the folder it points to alone. A real
 folder is refused with a message naming the tool that should remove it.
+
+`skills remove NAME --from CLIENT` removes one agent's copy with whatever
+owns it (`--global` picks the global copy when there is also a project one):
+
+- a copy the skills CLI installed, its folder or its link, runs `npx skills
+  remove NAME --agent <id>` (plus `--global` for the global lock) so the lock
+  stays right; `--from shared` (`~/.agents/skills`) removes it for every agent
+  reading that folder, and the plan says so;
+- a link you made runs `unlink`;
+- a real folder no tool owns is **moved** to the backup folder `dedupe` uses
+  (`~/.local/state/loadglass/backups/<UTC time>/`), never deleted;
+  `undo-dedupe` moves it back. When several agents read that folder (or
+  `--from shared`), the plan says that every one of them loses the skill;
+  agents that read it directly are named, not blocked. It is refused while
+  another agent links to it (the link would dangle), and a copy a plugin, the
+  agent itself, an account sync, the OS or another tool would re-create is
+  refused with what to do instead. Whether a copy is a link is decided by the
+  entry itself, so an agent skills folder that is a link into a dotfiles
+  repository still has real folders in it;
+- an agent with no copy of its own (it reads another agent's folder) is
+  refused with the `--from` that reaches that folder, and `skills disable
+  NAME --client CLIENT` to turn it off only there.
+
+The plan's action is `skills.remove`, `unlink`, or `skills.remove-copy`
+(`plan.dedupe.operation` = `remove`; `result.copies[].status` = `removed`).
+Paths in the plan, the run's result lines, the diff, the `Undo:` line and
+progress messages use `~`; `--json` keeps absolute paths.
 
 Every action is a **dry run** unless `--yes` (`-y`) is given. The dry run
 prints the exact command, the environment it adds, why, and whether it uses the
@@ -762,7 +793,8 @@ with the undo for the ones that changed. `--json` adds `plan.dedupe`
 (`operation`, `skill`, `keep`, `replace[]` with `folder`, `clients`,
 `backup`, `linkTo`, `differences`, `skipped[]`, `backup`, `undo`) and, when
 executed, `result.copies[]` (`folder`, `status`: `linked`, `restored`,
-`failed` or `not-run`, `message`), `result.backup`, and `result.undo`.
+`removed` (`skills remove --from`), `failed` or `not-run`, `message`),
+`result.backup`, and `result.undo`.
 Progress uses the link steps (`plan`, `run`, `rescan`, `diff`), with one
 `run` event per backup and link (`1/2 Backing up …`). See ADR-024.
 

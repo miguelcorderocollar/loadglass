@@ -649,7 +649,63 @@ fn read_skill_lock(
                 lock_scope: Some(scope.into()),
                 lock_version: version,
                 hash_status: None,
+                installed_at: lock_time(entry.get("installedAt")),
+                updated_at: lock_time(entry.get("updatedAt")),
             });
+    }
+}
+
+/// An RFC 3339 date-time from a lock entry (`2026-12-01T10:00:00.000Z`,
+/// `…+01:00`), as the schema's `date-time` format requires; anything else
+/// is dropped rather than shown as a date.
+fn lock_time(value: Option<&Value>) -> Option<String> {
+    let text = value.and_then(Value::as_str)?.trim();
+    is_rfc3339(text).then(|| text.to_owned())
+}
+
+/// `YYYY-MM-DD(T|t)HH:MM:SS[.fraction](Z|z|±HH:MM)`, with ranged fields.
+fn is_rfc3339(text: &str) -> bool {
+    let b = text.as_bytes();
+    let num = |range: std::ops::Range<usize>| -> Option<u32> {
+        let part = b.get(range)?;
+        part.iter()
+            .all(u8::is_ascii_digit)
+            .then(|| part.iter().fold(0, |n, d| n * 10 + u32::from(d - b'0')))
+    };
+    let fixed = b.len() >= 20
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && matches!(b[10], b'T' | b't')
+        && b[13] == b':'
+        && b[16] == b':';
+    if !fixed {
+        return false;
+    }
+    let in_range = num(0..4).is_some()
+        && num(5..7).is_some_and(|m| (1..=12).contains(&m))
+        && num(8..10).is_some_and(|d| (1..=31).contains(&d))
+        && num(11..13).is_some_and(|h| h <= 23)
+        && num(14..16).is_some_and(|m| m <= 59)
+        && num(17..19).is_some_and(|s| s <= 60);
+    if !in_range {
+        return false;
+    }
+    let mut rest = &b[19..];
+    if let Some(fraction) = rest.strip_prefix(b".") {
+        let digits = fraction.iter().take_while(|c| c.is_ascii_digit()).count();
+        if digits == 0 || digits > 9 {
+            return false;
+        }
+        rest = &fraction[digits..];
+    }
+    match rest {
+        [b'Z' | b'z'] => true,
+        [b'+' | b'-', h1, h2, b':', m1, m2] => {
+            [h1, h2, m1, m2].iter().all(|c| c.is_ascii_digit())
+                && u32::from(*h1 - b'0') * 10 + u32::from(*h2 - b'0') <= 23
+                && u32::from(*m1 - b'0') * 10 + u32::from(*m2 - b'0') <= 59
+        }
+        _ => false,
     }
 }
 
@@ -1812,5 +1868,36 @@ mod compat_tests {
             "/h/.claude/plugins/cache/m/p/1/skills/x/SKILL.md"
         )));
         assert!(!is_plugin_path(Path::new("/h/.claude/skills/x/SKILL.md")));
+    }
+
+    #[test]
+    fn lock_times_keep_only_rfc3339_values() {
+        let at = |v: serde_json::Value| lock_time(Some(&v));
+        assert_eq!(
+            at(serde_json::json!("2026-12-01T18:40:12.345Z")).as_deref(),
+            Some("2026-12-01T18:40:12.345Z")
+        );
+        assert_eq!(
+            at(serde_json::json!("2026-12-01T18:40:12+01:00")).as_deref(),
+            Some("2026-12-01T18:40:12+01:00")
+        );
+        for bad in [
+            "x",
+            "",
+            "yesterday",
+            "2026-12-01 <script>",
+            "12/01/2026",
+            "2026-12-01",
+            "2026-13-01T00:00:00Z",
+            "2026-12-01T25:00:00Z",
+            "2026-12-01T18:40:12",
+            "2026-12-01T18:40:12.Z",
+            "2026-12-01T18:40:12+0100",
+            "2026-12-01T18:40:12Z--",
+        ] {
+            assert_eq!(at(serde_json::json!(bad)), None, "{bad}");
+        }
+        assert_eq!(at(serde_json::json!(1_733_000_000)), None);
+        assert_eq!(lock_time(None), None);
     }
 }

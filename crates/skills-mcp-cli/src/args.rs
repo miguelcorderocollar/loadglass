@@ -488,12 +488,19 @@ pub(crate) enum ManageSkills {
         #[arg(long)]
         global: bool,
     },
-    /// Remove a skill the skills CLI installed (`skills remove`).
+    /// Remove a skill the skills CLI installed (`skills remove`), or, with
+    /// `--from`, one agent's copy with whatever owns it: unlink a link,
+    /// `skills remove --agent` a skills-CLI install, or move a folder no tool
+    /// owns to a backup (`undo-dedupe` restores it).
     Remove {
         name: String,
         /// Remove from the global scope.
         #[arg(long)]
         global: bool,
+        /// Only this agent's copy (registry client id, or `shared` for
+        /// `~/.agents/skills`).
+        #[arg(long, value_name = "CLIENT")]
+        from: Option<String>,
     },
     /// Turn a skill off for one agent only, in that agent's own config
     /// (Codex `[[skills.config]]`, Claude Code `skillOverrides`, ...).

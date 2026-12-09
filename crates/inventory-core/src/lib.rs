@@ -1654,7 +1654,7 @@ mod tests {
         write(
             home.join(".agents/.skill-lock.json"),
             r#"{"version":3,"skills":{
-              "from-cli":{"source":"acme/skills","sourceType":"github","sourceUrl":"https://github.com/acme/skills.git","ref":"main","commit":"0123456789abcdef","skillPath":"skills/from-cli/SKILL.md","skillFolderHash":"deadbeef","installedAt":"x","updatedAt":"x"},
+              "from-cli":{"source":"acme/skills","sourceType":"github","sourceUrl":"https://github.com/acme/skills.git","ref":"main","commit":"0123456789abcdef","skillPath":"skills/from-cli/SKILL.md","skillFolderHash":"deadbeef","installedAt":"2026-11-02T09:15:00.000Z","updatedAt":"2026-12-01T18:40:12.345Z"},
               "hand-made":{"source":"acme/other","sourceType":"github","sourceUrl":"https://github.com/acme/other.git","skillFolderHash":"x","installedAt":"x","updatedAt":"x"}}}"#,
         )
         .unwrap();
@@ -1692,6 +1692,11 @@ mod tests {
             assert_eq!(lock.lock_version, Some(3));
             assert_eq!(lock.commit.as_deref(), Some("0123456789abcdef"));
             assert_eq!(lock.content_hash, None, "tree SHA is not a content hash");
+            assert_eq!(
+                lock.installed_at.as_deref(),
+                Some("2026-11-02T09:15:00.000Z")
+            );
+            assert_eq!(lock.updated_at.as_deref(), Some("2026-12-01T18:40:12.345Z"));
             let control = record.control.as_ref().unwrap();
             assert_eq!(control.installed_by, "skills-cli");
             assert!(
@@ -1707,6 +1712,7 @@ mod tests {
         let clean = find("clean", "shared").lockfile_provenance.clone().unwrap();
         assert_eq!(clean.lock_scope.as_deref(), Some("project"));
         assert_eq!(clean.hash_status.as_deref(), Some("match"));
+        assert_eq!(clean.updated_at, None, "the project lock records no times");
         let edited = find("edited", "shared")
             .lockfile_provenance
             .clone()
