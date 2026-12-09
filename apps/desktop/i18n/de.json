@@ -66,6 +66,7 @@
   "desktop.remove.cannot": "Hier nicht entfernbar: %1",
   "desktop.remove.noCommand": "Loadglass hat dafür keinen Befehl. Öffne den Ordner, um es selbst zu löschen.",
   "desktop.remove.sameFolder": "Diese Agenten lesen denselben Ordner, es betrifft also alle.",
+  "desktop.remove.breaksLinks": "Bricht auch die Links in %1, die auf diesen Ordner zeigen.",
   "desktop.how.title": "So schaltest du %1 aus",
   "desktop.copies.title": "Kopien von %1",
   "desktop.copies.differ": "%1 Kopien, Inhalte unterschiedlich",

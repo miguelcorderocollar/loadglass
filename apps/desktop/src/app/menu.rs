@@ -312,7 +312,12 @@ impl InventoryApp {
             .text_color(th.fg(0.8))
             .cursor_pointer()
             .hover(|s| s.bg(th.fg(0.07)).border_color(th.fg(0.5)))
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_menu(cx)))
+            .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                // The press that closed the menu lands here too.
+                if !this.reopens_dismissed("actions", event) {
+                    this.toggle_menu(cx)
+                }
+            }))
             .child("⋯");
         if !open {
             let label = match self.hints() {
@@ -361,9 +366,9 @@ impl InventoryApp {
             .shadow_lg()
             .font_family(th.ui)
             .text_size(r(13.))
-            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+            .on_mouse_down_out(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
                 if matches!(this.overlay, Overlay::Actions(_)) {
-                    this.overlay = Overlay::None;
+                    this.dismiss_popover("actions".into(), event.position);
                     cx.notify();
                 }
             }));

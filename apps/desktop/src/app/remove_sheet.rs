@@ -22,12 +22,18 @@ pub struct Place {
     pub method: String,
     /// `None`: listed for completeness, cannot be removed here.
     pub request: Option<ManageRequest>,
+    /// Agents whose own links point into this folder: removing it leaves
+    /// those links broken.
+    pub breaks: Vec<String>,
 }
 
 pub struct RemoveSheet {
     pub name: String,
     pub places: Vec<Place>,
     pub selected: usize,
+    /// The keyboard cursor is on the selected place's "Only turn it off
+    /// for X instead" link for this agent, not on the place itself.
+    pub instead: Option<String>,
     /// "Removing figma also removes 7 skills…", for plugins.
     pub effect: String,
 }
@@ -56,6 +62,7 @@ impl InventoryApp {
                         location,
                         method: t("desktop.remove.unlink"),
                         request: manage::unlink_request(rec, snapshot, client),
+                        breaks: Vec::new(),
                     });
                 }
                 let (readers, _) = inv.readers_of(rec);
@@ -73,6 +80,7 @@ impl InventoryApp {
                         location: folder,
                         method: t("desktop.remove.skillsCli"),
                         request: manage::request(rec, ManageAction::Remove),
+                        breaks: unlinks.clone(),
                     });
                 } else if !rest.is_empty() {
                     places.push(Place {
@@ -80,6 +88,7 @@ impl InventoryApp {
                         location: copy_root(&folder),
                         method: tf("desktop.remove.cannot", &[&no_command_reason(rec)]),
                         request: None,
+                        breaks: Vec::new(),
                     });
                 }
             }
@@ -96,6 +105,7 @@ impl InventoryApp {
                     location: short(&rec.path),
                     method,
                     request,
+                    breaks: Vec::new(),
                 });
             }
             Kind::Plugin => {
@@ -113,6 +123,7 @@ impl InventoryApp {
                     location: short(&rec.path),
                     method,
                     request,
+                    breaks: Vec::new(),
                 });
             }
             Kind::Catalog | Kind::Issue => {}
@@ -155,6 +166,7 @@ impl InventoryApp {
             name: rec.name.clone(),
             places,
             selected: 0,
+            instead: None,
             effect,
         });
         cx.notify();
@@ -173,6 +185,28 @@ impl InventoryApp {
         }
     }
 
+    /// Keyboard stops in the sheet: each removable place, then its "turn
+    /// it off instead" links.
+    fn remove_stops(&self) -> Vec<(usize, Option<String>)> {
+        let (Overlay::Remove(sheet), Some(rec)) = (&self.overlay, self.selected_record()) else {
+            return Vec::new();
+        };
+        let mut stops = Vec::new();
+        for (i, place) in sheet.places.iter().enumerate() {
+            if place.request.is_some() {
+                stops.push((i, None));
+                stops.extend(
+                    self.turn_off_instead(rec, place)
+                        .into_iter()
+                        .map(|c| (i, Some(c))),
+                );
+            }
+        }
+        stops
+    }
+
+    /// ↑↓ moves over places and their "turn it off instead" links; Enter
+    /// (or Space) on a place reviews its plan, on a link flips that agent.
     pub(super) fn remove_key(
         &mut self,
         event: &KeyDownEvent,
@@ -181,29 +215,30 @@ impl InventoryApp {
     ) -> bool {
         let key = event.keystroke.key.as_str();
         let typed = event.keystroke.key_char.clone().unwrap_or_default();
+        let stops = self.remove_stops();
+        let record_id = self.selected_record().map(|r| r.id.clone());
         let Overlay::Remove(sheet) = &mut self.overlay else {
             return false;
         };
-        let enabled: Vec<usize> = sheet
-            .places
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| p.request.is_some())
-            .map(|(i, _)| i)
-            .collect();
-        let at = enabled
-            .iter()
-            .position(|i| *i == sheet.selected)
-            .unwrap_or(0);
+        let current = (sheet.selected, sheet.instead.clone());
+        let at = stops.iter().position(|s| *s == current).unwrap_or(0);
+        let go = |step: isize, sheet: &mut RemoveSheet| {
+            if let Some((i, instead)) = stops
+                .get((at as isize + step).rem_euclid(stops.len().max(1) as isize) as usize)
+                .cloned()
+            {
+                sheet.selected = i;
+                sheet.instead = instead;
+            }
+        };
         match (key, typed.as_str()) {
             ("escape", _) | (_, "q") => self.close_overlay(window, cx),
-            ("down", _) | (_, "j") | ("tab", _) => {
-                sheet.selected = enabled[(at + 1) % enabled.len()];
-            }
-            ("up", _) | (_, "k") => {
-                sheet.selected = enabled[(at + enabled.len() - 1) % enabled.len()];
-            }
-            ("enter", _) => self.confirm_remove(cx),
+            ("down", _) | (_, "j") | ("tab", _) => go(1, sheet),
+            ("up", _) | (_, "k") => go(-1, sheet),
+            ("enter", _) | ("space", _) => match (sheet.instead.clone(), record_id) {
+                (Some(agent), Some(id)) => self.switch_agent(&id, &agent, cx),
+                _ => self.confirm_remove(cx),
+            },
             _ => return false,
         }
         cx.notify();
@@ -241,7 +276,16 @@ impl InventoryApp {
                 .map(|c| client_label(c))
                 .collect::<Vec<_>>()
                 .join(", ");
-            let shared = enabled && place.clients.len() > 1;
+            // The skills-CLI method already says "for every agent".
+            let shared =
+                enabled && place.clients.len() > 1 && place.method != t("desktop.remove.skillsCli");
+            let breaks = place
+                .breaks
+                .iter()
+                .map(|c| client_label(c))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let focused_instead = sheet.instead.clone().filter(|_| i == sheet.selected);
             let instead = match (&rec, enabled) {
                 (Some(rec), true) => self.turn_off_instead(rec, place),
                 _ => Vec::new(),
@@ -269,6 +313,7 @@ impl InventoryApp {
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 if let Overlay::Remove(sheet) = &mut this.overlay {
                                     sheet.selected = i;
+                                    sheet.instead = None;
                                 }
                                 cx.notify();
                             }))
@@ -326,15 +371,25 @@ impl InventoryApp {
                                         .child(t("desktop.remove.sameFolder")),
                                 )
                             })
+                            .when(!breaks.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .text_color(th.warning)
+                                        .child(tf("desktop.remove.breaksLinks", &[&breaks])),
+                                )
+                            })
                             .children(instead.into_iter().map(|client| {
+                                let focused = focused_instead.as_deref() == Some(client.as_str());
                                 let record_id =
                                     rec.as_ref().map(|r| r.id.clone()).unwrap_or_default();
                                 let agent = client.clone();
                                 div()
                                     .id(SharedString::from(format!("instead-{i}-{client}")))
+                                    .flex()
                                     .text_color(th.accent)
                                     .cursor_pointer()
                                     .hover(|s| s.underline())
+                                    .when(focused, |d| d.underline().child("› "))
                                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                         this.switch_agent(&record_id, &agent, cx)
                                     }))

@@ -66,6 +66,7 @@
   "desktop.remove.cannot": "Non rimovibile qui: %1",
   "desktop.remove.noCommand": "Loadglass non ha un comando per questo. Apri la sua cartella per eliminarlo tu.",
   "desktop.remove.sameFolder": "Questi agenti leggono la stessa cartella, quindi vale per tutti.",
+  "desktop.remove.breaksLinks": "Rompe anche i link in %1, che puntano a questa cartella.",
   "desktop.how.title": "Come disattivare %1",
   "desktop.copies.title": "Copie di %1",
   "desktop.copies.differ": "%1 copie, contenuti diversi",

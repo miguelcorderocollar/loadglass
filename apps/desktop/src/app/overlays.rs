@@ -179,21 +179,23 @@ impl InventoryApp {
             Overlay::None => false,
             Overlay::Actions(_) => self.menu_key(event, window, cx),
             Overlay::Remove(_) => self.remove_key(event, window, cx),
-            Overlay::Agent(_) => {
-                // Any key closes the popover; only Esc stops there.
-                self.overlay = Overlay::None;
-                cx.notify();
-                key == "escape"
+            // Closed before this by `on_key`.
+            Overlay::Agent(_) => false,
+            Overlay::Toggles(id) => {
+                let id = id.clone();
+                self.toggles_key(&id, key, &typed, window, cx)
             }
-            Overlay::HowTo(_) | Overlay::Copies(_) | Overlay::Toggles(_) => {
-                match (key, typed.as_str()) {
-                    ("escape", _) | ("enter", _) | (_, "q") => {
-                        self.close_overlay(window, cx);
-                        true
-                    }
-                    _ => false,
+            Overlay::Copies(id) => {
+                let id = id.clone();
+                self.copies_key(&id, key, &typed, window, cx)
+            }
+            Overlay::HowTo(_) => match (key, typed.as_str()) {
+                ("escape", _) | ("enter", _) | (_, "q") => {
+                    self.close_overlay(window, cx);
+                    true
                 }
-            }
+                _ => false,
+            },
             Overlay::Shortcuts { from_settings } => {
                 let back = *from_settings;
                 match (key, typed.as_str()) {
@@ -324,6 +326,32 @@ impl InventoryApp {
         }
     }
 
+    /// ↑↓ (when the sheet has no rows to move through), PgUp/PgDn,
+    /// Home/End: scroll the open sheet. True when handled.
+    pub(super) fn scroll_sheet(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        if self.sheet_scroll.0.is_none() {
+            return false;
+        }
+        let handle = &self.sheet_scroll.1;
+        let page = handle.bounds().size.height * 0.85;
+        let max = handle.max_offset().height;
+        let line = gpui::px(48.);
+        let y = -handle.offset().y;
+        let to = match key {
+            "down" => y + line,
+            "up" => y - line,
+            "pagedown" | "space" => y + page,
+            "pageup" => y - page,
+            "home" => gpui::px(0.),
+            "end" => max,
+            _ => return false,
+        };
+        let to = to.clamp(gpui::px(0.), max);
+        handle.set_offset(gpui::point(handle.offset().x, -to));
+        cx.notify();
+        true
+    }
+
     // ------------------------------------------------------------ rendering
 
     pub(super) fn render_overlay(
@@ -379,6 +407,7 @@ impl InventoryApp {
         let kind = std::mem::discriminant(&self.overlay);
         if self.sheet_scroll.0 != Some(kind) {
             self.sheet_scroll = (Some(kind), gpui::ScrollHandle::new());
+            self.sheet_cursor = 0;
             window.request_animation_frame();
         }
         let scroll = self.sheet_scroll.1.clone();

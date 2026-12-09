@@ -66,6 +66,7 @@
   "desktop.remove.cannot": "Não dá para remover aqui: %1",
   "desktop.remove.noCommand": "O Loadglass não tem um comando para isso. Abra a pasta para apagar você mesmo.",
   "desktop.remove.sameFolder": "Esses agentes leem a mesma pasta, então vale para todos.",
+  "desktop.remove.breaksLinks": "Também quebra os links em %1, que apontam para esta pasta.",
   "desktop.how.title": "Como desativar %1",
   "desktop.copies.title": "Cópias de %1",
   "desktop.copies.differ": "%1 cópias, conteúdo diferente",

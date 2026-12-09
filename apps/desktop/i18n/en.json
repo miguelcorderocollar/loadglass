@@ -66,6 +66,7 @@
   "desktop.remove.cannot": "Can't remove here: %1",
   "desktop.remove.noCommand": "Loadglass has no command for this one. Open its folder to delete it yourself.",
   "desktop.remove.sameFolder": "These agents read the same folder, so it goes for all of them.",
+  "desktop.remove.breaksLinks": "Also breaks the links in %1, which point into this folder.",
   "desktop.how.title": "How to turn %1 off",
   "desktop.copies.title": "Copies of %1",
   "desktop.copies.differ": "%1 copies, contents differ",

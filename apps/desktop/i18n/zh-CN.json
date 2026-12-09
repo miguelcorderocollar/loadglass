@@ -66,6 +66,7 @@
   "desktop.remove.cannot": "无法在此移除：%1",
   "desktop.remove.noCommand": "Loadglass 没有对应的命令。请打开其文件夹自行删除。",
   "desktop.remove.sameFolder": "这些智能体读取同一个文件夹，因此会一并移除。",
+  "desktop.remove.breaksLinks": "指向此文件夹的 %1 中的链接也会失效。",
   "desktop.how.title": "如何关闭 %1",
   "desktop.copies.title": "%1 的副本",
   "desktop.copies.differ": "%1 个副本，内容不同",

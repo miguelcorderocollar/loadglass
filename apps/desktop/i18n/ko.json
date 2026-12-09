@@ -66,6 +66,7 @@
   "desktop.remove.cannot": "여기서 제거할 수 없음: %1",
   "desktop.remove.noCommand": "Loadglass에는 이 항목을 제거하는 명령이 없습니다. 폴더를 열어 직접 삭제하세요.",
   "desktop.remove.sameFolder": "이 에이전트들은 같은 폴더를 읽으므로 모두에게 적용됩니다.",
+  "desktop.remove.breaksLinks": "이 폴더를 가리키는 %1의 링크도 끊어집니다.",
   "desktop.how.title": "%1 끄는 방법",
   "desktop.copies.title": "%1의 복사본",
   "desktop.copies.differ": "복사본 %1개, 내용이 다름",

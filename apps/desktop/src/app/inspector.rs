@@ -246,7 +246,10 @@ impl InventoryApp {
                 .when(open, |d| d.bg(th.fg(0.08)))
                 .cursor_pointer()
                 .hover(|s| s.bg(th.fg(0.06)))
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                    if this.reopens_dismissed(&format!("agent:{value}"), event) {
+                        return;
+                    }
                     this.overlay = match &this.overlay {
                         Overlay::Agent(c) if *c == value => Overlay::None,
                         _ => Overlay::Agent(value.clone()),
@@ -391,9 +394,10 @@ impl InventoryApp {
             .shadow_lg()
             .font_family(th.ui)
             .text_size(r(12.5))
-            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                if matches!(this.overlay, Overlay::Agent(_)) {
-                    this.overlay = Overlay::None;
+            .on_mouse_down_out(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                if let Overlay::Agent(client) = &this.overlay {
+                    let key = format!("agent:{client}");
+                    this.dismiss_popover(key, event.position);
                     cx.notify();
                 }
             }))

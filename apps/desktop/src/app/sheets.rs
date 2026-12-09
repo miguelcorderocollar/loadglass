@@ -7,7 +7,7 @@ use super::{InventoryApp, Overlay, r};
 use crate::i18n::{t, tf, tn};
 use crate::manage::{self, AgentSwitch};
 use crate::model::{self, Record};
-use gpui::{AnyElement, ClickEvent, Context, SharedString, div, prelude::*};
+use gpui::{AnyElement, ClickEvent, Context, SharedString, Window, div, prelude::*};
 
 impl InventoryApp {
     fn record_by_id(&self, id: &str) -> Option<&Record> {
@@ -83,7 +83,9 @@ impl InventoryApp {
             return div().into_any_element();
         };
         let n = rec.locations.len();
-        let copies = rec.copy_count > 1 && rec.drift != "none";
+        // Separate copies (same content or not) versus one folder and the
+        // links that reach it.
+        let copies = rec.copy_count > 1;
         let heading = if copies {
             tn("detail.section.copies", n, &[])
         } else {
@@ -95,24 +97,27 @@ impl InventoryApp {
             .gap(r(4.))
             .text_size(r(12.5))
             .child(div().pb(r(6.)).text_color(th.fg(0.55)).child(heading));
-        let mut ordered: Vec<&model::Location> = rec.locations.iter().collect();
-        ordered.sort_by_key(|l| l.is_symlink);
         let linked = n > 1 && !copies;
-        for location in ordered {
+        let keepable = self.keepable(rec);
+        let cursor = keepable
+            .get(self.sheet_cursor.min(keepable.len().saturating_sub(1)))
+            .cloned();
+        for location in ordered_locations(rec) {
             let indent = location.is_symlink && linked;
             // This copy can become the one the others link to (dry run
             // first).
-            let keep = self
-                .snapshot
-                .as_deref()
-                .is_some_and(|s| crate::dedupe::can_keep(rec, location, s));
+            let keep = keepable.contains(&location.id);
+            let focused = keep && cursor.as_deref() == Some(location.id.as_str());
             let location_id = location.id.clone();
             col = col.child(
                 div()
                     .flex()
                     .gap(r(10.))
                     .py(r(3.))
-                    .when(indent, |d| d.pl(r(14.)))
+                    .px(r(6.))
+                    .rounded(th.round(2.))
+                    .when(focused, |d| d.bg(th.selection))
+                    .when(indent, |d| d.pl(r(20.)))
                     .child(
                         div()
                             .min_w_0()
@@ -149,15 +154,17 @@ impl InventoryApp {
             );
         }
         if copies {
-            let key = match rec.drift.as_str() {
-                "version" => "detail.copiesVersion",
-                _ => "detail.copiesContent",
+            let (key, color) = match rec.drift.as_str() {
+                "none" => ("detail.copiesIdentical", th.fg(0.6)),
+                "version" => ("detail.copiesVersion", th.warning),
+                _ => ("detail.copiesContent", th.warning),
             };
-            col = col.child(div().pt(r(8.)).text_color(th.warning).child(tn(
-                key,
-                rec.copy_count,
-                &[],
-            )));
+            col = col.child(
+                div()
+                    .pt(r(8.))
+                    .text_color(color)
+                    .child(tn(key, rec.copy_count, &[])),
+            );
         }
         col.into_any_element()
     }
@@ -232,7 +239,9 @@ impl InventoryApp {
                 .text_color(th.fg(0.65))
                 .child(t("desktop.toggles.lead")),
         );
-        for (client, state) in manage::switchable_clients(rec, snapshot) {
+        let rows = manage::switchable_clients(rec, snapshot);
+        let cursor = self.sheet_cursor.min(rows.len().saturating_sub(1));
+        for (i, (client, state)) in rows.into_iter().enumerate() {
             let on = state == AgentSwitch::On;
             let (record_id, agent) = (rec.id.clone(), client.clone());
             col = col.child(
@@ -241,6 +250,9 @@ impl InventoryApp {
                     .items_center()
                     .gap(r(10.))
                     .py(r(6.))
+                    .px(r(8.))
+                    .rounded(th.round(3.))
+                    .when(i == cursor, |d| d.bg(th.selection))
                     .child(self.logo(&client, 20.))
                     .child(
                         div()
@@ -258,4 +270,103 @@ impl InventoryApp {
         }
         col.into_any_element()
     }
+
+    /// Location ids of a record that "Keep this one" can act on, in the
+    /// order the copies sheet lists them.
+    fn keepable(&self, rec: &Record) -> Vec<String> {
+        let Some(snapshot) = self.snapshot.as_deref() else {
+            return Vec::new();
+        };
+        ordered_locations(rec)
+            .into_iter()
+            .filter(|l| crate::dedupe::can_keep(rec, l, snapshot))
+            .map(|l| l.id.clone())
+            .collect()
+    }
+
+    /// Moves a sheet's row cursor by `step` over `n` rows, wrapping.
+    fn step_cursor(&mut self, n: usize, step: isize) {
+        if n > 0 {
+            let at = self.sheet_cursor.min(n - 1) as isize;
+            self.sheet_cursor = (at + step).rem_euclid(n as isize) as usize;
+        }
+    }
+
+    /// The toggles sheet: ↑↓ picks an agent, Space/Enter flips it.
+    pub(super) fn toggles_key(
+        &mut self,
+        id: &str,
+        key: &str,
+        typed: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let rows: Vec<String> = match (self.record_by_id(id), self.snapshot.as_deref()) {
+            (Some(rec), Some(snapshot)) => manage::switchable_clients(rec, snapshot)
+                .into_iter()
+                .map(|(client, _)| client)
+                .collect(),
+            _ => Vec::new(),
+        };
+        match (key, typed) {
+            ("escape", _) | (_, "q") => self.close_overlay(window, cx),
+            ("down", _) | (_, "j") | ("tab", _) => self.step_cursor(rows.len(), 1),
+            ("up", _) | (_, "k") => self.step_cursor(rows.len(), -1),
+            ("enter", _) | ("space", _) => {
+                let Some(client) = rows.get(self.sheet_cursor.min(rows.len().saturating_sub(1)))
+                else {
+                    self.close_overlay(window, cx);
+                    return true;
+                };
+                let client = client.clone();
+                self.switch_agent(id, &client, cx);
+            }
+            _ => return false,
+        }
+        cx.notify();
+        true
+    }
+
+    /// The copies sheet: ↑↓ picks a copy that can be kept, Space/Enter
+    /// keeps it (dry run first). With none, Enter closes.
+    pub(super) fn copies_key(
+        &mut self,
+        id: &str,
+        key: &str,
+        typed: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let keepable = self
+            .record_by_id(id)
+            .map(|rec| self.keepable(rec))
+            .unwrap_or_default();
+        match (key, typed) {
+            ("escape", _) | (_, "q") => self.close_overlay(window, cx),
+            ("down", _) | (_, "j") | ("tab", _) if !keepable.is_empty() => {
+                self.step_cursor(keepable.len(), 1)
+            }
+            ("up", _) | (_, "k") if !keepable.is_empty() => self.step_cursor(keepable.len(), -1),
+            ("enter", _) | ("space", _) => {
+                match keepable.get(self.sheet_cursor.min(keepable.len().saturating_sub(1))) {
+                    Some(location) => {
+                        let location = location.clone();
+                        self.keep_copy(Some(&location), cx);
+                    }
+                    None if key == "enter" => self.close_overlay(window, cx),
+                    None => return false,
+                }
+            }
+            _ => return false,
+        }
+        cx.notify();
+        true
+    }
+}
+
+/// Source folders first, then the links that reach them.
+fn ordered_locations(rec: &Record) -> Vec<&model::Location> {
+    let mut ordered: Vec<&model::Location> = rec.locations.iter().collect();
+    ordered.sort_by_key(|l| l.is_symlink);
+    ordered
 }

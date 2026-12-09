@@ -142,8 +142,15 @@ command/URL/fix. **Remove…** is last and red; it opens a sheet that lists
 each place the item lives (a link, a skills-CLI install shared by every
 agent reading that folder, an MCP config, a plugin) with the method, offers
 "Only turn it off for X instead" where that agent has a switch, and runs
-the usual dry run → confirm. Places no command can change are listed,
-disabled, with the reason.
+the usual dry run → confirm. Removing a skills-CLI install says which
+agents' own links into that folder it would break. Places no command can
+change are listed, disabled, with the reason.
+
+Sheets work from the keyboard: in the on/off, copies and remove sheets ↑↓
+moves between rows (agents, copies that can be kept, places and their
+"turn it off instead" links) and Space/Enter flips or acts; other sheets
+scroll with ↑↓, PgUp/PgDn, Home/End. Esc closes. Clicking `⋯` or an agent
+icon again closes what it opened.
 
 Keycaps on buttons and the footer key row are **off by default**.
 Settings → Keyboard → "Show keyboard hints" turns them on (`show_key_hints`

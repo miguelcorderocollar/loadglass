@@ -66,6 +66,7 @@
   "desktop.remove.cannot": "No se puede quitar aquí: %1",
   "desktop.remove.noCommand": "Loadglass no tiene un comando para esto. Abre su carpeta para borrarlo tú mismo.",
   "desktop.remove.sameFolder": "Estos agentes leen la misma carpeta, así que afecta a todos.",
+  "desktop.remove.breaksLinks": "También rompe los enlaces de %1, que apuntan a esta carpeta.",
   "desktop.how.title": "Cómo desactivar %1",
   "desktop.copies.title": "Copias de %1",
   "desktop.copies.differ": "%1 copias, el contenido difiere",

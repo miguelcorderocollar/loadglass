@@ -66,6 +66,7 @@
   "desktop.remove.cannot": "ここでは削除できません：%1",
   "desktop.remove.noCommand": "Loadglass にはこれを削除するコマンドがありません。フォルダーを開いて自分で削除してください。",
   "desktop.remove.sameFolder": "これらのエージェントは同じフォルダーを読むため、すべてに適用されます。",
+  "desktop.remove.breaksLinks": "このフォルダーを指す %1 のリンクも壊れます。",
   "desktop.how.title": "%1 をオフにする方法",
   "desktop.copies.title": "%1 のコピー",
   "desktop.copies.differ": "%1 件のコピー、内容が異なります",

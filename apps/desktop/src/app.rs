@@ -157,6 +157,12 @@ pub struct InventoryApp {
     welcome: Option<Welcome>,
     /// The open sheet's scroll position, per kind of sheet.
     sheet_scroll: (Option<std::mem::Discriminant<Overlay>>, gpui::ScrollHandle),
+    /// The cursor in a sheet of rows (toggles, copies, "turn off
+    /// instead"), reset when another sheet opens.
+    sheet_cursor: usize,
+    /// A popover closed by a press outside it: its key and where. The
+    /// click that follows on its own trigger must not reopen it.
+    dismissed: Option<(String, gpui::Point<gpui::Pixels>)>,
     /// The record whose long description is expanded.
     more_description: Option<String>,
     /// The MCP server whose env keys are expanded.
@@ -277,6 +283,8 @@ impl InventoryApp {
             agents: overlays::AgentsState::default(),
             welcome,
             sheet_scroll: (None, gpui::ScrollHandle::new()),
+            sheet_cursor: 0,
+            dismissed: None,
             more_description: None,
             more_env: None,
             effective: None,
@@ -999,6 +1007,19 @@ impl InventoryApp {
         }
     }
 
+    /// A press outside the popover `key` closed it.
+    pub(super) fn dismiss_popover(&mut self, key: String, at: gpui::Point<gpui::Pixels>) {
+        self.overlay = Overlay::None;
+        self.dismissed = Some((key, at));
+    }
+
+    /// True when this click on the trigger of popover `key` is the same
+    /// press that just closed it, so the trigger acts as a toggle.
+    pub(super) fn reopens_dismissed(&mut self, key: &str, event: &ClickEvent) -> bool {
+        let dismissed = self.dismissed.take();
+        matches!((dismissed, event.mouse_position()), (Some((k, at)), Some(pos)) if k == key && at == pos)
+    }
+
     fn close_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Overlay::Manage(flow) = &self.overlay {
             if flow.executing && !flow.settled {
@@ -1037,8 +1058,19 @@ impl InventoryApp {
             }
             return;
         }
+        if matches!(self.overlay, Overlay::Agent(_)) {
+            // The agent popover closes on any key; only Esc stops there,
+            // every other key still does its usual job.
+            self.overlay = Overlay::None;
+            cx.notify();
+            if key == "escape" {
+                cx.stop_propagation();
+                return;
+            }
+        }
         if !matches!(self.overlay, Overlay::None) {
-            if self.overlay_key(event, window, cx) {
+            let scrolls = !matches!(self.overlay, Overlay::Form(_) | Overlay::Picker(_));
+            if self.overlay_key(event, window, cx) || (scrolls && self.scroll_sheet(key, cx)) {
                 cx.stop_propagation();
             }
             return;
