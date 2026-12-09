@@ -76,9 +76,9 @@ the selected tab, chips, keycaps, and cards (see Themes below).
   in the warning colour, never shared with `✕ off`), and `N copies ≠` when
   same-named copies differ (those rows also show the folder each copy lives
   in; identical copies and links are not marked in the list). An agent that
-  has the record turned off shows its badge dimmed. Logos are the plugin's SVGs as real
-  images in Kitty and Ghostty (see Client logos); elsewhere they are
-  two-letter badges in a stable colour per client (`CL`, `CX`, `CP`…;
+  has the record turned off shows its logo faded. Logos are the plugin's SVGs as
+  real images in Kitty, Ghostty and Sixel terminals such as foot, or Nerd Font
+  marks on Omarchy (see Client logos). Otherwise they are two-letter badges in a stable colour per client (`CL`, `CX`, `CP`…;
   Claude orange). The selected record is a full-width `selection`-coloured
   bar with a thin accent `▎` on its left edge. On All, group headers
   (`INSTALLED BY YOU`…) separate the owner groups.
@@ -192,15 +192,35 @@ reverse. In Kitty and Ghostty keycaps and pills get rounded ends.
 ### Client logos
 
 The client logos in `apps/omarchy/assets/clients/` are embedded in the
-binary, rasterised with resvg at the terminal's cell size (a round chip in
-the theme background, like the plugin), and sent once with the Kitty
-graphics protocol as virtual placements; the screen then shows them through
-Unicode placeholder cells, so they redraw and scroll like text. At start
-the TUI asks the terminal whether it supports the protocol (only in Kitty or
-Ghostty, never inside tmux or screen; half a second at most).
-`SMV_TUI_IMAGES=0` turns logos off and `=1` skips the check. Without
-support, without a truecolor theme, and in tests, logos are two-letter
-badges. Images are freed on exit.
+binary and rasterised with resvg at the terminal's cell size, as a round chip
+in the theme background like the plugin. At start the TUI asks the terminal
+which graphics it shows. It sends a Kitty graphics query and a
+device-attributes request in one round trip, and waits half a second at
+most. It never asks inside tmux or screen.
+
+- **Kitty graphics** (Kitty, Ghostty): the logos are sent once as virtual
+  placements, and the screen shows them through Unicode placeholder cells,
+  so they redraw and scroll like text.
+- **Sixel** (foot, Omarchy's default terminal, plus WezTerm, Konsole and
+  others): the device-attributes reply lists `4`. The UI draws the same
+  placeholder cells, and the terminal backend writes each logo's first cell
+  as Sixel data. Each logo is encoded once per cell size and background
+  colour. Each image is exactly one cell high, and the terminal crops its last
+  Sixel band there, so nothing spills into the row below.
+- **No graphics** (Alacritty, tmux): on Omarchy, which sets a Nerd Font in
+  every terminal it ships, logos are Nerd Font marks in the client's colour
+  (Claude, Codex, Copilot, VS Code, Junie). Other clients get two-letter
+  badges. Outside Omarchy every client gets a badge, because a terminal
+  cannot report its font.
+
+A client that has the item turned off shows its logo faded: a dimmed image,
+a dim Nerd Font mark, or a muted badge.
+
+`LOADGLASS_TUI_LOGOS=auto|kitty|sixel|glyphs|badges` overrides the choice.
+Any other value is ignored. The older `SMV_TUI_IMAGES` then applies: `0`
+means badges, and `1` asks the terminal even inside tmux. With neither set,
+the TUI uses auto. Without a truecolor theme, under `NO_COLOR`, and
+in tests, logos are badges. Images are freed on exit.
 
 ### Mouse
 

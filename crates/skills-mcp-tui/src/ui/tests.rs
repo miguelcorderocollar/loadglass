@@ -1083,7 +1083,11 @@ fn clickable_elements_register_hits() {
 fn logo_cells_replace_badges_when_images_are_on() {
     let mut app = loaded();
     app.palette = themed();
-    app.logos = Some(crate::logos::Logos::new((10, 20), Color::Rgb(6, 11, 30)));
+    app.logos = Some(crate::logos::Logos::new(
+        crate::logos::Mode::Kitty,
+        (10, 20),
+        Color::Rgb(6, 11, 30),
+    ));
     let buffer = render(&app, WIDE);
     let text = screen(&buffer);
     assert!(text.contains('\u{10EEEE}'), "placeholders drawn");
@@ -1101,6 +1105,56 @@ fn logo_cells_replace_badges_when_images_are_on() {
     app.toggle_help();
     let after = colors(&render(&app, WIDE));
     assert!(!after.is_empty() && after.iter().all(|color| before.contains(color)));
+}
+
+#[test]
+fn readers_with_the_item_off_get_faded_logos() {
+    let p = themed();
+    let marks = vec![
+        ("CL".to_owned(), "claude".to_owned()),
+        ("CX".to_owned(), "codex".to_owned()),
+    ];
+    let off = BTreeSet::from(["codex".to_owned()]);
+    let id_low_byte = |span: &Span| match span.style.fg {
+        Some(Color::Rgb(_, _, b)) => b,
+        other => panic!("image id expected, got {other:?}"),
+    };
+    let kitty =
+        crate::logos::Logos::new(crate::logos::Mode::Kitty, (10, 20), Color::Rgb(6, 11, 30));
+    let spans = chip_spans(&marks, &off, Some(&kitty), p);
+    assert_eq!(id_low_byte(&spans[0]) & 0x80, 0, "Claude on: plain image");
+    assert_eq!(
+        id_low_byte(&spans[2]) & 0x80,
+        0x80,
+        "Codex off: dimmed image"
+    );
+    let glyphs = crate::logos::Logos::glyphs();
+    let spans = chip_spans(&marks, &off, Some(&glyphs), p);
+    assert!(!spans[0].style.add_modifier.contains(Modifier::DIM));
+    assert!(spans[2].content.starts_with('\u{EC81}'));
+    assert!(spans[2].style.add_modifier.contains(Modifier::DIM));
+    // Badges keep the muted monogram.
+    let spans = chip_spans(&marks, &off, None, p);
+    assert_eq!(spans[2].content, "CX");
+    assert!(spans[2].style.add_modifier.contains(Modifier::DIM));
+}
+
+#[test]
+fn glyph_mode_draws_nerd_font_marks_and_keeps_other_badges() {
+    let mut app = loaded();
+    app.palette = themed();
+    app.logos = Some(crate::logos::Logos::glyphs());
+    let buffer = render(&app, WIDE);
+    let text = screen(&buffer);
+    assert!(text.contains('\u{EC82}'), "Claude mark");
+    assert!(text.contains('\u{EC81}'), "Codex mark");
+    assert!(!text.contains('\u{10EEEE}'), "no image placeholders");
+    let claude = buffer
+        .content()
+        .iter()
+        .find(|cell| cell.symbol() == "\u{EC82}")
+        .expect("claude glyph cell");
+    assert_eq!(claude.fg, app.palette.client("claude").fg.expect("colour"));
 }
 
 /// `deploy` switchable for Codex (on) and Claude Code (off in its own

@@ -324,14 +324,32 @@ fn pill(text: &str, style: Style, bg: ratatui::style::Color, p: Palette) -> Vec<
     }
 }
 
-/// A client's logo: the bundled image when the terminal shows images, else
-/// its two-letter monogram in the client's colour.
-fn logo(app_logos: Option<&Logos>, client: &str, p: Palette) -> Span<'static> {
-    if let Some(span) = app_logos.and_then(|logos| logos.span(client)) {
+/// A client's logo: the bundled image when the terminal shows images, its
+/// Nerd Font mark in glyph mode, else its two-letter monogram in the
+/// client's colour. `dim` fades it for a client that has the item off.
+fn logo(app_logos: Option<&Logos>, client: &str, p: Palette, dim: bool) -> Span<'static> {
+    if let Some(span) = app_logos.and_then(|logos| logos.span(client, dim)) {
         return span;
     }
-    let mark = client_mark(client);
     let style = p.client(client).add_modifier(Modifier::BOLD);
+    let style = if dim {
+        style.add_modifier(Modifier::DIM)
+    } else {
+        style
+    };
+    if let Some(glyph) = app_logos.and_then(|logos| logos.glyph(client)) {
+        return Span::styled(
+            format!("{glyph:<width$}", width = LOGO_COLS as usize),
+            style,
+        );
+    }
+    let mark = client_mark(client);
+    if dim {
+        return Span::styled(
+            format!("{mark:<width$}", width = LOGO_COLS as usize),
+            p.muted().add_modifier(Modifier::DIM),
+        );
+    }
     let style = if p.filled() {
         style.patch(p.bg(p.card_bg))
     } else {
@@ -935,7 +953,7 @@ fn draw_client_bar(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
         };
         let mut spans = vec![Span::styled(" ", bg)];
         if let Some(client) = client {
-            spans.push(logo(logos, client, p));
+            spans.push(logo(logos, client, p, false));
             if label.is_some() {
                 spans.push(Span::styled(" ", bg));
             }
@@ -1383,8 +1401,8 @@ fn chips_width(marks: &[(String, String)]) -> usize {
 
 /// Client logos side by side, like the plugin's logo stack; `+N` stays
 /// plain text.
-/// A reader with the record off shows its monogram dimmed, even when
-/// logos are images (an image cannot be dimmed).
+/// A reader with the record off shows its logo faded (an image at reduced
+/// opacity, a dim Nerd Font mark, or a muted monogram).
 fn chip_spans(
     marks: &[(String, String)],
     off: &BTreeSet<String>,
@@ -1398,13 +1416,8 @@ fn chip_spans(
         }
         if client.is_empty() {
             spans.push(Span::styled(mark.clone(), p.muted()));
-        } else if off.contains(client) {
-            spans.push(Span::styled(
-                format!("{mark:<width$}", width = LOGO_COLS as usize),
-                p.muted().add_modifier(Modifier::DIM),
-            ));
         } else {
-            spans.push(logo(logos, client, p));
+            spans.push(logo(logos, client, p, off.contains(client)));
         }
     }
     spans
@@ -1668,7 +1681,12 @@ fn logo_chip_lines(
     for (name, client) in clients {
         let chip = match logos {
             Some(logos) => vec![
-                logo(logos, client, p),
+                logo(
+                    logos,
+                    client,
+                    p,
+                    style(client).add_modifier.contains(Modifier::DIM),
+                ),
                 Span::styled(format!(" {name}"), style(client)),
             ],
             None => vec![Span::styled(name.clone(), style(client))],

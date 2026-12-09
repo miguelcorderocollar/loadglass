@@ -31,6 +31,9 @@ use std::error::Error;
 use std::io;
 use std::time::Duration;
 
+/// The terminal, with Sixel logos written by [`logos::LogoBackend`].
+type Term = Terminal<logos::LogoBackend<CrosstermBackend<io::Stdout>>>;
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args = Args::parse();
     install_panic_hook();
@@ -59,14 +62,14 @@ fn install_panic_hook() {
     }));
 }
 
-fn setup_terminal() -> io::Result<Terminal<CrosstermBackend<io::Stdout>>> {
+fn setup_terminal() -> io::Result<Term> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
-    Terminal::new(CrosstermBackend::new(stdout))
+    Terminal::new(logos::LogoBackend::new(CrosstermBackend::new(stdout)))
 }
 
-fn restore_terminal(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io::Result<()> {
+fn restore_terminal(terminal: &mut Term) -> io::Result<()> {
     disable_raw_mode()?;
     execute!(
         terminal.backend_mut(),
@@ -76,23 +79,38 @@ fn restore_terminal(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io
     terminal.show_cursor()
 }
 
-/// Turns client logos on when the palette is truecolor and the terminal
-/// shows Kitty images (`SMV_TUI_IMAGES` overrides the check), and uploads
-/// them; letter badges otherwise.
+/// Sets up client logos in `mode` (see [`logos::choose`]) and sends the
+/// terminal what it needs. Images need a truecolor palette and a known cell
+/// size; without them logos fall back to `text`. `NO_COLOR` and the ANSI
+/// palette always get badges.
 fn setup_logos(
-    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    terminal: &mut Term,
     app: &mut App,
-    allowed: bool,
+    mode: logos::Mode,
+    text: logos::Mode,
 ) -> io::Result<()> {
     app.logos = None;
-    if !allowed || !app.palette.filled() {
+    terminal.backend_mut().set_sixels(None);
+    if !app.palette.filled() {
         return Ok(());
     }
-    if let Some(cell) = logos::cell_size() {
-        let logos = logos::Logos::new(cell, app.palette.base_bg);
-        logos.upload(terminal.backend_mut())?;
-        app.logos = Some(logos);
-    }
+    let cell = logos::cell_size().filter(|_| mode.images());
+    let mode = match (mode, cell) {
+        (_, Some(_)) => mode,
+        // An image mode without a known cell size.
+        _ if mode.images() => text,
+        _ => mode,
+    };
+    let logos = match (mode, cell) {
+        (logos::Mode::Kitty | logos::Mode::Sixel, Some(cell)) => {
+            logos::Logos::new(mode, cell, app.palette.base_bg)
+        }
+        (logos::Mode::Glyphs, _) => logos::Logos::glyphs(),
+        _ => return Ok(()),
+    };
+    logos.upload(terminal.backend_mut())?;
+    terminal.backend_mut().set_sixels(logos.sixels());
+    app.logos = Some(logos);
     Ok(())
 }
 
@@ -111,7 +129,7 @@ fn default_cli() -> String {
         .to_owned()
 }
 
-fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, args: Args) -> io::Result<()> {
+fn run_app(terminal: &mut Term, args: Args) -> io::Result<()> {
     let launch = args.launch();
     let theme = args.theme.unwrap_or_else(|| {
         std::env::var("SMV_TUI_THEME")
@@ -124,11 +142,16 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, args: Args) ->
     let rounded = logos::candidate_terminal();
     app.palette = theme::Palette::detect(no_color, theme).with_rounded(rounded);
     app.utc_offset = local_utc_offset();
-    let images = app.palette.filled()
-        && logos::wanted().unwrap_or_else(|| {
-            logos::candidate_terminal() && logos::query_support(Duration::from_millis(500))
-        });
-    setup_logos(terminal, &mut app, images)?;
+    let omarchy = logos::on_omarchy();
+    let logo_mode = if app.palette.filled() {
+        logos::choose(logos::setting(), logos::multiplexed(), omarchy, || {
+            logos::query_graphics(Duration::from_millis(500))
+        })
+    } else {
+        logos::Mode::Badges
+    };
+    let text_mode = logos::text_mode(omarchy);
+    setup_logos(terminal, &mut app, logo_mode, text_mode)?;
     let mut watcher = theme::ThemeWatcher::new(no_color, theme);
     while !app.should_quit {
         app.poll_events();
@@ -143,8 +166,12 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, args: Args) ->
                 Event::Resize(..) => {
                     // A font zoom changes the cell size the logos were drawn at.
                     let cell = logos::cell_size();
-                    if app.logos.as_ref().is_some_and(|l| Some(l.cell()) != cell) {
-                        setup_logos(terminal, &mut app, images)?;
+                    if app
+                        .logos
+                        .as_ref()
+                        .is_some_and(|l| l.mode().images() && Some(l.cell()) != cell)
+                    {
+                        setup_logos(terminal, &mut app, logo_mode, text_mode)?;
                     }
                 }
                 _ => {}
@@ -152,11 +179,11 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, args: Args) ->
         }
         if let Some(request) = app.pending_manage.take() {
             run_manage(terminal, &mut app, &request)?;
-            setup_logos(terminal, &mut app, images)?;
+            setup_logos(terminal, &mut app, logo_mode, text_mode)?;
         }
         if let Some(palette) = watcher.poll() {
             app.palette = palette.with_rounded(rounded);
-            setup_logos(terminal, &mut app, images)?;
+            setup_logos(terminal, &mut app, logo_mode, text_mode)?;
             terminal.clear()?;
         }
         app.tick();
@@ -245,10 +272,13 @@ fn handle_mouse(app: &mut App, mouse: MouseEvent, split: bool) {
 /// Leaves the alternate screen, runs the manage plan in the normal terminal,
 /// then restores the TUI and rescans.
 fn run_manage(
-    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    terminal: &mut Term,
     app: &mut App,
     request: &manage::ManageRequest,
 ) -> io::Result<()> {
+    if let Some(logos) = &app.logos {
+        logos.suspend(terminal.backend_mut())?;
+    }
     restore_terminal(terminal)?;
     let outcome = manage::run_in_terminal(app.cli(), request);
     enable_raw_mode()?;
