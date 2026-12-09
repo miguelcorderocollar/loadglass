@@ -179,7 +179,9 @@ pub fn plan_rows(plan: &DedupePlan, short: &dyn Fn(&str) -> String) -> Vec<(Stri
         ));
     }
     if !plan.undo.is_empty() {
-        rows.push((t("desktop.planUndo"), short(&plan.undo), false));
+        // Paths inside the command are shortened word by word (`~/…`).
+        let undo: Vec<String> = plan.undo.split(' ').map(short).collect();
+        rows.push((t("desktop.planUndo"), undo.join(" "), false));
     }
     rows
 }

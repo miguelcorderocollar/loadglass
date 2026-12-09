@@ -1077,7 +1077,15 @@ impl InventoryApp {
                 .text_size(r(11.5))
                 .child(format!(
                     "$ loadglass manage {}",
-                    flow.request.args.join(" ")
+                    flow.request
+                        .args
+                        .iter()
+                        .map(|a| self
+                            .inventory
+                            .as_ref()
+                            .map_or_else(|| a.clone(), |i| i.short_path(a)))
+                        .collect::<Vec<_>>()
+                        .join(" ")
                 )),
         );
         match &phase {
