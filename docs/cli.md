@@ -343,10 +343,13 @@ Skill, MCP, and plugin records carry an additive `control` object that answers
 | `canDisable` / `canRemove` | `yes`, `via-plugin`, `per-client`, `via-owner`, `in-client` (only inside the agent's own app or menu; no command exists, for example Cursor marketplace plugins), `no`, `unknown` |
 | `manageActions` | Plugins only: the `manage plugin` actions available now (`remove`, `disable`, `enable`), each delegated to the agent's own command. Absent when the agent has none |
 | `how`, `configPath` | The exact place to change it |
-| `disabledFor` | Only on a `disabled` skill: the clients the disable applies to, because they read the config it lives in (for example `["codex"]` for `[[skills.config]]` in `~/.codex/config.toml`). Absent means every client that reads the record honours it: plugin disables, and snapshots written before the field existed |
+| `disabledFor` | Only on a `disabled` record: the clients the disable applies to, because they read the config it lives in (for example `["codex"]` for `[[skills.config]]` in `~/.codex/config.toml`, or `["claude"]` for a project server in `disabledMcpjsonServers`). A shared skill can be off for some readers and on for others. Absent means every client that reads the record honours it: plugin disables, in-file MCP flags, and snapshots written before the field existed |
+| `toggleFor` | The readers with a documented per-agent switch that `manage skills\|mcp disable\|enable NAME --client CLIENT` can flip (see Manage → Per-agent switches). Absent for plugin contents and for records no reader can switch |
 
-Evidence used: Claude `plugins/installed_plugins.json`, `enabledPlugins` and
-`permissions.deny` `Skill(name)` rules in `settings.json`/`settings.local.json`;
+Evidence used: Claude `plugins/installed_plugins.json`, `enabledPlugins`,
+`skillOverrides` (`"off"`) and `permissions.deny` `Skill(name)` rules in
+`settings.json`/`settings.local.json`; Gemini CLI and Qwen Code
+`skills.disabled` and `mcp.excluded`; Crush `options.disabled_skills`;
 Codex `[plugins."name@marketplace"]` and `[[skills.config]]` in `config.toml`;
 OpenCode `permission.skill`. Client tombstone folders (`.trash`, `.staging`)
 are never scanned.
@@ -551,7 +554,8 @@ snapshot was rejected; a missing default baseline asks you to run
 The inventory commands never change anything. `manage` is the explicit,
 opt-in exception: it delegates to the upstream `skills` CLI
 (vercel-labs/skills) and `add-mcp`, plus one native, non-destructive link
-operation. See ADR-018 in `docs/decisions.md`.
+operation and per-agent on/off switches. See ADR-018, ADR-022 and ADR-023 in
+`docs/decisions.md`.
 
 ```sh
 loadglass manage skills check                      # npx skills check
@@ -565,6 +569,8 @@ loadglass manage unlink web --from codex           # remove only that symlink
 loadglass manage plugin remove superpowers         # the agent's own uninstall
 loadglass manage plugin disable superpowers [--client claude]
 loadglass manage plugin enable superpowers
+loadglass manage skills disable web --client codex  # off for one agent (ADR-023)
+loadglass manage mcp enable demo --client codex     # back on for one agent
 ```
 
 `unlink` is the undo for `link` and the uninstall for a skill you linked by
@@ -624,6 +630,56 @@ Safety model:
   `rm <target>`.
 - Errors are actionable: `npx` missing from PATH, a non-zero exit with the last
   stderr lines, a timeout, or a refused input.
+
+### Per-agent switches
+
+```sh
+loadglass manage skills disable grill-me --client codex   # off for Codex only
+loadglass manage skills enable grill-me --client codex    # back on
+loadglass manage mcp disable supabase --client codex
+loadglass manage mcp enable docs --client claude --workspace ~/src/app
+```
+
+These turn one skill or MCP server off (or back on) for one agent, by writing
+the setting that agent documents, and nothing else. Other agents that read
+the same folder or server keep loading it. It is the one place `manage` edits
+client configuration itself (ADR-023), so the edit is deliberately small:
+
+| Agent | Skill switch | MCP server switch |
+| --- | --- | --- |
+| Codex | `[[skills.config]] path = ".../SKILL.md"`, `enabled = false` in `$CODEX_HOME/config.toml`; enable removes that entry | `enabled = false` under `[mcp_servers.NAME]`; enable removes it |
+| Claude Code | `skillOverrides["NAME"] = "off"` in `~/.claude/settings.json`; enable also drops a `Skill(NAME)` deny rule in the user settings files | project `.mcp.json` only: `disabledMcpjsonServers` in `.claude/settings.local.json` |
+| Gemini CLI | `skills.disabled` in `~/.gemini/settings.json` | `mcp.excluded` in the settings file that defines the server |
+| Qwen Code | `skills.disabled` in `~/.qwen/settings.json` | `mcp.excluded` in the settings file that defines the server |
+| Crush | `options.disabled_skills` in `crush.json` | none documented |
+| OpenCode | (rule format changed in v2; read only) | `enabled: false` (v1 `mcp.NAME`) or `disabled: true` (v2 `mcp.servers.NAME`) |
+| Kiro CLI, Roo Code, Factory Droid, Antigravity | none documented | `"disabled": true` in the server entry |
+
+Other agents document no per-item switch Loadglass can write (some only have
+an in-app toggle whose storage is not documented); the command refuses and
+`show`'s `How:` line stays the guidance. Plugin contents are refused: turn the
+plugin off instead. `control.toggleFor` in the snapshot lists exactly the
+agents this command accepts for a record, so every surface offers the same set.
+
+The dry run prints the file and a unified diff of the edit (lines that may hold
+secrets, such as `env` or long minified lines, are hidden), the undo command,
+and `Network: no`. Safety:
+
+- Format-preserving: TOML is edited with `toml_edit`; JSON and JSONC with a
+  span-splicing editor that keeps comments, key order, indentation, and
+  trailing commas. Each edit must re-parse and equal the original value with
+  exactly that one change, or it is refused. Turning something back on
+  removes the key (and an object or list it leaves empty), so a
+  disable/enable round trip restores the file byte for byte.
+- A file that does not parse is refused with its line number; nothing is
+  written.
+- `--yes` re-reads the file and refuses if it changed since the plan, copies
+  the previous contents to `<file>.loadglass.bak`, and replaces the real file
+  atomically (symlinked dotfiles stay links; permissions are kept; new files
+  are created owner-only). Then it rescans and prints the diff, like every
+  `manage` run.
+- A name matching several config files of the same agent asks for
+  `--file PATH`.
 
 `show` adds a `Manage:` line with the suggested command: `manage skills
 update/remove NAME` for skills the skills CLI owns, otherwise `manage link

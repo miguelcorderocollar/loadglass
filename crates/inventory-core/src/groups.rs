@@ -101,6 +101,7 @@ mod tests {
             plugin_id: None,
             disabled_for: None,
             manage_actions: Vec::new(),
+            toggle_for: None,
         });
         record
     }

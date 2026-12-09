@@ -114,13 +114,9 @@ pub(crate) fn resolve(
         fn state<'a>(c: &Candidate<'a>, client: &str) -> &'a str {
             match c.control {
                 None => "active",
-                Some(control) if control.state == "disabled" => {
-                    if control.disabled_for_client(client) {
-                        "disabled"
-                    } else {
-                        "active"
-                    }
-                }
+                Some(control) if control.state == "inactive" => "inactive",
+                Some(control) if control.disabled_for_client(client) => "disabled",
+                Some(control) if control.state == "disabled" => "active",
                 Some(control) => control.state.as_str(),
             }
         }
@@ -209,9 +205,6 @@ pub(crate) fn resolve(
 /// ` · disabled only for codex (~/.codex/config.toml)` when the record is
 /// disabled in a config this client does not read.
 fn disabled_elsewhere(control: &ControlRecord, short: &dyn Fn(&str) -> String) -> Option<String> {
-    if control.state != "disabled" {
-        return None;
-    }
     let clients = control.disabled_for.as_ref()?.join(", ");
     Some(match control.config_path.as_deref() {
         Some(place) => format!(" · disabled only for {clients} ({})", short(place)),

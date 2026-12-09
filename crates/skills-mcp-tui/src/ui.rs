@@ -19,7 +19,7 @@ use crate::app::{App, AppStatus};
 use crate::effective::Effective;
 use crate::forms::{Form, FormKind, Picker};
 use crate::logos::{LOGO_COLS, Logos};
-use crate::manage;
+use crate::manage::{self, ReaderState};
 use crate::model::{
     Facet, Owner, Page, PathContext, Row, client_label, disable_sentence, facet_values, has_owner,
     kind_label, owner_sentence, remove_sentence, state_label,
@@ -31,7 +31,7 @@ use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph, Wrap};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Wide enough for the list and inspector side by side.
 pub const SPLIT_WIDTH: u16 = 100;
@@ -1561,6 +1561,7 @@ fn draw_detail(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette, full: b
             children: app.plugin_children(row),
             keys: app.snapshot_keys(row),
             logos: app.logos.as_ref(),
+            readers: app.reader_states(row),
         };
         detail_lines(row, &app.paths, effective, &related, p, width)
     } else if app.status == AppStatus::Scanning {
@@ -1664,32 +1665,42 @@ fn card_lines(heading: &str, text: &str, p: Palette, width: usize) -> Vec<Line<'
 }
 
 /// `label  [logo] Name  [logo] Name`, wrapping under the value column.
+/// Logo + name chips (`logos: None` for plain names joined by `, `, as
+/// without colour); `style` styles each client's name.
 fn logo_chip_lines(
     label: &str,
-    clients: &std::collections::BTreeMap<String, String>,
-    logos: Option<&Logos>,
+    clients: &BTreeMap<String, String>,
+    logos: Option<Option<&Logos>>,
+    style: impl Fn(&str) -> Style,
     p: Palette,
     width: usize,
 ) -> Vec<Line<'static>> {
     let room = width.saturating_sub(LABEL_WIDTH).max(12);
+    let gap = if logos.is_some() { "   " } else { ", " };
     let mut lines = Vec::new();
     let mut spans: Vec<Span<'static>> =
         vec![Span::styled(format!("{label:<LABEL_WIDTH$}"), p.muted())];
     let mut used = 0;
     for (name, client) in clients {
-        let chip = vec![
-            logo(logos, client, p),
-            Span::styled(format!(" {name}"), p.text()),
-        ];
+        let chip = match logos {
+            Some(logos) => vec![
+                logo(logos, client, p),
+                Span::styled(format!(" {name}"), style(client)),
+            ],
+            None => vec![Span::styled(name.clone(), style(client))],
+        };
         let chip_width = width_of(&chip);
-        if used > 0 && used + 3 + chip_width > room {
+        if used > 0 && used + gap.len() + chip_width > room {
+            if logos.is_none() {
+                spans.push(Span::raw(gap.trim_end().to_owned()));
+            }
             lines.push(Line::from(std::mem::take(&mut spans)));
             spans.push(Span::raw(" ".repeat(LABEL_WIDTH)));
             used = 0;
         }
         if used > 0 {
-            spans.push(Span::raw("   "));
-            used += 3;
+            spans.push(Span::raw(gap));
+            used += gap.len();
         }
         spans.extend(chip);
         used += chip_width;
@@ -1714,6 +1725,9 @@ pub(crate) struct Related<'a> {
     pub keys: Vec<(&'static str, &'static str)>,
     /// Client logos, when the terminal shows images.
     pub logos: Option<&'a Logos>,
+    /// Per-agent switch state of each reader (`T`); readers without a
+    /// switch are absent and render as plain chips.
+    pub readers: BTreeMap<String, ReaderState>,
 }
 
 /// Inspector. `effective` is the client facet and what that client does with
@@ -1984,7 +1998,7 @@ fn owned_detail_lines(
         })
         .map(|client| (client_label(client), client.clone()))
         .filter(|(label, _)| seen.insert(label.clone()))
-        .collect::<std::collections::BTreeMap<_, _>>();
+        .collect::<BTreeMap<_, _>>();
     if readers.is_empty() {
         let text = if !row.absent.is_empty() {
             "No installed client"
@@ -1992,14 +2006,22 @@ fn owned_detail_lines(
             "Every client that reads the shared ~/.agents folder"
         };
         lines.extend(field_lines("Read by", text, p.text(), p, width));
-    } else if p.is_plain() {
+    } else if p.is_plain() && related.readers.is_empty() {
         let text = readers.keys().cloned().collect::<Vec<_>>().join(", ");
         lines.extend(field_lines("Read by", &text, p.text(), p, width));
     } else {
+        // A reader turned off keeps its place and width: dim and struck
+        // through when its own switch is off, dim when its plugin is off.
+        let style = |client: &str| match related.readers.get(client) {
+            Some(ReaderState::Off) => p.muted().add_modifier(Modifier::CROSSED_OUT),
+            Some(ReaderState::PluginOff) => p.muted(),
+            _ => p.text(),
+        };
         lines.extend(logo_chip_lines(
             "Read by",
             &readers,
-            related.logos,
+            (!p.is_plain()).then_some(related.logos),
+            style,
             p,
             width,
         ));
@@ -2178,10 +2200,11 @@ fn manage_keys(
         .collect::<Vec<_>>();
     let rank = |key: &str| match key {
         "L" => 0,
-        "u" | "T" => 1,
+        "u" => 1,
         "U" => 2,
-        "D" => 3,
-        _ => 4,
+        "T" => 3,
+        "D" => 4,
+        _ => 5,
     };
     keys.sort_by_key(|(key, _)| rank(key));
     keys
@@ -2514,8 +2537,8 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
         &[
             ("a  M", "Add skill; add MCP"),
             (
-                "L u U D T",
-                "Link, update, unlink, remove (MCP, plugin too); T plugin off/on",
+                "L u U T D",
+                "Link, update, unlink, on/off (per agent, plugin), remove",
             ),
             (
                 "K  A",
@@ -2612,7 +2635,11 @@ fn draw_picker(frame: &mut Frame<'_>, area: Rect, app: &App, picker: &Picker, p:
     let inner = overlay_inner(width, p);
     let mut lines = overlay_head(&picker.title, &picker.hint, p, inner);
     for (index, client) in picker.options.iter().enumerate() {
-        let label = format!("{}  {}", client_label(client), client);
+        let label = picker
+            .labels
+            .get(index)
+            .cloned()
+            .unwrap_or_else(|| format!("{}  {}", client_label(client), client));
         lines.push(choice_line(
             truncate(&label, inner - 2),
             index == picker.selected,

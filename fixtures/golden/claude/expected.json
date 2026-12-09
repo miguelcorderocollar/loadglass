@@ -275,10 +275,16 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.claude/settings.json",
+          "disabledFor": [
+            "claude"
+          ],
           "enabled": false,
           "how": "Remove \"claude-workspace-off\" from disabledMcpjsonServers in settings.json",
           "installedBy": "user",
-          "state": "disabled"
+          "state": "disabled",
+          "toggleFor": [
+            "claude"
+          ]
         },
         "endpoint": "x",
         "environmentKeys": [],
@@ -314,7 +320,10 @@
           "configPath": "<FIXTURE>/workspace/.mcp.json",
           "how": "Toggle it in Claude Code with `/mcp`, or remove \"claude-workspace\" from .mcp.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "claude"
+          ]
         },
         "endpoint": "workspace-server",
         "environmentKeys": [],
@@ -567,9 +576,13 @@
             "claude"
           ],
           "enabled": false,
-          "how": "Add \"Skill(claude-denied)\" to permissions.deny in Claude settings.json",
+          "how": "Set skillOverrides[\"claude-denied\"] = \"off\" in Claude settings.json",
           "installedBy": "user",
-          "state": "disabled"
+          "state": "active",
+          "toggleFor": [
+            "claude",
+            "crush"
+          ]
         },
         "fingerprint": "skill-fingerprint-#27",
         "group": {
@@ -627,9 +640,13 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.claude/settings.json",
-          "how": "Add \"Skill(claude-global)\" to permissions.deny in Claude settings.json",
+          "how": "Set skillOverrides[\"claude-global\"] = \"off\" in Claude settings.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "claude",
+            "crush"
+          ]
         },
         "fingerprint": "skill-fingerprint-#29",
         "group": {
@@ -688,9 +705,13 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.claude/settings.json",
-          "how": "Add \"Skill(claude-workspace)\" to permissions.deny in Claude settings.json",
+          "how": "Set skillOverrides[\"claude-workspace\"] = \"off\" in Claude settings.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "claude",
+            "crush"
+          ]
         },
         "fingerprint": "skill-fingerprint-#31",
         "group": {

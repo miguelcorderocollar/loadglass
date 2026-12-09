@@ -1334,6 +1334,7 @@ mod tests {
             plugin_id: None,
             disabled_for: None,
             manage_actions: Vec::new(),
+            toggle_for: None,
         };
         assert_eq!(group_of(Some(&control("user", "active"))), "mine");
         assert_eq!(group_of(Some(&control("skills-cli", "disabled"))), "mine");

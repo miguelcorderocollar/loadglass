@@ -33,7 +33,7 @@ Options (`--help` lists them):
 | `--zoom FACTOR` | Zoom, 0.6–2.0 in 10 % steps (overrides the saved zoom for this run, not saved) |
 | `--lang CODE` | UI language for this run (`en de es fr it ja ko pt-BR zh-CN`) |
 | `--theme ID` | Theme for this run, not saved (`auto light dark porthole paper contrast terminal`; `omarchy` = `terminal`) |
-| `--open settings\|install\|add-mcp\|update\|remove\|link\|unlink\|check\|update-all` | Open a sheet, or start a manage action, after the first scan. Manage actions only reach the dry-run plan; running still needs a confirmation |
+| `--open settings\|install\|add-mcp\|update\|remove\|link\|unlink\|check\|update-all\|switch:CLIENT` | Open a sheet, or start a manage action, after the first scan (`switch:codex` = clicking the selected record's Codex chip in "Read by"). Manage actions only reach the dry-run plan; running still needs a confirmation |
 | `--settings` | Same as `--open settings` |
 | `--welcome` / `--welcome-step N` | Show the first-run welcome again (on step N, 1–3, for captures). Settings → Welcome → Show welcome again (or `w` in Settings) does the same |
 | `--no-welcome` | Do not show the first-run welcome at launch |
@@ -207,6 +207,13 @@ src/app/welcome.rs    first-run welcome: scan + numbers, what you can do, theme
      and the tool's last lines. The app then rescans.
   Free text is validated before it reaches an argv; nothing goes through a
   shell.
+- **Per-agent switches** (ADR-023) live on the inspector's "Read by" chips,
+  nowhere else. A chip whose agent is in `control.toggleFor` gets a fixed
+  state mark (● on, ○ off and muted, a spinner while it changes) and a hover
+  hint; clicking it runs `manage skills|mcp disable|enable NAME --client ID`
+  through the same dry-run sheet, which shows the file, the exact diff, the
+  backup, and the undo command. Chips of plugin contents whose plugin is off
+  stay muted and say so, without a click. Other agents' chips are unchanged.
 - **Settings** live in `$XDG_CONFIG_HOME/loadglass/desktop.toml`
   (`~/.config/…` when unset; until the first save the app reads the
   pre-rename `skills-mcp-visualizer/desktop.toml`): `zoom`, `default_kind`, `default_owner`,

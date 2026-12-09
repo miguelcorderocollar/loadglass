@@ -21,5 +21,8 @@
   "desktop.welcome.themeKeys": "テーマを試す",
   "desktop.themeGroup.system": "システムに合わせる",
   "desktop.themeGroup.light": "ライト",
-  "desktop.themeGroup.dark": "ダーク"
+  "desktop.themeGroup.dark": "ダーク",
+  "desktop.plan.file": "ファイル",
+  "desktop.plan.newFile": "%1（新規ファイル）",
+  "desktop.plan.backup": "バックアップ"
 }

@@ -21,5 +21,8 @@
   "desktop.welcome.themeKeys": "试试主题",
   "desktop.themeGroup.system": "跟随系统",
   "desktop.themeGroup.light": "浅色",
-  "desktop.themeGroup.dark": "深色"
+  "desktop.themeGroup.dark": "深色",
+  "desktop.plan.file": "文件",
+  "desktop.plan.newFile": "%1（新文件）",
+  "desktop.plan.backup": "备份"
 }

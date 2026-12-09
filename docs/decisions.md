@@ -387,3 +387,48 @@ Rejected: deleting plugin folders (Cursor's cache comes back, and Claude Code
 and Codex keep stale registry entries); editing `settings.json` or
 `config.toml` to disable (ADR-018: we never edit client configuration);
 interactive menus driven through a pseudo-terminal (fragile, unverifiable).
+## ADR-023: Per-agent on/off switches edit the agent's own config
+
+Status: proposed (2026-12-08). Extends ADR-018, which kept `manage` from
+editing client configuration.
+
+Loadglass answers "what does each agent load, and what can I turn off?", but
+users could only read where the switch lives. Several agents document a
+per-skill or per-server switch that leaves the item installed: Codex
+`[[skills.config]]` and `[mcp_servers.NAME] enabled`, Claude Code
+`skillOverrides` and `disabledMcpjsonServers`, Gemini CLI and Qwen Code
+`skills.disabled`/`mcp.excluded`, Crush `options.disabled_skills`, OpenCode
+`enabled`/`disabled`, and a `disabled` flag in Kiro CLI, Roo Code, Factory
+Droid, and Antigravity server entries.
+
+Decision:
+
+- `loadglass manage skills|mcp disable|enable NAME --client CLIENT` flips
+  exactly that agent's documented switch and nothing else; other agents that
+  read the same folder or server are untouched. Agents whose only switch is
+  an in-app toggle with undocumented storage, or whose format is in flux
+  (OpenCode skill rules), are refused with the existing `How:` text. Plugin
+  contents are refused: the plugin is their switch (ADR-019).
+- No agent exposes a non-interactive CLI for these switches that is
+  documented to write a setting the scan can read back (Gemini's `/skills
+  disable` is a slash command; the docs for `gemini mcp disable` and
+  `copilot skill|mcp disable` do not say where they keep the state), so
+  Loadglass writes the documented key itself. A switch the scan cannot read
+  back is never offered.
+- The scan is the contract: `control.toggleFor` names the readers that can be
+  switched, and `control.disabledFor` (now computed for every reader, not just
+  the owner) says which have it off. Surfaces render one chip per reader from
+  those two fields and run the same command.
+- Edits are minimal and verified: `toml_edit` for TOML, a span-splicing
+  editor for JSON/JSONC that keeps comments and order; the result must
+  re-parse to the original value with only that change. Dry run first with a
+  redacted diff; `--yes` refuses a file that changed since the plan, writes
+  `<file>.loadglass.bak`, and replaces the real file atomically. Enabling
+  removes the key it added, so a round trip restores the file exactly.
+
+Why: writing one documented key is the smallest change that does what the
+user asked, it shows up in the next scan, and it can be read and reverted by
+hand. Delegating to the agent's own CLI would be preferable where one exists
+and writes a readable setting; none does today, so this is revisited when one
+does.
+

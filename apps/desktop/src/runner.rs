@@ -61,6 +61,20 @@ pub struct LinkPlan {
     pub undo: String,
 }
 
+/// One config file a per-agent switch edits (`manage skills|mcp
+/// disable|enable`): the CLI's redacted unified diff of exactly that edit.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct EditPlan {
+    pub path: String,
+    #[serde(default)]
+    pub creates: bool,
+    #[serde(default)]
+    pub backup: Option<String>,
+    #[serde(default)]
+    pub diff: Vec<String>,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Plan {
@@ -71,6 +85,12 @@ pub struct Plan {
     pub link: Option<LinkPlan>,
     #[serde(default)]
     pub notes: Vec<String>,
+    /// Config edits Loadglass makes itself (per-agent switches).
+    #[serde(default)]
+    pub edits: Vec<EditPlan>,
+    /// How to undo the edits (`manage … enable …`).
+    #[serde(default)]
+    pub undo: Option<String>,
 }
 
 impl Plan {
@@ -85,6 +105,12 @@ impl Plan {
 
     pub fn network(&self) -> bool {
         self.command.as_ref().is_some_and(|c| c.network)
+    }
+
+    /// Runs without an external tool (no `check-tool` step): a link or a
+    /// config edit.
+    pub fn native(&self) -> bool {
+        self.command.is_none() && (self.link.is_some() || !self.edits.is_empty())
     }
 }
 
@@ -548,6 +574,34 @@ mod tests {
         assert!(!plan.network());
         assert_eq!(quote("a b"), "'a b'");
         assert_eq!(quote("it's"), "'it'\\''s'");
+    }
+
+    /// Captured from `manage skills disable grill-me --client codex --json
+    /// --progress off` on the demo machine (paths replaced).
+    #[test]
+    fn parses_a_config_edit_plan() {
+        let plan = parse_plan(
+            r#"{"dryRun":true,"plan":{"action":"skills.disable",
+               "explanation":"Turn the skill `grill-me` off for Codex only.",
+               "notes":["Restart Codex (or start a new session) for the change to take effect."],
+               "edits":[{"path":"/h/.codex/config.toml","format":"toml","creates":false,
+                 "backup":"/h/.codex/config.toml.loadglass.bak",
+                 "diff":["--- /h/.codex/config.toml","+++ /h/.codex/config.toml","@@ -11,1 +11,5 @@",
+                   " enabled = false","+","+[[skills.config]]","+path = \"/h/.agents/skills/grill-me/SKILL.md\"","+enabled = false"]}],
+               "undo":"loadglass manage skills enable grill-me --client codex"}}"#,
+        )
+        .expect("plan");
+        assert!(plan.native());
+        assert!(!plan.network());
+        assert_eq!(plan.edits.len(), 1);
+        assert_eq!(plan.edits[0].path, "/h/.codex/config.toml");
+        assert!(!plan.edits[0].creates);
+        assert_eq!(plan.edits[0].diff.len(), 8);
+        assert_eq!(
+            plan.undo.as_deref(),
+            Some("loadglass manage skills enable grill-me --client codex")
+        );
+        assert!(!parse_plan(DRY_RUN).expect("plan").native());
     }
 
     #[test]

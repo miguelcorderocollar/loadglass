@@ -71,7 +71,10 @@
           "configPath": "<FIXTURE>/home/.factory/mcp.json",
           "enabled": false,
           "installedBy": "user",
-          "state": "disabled"
+          "state": "disabled",
+          "toggleFor": [
+            "factory-droid"
+          ]
         },
         "endpoint": "x",
         "environmentKeys": [],
@@ -105,7 +108,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.factory/mcp.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "factory-droid"
+          ]
         },
         "endpoint": "fixture-server",
         "environmentKeys": [
@@ -141,7 +147,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.factory/mcp.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "factory-droid"
+          ]
         },
         "endpoint": "https://example.test/mcp",
         "environmentKeys": [],
@@ -177,7 +186,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.factory/mcp.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "factory-droid"
+          ]
         },
         "endpoint": "workspace-server",
         "environmentKeys": [],

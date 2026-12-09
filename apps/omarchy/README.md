@@ -7,7 +7,7 @@ CLI.
 
 Browsing is read-only: scan, search, filter, and inspect redacted details. It
 never runs discovered MCP commands or contacts MCP endpoints. Changing
-anything (install, link, unlink, update, remove) is opt-in and always goes
+anything (install, link, unlink, update, remove, turn off for one agent) is opt-in and always goes
 through `loadglass manage` in a terminal, which prints the exact
 command and asks before running it. Notifications are off unless you turn them
 on.
@@ -146,7 +146,12 @@ Check for updates and Update all. The inspector's Manage row offers what
 applies to the selected item: Update and Remove for skills the skills CLI
 installed, Unlink for a skill you linked into a client, Remove for an MCP
 server you added, and "Add to" chips that link a skill into installed clients
-that do not read it yet. Every action opens a terminal running
+that do not read it yet. In "Read by", an agent with a documented per-item
+switch (`control.toggleFor`) shows a dot before its name: filled is on,
+hollow and struck through is off; click it to turn the skill or MCP server
+off or on for that agent only (`loadglass manage skills|mcp disable|enable
+NAME --client CLIENT`). A hollow dot without a click means its plugin is
+turned off. Other agents' chips do not change. Every action opens a terminal running
 `loadglass manage …`, which prints the exact plan and asks before
 running it; the panel rescans when the terminal closes. Records with a source
 path expose copy/open actions; these pass the path as a direct argument and

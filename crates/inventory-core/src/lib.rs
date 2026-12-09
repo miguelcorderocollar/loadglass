@@ -19,6 +19,7 @@ mod skillhash;
 mod util;
 mod visibility;
 
+pub use control::{SKILL_SWITCH_CLIENTS, mcp_switch, skill_switch_file};
 pub use discovery::{discover_sources, global_skill_dir, registry_clients};
 pub use model::{
     ContextCostRecord, ControlRecord, Diagnostic, HostContext, IdentityRecord, InventorySnapshot,
@@ -26,6 +27,7 @@ pub use model::{
     SCHEMA_VERSION, ScanError, ScanLimits, ScanMetadata, ScanOptions, SkillGroupRecord,
     SkillLockProvenanceRecord, SkillRecord, SourceKind, SourceRecord, SourceSpec,
 };
+pub use parser::strip_jsonc;
 pub use plugin_manage::{
     PLUGIN_ACTIONS, PluginCommand, agent_name, is_safe_plugin_name, manual_steps, plugin_command,
 };
@@ -1154,6 +1156,107 @@ mod tests {
 
         let _ = fs::remove_dir_all(root);
     }
+    /// A shared skill can be off for some readers and on for others; every
+    /// reader with a documented switch is offered as a toggle.
+    #[test]
+    fn per_agent_switches_attribute_disables_and_offer_toggles() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-toggles-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let home = root.join("home");
+        create_dir_all(root.join("workspace")).unwrap();
+        let dir = home.join(".agents/skills/shared-one");
+        create_dir_all(&dir).unwrap();
+        write(
+            dir.join("SKILL.md"),
+            "---\nname: shared-one\ndescription: d\n---\n",
+        )
+        .unwrap();
+        let claude = home.join(".claude/skills/mine");
+        create_dir_all(&claude).unwrap();
+        write(
+            claude.join("SKILL.md"),
+            "---\nname: mine\ndescription: d\n---\n",
+        )
+        .unwrap();
+        create_dir_all(home.join(".codex")).unwrap();
+        write(
+            home.join(".codex/config.toml"),
+            format!(
+                "[[skills.config]]\npath = \"{}\"\nenabled = false\n\n[mcp_servers.docs]\ncommand = \"docs\"\n",
+                dir.join("SKILL.md").display()
+            ),
+        )
+        .unwrap();
+        create_dir_all(home.join(".config/crush")).unwrap();
+        write(
+            home.join(".config/crush/crush.json"),
+            r#"{"options":{"disabled_skills":["shared-one"]}}"#,
+        )
+        .unwrap();
+        write(
+            home.join(".claude/settings.json"),
+            r#"{"skillOverrides":{"mine":"off"}}"#,
+        )
+        .unwrap();
+        create_dir_all(home.join(".qwen")).unwrap();
+        write(
+            home.join(".qwen/settings.json"),
+            r#"{"mcpServers":{"q":{"command":"q"}},"mcp":{"excluded":["q"]}}"#,
+        )
+        .unwrap();
+
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let control = |name: &str| {
+            snapshot
+                .skills
+                .iter()
+                .find(|s| s.name == name)
+                .unwrap_or_else(|| panic!("missing skill {name}"))
+                .control
+                .clone()
+                .unwrap()
+        };
+        let shared = control("shared-one");
+        // Off for Codex and Crush, but Claude Code still loads it: Active.
+        assert_eq!(shared.state, "active");
+        assert_eq!(
+            shared.disabled_for,
+            Some(vec!["codex".to_owned(), "crush".to_owned()])
+        );
+        assert!(!shared.disabled_for_client("claude"));
+        assert!(shared.disabled_for_client("codex"));
+        let toggles = shared.toggle_for.unwrap();
+        assert!(toggles.contains(&"codex".to_owned()) && toggles.contains(&"claude".to_owned()));
+        assert!(!toggles.contains(&"cursor".to_owned()));
+
+        let mine = control("mine");
+        assert_eq!(mine.disabled_for, Some(vec!["claude".to_owned()]));
+        assert!(mine.toggle_for.unwrap().contains(&"claude".to_owned()));
+
+        let mcp = |name: &str| {
+            snapshot
+                .mcps
+                .iter()
+                .find(|m| m.name == name)
+                .unwrap_or_else(|| panic!("missing server {name}"))
+                .control
+                .clone()
+                .unwrap()
+        };
+        let docs = mcp("docs");
+        assert_eq!(docs.state, "active");
+        assert_eq!(docs.toggle_for, Some(vec!["codex".to_owned()]));
+        let q = mcp("q");
+        assert_eq!(q.state, "disabled");
+        assert_eq!(q.disabled_for, Some(vec!["qwen-code".to_owned()]));
+        assert_eq!(q.toggle_for, Some(vec!["qwen-code".to_owned()]));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
     /// A skill disabled in one client's config stays loadable for the other
     /// clients that read its folder but never read that config.
     #[test]
@@ -1459,7 +1562,7 @@ mod tests {
         assert_eq!(mine.state, "disabled");
         assert_eq!(mine.enabled, Some(false));
         assert_eq!(mine.can_disable, "yes");
-        assert!(mine.how.unwrap().contains("Skill(mine)"));
+        assert!(mine.how.unwrap().contains("skillOverrides[\"mine\"]"));
 
         assert_eq!(skill_control("synced-one").installed_by, "sync");
         // claude.ai pushes Anthropic's skills to every account: built in, not yours.

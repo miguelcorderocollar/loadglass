@@ -107,7 +107,10 @@
           "enabled": false,
           "how": "Set enabled = false under [mcp_servers.codex-disabled] in config.toml",
           "installedBy": "user",
-          "state": "disabled"
+          "state": "disabled",
+          "toggleFor": [
+            "codex"
+          ]
         },
         "endpoint": "fixture-server",
         "environmentKeys": [],
@@ -142,7 +145,10 @@
           "configPath": "<FIXTURE>/home/.codex/config.toml",
           "how": "Set enabled = false under [mcp_servers.codex-http] in config.toml",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "codex"
+          ]
         },
         "endpoint": "https://example.test/mcp",
         "environmentKeys": [],
@@ -179,7 +185,10 @@
           "configPath": "<FIXTURE>/home/.codex/config.toml",
           "how": "Set enabled = false under [mcp_servers.codex-stdio] in config.toml",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "codex"
+          ]
         },
         "endpoint": "fixture-server",
         "environmentKeys": [
@@ -216,7 +225,10 @@
           "configPath": "<FIXTURE>/workspace/.codex/config.toml",
           "how": "Set enabled = false under [mcp_servers.codex-workspace] in config.toml",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "codex"
+          ]
         },
         "endpoint": "workspace-server",
         "environmentKeys": [],
@@ -400,7 +412,10 @@
           "enabled": false,
           "how": "Add [[skills.config]] name = \"codex-disabled\" enabled = false to Codex config.toml",
           "installedBy": "user",
-          "state": "disabled"
+          "state": "disabled",
+          "toggleFor": [
+            "codex"
+          ]
         },
         "fingerprint": "skill-fingerprint-#19",
         "group": {
@@ -456,7 +471,10 @@
           "configPath": "<FIXTURE>/home/.codex/config.toml",
           "how": "Add [[skills.config]] name = \"codex-global\" enabled = false to Codex config.toml",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "codex"
+          ]
         },
         "fingerprint": "skill-fingerprint-#21",
         "group": {
@@ -512,7 +530,10 @@
           "configPath": "<FIXTURE>/home/.codex/config.toml",
           "how": "Add [[skills.config]] name = \"codex-workspace\" enabled = false to Codex config.toml",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "codex"
+          ]
         },
         "fingerprint": "skill-fingerprint-#23",
         "group": {

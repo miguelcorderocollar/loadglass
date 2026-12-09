@@ -574,6 +574,10 @@ impl App {
     }
 
     /// `T` on a plugin: disable it while it is on, enable it while it is off.
+    pub fn selected_is_plugin(&self) -> bool {
+        self.selected_row().is_some_and(|row| row.kind == "plugin")
+    }
+
     pub fn request_plugin_toggle(&mut self) {
         let Some(row) = self.selected_row().cloned() else {
             return;
@@ -599,7 +603,74 @@ impl App {
         if !manage::unlink_sources(row, snapshot).is_empty() {
             keys.push(("U", "unlink"));
         }
+        if !manage::toggle_targets(row, snapshot).is_empty() {
+            keys.push(("T", "on/off per agent"));
+        }
         keys
+    }
+
+    /// Per-reader switch state of a record, for the inspector's `Read by`.
+    pub fn reader_states(&self, row: &Row) -> BTreeMap<String, manage::ReaderState> {
+        self.snapshot
+            .as_ref()
+            .map(|snapshot| manage::reader_states(row, snapshot))
+            .unwrap_or_default()
+    }
+
+    /// `T`: turn the selected skill or MCP server off (or back on) for one
+    /// agent, in that agent's own configuration; asks which agent when
+    /// several can be switched.
+    pub fn open_toggle(&mut self) {
+        let Some(row) = self.selected_row().cloned() else {
+            return;
+        };
+        if self.manage_blocked() {
+            return;
+        }
+        let Some(snapshot) = self.snapshot.as_ref() else {
+            return;
+        };
+        let targets = manage::toggle_targets(&row, snapshot);
+        match targets.as_slice() {
+            [] => {
+                let plugin = row
+                    .control
+                    .as_ref()
+                    .is_some_and(|control| control.plugin_id.is_some());
+                self.message = Some(if plugin {
+                    format!(
+                        "{} comes with a plugin; turn the plugin off instead (p jumps there)",
+                        row.name
+                    )
+                } else if matches!(row.kind.as_str(), "skill" | "mcp") {
+                    format!(
+                        "No agent that reads {} documents a switch Loadglass can write; see TO DISABLE",
+                        row.name
+                    )
+                } else {
+                    "Only skills and MCP servers can be turned off per agent".into()
+                });
+            }
+            [(only, _)] => {
+                self.pending_manage = manage::toggle_request(&row, snapshot, only);
+            }
+            _ => {
+                let (options, labels) = targets
+                    .iter()
+                    .map(|(client, off)| (client.clone(), manage::toggle_label(client, *off)))
+                    .unzip();
+                self.picker = Some(Picker {
+                    action: PickerAction::Toggle,
+                    title: format!("Turn {} on or off for one agent", row.name),
+                    hint: "Writes only that agent's own setting; other agents keep loading it"
+                        .into(),
+                    options,
+                    labels,
+                    selected: 0,
+                    row_id: row.id.clone(),
+                });
+            }
+        }
     }
 
     /// `L`: pick an installed client to link the selected skill into.
@@ -630,6 +701,7 @@ impl App {
             title: format!("Link {} to client", row.name),
             hint: "Symlinks the folder into that client's global skills directory".into(),
             options,
+            labels: Vec::new(),
             selected: 0,
             row_id: row.id.clone(),
         });
@@ -663,6 +735,7 @@ impl App {
                     title: format!("Unlink {} from client", row.name),
                     hint: "Removes only the link; the folder it points to stays".into(),
                     options,
+                    labels: Vec::new(),
                     selected: 0,
                     row_id: row.id.clone(),
                 })
@@ -683,12 +756,13 @@ impl App {
         let (Some(row), Some(snapshot), Some(choice)) =
             (row, self.snapshot.as_ref(), picker.choice())
         else {
-            self.message = Some("The selected skill is no longer in the scan".into());
+            self.message = Some("The selected record is no longer in the scan".into());
             return;
         };
         let request = match picker.action {
             PickerAction::Link => manage::link_request(&row, snapshot, choice),
             PickerAction::Unlink => manage::unlink_request(&row, snapshot, choice),
+            PickerAction::Toggle => manage::toggle_request(&row, snapshot, choice),
         };
         match request {
             Some(request) => self.pending_manage = Some(request),

@@ -568,6 +568,9 @@ QtObject {
       alwaysOnTokens: record.contextCost ? Number(record.contextCost.alwaysOnTokens || 0) : -1,
       fullTokens: record.contextCost ? Number(record.contextCost.fullTokens || 0) : -1,
       duplicateLocationCount: 0,
+      // Per-reader on/off switches (readerSwitches); empty when none.
+      switches: ({}),
+      offClients: [],
       locations: [],
       locationsText: ""
     })
@@ -647,6 +650,100 @@ QtObject {
     var result = Object.keys(seen)
     result.sort(function(left, right) { return root.clientLabel(left).localeCompare(root.clientLabel(right)) })
     return result
+  }
+
+  // Per-agent on/off switches (ADR-023) for one displayed record, from its
+  // occurrences' `control.toggleFor` / `control.disabledFor`:
+  // { client: { switchable, off, viaPlugin, file } }. A reader gets an entry
+  // only when `manage skills|mcp disable|enable --client` can flip it
+  // (switchable; off when a switchable copy is off for it), or when every
+  // copy it reads is off because its plugin is (viaPlugin, not switchable).
+  // `file` is the MCP config path to pass as --file when that agent defines
+  // the name in several files; "" otherwise. `allMcps` is the snapshot's
+  // MCP list (only used for MCP records).
+  function readerSwitches(kind, occurrences, allMcps) {
+    // Snapshot lists may reach QML as array-likes; absent stays null.
+    var listOf = function(value) {
+      return value !== undefined && value !== null && typeof value.length === "number"
+        && typeof value !== "string" ? Array.prototype.slice.call(value) : null
+    }
+    var clientsOf = function(value) {
+      var list = listOf(value) || []
+      var result = []
+      for (var i = 0; i < list.length; i++) {
+        var normalized = normalizedClient(list[i])
+        if (normalized !== "" && result.indexOf(normalized) < 0) result.push(normalized)
+      }
+      return result
+    }
+    // disabledFor names the agents that have it off, even while the record
+    // stays active for others; older snapshots only say "disabled".
+    var offFor = function(control, client) {
+      return listOf(control.disabledFor) !== null
+        ? clientsOf(control.disabledFor).indexOf(client) >= 0
+        : String(control.state || "") === "disabled"
+    }
+    var result = {}
+    var pluginOff = {}
+    var loaded = {}
+    for (var i = 0; i < occurrences.length; i++) {
+      var occurrence = occurrences[i]
+      var control = occurrence.control || {}
+      if (root.ownerOf(kind, occurrence) === "inactive" || String(control.state || "") === "inactive") continue
+      var toggles = clientsOf(control.toggleFor)
+      for (var t = 0; t < toggles.length; t++) {
+        var client = toggles[t]
+        var entry = result[client] || { switchable: true, off: false, viaPlugin: false, file: "" }
+        if (offFor(control, client)) entry.off = true
+        if (kind === "mcp") {
+          var defined = (allMcps || []).filter(function(other) {
+            return String(other.name || "") === String(occurrence.name || "")
+              && normalizedClient(other.client) === client
+              && String(other.control && other.control.state || "") !== "inactive"
+          })
+          if (defined.length > 1) entry.file = String(occurrence.path || "")
+        }
+        result[client] = entry
+      }
+      var readers = clientsOf([kind === "mcp" ? occurrence.client : occurrence.primaryClient]
+        .concat(occurrence.compatibleClients || []))
+      for (var r = 0; r < readers.length; r++) {
+        if (String(control.pluginId || "") !== "" && offFor(control, readers[r])) pluginOff[readers[r]] = true
+        else if (!offFor(control, readers[r])) loaded[readers[r]] = true
+      }
+    }
+    for (var off in pluginOff)
+      if (!result[off] && !loaded[off]) result[off] = { switchable: false, off: true, viaPlugin: true, file: "" }
+    return result
+  }
+
+  // Agents that have a record off while it is not loaded for them through
+  // another copy, e.g. ["codex"]: drawn faded with "Off in Codex".
+  function offClients(kind, occurrences) {
+    var listOf = function(value) {
+      return value !== undefined && value !== null && typeof value.length === "number"
+        && typeof value !== "string" ? Array.prototype.slice.call(value) : null
+    }
+    var off = {}
+    var loaded = {}
+    for (var i = 0; i < occurrences.length; i++) {
+      var occurrence = occurrences[i]
+      var control = occurrence.control || {}
+      if (root.ownerOf(kind, occurrence) === "inactive" || String(control.state || "") === "inactive") continue
+      var named = listOf(control.disabledFor)
+      var readers = [kind === "mcp" ? occurrence.client : occurrence.primaryClient]
+        .concat(listOf(occurrence.compatibleClients) || [])
+      for (var r = 0; r < readers.length; r++) {
+        var client = normalizedClient(readers[r])
+        if (client === "" || client === "shared") continue
+        var isOff = named !== null
+          ? named.map(normalizedClient).indexOf(client) >= 0
+          : String(control.state || "") === "disabled"
+        if (isOff) off[client] = true
+        else loaded[client] = true
+      }
+    }
+    return Object.keys(off).filter(function(client) { return !loaded[client] }).sort()
   }
 
   // Where `manage link` can put a skill: installed clients with a global
@@ -764,11 +861,15 @@ QtObject {
       root.decorateSkillRecord(result[result.length - 1], skillGroup.records.map(root.skillLocation))
       result[result.length - 1].readers = root.skillReaders(skillGroup.records)
       result[result.length - 1].occurrenceIds = skillGroup.records.map(function(skill) { return String(skill.id || "") })
+      result[result.length - 1].switches = root.readerSwitches("skill", skillGroup.records, [])
+      result[result.length - 1].offClients = root.offClients("skill", skillGroup.records)
     }
     for (var m = 0; m < (value.mcps || []).length; m++) {
       var mcp = value.mcps[m]
       addRecord(result, "mcp", mcp, mcp.name, mcp.client, mcp.scope, mcp.status,
         mcp.origin, mcp.workspaceName, mcp.transport, mcp.path, String(mcp.endpoint || ""))
+      result[result.length - 1].switches = root.readerSwitches("mcp", [mcp], value.mcps || [])
+      result[result.length - 1].offClients = root.offClients("mcp", [mcp])
     }
     var pluginIndex = {}
     for (var p = 0; p < (value.plugins || []).length; p++) {

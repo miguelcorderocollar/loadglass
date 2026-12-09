@@ -1,6 +1,7 @@
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui
 
 // Compact overlapping client identity marks used wherever a record can belong
 // to more than one installed client.
@@ -15,6 +16,11 @@ Item {
   // The panel's Translations, for accessible names.
   property var strings: null
   function tr(key) { return logoStack.strings ? logoStack.strings.t(key) : key }
+
+  // Clients that have this item off while others still load it: drawn
+  // faded, with `offTip(client)` ("Off in Codex") on hover.
+  property var dimmed: []
+  property var offTip: null
 
   property int maxVisible: 5
   property int markSize: Style.space(16)
@@ -49,11 +55,20 @@ Item {
     model: logoStack.visibleCount
 
     delegate: Item {
+      id: mark
       required property int index
+      readonly property bool off: (logoStack.dimmed || []).indexOf(String(logoStack.identities[index])) >= 0
       x: index * logoStack.overlap
       width: logoStack.markSize
       height: logoStack.markSize
       z: logoStack.visibleCount - index
+      opacity: off ? 0.3 : 1
+
+      HoverHandler { id: markHover; enabled: mark.off }
+      PanelToolTip {
+        visible: mark.off && markHover.hovered && typeof logoStack.offTip === "function"
+        text: visible ? logoStack.offTip(String(logoStack.identities[mark.index])) : ""
+      }
 
       Rectangle {
         anchors.fill: parent
@@ -89,7 +104,8 @@ Item {
         verticalAlignment: Text.AlignVCenter
       }
 
-      Accessible.name: String(logoStack.identities[index])
+      Accessible.name: off && typeof logoStack.offTip === "function"
+        ? logoStack.offTip(String(logoStack.identities[index])) : String(logoStack.identities[index])
       Accessible.description: logoStack.tr("a11y.client")
     }
   }

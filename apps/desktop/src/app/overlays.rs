@@ -124,7 +124,7 @@ pub struct Flow {
     pub executing: bool,
     /// The current job reached a resting phase and was handled.
     pub settled: bool,
-    /// The plan is a native link/unlink (no tool to find).
+    /// The plan is a native link/unlink or config edit (no tool to find).
     pub link_only: bool,
 }
 
@@ -895,6 +895,21 @@ impl InventoryApp {
         .into_any_element()
     }
 
+    /// A diff line with the home folder shown as `~` wherever it appears
+    /// (paths sit inside quoted TOML/JSON values, not at the start).
+    fn tilde_everywhere(&self, line: &str) -> String {
+        let home = self
+            .inventory
+            .as_ref()
+            .map(|i| i.home.trim_end_matches('/').to_owned())
+            .unwrap_or_default();
+        if home.is_empty() {
+            line.to_owned()
+        } else {
+            line.replace(&format!("{home}/"), "~/")
+        }
+    }
+
     fn plan_rows(&self, plan: &Plan) -> AnyElement {
         let th = self.theme;
         let short = |p: &str| {
@@ -960,6 +975,59 @@ impl InventoryApp {
             if !link.undo.is_empty() {
                 col = col.child(row(t("desktop.planUndo"), short(&link.undo), false));
             }
+        }
+        // A per-agent switch: the exact config edit, as the CLI planned it.
+        for edit in &plan.edits {
+            let file = if edit.creates {
+                tf("desktop.plan.newFile", &[&short(&edit.path)])
+            } else {
+                short(&edit.path)
+            };
+            col = col.child(row(t("desktop.plan.file"), file, true));
+            if let Some(backup) = edit.backup.as_deref().filter(|b| !b.is_empty()) {
+                col = col.child(row(t("desktop.plan.backup"), short(backup), false));
+            }
+            let lines = edit
+                .diff
+                .iter()
+                .filter(|l| !l.starts_with("--- ") && !l.starts_with("+++ "))
+                .map(|l| {
+                    let color = if l.starts_with('+') {
+                        th.ok
+                    } else if l.starts_with('-') {
+                        th.urgent
+                    } else if l.starts_with("@@") {
+                        th.fg(0.45)
+                    } else {
+                        th.fg(0.75)
+                    };
+                    div()
+                        .text_color(color)
+                        .child(if l.is_empty() {
+                            " ".to_owned()
+                        } else {
+                            self.tilde_everywhere(l)
+                        })
+                        .into_any_element()
+                });
+            col = col.child(
+                div()
+                    .mt(r(4.))
+                    .mb(r(4.))
+                    .p(r(8.))
+                    .rounded(th.round(2.))
+                    .bg(th.fg(0.05))
+                    .border_1()
+                    .border_color(th.fg(0.10))
+                    .font_family(th.mono)
+                    .text_size(r(11.5))
+                    .flex()
+                    .flex_col()
+                    .children(lines),
+            );
+        }
+        if let Some(undo) = plan.undo.as_deref().filter(|u| !u.is_empty()) {
+            col = col.child(row(t("desktop.planUndo"), short(undo), false));
         }
         col = col.child(row(t("desktop.planWhy"), plan.explanation.clone(), false));
         col = col.child(row(

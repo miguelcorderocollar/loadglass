@@ -341,9 +341,11 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Char('y') => app.copy_selected_path(),
         KeyCode::Char('u') => app.request_manage(manage::ManageAction::Update),
         KeyCode::Char('D') => app.request_manage(manage::ManageAction::Remove),
-        KeyCode::Char('T') => app.request_plugin_toggle(),
         KeyCode::Char('L') => app.open_link_picker(),
         KeyCode::Char('U') => app.open_unlink(),
+        // Plugins: the agent's own on/off; skills and MCP: per agent.
+        KeyCode::Char('T') if app.selected_is_plugin() => app.request_plugin_toggle(),
+        KeyCode::Char('T') => app.open_toggle(),
         KeyCode::Char('a') => app.open_form(forms::FormKind::InstallSkill),
         KeyCode::Char('M') => app.open_form(forms::FormKind::AddMcp),
         KeyCode::Char('K') => app.request_global(manage::check_request()),

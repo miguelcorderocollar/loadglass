@@ -126,6 +126,7 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
         },
     );
     let detected_clients = detect_clients(&walk);
+    crate::control::settle_shared_state(&mut walk.skills, &detected_clients);
     let client_skill_dirs = detected_clients
         .iter()
         .filter_map(|client| {

@@ -59,6 +59,8 @@ pub enum Open {
     Unlink,
     Check,
     UpdateAll,
+    /// `switch:CLIENT`: what a click on that reader chip does (dry run).
+    Switch(String),
 }
 
 impl Open {
@@ -74,7 +76,9 @@ impl Open {
             "unlink" => Open::Unlink,
             "check" => Open::Check,
             "update-all" => Open::UpdateAll,
-            _ => return None,
+            other => {
+                Open::Switch(manage::validate_name("Client", other.strip_prefix("switch:")?).ok()?)
+            }
         })
     }
 }
@@ -741,6 +745,16 @@ impl InventoryApp {
             Open::Unlink => self.open_picker(PickerAction::Unlink, cx),
             Open::Check => self.start_manage(manage::check_request(), cx),
             Open::UpdateAll => self.start_manage(manage::update_all_request(), cx),
+            Open::Switch(client) => {
+                let request = match (self.selected_record(), self.snapshot.as_deref()) {
+                    (Some(r), Some(snapshot)) => manage::toggle_request(r, snapshot, &client),
+                    _ => None,
+                };
+                match request {
+                    Some(request) => self.start_manage(request, cx),
+                    None => self.show_toast(t("desktop.cannotManage"), Tone::Bad, cx),
+                }
+            }
         }
         cx.notify();
     }
@@ -903,7 +917,7 @@ impl InventoryApp {
         let cli = self.cli.clone();
         if let Overlay::Manage(flow) = &mut self.overlay {
             if let (false, Phase::Planned(plan)) = (flow.executing, flow.job.phase()) {
-                flow.link_only = plan.link.is_some();
+                flow.link_only = plan.native();
                 flow.job = runner::execute(cli, flow.request.args.clone());
                 flow.executing = true;
                 flow.settled = false;
@@ -1561,8 +1575,29 @@ impl InventoryApp {
             String::new()
         };
         let mut logos = div().flex().gap(r(6.)).items_center().flex_none();
+        // Agents that have it off while others load it: faded, "Off in X".
+        let off = self
+            .snapshot
+            .as_deref()
+            .map(|snapshot| manage::off_clients(rec, snapshot))
+            .unwrap_or_default();
         for client in inv.identities(rec).iter().take(6) {
-            logos = logos.child(self.logo(client, 15.));
+            if off.iter().any(|c| c == client) {
+                let tip: SharedString = tf("detail.offIn", &[&client_label(client)]).into();
+                let th = self.theme;
+                logos = logos.child(
+                    div()
+                        .id(SharedString::from(format!("off-{}-{client}", rec.id)))
+                        .opacity(0.3)
+                        .child(self.logo(client, 15.))
+                        .tooltip(move |_, cx| {
+                            let text = tip.clone();
+                            cx.new(|_| inspector::Tip { text, theme: th }).into()
+                        }),
+                );
+            } else {
+                logos = logos.child(self.logo(client, 15.));
+            }
         }
         let small = |text: String, color: Hsla| {
             div()

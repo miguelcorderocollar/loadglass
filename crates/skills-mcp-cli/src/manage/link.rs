@@ -88,7 +88,7 @@ pub(super) fn plan(
             creates_parent: !dir.exists(),
             operation: "create",
         }),
-        notes: Vec::new(),
+        ..Plan::default()
     })
 }
 
@@ -135,7 +135,7 @@ pub(super) fn plan_unlink(
             creates_parent: false,
             operation: "remove",
         }),
-        notes: Vec::new(),
+        ..Plan::default()
     })
 }
 

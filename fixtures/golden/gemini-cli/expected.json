@@ -78,7 +78,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.gemini/settings.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "gemini-cli"
+          ]
         },
         "endpoint": "fixture-server",
         "environmentKeys": [
@@ -114,7 +117,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.gemini/settings.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "gemini-cli"
+          ]
         },
         "endpoint": "https://example.test/mcp?[redacted]",
         "environmentKeys": [],
@@ -150,7 +156,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.gemini/settings.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "gemini-cli"
+          ]
         },
         "endpoint": "https://example.test/sse",
         "environmentKeys": [],
@@ -186,7 +195,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.gemini/settings.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "gemini-cli"
+          ]
         },
         "endpoint": "workspace-server",
         "environmentKeys": [],
@@ -259,10 +271,16 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.gemini/settings.json",
+          "disabledFor": [
+            "gemini-cli"
+          ],
           "enabled": false,
           "how": "Remove \"gemini-excluded\" from mcp.excluded in settings.json",
           "installedBy": "user",
-          "state": "disabled"
+          "state": "disabled",
+          "toggleFor": [
+            "gemini-cli"
+          ]
         },
         "endpoint": "x",
         "environmentKeys": [],
@@ -368,10 +386,15 @@
           "method": "chars/4"
         },
         "control": {
-          "canDisable": "unknown",
+          "canDisable": "yes",
           "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.gemini/settings.json",
+          "how": "Add \"gemini-cli-global\" to skills.disabled in settings.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "gemini-cli"
+          ]
         },
         "fingerprint": "skill-fingerprint-#16",
         "group": {

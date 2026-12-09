@@ -254,6 +254,11 @@
           "type": "array",
           "items": { "type": "string" },
           "description": "Only with state disabled: the clients the disable applies to, because they read the config it lives in. Other clients that read the record still load it. Absent means every client that reads the record honours it (plugin disables, older snapshots)."
+        },
+        "toggleFor": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Clients that read the record and document a per-agent on/off switch that `loadglass manage skills|mcp disable|enable NAME --client CLIENT` writes in their own config. Absent when no reader has one, or when the record belongs to a plugin."
         }
       }
     },

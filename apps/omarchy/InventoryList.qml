@@ -353,6 +353,8 @@ Item {
           strings: inventoryList.modelRoot.strings
           visible: row.identities.length > 0
           identities: row.identities
+          dimmed: modelData.offClients || []
+          offTip: inventoryList.modelRoot.offIn
           iconForClient: inventoryList.clientIcon
           foreground: inventoryList.foreground
           fontFamily: inventoryList.fontFamily

@@ -6,7 +6,7 @@
 //! registries, settings, `config.toml`, OpenCode config). It never executes a
 //! client, edits configuration, or infers enabled state without evidence.
 
-use crate::model::{ControlRecord, McpRecord, PluginRecord, SkillRecord, WalkContext};
+use crate::model::{ControlRecord, HostContext, McpRecord, PluginRecord, SkillRecord, WalkContext};
 use crate::util::{absolutize, env_path, workspace_roots, xdg_config};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -42,6 +42,17 @@ struct ClientState {
     cursor_cache: PathBuf,
     claude_enabled: BTreeMap<String, bool>,
     claude_denied_skills: BTreeSet<String>,
+    /// Skills set to `"off"` in `skillOverrides` (user settings files).
+    claude_skills_off: BTreeSet<String>,
+    /// Skill names in Gemini CLI / Qwen Code `skills.disabled` and Crush
+    /// `options.disabled_skills` (user configuration).
+    gemini_skills_off: BTreeSet<String>,
+    qwen_skills_off: BTreeSet<String>,
+    crush_skills_off: BTreeSet<String>,
+    /// Qwen Code servers listed in `mcp.excluded`, with the settings file.
+    qwen_excluded: BTreeMap<String, PathBuf>,
+    /// `skill_switch_file` for each of `SKILL_SWITCH_CLIENTS`.
+    switch_files: BTreeMap<String, PathBuf>,
     /// Account-synced skill folder → the `source` claude.ai recorded for it
     /// in `skills/synced/<bucket>/manifest.json` (`anthropic`,
     /// `anthropic-example`, or the user's own upload).
@@ -233,6 +244,16 @@ fn load_state(walk: &WalkContext) -> ClientState {
                 state.claude_denied_skills.insert(name.trim().to_owned());
             }
         }
+        // https://code.claude.com/docs/en/skills: `"off"` hides a skill.
+        if let Some(overrides) = settings.get("skillOverrides").and_then(Value::as_object) {
+            for (skill, value) in overrides {
+                if value.as_str() == Some("off") {
+                    state.claude_skills_off.insert(skill.clone());
+                } else {
+                    state.claude_skills_off.remove(skill);
+                }
+            }
+        }
     }
 
     let synced_root = state.claude_dir.join("skills/synced");
@@ -270,11 +291,39 @@ fn load_state(walk: &WalkContext) -> ClientState {
         .collect();
     let gemini_home = env_path(c, "GEMINI_CLI_HOME").unwrap_or_else(|| c.home.clone());
     let mut gemini_settings_files = vec![gemini_home.join(".gemini/settings.json")];
+    let mut qwen_settings_files = vec![c.home.join(".qwen/settings.json")];
     for root in &workspaces {
         for name in ["settings.json", "settings.local.json"] {
             claude_settings_files.push(root.join(".claude").join(name));
         }
         gemini_settings_files.push(root.join(".gemini/settings.json"));
+        qwen_settings_files.push(root.join(".qwen/settings.json"));
+    }
+    for (client, set) in [
+        ("gemini-cli", &mut state.gemini_skills_off),
+        ("qwen-code", &mut state.qwen_skills_off),
+        ("crush", &mut state.crush_skills_off),
+    ] {
+        let Some(file) = skill_switch_file(c, client) else {
+            continue;
+        };
+        state.switch_files.insert(client.to_owned(), file.clone());
+        let Some(config) = read_json(&file) else {
+            continue;
+        };
+        let key: &[&str] = if client == "crush" {
+            &["options", "disabled_skills"]
+        } else {
+            &["skills", "disabled"]
+        };
+        set.extend(string_list(&config, key));
+    }
+    for file in qwen_settings_files {
+        if let Some(settings) = read_json(&file) {
+            for name in string_list(&settings, &["mcp", "excluded"]) {
+                state.qwen_excluded.insert(name, file.clone());
+            }
+        }
     }
     for file in claude_settings_files {
         let Some(settings) = read_json(&file) else {
@@ -382,6 +431,91 @@ fn load_state(walk: &WalkContext) -> ClientState {
     state
 }
 
+/// Clients with a documented per-skill switch Loadglass writes:
+/// Codex `[[skills.config]]`, Claude Code `skillOverrides`, Gemini CLI and
+/// Qwen Code `skills.disabled`, Crush `options.disabled_skills`.
+pub const SKILL_SWITCH_CLIENTS: &[&str] = &["claude", "codex", "crush", "gemini-cli", "qwen-code"];
+
+/// The user configuration file that holds `client`'s per-skill switch.
+pub fn skill_switch_file(c: &HostContext, client: &str) -> Option<PathBuf> {
+    match client {
+        "codex" => Some(
+            env_path(c, "CODEX_HOME")
+                .unwrap_or_else(|| c.home.join(".codex"))
+                .join("config.toml"),
+        ),
+        "claude" => Some(
+            env_path(c, "CLAUDE_CONFIG_DIR")
+                .unwrap_or_else(|| c.home.join(".claude"))
+                .join("settings.json"),
+        ),
+        "gemini-cli" => Some(
+            env_path(c, "GEMINI_CLI_HOME")
+                .unwrap_or_else(|| c.home.clone())
+                .join(".gemini/settings.json"),
+        ),
+        "qwen-code" => Some(c.home.join(".qwen/settings.json")),
+        "crush" => Some(xdg_config(c).join("crush/crush.json")),
+        _ => None,
+    }
+}
+
+fn string_list(value: &Value, path: &[&str]) -> Vec<String> {
+    let mut node = Some(value);
+    for key in path {
+        node = node.and_then(|v| v.get(key));
+    }
+    node.and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whether `client`'s own configuration turns `skill` off.
+fn skill_off_for(state: &ClientState, client: &str, skill: &SkillRecord) -> bool {
+    let name = skill.name.as_str();
+    match client {
+        "codex" => {
+            state
+                .codex_skill_paths
+                .get(&canonical(Path::new(&skill.path)))
+                .or_else(|| {
+                    state
+                        .codex_skill_paths
+                        .get(&canonical(Path::new(&skill.canonical_path)))
+                })
+                .or_else(|| state.codex_skill_names.get(name))
+                == Some(&false)
+        }
+        "claude" => {
+            state.claude_denied_skills.contains(name) || state.claude_skills_off.contains(name)
+        }
+        // Only a skill in OpenCode's own folders is matched by its rules here.
+        "opencode" => {
+            skill.primary_client == "opencode"
+                && opencode_rule(&state.opencode_skill_rules, name) == Some("deny")
+        }
+        "gemini-cli" => state.gemini_skills_off.contains(name),
+        "qwen-code" => state.qwen_skills_off.contains(name),
+        "crush" => state.crush_skills_off.contains(name),
+        _ => false,
+    }
+}
+
+/// The clients that load a skill: its owner and the clients that read its
+/// folder for compatibility.
+fn skill_readers(skill: &SkillRecord) -> Vec<String> {
+    let mut readers: Vec<String> = Vec::new();
+    for client in std::iter::once(&skill.primary_client).chain(&skill.compatible_clients) {
+        if client != "shared" && !readers.contains(client) {
+            readers.push(client.clone());
+        }
+    }
+    readers
+}
+
 fn plugin_key(plugin: &PluginRecord) -> Option<String> {
     plugin
         .marketplace_name
@@ -404,6 +538,7 @@ fn plugin_control(state: &ClientState, plugin: &mut PluginRecord) -> ControlReco
         plugin_id: None,
         disabled_for: None,
         manage_actions: Vec::new(),
+        toggle_for: None,
     };
     if !plugin.is_installed {
         control.state = "inactive".into();
@@ -725,6 +860,7 @@ fn skill_control(
         plugin_id: None,
         disabled_for: None,
         manage_actions: Vec::new(),
+        toggle_for: None,
     };
     if let Some(plugin) = owning_plugin(plugins, &skill.primary_client, &skill.path)
         .or_else(|| owning_plugin(plugins, &skill.primary_client, &skill.canonical_path))
@@ -798,12 +934,27 @@ fn skill_control(
         "claude" => {
             control.can_disable = "yes".into();
             control.config_path = Some(state.claude_settings.display().to_string());
-            if state.claude_denied_skills.contains(name) {
+            if skill_off_for(state, "claude", skill) {
                 apply_skill_enabled(&mut control, Some(false));
             }
             control.how = Some(format!(
-                "Add \"Skill({name})\" to permissions.deny in Claude settings.json"
+                "Set skillOverrides[\"{name}\"] = \"off\" in Claude settings.json"
             ));
+        }
+        client @ ("gemini-cli" | "qwen-code" | "crush") => {
+            control.can_disable = "yes".into();
+            control.config_path = state
+                .switch_files
+                .get(client)
+                .map(|path| path.display().to_string());
+            if skill_off_for(state, client, skill) {
+                apply_skill_enabled(&mut control, Some(false));
+            }
+            control.how = Some(if client == "crush" {
+                format!("Add \"{name}\" to options.disabled_skills in crush.json")
+            } else {
+                format!("Add \"{name}\" to skills.disabled in settings.json")
+            });
         }
         "opencode" => {
             control.can_disable = "yes".into();
@@ -851,15 +1002,56 @@ fn skill_control(
             None => removal,
         });
     }
-    if control.state == "disabled" {
-        // A skill disable lives in its own client's config (Codex
-        // `config.toml`, Claude `permissions.deny`, OpenCode `permission`).
-        // Clients that import the folder for compatibility (Cursor, Grok
-        // Build, Copilot, VS Code, OpenCode, ...) do not read that config,
-        // so only the owning client skips it.
-        control.disabled_for = Some(vec![skill.primary_client.clone()]);
+    // A skill disable lives in one client's own config (Codex
+    // `config.toml`, Claude `skillOverrides`/`permissions.deny`, ...).
+    // Other clients that read the same folder do not read that config, so
+    // only the clients whose config says so skip it.
+    let readers = skill_readers(skill);
+    let off: Vec<String> = readers
+        .iter()
+        .filter(|client| skill_off_for(state, client, skill))
+        .cloned()
+        .collect();
+    if control.state == "disabled" || !off.is_empty() {
+        control.state = "disabled".into();
+        control.disabled_for = Some(if off.is_empty() {
+            vec![skill.primary_client.clone()]
+        } else {
+            off
+        });
+    }
+    let switchable: Vec<String> = readers
+        .into_iter()
+        .filter(|client| SKILL_SWITCH_CLIENTS.contains(&client.as_str()))
+        .collect();
+    if !switchable.is_empty() {
+        control.toggle_for = Some(switchable);
     }
     control
+}
+
+/// A skill some agents have off stays `active` while an installed agent
+/// still loads it; `disabledFor` names the agents that have it off. Only a
+/// skill no installed reader loads is `disabled`.
+pub(crate) fn settle_shared_state(skills: &mut [SkillRecord], detected: &[String]) {
+    for skill in skills {
+        let readers = skill_readers(skill);
+        let Some(control) = skill.control.as_mut() else {
+            continue;
+        };
+        if control.state != "disabled" || control.plugin_id.is_some() {
+            continue;
+        }
+        let Some(off) = control.disabled_for.as_ref() else {
+            continue;
+        };
+        let still_loaded = readers
+            .iter()
+            .any(|client| detected.contains(client) && !off.contains(client));
+        if still_loaded {
+            control.state = "active".into();
+        }
+    }
 }
 
 fn apply_skill_enabled(control: &mut ControlRecord, enabled: Option<bool>) {
@@ -906,6 +1098,7 @@ fn mcp_control(state: &ClientState, plugins: &[PluginRecord], mcp: &McpRecord) -
         plugin_id: None,
         disabled_for: None,
         manage_actions: Vec::new(),
+        toggle_for: None,
     };
     if let Some(plugin) = owning_plugin(plugins, &mcp.client, &mcp.path) {
         inherit_plugin(&mut control, plugin);
@@ -969,6 +1162,12 @@ fn mcp_control(state: &ClientState, plugins: &[PluginRecord], mcp: &McpRecord) -
                 ),
             )
         }),
+        "qwen-code" => state.qwen_excluded.get(name).map(|path| {
+            (
+                path,
+                format!("Remove \"{name}\" from mcp.excluded in {}", short(path)),
+            )
+        }),
         "gemini-cli" => state
             .gemini_excluded
             .get(name)
@@ -998,8 +1197,33 @@ fn mcp_control(state: &ClientState, plugins: &[PluginRecord], mcp: &McpRecord) -
         control.can_disable = "yes".into();
         control.config_path = Some(path.display().to_string());
         control.how = Some(how);
+        // These lists live in one client's settings; other clients that
+        // read the same server file still start it.
+        control.disabled_for = Some(vec![mcp.client.clone()]);
+    }
+    if mcp.origin != "system" && mcp_switch(&mcp.client, &file).is_some() {
+        control.toggle_for = Some(vec![mcp.client.clone()]);
     }
     control
+}
+
+/// How a client documents turning one MCP server off without removing it,
+/// for servers configured in `file`. `None` when it documents no switch
+/// Loadglass can write.
+pub fn mcp_switch(client: &str, file: &str) -> Option<&'static str> {
+    match client {
+        // `enabled = false` under `[mcp_servers.<name>]`.
+        "codex" if file.ends_with(".toml") => Some("enabled-flag"),
+        // OpenCode v1 `enabled: false`, v2 `disabled: true`, per entry.
+        "opencode" => Some("enabled-flag"),
+        // `"disabled": true` in the server entry.
+        "kiro-cli" | "roo-code" | "factory-droid" | "antigravity" => Some("disabled-flag"),
+        // Project `.mcp.json` servers: `disabledMcpjsonServers` in settings.
+        "claude" if file == ".mcp.json" => Some("claude-mcpjson"),
+        // `mcp.excluded` in the settings file that defines the server.
+        "gemini-cli" | "qwen-code" => Some("excluded-list"),
+        _ => None,
+    }
 }
 
 fn canonical(path: &Path) -> PathBuf {

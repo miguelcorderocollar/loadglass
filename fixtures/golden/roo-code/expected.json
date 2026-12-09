@@ -50,7 +50,10 @@
           "configPath": "<FIXTURE>/workspace/.roo/mcp.json",
           "enabled": false,
           "installedBy": "user",
-          "state": "disabled"
+          "state": "disabled",
+          "toggleFor": [
+            "roo-code"
+          ]
         },
         "endpoint": "x",
         "environmentKeys": [],
@@ -85,7 +88,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.roo/mcp.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "roo-code"
+          ]
         },
         "endpoint": "fixture-server",
         "environmentKeys": [
@@ -122,7 +128,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.roo/mcp.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "roo-code"
+          ]
         },
         "endpoint": "https://example.test/mcp",
         "environmentKeys": [],
@@ -159,7 +168,10 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.roo/mcp.json",
           "installedBy": "user",
-          "state": "active"
+          "state": "active",
+          "toggleFor": [
+            "roo-code"
+          ]
         },
         "endpoint": "https://example.test/sse?[redacted]",
         "environmentKeys": [],

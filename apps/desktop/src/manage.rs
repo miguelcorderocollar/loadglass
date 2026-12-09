@@ -9,8 +9,8 @@
 //! that changes disk, and repeats every check this module makes.
 
 use crate::i18n::{t, tf};
-use crate::model::{Kind, Owner, Record, agent_app_name, client_label};
-use inventory_core::{InventorySnapshot, SkillRecord};
+use crate::model::{Kind, Owner, Record, agent_app_name, client_label, normalized_client};
+use inventory_core::{ControlRecord, InventorySnapshot, SkillRecord};
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -560,6 +560,178 @@ pub fn plugin_steps(row: &Record) -> Option<PluginSteps> {
         });
     }
     None
+}
+
+// ------------------------------------------------------------------ per-agent
+
+/// One reader's on/off switch for a record (ADR-023), from the snapshot's
+/// `control.toggleFor` and `control.disabledFor`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AgentSwitch {
+    /// On for this agent; a click turns it off.
+    On,
+    /// Off for this agent; a click turns it back on.
+    Off,
+    /// Off because its plugin is off; only the plugin switches it.
+    OffViaPlugin,
+}
+
+/// The snapshot occurrences behind a display record: each one's control and
+/// the clients that read it.
+fn occurrences<'a>(
+    row: &Record,
+    snapshot: &'a InventorySnapshot,
+) -> Vec<(Option<&'a ControlRecord>, Vec<&'a str>)> {
+    match row.kind {
+        Kind::Skill => {
+            let ids: BTreeSet<&str> = row
+                .locations
+                .iter()
+                .map(|location| location.id.as_str())
+                .chain(std::iter::once(row.id.as_str()))
+                .collect();
+            snapshot
+                .skills
+                .iter()
+                .filter(|record| ids.contains(record.id.as_str()))
+                .map(|record| {
+                    let clients = std::iter::once(record.primary_client.as_str())
+                        .chain(record.compatible_clients.iter().map(String::as_str))
+                        .collect();
+                    (record.control.as_ref(), clients)
+                })
+                .collect()
+        }
+        Kind::Mcp => snapshot
+            .mcps
+            .iter()
+            .filter(|record| record.id == row.id)
+            .map(|record| (record.control.as_ref(), vec![record.client.as_str()]))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Agents that have this record off while no other copy is loaded for
+/// them, e.g. `["codex"]`. The record can still be active for others; the
+/// surfaces draw these faded with "Off in Codex".
+pub fn off_clients(row: &Record, snapshot: &InventorySnapshot) -> Vec<String> {
+    let mut off = BTreeSet::new();
+    let mut loaded = BTreeSet::new();
+    for (control, readers) in occurrences(row, snapshot) {
+        if control.is_some_and(|c| c.state == "inactive") {
+            continue;
+        }
+        for reader in readers {
+            let client = normalized_client(reader);
+            if client.is_empty() || client == "shared" {
+                continue;
+            }
+            if control.is_some_and(|c| c.disabled_for_client(&client)) {
+                off.insert(client);
+            } else {
+                loaded.insert(client);
+            }
+        }
+    }
+    off.difference(&loaded).cloned().collect()
+}
+
+/// The name `manage skills|mcp disable|enable` gets: the same name the other
+/// manage actions use, and only when it passes [`validate_name`].
+fn toggle_name(row: &Record) -> Option<String> {
+    let name = match row.kind {
+        Kind::Skill => manage_name(row)?,
+        Kind::Mcp => row.name.clone(),
+        _ => return None,
+    };
+    validate_name("Name", &name).ok()
+}
+
+/// Whether `client` (a reader chip) can switch this record, and which way
+/// it is now. `None`: no switch for that agent, so the chip stays plain.
+pub fn agent_switch(
+    row: &Record,
+    snapshot: &InventorySnapshot,
+    client: &str,
+) -> Option<AgentSwitch> {
+    let occurrences = occurrences(row, snapshot);
+    let switchable: Vec<&ControlRecord> = occurrences
+        .iter()
+        .filter_map(|(control, _)| *control)
+        .filter(|control| control.state != "inactive")
+        .filter(|control| {
+            control
+                .toggle_for
+                .as_ref()
+                .is_some_and(|clients| clients.iter().any(|c| c == client))
+        })
+        .collect();
+    if !switchable.is_empty()
+        && toggle_name(row).is_some()
+        && validate_name("Client", client).is_ok()
+    {
+        let off = switchable
+            .iter()
+            .any(|control| control.disabled_for_client(client));
+        return Some(if off {
+            AgentSwitch::Off
+        } else {
+            AgentSwitch::On
+        });
+    }
+    let plugin_off = occurrences.iter().any(|(control, readers)| {
+        control.is_some_and(|c| c.plugin_id.is_some() && c.state == "disabled")
+            && readers
+                .iter()
+                .any(|reader| *reader == client || normalized_client(reader) == client)
+    });
+    plugin_off.then_some(AgentSwitch::OffViaPlugin)
+}
+
+/// A click on a switchable reader chip: `skills|mcp disable|enable NAME
+/// --client CLIENT`, plus `--file PATH` when that agent has the server in
+/// several config files.
+pub fn toggle_request(
+    row: &Record,
+    snapshot: &InventorySnapshot,
+    client: &str,
+) -> Option<ManageRequest> {
+    let verb = match agent_switch(row, snapshot, client)? {
+        AgentSwitch::On => "disable",
+        AgentSwitch::Off => "enable",
+        AgentSwitch::OffViaPlugin => return None,
+    };
+    let name = toggle_name(row)?;
+    let group = if row.kind == Kind::Mcp {
+        "mcp"
+    } else {
+        "skills"
+    };
+    let mut args = argv(&[group, verb, &name, "--client", client]);
+    if row.kind == Kind::Mcp && !row.path.is_empty() {
+        let files = snapshot
+            .mcps
+            .iter()
+            .filter(|record| record.name == name && record.client == client)
+            .filter(|record| {
+                record
+                    .control
+                    .as_ref()
+                    .is_none_or(|control| control.state != "inactive")
+            })
+            .map(|record| record.path.as_str())
+            .collect::<BTreeSet<_>>()
+            .len();
+        if files > 1 {
+            args.push("--file".into());
+            args.push(row.path.clone());
+        }
+    }
+    Some(ManageRequest::new(
+        format!("{verb} {name} for {}", client_label(client)),
+        args,
+    ))
 }
 
 // ------------------------------------------------------------------ global

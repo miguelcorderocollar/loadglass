@@ -478,6 +478,21 @@ pub(crate) enum ManageSkills {
         #[arg(long)]
         global: bool,
     },
+    /// Turn a skill off for one agent only, in that agent's own config
+    /// (Codex `[[skills.config]]`, Claude Code `skillOverrides`, ...).
+    Disable {
+        name: String,
+        /// The agent (registry client id) to turn it off for.
+        #[arg(long, value_name = "CLIENT")]
+        client: String,
+    },
+    /// Turn a skill back on for one agent (undo `disable`).
+    Enable {
+        name: String,
+        /// The agent (registry client id) to turn it on for.
+        #[arg(long, value_name = "CLIENT")]
+        client: String,
+    },
 }
 
 #[derive(Debug, Subcommand, Clone)]
@@ -505,6 +520,27 @@ pub(crate) enum ManageMcp {
         /// Remove from global configs instead of project-level ones.
         #[arg(long)]
         global: bool,
+    },
+    /// Turn an MCP server off for one agent without removing it, in that
+    /// agent's own config (Codex `enabled = false`, Gemini `mcp.excluded`, ...).
+    Disable {
+        name: String,
+        /// The agent (registry client id) whose server to turn off.
+        #[arg(long, value_name = "CLIENT")]
+        client: String,
+        /// The config file that defines it, when the agent has several.
+        #[arg(long, value_name = "PATH")]
+        file: Option<PathBuf>,
+    },
+    /// Turn an MCP server back on for one agent (undo `disable`).
+    Enable {
+        name: String,
+        /// The agent (registry client id) whose server to turn on.
+        #[arg(long, value_name = "CLIENT")]
+        client: String,
+        /// The config file that defines it, when the agent has several.
+        #[arg(long, value_name = "PATH")]
+        file: Option<PathBuf>,
     },
 }
 

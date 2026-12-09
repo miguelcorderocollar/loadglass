@@ -269,17 +269,25 @@ pub struct ControlRecord {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub manage_actions: Vec<String>,
+    /// The clients that read this record and document a per-agent switch
+    /// Loadglass can flip in their own configuration
+    /// (`loadglass manage skills|mcp disable|enable NAME --client CLIENT`).
+    /// Absent when no reader has one (or the record belongs to a plugin,
+    /// whose own switch applies).
+    #[serde(rename = "toggleFor", default, skip_serializing_if = "Option::is_none")]
+    pub toggle_for: Option<Vec<String>>,
 }
 
 impl ControlRecord {
     /// Whether this record is turned off for `client`. A disable recorded in
     /// one client's configuration does not reach clients that never read it.
+    /// `disabledFor` is authoritative when present: a shared skill stays
+    /// `active` while another agent loads it, yet is off for these.
     pub fn disabled_for_client(&self, client: &str) -> bool {
-        self.state == "disabled"
-            && self
-                .disabled_for
-                .as_ref()
-                .is_none_or(|clients| clients.iter().any(|c| c == client))
+        match self.disabled_for.as_ref() {
+            Some(clients) => clients.iter().any(|c| c == client),
+            None => self.state == "disabled",
+        }
     }
 }
 

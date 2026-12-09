@@ -14,7 +14,7 @@
 │ s  O  v  t  Scope, origin, status, transport facets; x clears                │
 │ ACT                                                                          │
 │ a  M        Add skill; add MCP                                               │
-│ L u U D T   Link, update, unlink, remove (MCP, plugin too); T plugin off/on  │
+│ L u U T D   Link, update, unlink, on/off (per agent, plugin), remove         │
 │ K  A        Check skills for updates / update all global skills              │
 │ y  e        Copy / open the selected source path                             │
 │ r           Rescan; Esc cancels a running scan                               │

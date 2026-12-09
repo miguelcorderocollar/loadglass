@@ -21,5 +21,8 @@
   "desktop.welcome.themeKeys": "essayer les thèmes",
   "desktop.themeGroup.system": "Suit le système",
   "desktop.themeGroup.light": "Clair",
-  "desktop.themeGroup.dark": "Sombre"
+  "desktop.themeGroup.dark": "Sombre",
+  "desktop.plan.file": "Fichier",
+  "desktop.plan.newFile": "%1 (nouveau fichier)",
+  "desktop.plan.backup": "Sauvegarde"
 }
