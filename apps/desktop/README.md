@@ -125,9 +125,45 @@ shows once after updating). A launch flag that asks for a view (`--open`,
 skips it. There is no decorative motion: only
 the scan spinner and progress bar move.
 
+## Inspector, actions menu, hints
+
+The inspector shows information only: name, kind · scope · version with a
+state badge (✓ green, ✕ muted, ⚠ amber), the description, the agents that
+read it as icons (faded when it is off for that agent or the agent is not
+installed; a click opens a small popover with its on/off switch; `+` adds it
+to another agent), then Source, Context, Copies, Location (a click copies
+it). MCP servers show their command or URL and env keys (collapsed past
+four, values never shown); plugins show their contents.
+
+Every action sits in the `⋯` menu at the inspector's top right (`.`):
+update, add to agent, turn on/off for an agent, keep this copy, how to turn
+it off (only when no command can), open folder/file, copy path, copy
+command/URL/fix. **Remove…** is last and red; it opens a sheet that lists
+each place the item lives (a link, a skills-CLI install shared by every
+agent reading that folder, an MCP config, a plugin) with the method, offers
+"Only turn it off for X instead" where that agent has a switch, and runs
+the usual dry run → confirm. Removing a skills-CLI install says which
+agents' own links into that folder it would break. Places no command can
+change are listed, disabled, with the reason.
+
+Sheets work from the keyboard: in the on/off, copies and remove sheets ↑↓
+moves between rows (agents, copies that can be kept, places and their
+"turn it off instead" links) and Space/Enter flips or acts; other sheets
+scroll with ↑↓, PgUp/PgDn, Home/End. Esc closes. Clicking `⋯` or an agent
+icon again closes what it opened.
+
+Keycaps on buttons and the footer key row are **off by default**.
+Settings → Keyboard → "Show keyboard hints" turns them on (`show_key_hints`
+in `desktop.toml`); "Keyboard shortcuts…" (or `?`) lists every key from the
+same table the key handler uses.
+
+The first scan shows skeleton rows at their final size with a slow pulse
+and "Reading 12 of 40 sources" in the footer; a rescan keeps the current
+data on screen.
+
 ## Keys
 
-Same letters as the TUI where the two overlap.
+Same letters as the TUI where the two overlap. `?` lists them in the app.
 
 | Key | Action |
 | --- | --- |
@@ -145,10 +181,15 @@ Same letters as the TUI where the two overlap.
 | `E` | Open the file itself |
 | `p` | Jump to the plugin a skill or MCP server belongs to |
 | `a` / `M` | Install skill / add MCP server form |
-| `u` / `D` | Update / remove (skills the skills CLI installed; MCP servers you added) |
+| `.` | Actions menu for the selected item |
+| `u` | Update (skills the skills CLI installed) |
+| `D` | Remove…: the "remove from where" sheet |
+| `T` | Disable / enable the selected plugin |
+| `S` | Keep this copy: link the other copies to it |
 | `L` / `U` | Link the skill into another client / unlink it |
 | `K` / `A` | Check skills for updates / update all global skills |
 | `,` | Settings |
+| `?` | Keyboard shortcuts |
 | `r` | Rescan (the header button cancels a running scan) |
 | `Esc` | Close a sheet, clear filters, then close the window |
 | `Ctrl+Q` | Quit |
@@ -178,7 +219,13 @@ src/input.rs       single-line text field (EntityInputHandler: caret, selection,
 src/theme.rs       theme registry (tokens, bundled fonts, WCAG contrast tests); Omarchy palette for Terminal
 src/logos.rs       the plugin's client SVGs, embedded with include_bytes!
 src/app.rs         the view: header, tabs, chips, virtualized list, footer, keys, polling
-src/app/inspector.rs  the inspector
+src/app/inspector.rs  the inspector (information only)
+src/app/menu.rs       the inspector's `⋯` actions menu
+src/app/keymap.rs     the key table: dispatch and the shortcuts list
+src/app/widgets.rs    tooltips, badges, agent icons, key hints, skeleton bars
+src/app/skeleton.rs   first-scan placeholder rows and the indeterminate bar
+src/app/remove_sheet.rs  Remove: choose where
+src/app/sheets.rs     how to turn it off, copies, per-agent toggles, shortcuts
 src/app/overlays.rs   Settings, install/add-MCP form, link/unlink picker, manage dialog
 src/app/welcome.rs    first-run welcome: scan + numbers, what you can do, theme
 ```

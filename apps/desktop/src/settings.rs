@@ -37,6 +37,9 @@ pub struct Settings {
     /// The first-run welcome was finished or skipped. Files written before
     /// it existed read as `false`, so the welcome shows once after updating.
     pub welcome_seen: bool,
+    /// Keycaps on buttons and the footer key row. Off by default: the app
+    /// is for people who click; Settings → Keyboard turns them on.
+    pub show_key_hints: bool,
     pub saved: Saved,
 }
 
@@ -50,6 +53,7 @@ impl Default for Settings {
             theme: ThemeId::System,
             language: String::new(),
             welcome_seen: false,
+            show_key_hints: false,
             saved: Saved::default(),
         }
     }
@@ -145,6 +149,9 @@ impl Settings {
         if let Some(seen) = table.get("welcome_seen").and_then(|v| v.as_bool()) {
             settings.welcome_seen = seen;
         }
+        if let Some(hints) = table.get("show_key_hints").and_then(|v| v.as_bool()) {
+            settings.show_key_hints = hints;
+        }
         if let Some(saved) = table.get("saved").and_then(|v| v.as_table()) {
             settings.saved.kind = str_of(saved, "kind").and_then(|v| Kind::parse(&v));
             settings.saved.owner = str_of(saved, "owner").and_then(|v| Owner::parse(&v));
@@ -181,6 +188,7 @@ impl Settings {
             .into(),
         );
         root.insert("welcome_seen".into(), self.welcome_seen.into());
+        root.insert("show_key_hints".into(), self.show_key_hints.into());
         if self.remember {
             let mut saved = toml::Table::new();
             if let Some(kind) = self.saved.kind {
@@ -249,6 +257,7 @@ mod tests {
             theme: ThemeId::Porthole,
             language: "pt-BR".into(),
             welcome_seen: true,
+            show_key_hints: true,
             saved: Saved {
                 kind: Some(Kind::Plugin),
                 owner: Some(Owner::Harness),
@@ -291,6 +300,14 @@ mod tests {
         };
         assert!(seen.to_toml().contains("welcome_seen = true"));
         assert!(Settings::parse(&seen.to_toml()).welcome_seen);
+    }
+
+    #[test]
+    fn key_hints_default_off() {
+        assert!(!Settings::default().show_key_hints);
+        assert!(!Settings::parse("zoom = 1.2\n").show_key_hints);
+        assert!(!Settings::parse("show_key_hints = 1\n").show_key_hints);
+        assert!(Settings::parse("show_key_hints = true\n").show_key_hints);
     }
 
     #[test]

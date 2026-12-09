@@ -400,17 +400,6 @@ pub fn owner_sentence(record: &Record) -> String {
     }
 }
 
-pub fn disable_sentence(record: &Record) -> String {
-    t(match record.can_disable.as_str() {
-        "yes" => "control.yes",
-        "via-plugin" => "control.disableViaPlugin",
-        "per-client" => "control.perClient",
-        "in-client" => return tf("control.inClient", &[&agent_app_name(&record.client)]),
-        "no" => "control.no",
-        _ => "control.disableUnknown",
-    })
-}
-
 /// The app a person opens to change a plugin by hand. Cursor's client label
 /// also names Grok Build (it reads `~/.cursor`), but only Cursor's own
 /// Settings can remove a Cursor plugin.

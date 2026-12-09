@@ -178,7 +178,6 @@ impl InventoryApp {
 
     /// Settings → Welcome: reopen the welcome.
     pub(super) fn welcome_setting(&self, cx: &mut Context<Self>) -> AnyElement {
-        let th = self.theme;
         let row = div()
             .flex()
             .items_center()
@@ -189,7 +188,7 @@ impl InventoryApp {
                         this.open_welcome(window, cx)
                     })),
             )
-            .child(keycap(&th, "w"));
+            .children(self.hint("w"));
         self.setting_row(t("welcome.settingsRow"), None, row.into_any_element())
     }
 
@@ -217,7 +216,7 @@ impl InventoryApp {
             .cursor_pointer()
             .hover(|s| s.bg(th.fg(0.07)))
             .child(label)
-            .child(keycap(&th, key))
+            .children(self.hint(key))
     }
 
     pub(super) fn render_welcome(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -307,7 +306,7 @@ impl InventoryApp {
                         this.close_welcome(window, cx)
                     }))
                     .child(t("welcome.skip"))
-                    .child(keycap(&th, "Esc")),
+                    .children(self.hint("Esc")),
             );
 
         Some(
@@ -626,7 +625,7 @@ impl InventoryApp {
                                     .text_size(r(14.))
                                     .font_weight(th.strong)
                                     .child(t(title))
-                                    .children(key.map(|k| keycap(&th, k))),
+                                    .children(key.and_then(|k| self.hint(k))),
                             )
                             .child(
                                 div()
@@ -655,16 +654,18 @@ impl InventoryApp {
                     .text_color(th.fg(0.65))
                     .child(t(&th.id.hint_key())),
             )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(r(6.))
-                    .text_size(r(12.))
-                    .text_color(th.fg(0.55))
-                    .child(keycap(&th, "↑↓"))
-                    .child(t("desktop.welcome.themeKeys")),
-            )
+            .when(self.hints(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(r(6.))
+                        .text_size(r(12.))
+                        .text_color(th.fg(0.55))
+                        .child(keycap(&th, "↑↓"))
+                        .child(t("desktop.welcome.themeKeys")),
+                )
+            })
             .child(
                 div()
                     .pt(r(6.))
