@@ -726,9 +726,10 @@ agents that read it, which files differ (`differs:`, `only in this copy`,
 alone and why, and where backups go. With `--yes`, each replaced folder is
 **moved** to `~/.local/state/loadglass/backups/<UTC time>/` (`$XDG_STATE_HOME`
 when set; inside `--home` when that is given), never deleted, and only then
-replaced by the link. A `manifest.json` there is written after every step,
-so even an interrupted run can be undone. Then the CLI rescans and prints the
-diff and the undo:
+replaced by the link. Each move is recorded in a `manifest.json` there
+before it happens (if that write fails, the copy is not touched), so even an
+interrupted run can be undone. The undo command repeats `--home` when it was
+given. Then the CLI rescans and prints the diff and the undo:
 
 ```text
   ✓ ~/.claude/skills/web — backed up to ~/.local/state/loadglass/backups/20261208T101500Z/01-claude-skills-web

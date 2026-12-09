@@ -115,10 +115,19 @@ pub fn keep_request(
 /// `S`: the copy the inspector shows first (the record's own file), else
 /// any copy that can be kept.
 pub fn keep_selected(rec: &Record, snapshot: &InventorySnapshot) -> Option<ManageRequest> {
+    keep_selected_location(rec, snapshot).and_then(|l| keep_request(rec, l, snapshot))
+}
+
+/// The copy `S` keeps: the record's own row when it can be kept, else the
+/// first copy that can. Only that row shows the `S` keycap.
+pub fn keep_selected_location<'a>(
+    rec: &'a Record,
+    snapshot: &InventorySnapshot,
+) -> Option<&'a Location> {
     let own = rec.locations.iter().find(|l| l.path == rec.path);
     own.into_iter()
         .chain(rec.locations.iter())
-        .find_map(|location| keep_request(rec, location, snapshot))
+        .find(|location| can_keep(rec, location, snapshot))
 }
 
 /// Rows for the confirm dialog: `(label, value, monospace)`. File names

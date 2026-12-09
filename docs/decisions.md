@@ -449,8 +449,9 @@ Decision:
 - Replacing is never deleting. Like Home Manager's `backupFileExtension` and
   dotbot's `backup`, and unlike `npx skills add` (which removes whatever is at
   the agent path), each replaced folder is moved first to
-  `<state>/loadglass/backups/<UTC time>/` with a `manifest.json` written
-  after every step; `manage undo-dedupe` reverses it. Backups live outside
+  `<state>/loadglass/backups/<UTC time>/`, recorded in a `manifest.json`
+  before each move (a failed write stops that copy);
+  `manage undo-dedupe` reverses it. Backups live outside
   every skills folder, so no agent loads them as skills. Across filesystems
   the move copies, checks, and only then removes the original.
 - Dry run first (ADR-018): the plan names the kept folder, every folder to

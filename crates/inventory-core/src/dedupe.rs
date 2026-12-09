@@ -261,6 +261,8 @@ mod tests {
             config_path: None,
             plugin_id: None,
             disabled_for: None,
+            manage_actions: Vec::new(),
+            toggle_for: None,
         });
         record.group = Some(SkillGroupRecord {
             id: "g".into(),

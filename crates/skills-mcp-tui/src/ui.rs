@@ -2172,7 +2172,7 @@ fn owned_detail_lines(
         if related.keep_copy {
             let mut spans = keycap("S", p);
             spans.push(Span::styled(
-                " keep this copy, link the others to it",
+                " Keep this one, link the others to it",
                 p.text(),
             ));
             lines.push(Line::from(spans));
@@ -2548,12 +2548,8 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
         &[
             ("a  M", "Add skill; add MCP"),
             (
-                "L u U T D",
-                "Link, update, unlink, on/off (per agent, plugin), remove",
-            ),
-            (
-                "S",
-                "Keep this copy of a duplicated skill; link the others to it",
+                "L u U T D S",
+                "Link, update, unlink, on/off, remove, keep one duplicate",
             ),
             (
                 "K  A",
@@ -2585,7 +2581,7 @@ fn draw_help(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
         )));
         for (key, text) in *keys {
             lines.push(Line::from(vec![
-                Span::styled(format!("{key:<12}"), p.accent()),
+                Span::styled(format!("{key:<13}"), p.accent()),
                 Span::styled((*text).to_owned(), p.text()),
             ]));
         }

@@ -182,6 +182,15 @@ pub(crate) struct Registry {
     pub(crate) home: PathBuf,
     /// Where `dedupe` keeps the folders it replaces.
     pub(crate) backups: PathBuf,
+    /// `--home` as given, repeated in printed undo commands.
+    pub(crate) home_arg: Option<PathBuf>,
+}
+
+/// ` --home <path>` when `--home` was given, so a printed command acts on
+/// the same home; empty otherwise.
+pub(crate) fn home_flag(home: Option<&Path>) -> String {
+    home.map(|h| format!(" --home {}", quote(&h.display().to_string())))
+        .unwrap_or_default()
 }
 
 impl Registry {
@@ -192,7 +201,6 @@ impl Registry {
                 .into_iter()
                 .map(|client| (client.to_owned(), global_skill_dir(&context, client))),
         );
-        registry.context = Some(context);
         // `--home` keeps backups inside that home, so a demo or test home
         // never writes to the real state directory.
         let state = std::env::var_os("XDG_STATE_HOME")
@@ -200,7 +208,9 @@ impl Registry {
             .filter(|path| common.home.is_none() && path.is_absolute())
             .unwrap_or_else(|| context.home.join(".local/state"));
         registry.backups = state.join("loadglass/backups");
-        registry.home = context.home;
+        registry.home = context.home.clone();
+        registry.home_arg = common.home.clone();
+        registry.context = Some(context);
         Ok(registry)
     }
 
@@ -220,6 +230,7 @@ impl Registry {
             context: None,
             home: PathBuf::new(),
             backups: PathBuf::new(),
+            home_arg: None,
         }
     }
 

@@ -153,6 +153,9 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                     exit_code: Some(0),
                     message: message.clone(),
                     diff: None,
+                    copies: Vec::new(),
+                    backup: None,
+                    undo: None,
                 }),
             })?;
         }
@@ -448,8 +451,13 @@ fn run_dedupe(
 
     let undoing = planned.operation == "undo";
     let backup_text = backup.display().to_string();
-    let undo = (!undoing && changed > 0)
-        .then(|| format!("loadglass manage undo-dedupe {}", quote(&backup_text)));
+    let undo = (!undoing && changed > 0).then(|| {
+        format!(
+            "loadglass manage undo-dedupe {}{}",
+            quote(&backup_text),
+            super::home_flag(common.home.as_deref())
+        )
+    });
     let (status, message) = if changed == total && !cancelled() {
         let message = if undoing {
             format!("restored {changed} of {total}")
@@ -610,7 +618,7 @@ fn print_plan(plan: &Plan, dry_run: bool, home: Option<&str>) {
         out!("  {}{}", label("Undo:"), tilde(undo, home));
     }
     if let Some(dedupe) = &plan.dedupe {
-        print_dedupe(dedupe, &label);
+        print_dedupe(dedupe, &label, home);
     }
     out!("  {}{}", label("Why:"), plan.explanation);
     let network = match &plan.command {
@@ -632,7 +640,8 @@ fn print_plan(plan: &Plan, dry_run: bool, home: Option<&str>) {
     }
 }
 
-fn print_dedupe(plan: &super::DedupePlan, label: &dyn Fn(&str) -> String) {
+fn print_dedupe(plan: &super::DedupePlan, label: &dyn Fn(&str) -> String, home: Option<&str>) {
+    let t = |text: &str| tilde(text, home);
     let clients = |list: &[String]| {
         if list.is_empty() {
             String::new()
@@ -641,23 +650,27 @@ fn print_dedupe(plan: &super::DedupePlan, label: &dyn Fn(&str) -> String) {
         }
     };
     if plan.operation == "undo" {
-        out!("  {}{}", label("Backup:"), plan.backup);
+        out!("  {}{}", label("Backup:"), t(&plan.backup));
         for item in &plan.replace {
-            out!("  {}{}", label("Restore:"), item.folder);
-            out!("  {}remove the link, move {} back", label(""), item.backup);
+            out!("  {}{}", label("Restore:"), t(&item.folder));
+            out!(
+                "  {}remove the link, move {} back",
+                label(""),
+                t(&item.backup)
+            );
         }
     } else {
         out!(
             "  {}{}{}",
             label("Keep:"),
-            plan.keep.folder,
+            t(&plan.keep.folder),
             clients(&plan.keep.clients)
         );
         for item in &plan.replace {
             out!(
                 "  {}{}{}",
                 label("Replace:"),
-                item.folder,
+                t(&item.folder),
                 clients(&item.clients)
             );
             out!("  {}move to backup, then link to the kept copy", label(""));
@@ -667,18 +680,18 @@ fn print_dedupe(plan: &super::DedupePlan, label: &dyn Fn(&str) -> String) {
                 }
             }
         }
-        out!("  {}{}/<time of run>/", label("Backup:"), plan.backup);
+        out!("  {}{}/<time of run>/", label("Backup:"), t(&plan.backup));
     }
     for item in &plan.skipped {
         out!(
             "  {}{}{} — {}",
             label("Skip:"),
-            item.folder,
+            t(&item.folder),
             clients(&item.clients),
             item.reason
         );
     }
-    out!("  {}{}", label("Undo:"), plan.undo);
+    out!("  {}{}", label("Undo:"), t(&plan.undo));
 }
 
 /// The file-level comparison, names only.

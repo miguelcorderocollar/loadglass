@@ -871,7 +871,12 @@ impl InventoryApp {
             let mut ordered: Vec<&model::Location> = rec.locations.iter().collect();
             ordered.sort_by_key(|l| l.is_symlink);
             let linked = n > 1 && !copies;
+            let keep_key = self
+                .snapshot
+                .as_ref()
+                .and_then(|s| crate::dedupe::keep_selected_location(rec, s).map(|l| l.id.clone()));
             for location in ordered {
+                let shows_key = keep_key.as_deref() == Some(location.id.as_str());
                 let indent = location.is_symlink && linked;
                 // Several copies: this one can become the copy the others
                 // link to (`manage dedupe`, dry run first).
@@ -922,7 +927,7 @@ impl InventoryApp {
                                         this.keep_copy(Some(&location_id), cx)
                                     }))
                                     .child(t("detail.keepThisCopy"))
-                                    .child(keycap(&th, "S")),
+                                    .when(shows_key, |d| d.child(keycap(&th, "S"))),
                             )
                         }),
                 );

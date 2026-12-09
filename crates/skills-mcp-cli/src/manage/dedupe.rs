@@ -17,7 +17,7 @@
 //!   skipped, so linking never hides a skill from an agent.
 //! - The content comparison lists file names only, never contents.
 
-use super::{Plan, Registry, quote, skills_named, validate_name};
+use super::{Plan, Registry, home_flag, quote, skills_named, validate_name};
 use inventory_core::dedupe::{Blocker, Copy, copies_of, folder_of, keep_blocker, replace_blocker};
 use inventory_core::{InventorySnapshot, SkillRecord};
 use serde::{Deserialize, Serialize};
@@ -343,9 +343,15 @@ pub(crate) fn plan(
             replace,
             skipped,
             backup: backups,
-            undo: "loadglass manage undo-dedupe".into(),
+            // The dated folder is only named when the run starts.
+            undo: format!(
+                "loadglass manage undo-dedupe {}/<time of run>{}",
+                quote(&registry.backups.display().to_string()),
+                home_flag(registry.home_arg.as_deref())
+            ),
         }),
         notes: Vec::new(),
+        ..Plan::default()
     })
 }
 
@@ -638,12 +644,14 @@ pub(crate) fn plan_undo(
             skipped,
             backup: dir.display().to_string(),
             undo: format!(
-                "loadglass manage dedupe {} --keep {}",
+                "loadglass manage dedupe {} --keep {}{}",
                 manifest.skill,
-                quote(&manifest.keep)
+                quote(&manifest.keep),
+                home_flag(registry.home_arg.as_deref())
             ),
         }),
         notes: Vec::new(),
+        ..Plan::default()
     })
 }
 
@@ -732,18 +740,28 @@ pub(crate) fn execute(
         }
         let backup = dir.join(&item.backup);
         report(index + 1, total, &format!("Backing up {}", item.folder));
-        if let Err(error) = move_dir(folder, &backup) {
-            outcomes.push(fail(format!("could not move it to the backup: {error}")));
-            continue;
-        }
+        // Recorded before the move, so a crash never leaves a backup that
+        // `--undo` cannot find. No record, no move.
         manifest.entries.push(ManifestEntry {
             folder: item.folder.clone(),
             backup: backup.display().to_string(),
             link_to: plan.keep.folder.clone(),
             restored_at: None,
         });
-        // Recorded before linking, so a crash leaves an undoable backup.
-        let _ = write_manifest(&dir, &manifest);
+        if let Err(error) = write_manifest(&dir, &manifest) {
+            manifest.entries.pop();
+            outcomes.push(fail(format!("{error}; nothing was changed here")));
+            continue;
+        }
+        if let Err(error) = move_dir(folder, &backup) {
+            // A complete copy left in the backup stays recorded for undo.
+            if fs::symlink_metadata(&backup).is_err() {
+                manifest.entries.pop();
+                let _ = write_manifest(&dir, &manifest);
+            }
+            outcomes.push(fail(format!("could not move it to the backup: {error}")));
+            continue;
+        }
         report(
             index + 1,
             total,
@@ -887,22 +905,53 @@ fn move_dir(from: &Path, to: &Path) -> Result<(), String> {
         return Err(format!("{} already exists", to.display()));
     }
     if let Some(parent) = to.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        fs::create_dir_all(parent).map_err(|e| io_message(&e, parent))?;
     }
     match fs::rename(from, to) {
         Ok(()) => Ok(()),
-        Err(e) if e.raw_os_error() == Some(18) => {
-            // EXDEV: different filesystems.
-            copy_tree(from, to).map_err(|e| format!("copy failed: {e}"))?;
-            let (a, _) = walk(from);
-            let (b, _) = walk(to);
-            if a.keys().ne(b.keys()) {
-                return Err("the copy is incomplete; the original was kept".into());
+        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
+            let copied = copy_tree(from, to);
+            let complete = copied.is_ok() && {
+                let (a, _) = walk(from);
+                let (b, _) = walk(to);
+                a.keys().eq(b.keys())
+            };
+            if !complete {
+                // The original is untouched; drop the partial copy.
+                let _ = fs::remove_dir_all(to);
+                return Err(match copied {
+                    Err(e) => format!(
+                        "copying to {} on another drive failed: {}; the original was kept",
+                        to.display(),
+                        io_message(&e, to)
+                    ),
+                    Ok(()) => format!(
+                        "the copy at {} on another drive was incomplete; the original was kept",
+                        to.display()
+                    ),
+                });
             }
-            fs::remove_dir_all(from)
-                .map_err(|e| format!("copied, but could not remove the original: {e}"))
+            fs::remove_dir_all(from).map_err(|e| {
+                format!(
+                    "copied to {}, but could not remove the original: {}",
+                    to.display(),
+                    io_message(&e, from)
+                )
+            })
         }
-        Err(e) => Err(e.to_string()),
+        Err(e) => Err(io_message(&e, from.parent().unwrap_or(from))),
+    }
+}
+
+/// An I/O error, with a hint when it is a permission problem.
+fn io_message(error: &std::io::Error, path: &Path) -> String {
+    if error.kind() == std::io::ErrorKind::PermissionDenied {
+        format!(
+            "{error}; check that you own {} and can write to it",
+            path.display()
+        )
+    } else {
+        error.to_string()
     }
 }
 
