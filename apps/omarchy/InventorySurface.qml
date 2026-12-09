@@ -2,6 +2,7 @@ import QtQuick
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "Keys.js" as KeyTable
 
 // Shared browse surface for the popup and centered window presentations:
 // header (search, kind and owner tabs), a list/inspector split, and a status
@@ -19,8 +20,10 @@ Item {
   readonly property int pad: expanded ? Style.space(22) : Style.space(4)
   // Side-by-side list and inspector when there is room; stacked otherwise.
   readonly property bool split: width >= Style.space(700)
-  // With nothing to inspect, the empty state gets the whole width.
-  readonly property bool inspecting: modelRoot.visibleRecords.length > 0
+  // With nothing to inspect, the empty state gets the whole width. The
+  // first scan shows skeletons at the final layout instead.
+  readonly property bool firstScan: modelRoot.scanning && modelRoot.records.length === 0
+  readonly property bool inspecting: modelRoot.visibleRecords.length > 0 || firstScan
 
   function setSearch(value) {
     header.setSearch(value)
@@ -32,37 +35,61 @@ Item {
     else keyCatcher.forceActiveFocus()
   }
 
-  // The footer's keys, most useful first, only those that apply now.
+  // The footer's keys, most useful first, only those that apply now. Read
+  // from the same table as the key handler (Keys.js).
   readonly property var hintItems: {
     var m = surface.modelRoot
     var s = m.strings
     var record = m.selectedRecord
     var hasPath = !!record && String(record.path || "") !== ""
     var filtered = String(m.searchText || "") !== "" || m.clientFilter !== "" || m.scopeFilter !== ""
-    var items = []
-    if (hasPath) items.push({ keys: "↵", label: s.t("hint.open") })
-    items.push({ keys: "↑↓", label: s.t("hint.move") })
-    items.push({ keys: "/", label: s.t("hint.search") })
-    items.push({ keys: "←→", label: s.t("hint.kind") })
-    if (["skill", "mcp", "plugin"].indexOf(m.effectiveKindFilter) >= 0) items.push({ keys: "o", label: s.t("hint.owner") })
-    if (hasPath) {
-      items.push({ keys: "y", label: s.t("hint.copy") })
-      items.push({ keys: "t", label: s.t("hint.terminal") })
-    }
-    if (m.pluginOf(record)) items.push({ keys: "p", label: s.t("hint.plugin") })
-    items.push({ keys: "a", label: s.t("hint.add") })
-    items.push({ keys: "r", label: s.t("hint.rescan") })
-    items.push({ keys: ",", label: s.t("hint.settings") })
+    var ids = []
+    if (hasPath) ids.push("open")
+    ids.push("move", "search", "kind")
+    if (["skill", "mcp", "plugin"].indexOf(m.effectiveKindFilter) >= 0) ids.push("owner")
+    if (record && m.menuItems(record).length > 0) ids.push("menu")
+    if (m.pluginOf(record)) ids.push("plugin")
+    ids.push("add", "rescan", "settings", "shortcuts")
+    var items = ids.map(function(id) {
+      var binding = KeyTable.byId(id)
+      return { keys: binding.keys, label: s.t(binding.label) }
+    })
     if (filtered) items.push({ keys: "esc", label: s.t("hint.clear") })
     else if (m.presentation !== "app") items.push({ keys: "esc", label: s.t("hint.close") })
     return items
+  }
+
+  function runAction(id) {
+    var m = surface.modelRoot
+    switch (id) {
+    case "search":
+      header.searchInput.forceActiveFocus()
+      header.searchInput.selectAll()
+      break
+    case "rescan": m.refresh(); break
+    case "kind": m.cycleKind(); break
+    case "owner": m.cycleEvidenceMode(); break
+    case "client": m.cycleFacet("client"); break
+    case "scope": m.cycleFacet("scope"); break
+    case "clearFilters": m.clearFilters(); break
+    case "copy": m.copySelectedPath(); break
+    case "open": m.openSelectedPath(); break
+    case "terminal": m.openInTerminal(); break
+    case "plugin": m.reveal(m.pluginOf(m.selectedRecord)); break
+    case "add": m.openAddSheet(""); break
+    case "settings": m.settingsSheetOpen = true; break
+    case "shortcuts": m.shortcutsOpen = true; break
+    case "menu": m.openActionsMenu(); break
+    case "moveDown": m.moveSelection(1); break
+    case "moveUp": m.moveSelection(-1); break
+    }
   }
 
   PanelKeyCatcher {
     id: keyCatcher
     anchors.fill: parent
     blocked: header.searchInput.activeFocus || modelRoot.addSheetOpen || modelRoot.settingsSheetOpen
-      || modelRoot.welcomeOpen
+      || modelRoot.welcomeOpen || modelRoot.overlayOpen
 
     onMoveRequested: function(dx, dy) {
       if (dy !== 0) modelRoot.moveSelection(dy)
@@ -74,38 +101,8 @@ Item {
     onTabRequested: function(direction) { modelRoot.cycleKind(direction) }
     onDeleteRequested: modelRoot.clearFilters()
     onTextKey: function(text) {
-      if (text === "/") {
-        header.searchInput.forceActiveFocus()
-        header.searchInput.selectAll()
-      } else if (text === "r" || text === "R") {
-        modelRoot.refresh()
-      } else if (text === "f" || text === "F" || text === "\t") {
-        modelRoot.cycleKind()
-      } else if (text === "o" || text === "O" || text === "i" || text === "I") {
-        modelRoot.cycleEvidenceMode()
-      } else if (text === "c") {
-        modelRoot.cycleFacet("client")
-      } else if (text === "s") {
-        modelRoot.cycleFacet("scope")
-      } else if (text === "x" || text === "X") {
-        modelRoot.clearFilters()
-      } else if (text === "y" || text === "Y") {
-        modelRoot.copySelectedPath()
-      } else if (text === "e" || text === "E") {
-        modelRoot.openSelectedPath()
-      } else if (text === "t" || text === "T") {
-        modelRoot.openInTerminal()
-      } else if (text === "p" || text === "P") {
-        modelRoot.reveal(modelRoot.pluginOf(modelRoot.selectedRecord))
-      } else if (text === "a" || text === "A") {
-        modelRoot.openAddSheet("")
-      } else if (text === ",") {
-        modelRoot.settingsSheetOpen = true
-      } else if (text === "j") {
-        modelRoot.moveSelection(1)
-      } else if (text === "k") {
-        modelRoot.moveSelection(-1)
-      }
+      // Tab arrives as text on some layouts; it cycles the kind like ←→.
+      surface.runAction(text === "\t" ? "kind" : KeyTable.actionFor(text))
     }
 
     Item {
@@ -169,6 +166,7 @@ Item {
           background: surface.background
           fontFamily: surface.fontFamily
           iconForClient: list.clientIcon
+          keyCatcher: surface.keyCatcher
         }
       }
 
@@ -177,8 +175,35 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: Math.max(statusText.implicitHeight, hints.implicitHeight)
+        height: Math.max(statusText.implicitHeight, hints.visible ? hints.implicitHeight : 0)
         clip: true
+
+        // Indeterminate progress line while a scan runs (a rescan keeps the
+        // list on screen; this and the spinner show it is working).
+        Item {
+          id: progressTrack
+          visible: surface.modelRoot.scanning
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.top: parent.top
+          height: Math.max(2, Style.space(2))
+          clip: true
+          Rectangle {
+            id: progressBar
+            width: progressTrack.width * 0.3
+            height: parent.height
+            radius: height / 2
+            color: Commons.Color.accent
+            opacity: 0.8
+            NumberAnimation on x {
+              running: progressTrack.visible && Style.duration(1200) > 0
+              loops: Animation.Infinite
+              from: -progressBar.width
+              to: progressTrack.width
+              duration: Style.duration(1200)
+            }
+          }
+        }
 
         Row {
           id: statusRow
@@ -213,6 +238,8 @@ Item {
         // ellipsis) rather than squeezing every pill.
         Row {
           id: hints
+          // The one key row; Settings > Keyboard turns it off.
+          visible: surface.modelRoot.showKeyHints
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           spacing: Style.space(12)
@@ -282,6 +309,48 @@ Item {
       background: surface.background
       fontFamily: surface.fontFamily
       iconForClient: list.clientIcon
+      keyCatcher: keyCatcher
+    }
+
+    RemoveSheet {
+      z: 15
+      anchors.fill: parent
+      modelRoot: surface.modelRoot
+      foreground: surface.foreground
+      background: surface.background
+      fontFamily: surface.fontFamily
+      iconForClient: list.clientIcon
+      keyCatcher: keyCatcher
+    }
+
+    TogglesSheet {
+      z: 15
+      anchors.fill: parent
+      modelRoot: surface.modelRoot
+      foreground: surface.foreground
+      background: surface.background
+      fontFamily: surface.fontFamily
+      iconForClient: list.clientIcon
+      keyCatcher: keyCatcher
+    }
+
+    HowSheet {
+      z: 15
+      anchors.fill: parent
+      modelRoot: surface.modelRoot
+      foreground: surface.foreground
+      background: surface.background
+      fontFamily: surface.fontFamily
+      keyCatcher: keyCatcher
+    }
+
+    ShortcutsSheet {
+      z: 17
+      anchors.fill: parent
+      modelRoot: surface.modelRoot
+      foreground: surface.foreground
+      background: surface.background
+      fontFamily: surface.fontFamily
       keyCatcher: keyCatcher
     }
 

@@ -4,9 +4,10 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Inspector for the selected record. Ordered by the questions people ask:
-// what is it, who put it here, is it on, how do I turn it off, and where
-// does it live.
+// Inspector for the selected record. It shows information only: what it
+// is, which agents read it, where it came from and where it lives. Every
+// action (update, add to an agent, open, copy, remove) is in the ⋯ menu at
+// the top right, also on the `.` key.
 Item {
   id: detail
 
@@ -16,49 +17,67 @@ Item {
   required property string fontFamily
   // Logo URL for a client id; the list owns the table.
   property var iconForClient: function() { return "" }
+  // Gets the keyboard back when the menu closes.
+  property Item keyCatcher: null
 
   readonly property var record: modelRoot.selectedRecord
   readonly property var strings: modelRoot.strings
-  // Field labels ("Installed by", "Se puede desactivar") share one column.
-  readonly property int labelWidth: Style.space(132)
+  readonly property string kind: record ? String(record.kind || "") : ""
+  // Field labels ("Source", "Kontext") share one column.
+  readonly property int labelWidth: Style.space(96)
   readonly property color warnColor: Commons.Color.flatColor("yellow", "#d6b25e")
-  // Manual steps for plugin actions the agent has no command for, or null.
-  readonly property var pluginSteps: {
+  readonly property color mutedColor: Qt.alpha(foreground, 0.55)
+  // First scan, nothing to show yet: a skeleton at the final layout.
+  readonly property bool skeleton: !record && modelRoot.scanning && modelRoot.records.length === 0
+  readonly property var menuItems: {
     detail.modelRoot.recordsRevision
-    return detail.modelRoot.pluginSteps(detail.record)
+    return detail.modelRoot.menuItems(detail.record)
   }
 
-  function stateColor(state) {
-    switch (String(state || "")) {
-    // Off is grey whether you turned it off or nothing loads it; amber is
-    // kept for warnings.
-    case "disabled": return Qt.rgba(foreground.r, foreground.g, foreground.b, 0.7)
-    case "inactive": return Qt.rgba(foreground.r, foreground.g, foreground.b, 0.5)
-    default: return Commons.Color.accent
+  // The client the agent popover is open for ("" when closed). It lives on
+  // the panel so an open popover counts as an overlay (keys go to it).
+  readonly property string popoverClient: modelRoot.agentPopover
+  property real popoverX: 0
+  function closePopover() { detail.modelRoot.agentPopover = "" }
+  onRecordChanged: {
+    detail.closePopover()
+    descriptionText.expanded = false
+    envBlock.expanded = false
+  }
+
+  function stateTone(record) {
+    if (!record) return "muted"
+    switch (String(record.state || "")) {
+    case "active":
+    case "installed": return "ok"
+    default: return "muted"
     }
   }
 
+  // "Skill · Global · v1.4", "MCP server · stdio · Global".
   function metaLine(record) {
     if (!record) return ""
     var parts = [modelRoot.kindLabel(record.kind)]
-    if (record.version !== "") parts.push("v" + record.version)
-    if (record.scope !== "" && record.scope !== "global")
+    if (record.kind === "mcp" && record.transport !== "") parts.push(record.transport)
+    if (record.kind === "plugin" && record.client !== "") parts.push(modelRoot.clientLabel(record.client))
+    if (record.scope !== "")
       parts.push(record.workspace !== "" ? detail.strings.t("detail.workspace").arg(record.workspace)
         : modelRoot.scopeLabel(record.scope))
-    if (record.kind === "mcp" && record.transport !== "") parts.push(record.transport)
-    return parts.join("  ·  ")
+    if (record.version !== "") parts.push("v" + record.version)
+    return parts.join(" · ")
   }
 
-  component SectionLabel: Text {
-    textFormat: Text.PlainText
-    color: detail.foreground
-    opacity: 0.5
-    font.family: detail.fontFamily
-    font.pixelSize: Style.font.caption
-    font.bold: true
-    font.letterSpacing: 0.6
+  // Who put it here, and from where: "You · skills CLI · owner/repo".
+  function sourceLine(record) {
+    if (!record) return ""
+    if (record.kind === "plugin" || record.kind === "marketplace")
+      return [record.marketplaceName, record.lockSource].filter(function(part) { return part !== "" }).join(" · ")
+    var parts = [modelRoot.ownerSentence(record)]
+    if (record.lockSource !== "") parts.push(record.lockSource)
+    return parts.filter(function(part) { return part !== "" }).join(" · ")
   }
 
+  // Muted label, regular value; hidden when the value is empty.
   component Field: Item {
     id: fieldItem
     property string label: ""
@@ -66,6 +85,7 @@ Item {
     property color valueColor: detail.foreground
     property bool wrap: true
     property bool mono: false
+    property string tooltip: ""
     width: parent ? parent.width : 0
     implicitHeight: visible ? Math.max(labelText.implicitHeight, valueText.implicitHeight) : 0
     height: implicitHeight
@@ -76,8 +96,7 @@ Item {
       width: detail.labelWidth
       textFormat: Text.PlainText
       text: fieldItem.label
-      color: detail.foreground
-      opacity: 0.5
+      color: detail.mutedColor
       font.family: detail.fontFamily
       font.pixelSize: Style.font.caption
       elide: Text.ElideRight
@@ -85,15 +104,49 @@ Item {
 
     Text {
       id: valueText
-      x: labelText.width + Style.space(10)
+      x: detail.labelWidth + Style.space(10)
       width: fieldItem.width - x
       textFormat: Text.PlainText
       text: fieldItem.value
       color: fieldItem.valueColor
-      font.family: detail.fontFamily
+      font.family: fieldItem.mono ? "monospace" : detail.fontFamily
       font.pixelSize: Style.font.caption
       wrapMode: fieldItem.wrap ? Text.WrapAtWordBoundaryOrAnywhere : Text.NoWrap
       elide: fieldItem.wrap ? Text.ElideNone : Text.ElideMiddle
+
+      HoverHandler { id: valueHover; enabled: fieldItem.tooltip !== "" }
+      PanelToolTip {
+        visible: valueHover.hovered && fieldItem.tooltip !== "" && valueText.truncated
+        text: fieldItem.tooltip
+      }
+    }
+  }
+
+  // A labelled row whose value is any item (chips, badges, paths).
+  component SlotField: Item {
+    id: slotField
+    property string label: ""
+    default property alias content: slot.data
+    width: parent ? parent.width : 0
+    implicitHeight: visible ? Math.max(slotLabel.implicitHeight, slot.childrenRect.height) : 0
+    height: implicitHeight
+
+    Text {
+      id: slotLabel
+      width: detail.labelWidth
+      y: Math.max(0, Math.min(Style.space(4), slot.childrenRect.height / 2 - implicitHeight / 2))
+      textFormat: Text.PlainText
+      text: slotField.label
+      color: detail.mutedColor
+      font.family: detail.fontFamily
+      font.pixelSize: Style.font.caption
+      elide: Text.ElideRight
+    }
+    Item {
+      id: slot
+      x: detail.labelWidth + Style.space(10)
+      width: slotField.width - x
+      height: childrenRect.height
     }
   }
 
@@ -131,12 +184,64 @@ Item {
     }
   }
 
+  // A quiet key chip (env, header and query names; values never shown).
+  component KeyChip: Rectangle {
+    id: keyChip
+    property string text: ""
+    implicitWidth: keyChipText.implicitWidth + Style.space(12)
+    implicitHeight: keyChipText.implicitHeight + Style.space(6)
+    radius: Style.space(4)
+    color: Qt.alpha(detail.foreground, 0.06)
+    border.width: 1
+    border.color: Qt.alpha(detail.foreground, 0.12)
+    Text {
+      id: keyChipText
+      anchors.centerIn: parent
+      textFormat: Text.PlainText
+      text: keyChip.text
+      color: detail.foreground
+      opacity: 0.85
+      font.family: "monospace"
+      font.pixelSize: Style.font.caption
+    }
+  }
+
+  // A path that copies itself when clicked.
+  component PathLine: Text {
+    id: pathLine
+    property string path: ""
+    property string prefix: ""
+    property string suffix: ""
+    width: parent ? parent.width : 0
+    textFormat: Text.PlainText
+    text: pathLine.prefix + detail.modelRoot.shortPath(pathLine.path) + pathLine.suffix
+    color: pathMouse.containsMouse ? Commons.Color.accent : detail.foreground
+    opacity: pathMouse.containsMouse ? 1 : 0.8
+    font.family: detail.fontFamily
+    font.pixelSize: Style.font.caption
+    wrapMode: Text.WrapAnywhere
+    Accessible.role: Accessible.Button
+    Accessible.name: detail.strings.t("detail.clickToCopy") + ": " + text
+
+    MouseArea {
+      id: pathMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: detail.modelRoot.copyText(pathLine.path, detail.strings.t("action.copiedPath"))
+    }
+    PanelToolTip {
+      visible: pathMouse.containsMouse
+      text: detail.strings.t("detail.clickToCopy")
+    }
+  }
+
   // Placeholder when nothing is selected.
   Text {
     anchors.centerIn: parent
-    visible: !detail.record && detail.modelRoot.visibleRecords.length > 0
+    visible: !detail.record && !detail.skeleton && detail.modelRoot.visibleRecords.length > 0
     textFormat: Text.PlainText
-    text: detail.modelRoot.scanning ? "" : detail.strings.t("detail.selectPrompt")
+    text: detail.strings.t("detail.selectPrompt")
     color: detail.foreground
     opacity: 0.45
     width: Math.min(parent.width - Style.space(40), Style.space(300))
@@ -146,9 +251,166 @@ Item {
     font.pixelSize: Style.font.caption
   }
 
+  // Skeleton at the final size while the first scan runs: a title bar and
+  // three lines, pulsing (no motion when animations are off).
+  Column {
+    id: skeletonColumn
+    visible: detail.skeleton
+    width: parent.width - Style.space(12)
+    spacing: Style.space(12)
+    SequentialAnimation on opacity {
+      running: skeletonColumn.visible && Style.duration(600) > 0
+      loops: Animation.Infinite
+      NumberAnimation { from: 1; to: 0.45; duration: Style.duration(600); easing.type: Easing.InOutSine }
+      NumberAnimation { from: 0.45; to: 1; duration: Style.duration(600); easing.type: Easing.InOutSine }
+    }
+    Repeater {
+      model: [0.45, 0.3, 0.9, 0.75, 0.6]
+      delegate: Rectangle {
+        required property var modelData
+        required property int index
+        width: skeletonColumn.width * modelData
+        height: index === 0 ? Style.space(18) : Style.space(10)
+        radius: height / 2
+        color: Qt.alpha(detail.foreground, 0.1)
+      }
+    }
+  }
+
+  // Title block, fixed above the scrolling body: name and ⋯, then the
+  // kind line and the state badge.
+  Item {
+    id: titleBlock
+    visible: !!detail.record
+    width: parent.width - Style.space(12)
+    height: visible ? titleColumn.implicitHeight : 0
+
+    Column {
+      id: titleColumn
+      width: parent.width
+      spacing: Style.space(4)
+
+      Item {
+        width: parent.width
+        height: Math.max(nameText.implicitHeight, menuButton.height)
+
+        Text {
+          id: nameText
+          width: parent.width - menuButton.width - Style.space(8)
+          anchors.verticalCenter: parent.verticalCenter
+          textFormat: Text.PlainText
+          text: detail.record ? detail.record.name : ""
+          color: detail.foreground
+          font.family: detail.fontFamily
+          font.pixelSize: Style.font.subtitle
+          font.bold: true
+          wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+          maximumLineCount: 2
+          elide: Text.ElideRight
+        }
+
+        // The one actions button.
+        Rectangle {
+          id: menuButton
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          visible: detail.menuItems.length > 0
+          width: Style.space(30)
+          height: Style.space(26)
+          radius: Style.cornerRadius
+          color: detail.modelRoot.actionsMenuOpen ? Qt.alpha(Commons.Color.accent, 0.18)
+            : menuMouse.containsMouse ? Qt.alpha(detail.foreground, 0.08) : "transparent"
+          border.width: 1
+          border.color: detail.modelRoot.actionsMenuOpen ? Commons.Color.accent : Qt.alpha(detail.foreground, 0.18)
+          Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+
+          Text {
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: "⋯"
+            color: detail.foreground
+            font.family: detail.fontFamily
+            font.pixelSize: Style.font.subtitle
+            font.bold: true
+          }
+          MouseArea {
+            id: menuMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: detail.modelRoot.actionsMenuOpen ? detail.modelRoot.actionsMenuOpen = false
+              : detail.modelRoot.openActionsMenu()
+          }
+          PanelToolTip {
+            visible: menuMouse.containsMouse && !detail.modelRoot.actionsMenuOpen
+            text: detail.strings.t("menu.tooltip") + " (.)"
+          }
+          Accessible.role: Accessible.ButtonMenu
+          Accessible.name: detail.strings.t("menu.tooltip")
+        }
+      }
+
+      Item {
+        width: parent.width
+        height: Math.max(metaText.implicitHeight, stateBadge.visible ? stateBadge.height : 0)
+
+        Text {
+          id: metaText
+          width: parent.width - (stateBadge.visible ? stateBadge.width + Style.space(8) : 0)
+          anchors.verticalCenter: parent.verticalCenter
+          textFormat: Text.PlainText
+          text: detail.metaLine(detail.record)
+          color: detail.mutedColor
+          font.family: detail.fontFamily
+          font.pixelSize: Style.font.caption
+          elide: Text.ElideRight
+        }
+
+        Badge {
+          id: stateBadge
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          visible: detail.record && ["diagnostic", "marketplace"].indexOf(detail.kind) < 0 && text !== ""
+          text: detail.record ? detail.modelRoot.stateLabel(detail.record.state) : ""
+          tone: detail.stateTone(detail.record)
+          glyph: tone === "ok" ? "●" : "○"
+          foreground: detail.foreground
+          fontFamily: detail.fontFamily
+        }
+
+        // Issues show their severity instead of a state.
+        Badge {
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          visible: detail.kind === "diagnostic"
+          text: detail.record ? (detail.record.status === "error" ? detail.strings.t("badge.error")
+            : detail.record.status === "warning" ? detail.strings.t("badge.warning") : detail.record.status) : ""
+          tone: detail.record && detail.record.status === "error" ? "danger" : "warn"
+          foreground: detail.foreground
+          fontFamily: detail.fontFamily
+        }
+      }
+
+      // Warnings sit under the title, only when they apply.
+      Badge {
+        visible: !!detail.record && detail.record.hasSecretRisk
+        text: detail.strings.t("detail.secretInConfig")
+        tone: "warn"
+        foreground: detail.foreground
+        fontFamily: detail.fontFamily
+        HoverHandler { id: secretHover }
+        PanelToolTip { visible: secretHover.hovered; text: detail.strings.t("detail.secretWarning") }
+      }
+    }
+  }
+
   Flickable {
     id: flick
-    anchors.fill: parent
+    anchors.top: titleBlock.bottom
+    anchors.topMargin: Style.space(12)
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
     visible: !!detail.record
     clip: true
     contentWidth: width
@@ -163,897 +425,474 @@ Item {
       width: flick.width - Style.space(12)
       spacing: Style.space(14)
 
-      // Title block: name, kind/meta line, state pill, actions.
-      Item {
-        width: parent.width
-        height: titleColumn.implicitHeight
-
-        Column {
-          id: titleColumn
-          width: parent.width - actions.width - Style.space(8)
-          spacing: Style.space(4)
-
-          Text {
-            width: parent.width
-            textFormat: Text.PlainText
-            text: detail.record ? detail.record.name : ""
-            color: detail.foreground
-            font.family: detail.fontFamily
-            font.pixelSize: Style.font.subtitle
-            font.bold: true
-            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-            maximumLineCount: 2
-            elide: Text.ElideRight
-          }
-
-          Row {
-            spacing: Style.space(10)
-
-            Rectangle {
-              visible: detail.record && detail.record.kind !== "diagnostic" && detail.record.kind !== "marketplace"
-              anchors.verticalCenter: parent.verticalCenter
-              width: pillText.implicitWidth + Style.space(14)
-              height: pillText.implicitHeight + Style.space(4)
-              radius: height / 2
-              color: Util.alpha(detail.stateColor(detail.record ? detail.record.state : ""), 0.16)
-              border.color: detail.stateColor(detail.record ? detail.record.state : "")
-              border.width: 1
-
-              Text {
-                id: pillText
-                anchors.centerIn: parent
-                textFormat: Text.PlainText
-                text: detail.record ? detail.modelRoot.stateLabel(detail.record.state) : ""
-                color: detail.stateColor(detail.record ? detail.record.state : "")
-                font.family: detail.fontFamily
-                font.pixelSize: Style.font.caption
-                font.bold: true
-              }
-            }
-
-            Text {
-              anchors.verticalCenter: parent.verticalCenter
-              textFormat: Text.PlainText
-              text: detail.metaLine(detail.record)
-              color: detail.foreground
-              opacity: 0.55
-              font.family: detail.fontFamily
-              font.pixelSize: Style.font.caption
-            }
-
-            // Still active for other agents, but off for these: "Off in Codex".
-            Text {
-              readonly property var off: detail.record && detail.record.state !== "disabled"
-                ? (detail.record.offClients || []) : []
-              visible: off.length > 0
-              anchors.verticalCenter: parent.verticalCenter
-              textFormat: Text.PlainText
-              text: visible ? detail.strings.t("detail.offIn").arg(off.map(function(client) {
-                return detail.modelRoot.clientLabel(client)
-              }).join(", ")) : ""
-              color: detail.warnColor
-              font.family: detail.fontFamily
-              font.pixelSize: Style.font.caption
-            }
-          }
-        }
-
-        Row {
-          id: actions
-          anchors.right: parent.right
-          anchors.top: parent.top
-          spacing: Style.space(4)
-          visible: detail.record && detail.record.path !== ""
-
-          PanelActionButton {
-            iconText: "⧉"
-            tooltipText: detail.strings.t("detail.copyPath") + " (y)"
-            foreground: detail.foreground
-            hoverColor: Commons.Color.accent
-            fontFamily: detail.fontFamily
-            size: Style.space(26)
-            focusable: true
-            Accessible.name: detail.strings.t("detail.copyPath")
-            onClicked: detail.modelRoot.copySelectedPath()
-          }
-
-          PanelActionButton {
-            iconText: ">_"
-            tooltipText: detail.strings.t("detail.openTui") + " (t)"
-            foreground: detail.foreground
-            hoverColor: Commons.Color.accent
-            fontFamily: detail.fontFamily
-            size: Style.space(26)
-            focusable: true
-            enabled: !detail.modelRoot.pathActionRunning
-            Accessible.name: detail.strings.t("detail.openTui")
-            onClicked: detail.modelRoot.openInTerminal()
-          }
-
-          PanelActionButton {
-            iconText: detail.modelRoot.pathActionRunning ? detail.modelRoot.actionSpinner : "↗"
-            tooltipText: detail.modelRoot.pathActionRunning ? detail.strings.t("detail.openingFolder")
-              : detail.strings.t("detail.openFolder") + " (↵ / e)"
-            foreground: detail.foreground
-            hoverColor: Commons.Color.accent
-            fontFamily: detail.fontFamily
-            size: Style.space(26)
-            focusable: true
-            enabled: !detail.modelRoot.pathActionRunning
-            Accessible.name: detail.strings.t("detail.openFolder")
-            onClicked: detail.modelRoot.openSelectedPath()
-          }
-        }
-      }
-
-      // Description.
-      Text {
-        width: parent.width
-        visible: text !== ""
-        textFormat: Text.PlainText
-        text: detail.record ? String(detail.record.kind === "mcp" ? "" : detail.record.summary || "")
-          .replace(/\s+/g, " ").trim() : ""
-        color: detail.foreground
-        opacity: 0.85
-        font.family: detail.fontFamily
-        font.pixelSize: Style.font.bodySmall
-        // The inspector scrolls; never cut the description mid-word.
-        wrapMode: Text.WordWrap
-        lineHeight: 1.15
-      }
-
-      // Ownership and control: the core question of this panel.
+      // Description: two lines, then "More".
       Column {
         width: parent.width
-        spacing: Style.space(6)
-        visible: detail.record && ["skill", "mcp", "plugin"].indexOf(detail.record.kind) >= 0
+        spacing: Style.space(2)
+        visible: descriptionText.text !== ""
 
-        SectionLabel { text: detail.strings.t("detail.section.ownership") }
-
-        Field {
-          label: detail.strings.t("detail.installedBy")
-          value: detail.record ? detail.modelRoot.ownerSentence(detail.record) : ""
-        }
-        Field {
-          label: detail.strings.t("detail.canDisable")
-          value: detail.record ? detail.modelRoot.disableSentence(detail.record) : ""
-        }
-        Field {
-          label: detail.strings.t("detail.canRemove")
-          value: detail.record ? detail.modelRoot.removeSentence(detail.record) : ""
-        }
-
-        // The exact instruction, in a quiet card with a copy action.
-        Rectangle {
+        Text {
+          id: descriptionText
+          property bool expanded: false
           width: parent.width
-          // Hidden when buttons do it, or the steps card below says it.
-          visible: detail.record && detail.record.how !== ""
-            && !(detail.pluginSteps && detail.pluginSteps.hideHow)
-            && !(detail.record.kind === "plugin" && detail.modelRoot.manageActions(detail.record).length > 0)
-          height: visible ? howLabel.implicitHeight + howText.implicitHeight + Style.space(20) : 0
-          radius: Style.cornerRadius
-          color: Qt.rgba(detail.foreground.r, detail.foreground.g, detail.foreground.b, 0.05)
-          border.color: Qt.rgba(detail.foreground.r, detail.foreground.g, detail.foreground.b, 0.10)
-          border.width: 1
+          textFormat: Text.PlainText
+          text: detail.record ? String(detail.kind === "mcp" ? "" : detail.kind === "diagnostic"
+            ? detail.record.summary || "" : detail.record.summary || "").replace(/\s+/g, " ").trim() : ""
+          color: detail.foreground
+          opacity: 0.85
+          font.family: detail.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          wrapMode: Text.WordWrap
+          lineHeight: 1.15
+          maximumLineCount: expanded ? 1000 : 2
+          elide: Text.ElideRight
+        }
+        Text {
+          visible: descriptionText.truncated || descriptionText.expanded
+          textFormat: Text.PlainText
+          text: descriptionText.expanded ? detail.strings.t("detail.less") : detail.strings.t("detail.more")
+          color: Commons.Color.accent
+          font.family: detail.fontFamily
+          font.pixelSize: Style.font.caption
+          font.underline: moreMouse.containsMouse
+          MouseArea {
+            id: moreMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: descriptionText.expanded = !descriptionText.expanded
+          }
+        }
+      }
 
-          Text {
-            id: howLabel
-            x: Style.space(10)
-            y: Style.space(8)
-            width: howText.width
-            textFormat: Text.PlainText
-            text: detail.strings.t("detail.toDisable") + (detail.record && detail.record.configPath !== ""
-              ? "  ·  " + detail.modelRoot.shortPath(detail.record.configPath) : "")
-            color: detail.foreground
-            opacity: 0.5
-            font.family: detail.fontFamily
-            font.pixelSize: Style.font.caption
-            font.letterSpacing: 0.4
-            elide: Text.ElideMiddle
+      // The agents that read it, as icons; faded when it is off there.
+      // `+` adds it to another agent.
+      Column {
+        id: agentsBlock
+        readonly property var readers: {
+          detail.modelRoot.recordsRevision
+          return detail.modelRoot.readersOf(detail.record)
+        }
+        readonly property var all: readers.installed.concat(readers.absent)
+        readonly property bool canLink: {
+          detail.modelRoot.recordsRevision
+          return detail.modelRoot.linkTargets(detail.record).length > 0 && !detail.modelRoot.manageRunning
+        }
+        readonly property var offClients: {
+          detail.modelRoot.recordsRevision
+          return readers.installed.filter(function(client) { return detail.modelRoot.offFor(detail.record, client) })
+        }
+        width: parent.width
+        spacing: Style.space(2)
+        visible: detail.kind !== "diagnostic" && (all.length > 0 || canLink)
+
+        Row {
+          id: agentRow
+          spacing: Style.space(8)
+          // Icons start at the text edge; the hit target is larger.
+          x: -Style.space(6)
+
+          Repeater {
+            model: agentsBlock.all
+            delegate: AgentIcon {
+              required property var modelData
+              required property int index
+              readonly property bool absent: index >= agentsBlock.readers.installed.length
+              clientId: String(modelData)
+              iconForClient: detail.iconForClient
+              foreground: detail.foreground
+              fontFamily: detail.fontFamily
+              label: absent ? detail.strings.t("detail.clientNotInstalled").arg(detail.modelRoot.clientLabel(modelData))
+                : detail.modelRoot.clientLabel(modelData)
+              offWord: detail.strings.t("detail.offWord")
+              off: absent || detail.modelRoot.offFor(detail.record, clientId)
+              selected: detail.popoverClient === clientId
+              clickable: true
+              onClicked: {
+                detail.popoverX = agentRow.x + x
+                detail.modelRoot.agentPopover = detail.popoverClient === clientId ? "" : clientId
+              }
+            }
           }
 
-          Text {
-            id: howText
-            x: Style.space(10)
-            y: howLabel.y + howLabel.implicitHeight + Style.space(4)
-            width: parent.width - x - copyHow.width - Style.space(16)
-            textFormat: Text.PlainText
-            text: detail.record ? detail.record.how : ""
-            color: detail.foreground
-            opacity: 0.85
-            font.family: detail.fontFamily
-            font.pixelSize: Style.font.caption
-            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-          }
-
-          PanelActionButton {
-            id: copyHow
-            anchors.right: parent.right
-            anchors.rightMargin: Style.space(4)
-            anchors.top: parent.top
-            anchors.topMargin: Style.space(4)
-            iconText: "⧉"
-            tooltipText: detail.strings.t("detail.copyInstruction")
-            foreground: detail.foreground
-            hoverColor: Commons.Color.accent
-            fontFamily: detail.fontFamily
-            size: Style.space(22)
-            onClicked: detail.modelRoot.copyText(detail.record.how, detail.strings.t("action.copiedInstruction"))
+          // Add to another agent.
+          Item {
+            visible: agentsBlock.canLink
+            width: Style.space(32)
+            height: Style.space(32)
+            Rectangle {
+              anchors.centerIn: parent
+              width: Style.space(24)
+              height: width
+              radius: width / 2
+              color: plusMouse.containsMouse ? Qt.alpha(Commons.Color.accent, 0.16) : "transparent"
+              border.width: 1
+              border.color: plusMouse.containsMouse ? Commons.Color.accent : Qt.alpha(detail.foreground, 0.3)
+              Text {
+                anchors.centerIn: parent
+                textFormat: Text.PlainText
+                text: "+"
+                color: plusMouse.containsMouse ? Commons.Color.accent : detail.foreground
+                font.family: detail.fontFamily
+                font.pixelSize: Style.font.body
+              }
+            }
+            MouseArea {
+              id: plusMouse
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: detail.modelRoot.agentSheetMode = "link"
+            }
+            PanelToolTip { visible: plusMouse.containsMouse; text: detail.strings.t("menu.addToAgent") }
+            Accessible.role: Accessible.Button
+            Accessible.name: detail.strings.t("menu.addToAgent")
           }
         }
 
-        // The disable card already names the file when it shows.
+        Text {
+          visible: agentsBlock.offClients.length > 0
+          textFormat: Text.PlainText
+          text: detail.strings.t("detail.offIn").arg(agentsBlock.offClients.map(function(client) {
+            return detail.modelRoot.clientLabel(client)
+          }).join(", "))
+          color: detail.mutedColor
+          font.family: detail.fontFamily
+          font.pixelSize: Style.font.caption
+        }
+
+        // What the chosen client loads, when the client filter resolves it.
+        Text {
+          visible: detail.modelRoot.effectiveActive && !!detail.record
+          textFormat: Text.PlainText
+          text: detail.record && detail.modelRoot.effectiveActive
+            ? detail.modelRoot.effectiveOf(detail.record).reason.replace(/^effective/, detail.strings.t("detail.loaded"))
+              || detail.strings.t("detail.notRead") : ""
+          color: detail.record && detail.modelRoot.effectiveOf(detail.record).status === "effective"
+            ? Commons.Color.accent : detail.mutedColor
+          font.family: detail.fontFamily
+          font.pixelSize: Style.font.caption
+          width: parent.width
+          wrapMode: Text.WordWrap
+        }
+      }
+
+      // Facts, only those with a value.
+      Column {
+        id: facts
+        width: parent.width
+        spacing: Style.space(8)
+
+        // MCP: the command or URL, one line.
         Field {
-          label: detail.strings.t("detail.controlledIn")
-          value: detail.record && detail.record.how === "" ? detail.modelRoot.shortPath(detail.record.configPath) : ""
+          label: detail.strings.t("detail.endpoint")
+          value: detail.kind === "mcp" ? detail.modelRoot.shortPath(String(detail.record.endpoint || "")) : ""
+          tooltip: detail.kind === "mcp" ? String(detail.record.endpoint || "") : ""
           wrap: false
+          mono: true
         }
 
-        // A plugin's skill or MCP server links back to the plugin that
-        // turns it on and off.
-        Item {
-          id: partOf
-          readonly property var plugin: detail.modelRoot.pluginOf(detail.record)
-          width: parent.width
-          visible: !!plugin
-          height: visible ? partOfChip.implicitHeight : 0
+        // MCP: env / header / query key names. More than four collapse.
+        SlotField {
+          id: envBlock
+          property bool expanded: false
+          readonly property var keys: detail.kind === "mcp" && detail.record.environmentKeys
+            ? Array.prototype.slice.call(detail.record.environmentKeys) : []
+          label: detail.strings.t("detail.envKeys")
+          visible: keys.length > 0
 
-          Text {
-            width: detail.labelWidth
-            anchors.verticalCenter: partOfChip.verticalCenter
-            textFormat: Text.PlainText
-            text: detail.strings.t("detail.partOf")
-            color: detail.foreground
-            opacity: 0.5
-            font.family: detail.fontFamily
-            font.pixelSize: Style.font.caption
-          }
-          LinkChip {
-            id: partOfChip
-            x: detail.labelWidth + Style.space(10)
-            target: partOf.plugin
-            prefix: "\u{F0431} "
+          Flow {
+            width: parent.width
+            spacing: Style.space(6)
+            Repeater {
+              model: envBlock.keys.length > 4 && !envBlock.expanded ? [] : envBlock.keys
+              delegate: KeyChip { required property var modelData; text: String(modelData) }
+            }
+            Text {
+              visible: envBlock.keys.length > 4
+              height: Style.space(22)
+              verticalAlignment: Text.AlignVCenter
+              textFormat: Text.PlainText
+              text: envBlock.expanded ? detail.strings.t("detail.less")
+                : detail.strings.tn("detail.envKeyCount", envBlock.keys.length)
+                  .arg(Commons.I18n.formatNumber(envBlock.keys.length)) + " ▸"
+              color: Commons.Color.accent
+              font.family: detail.fontFamily
+              font.pixelSize: Style.font.caption
+              font.underline: envMouse.containsMouse
+              MouseArea {
+                id: envMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: envBlock.expanded = !envBlock.expanded
+              }
+            }
           }
         }
 
-        // What can be done to it. Every button opens a terminal running
-        // `loadglass manage …`, which prints the exact plan and
-        // asks before running; the panel rescans when it closes.
-        Item {
-          id: manageBlock
-          readonly property var actions: {
-            detail.modelRoot.recordsRevision
-            return detail.modelRoot.manageActions(detail.record)
-          }
-          readonly property var targets: {
-            detail.modelRoot.recordsRevision
-            return detail.modelRoot.linkTargets(detail.record)
-          }
-          width: parent.width
-          // Computed directly rather than from `actions`/`targets`: those are
-          // initialised after this binding first runs and would not notify it.
-          readonly property bool hasAny: {
-            detail.modelRoot.recordsRevision
-            return detail.modelRoot.manageActions(detail.record).length > 0
-              || detail.modelRoot.linkTargets(detail.record).length > 0
-          }
-          visible: hasAny
-          height: hasAny ? manageColumn.implicitHeight + Style.space(4) : 0
-
-          Text {
-            width: detail.labelWidth
-            y: Style.space(8)
-            textFormat: Text.PlainText
-            text: detail.strings.t("manage.title")
-            color: detail.foreground
-            opacity: 0.5
-            font.family: detail.fontFamily
-            font.pixelSize: Style.font.caption
-          }
+        // Plugin: what it brings, with links to each item.
+        SlotField {
+          id: contentsField
+          readonly property var childRecords: detail.modelRoot.pluginChildren(detail.record)
+          readonly property var parts: detail.modelRoot.pluginParts(detail.record)
+          label: detail.strings.t("detail.contents")
+          visible: detail.kind === "plugin"
 
           Column {
-            id: manageColumn
-            x: detail.labelWidth + Style.space(10)
-            y: Style.space(2)
-            width: parent.width - x
+            width: parent.width
             spacing: Style.space(6)
-
-            // Link the skill folder into clients that do not read it yet.
+            Text {
+              width: parent.width
+              textFormat: Text.PlainText
+              text: contentsField.parts.length > 0 ? contentsField.parts.join(" · ") : detail.strings.t("detail.contentsEmpty")
+              color: detail.foreground
+              font.family: detail.fontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.WordWrap
+            }
             Flow {
               width: parent.width
               spacing: Style.space(6)
-              visible: manageBlock.targets.length > 0 && !detail.modelRoot.manageRunning
-
-              Text {
-                height: Style.space(26)
-                verticalAlignment: Text.AlignVCenter
-                textFormat: Text.PlainText
-                text: detail.strings.t("detail.addTo")
-                color: detail.foreground
-                opacity: 0.6
-                font.family: detail.fontFamily
-                font.pixelSize: Style.font.caption
-              }
-
+              visible: contentsField.childRecords.length > 0
               Repeater {
-                model: manageBlock.targets
-                delegate: Item {
-                  id: targetChip
+                model: contentsField.childRecords
+                delegate: LinkChip {
                   required property var modelData
-                  readonly property string clientId: String(modelData)
-                  implicitWidth: targetRow.implicitWidth + Style.space(14)
-                  implicitHeight: Style.space(26)
-
-                  Rectangle {
-                    anchors.fill: parent
-                    radius: Style.cornerRadius
-                    color: "transparent"
-                    border.width: 1
-                    border.color: Qt.rgba(detail.foreground.r, detail.foreground.g, detail.foreground.b,
-                      targetMouse.containsMouse ? 0.6 : 0.22)
-                    Behavior on border.color { ColorAnimation { duration: Style.duration(120) } }
-                  }
-
-                  Row {
-                    id: targetRow
-                    anchors.centerIn: parent
-                    spacing: Style.space(5)
-
-                    Text {
-                      anchors.verticalCenter: parent.verticalCenter
-                      textFormat: Text.PlainText
-                      text: "+"
-                      color: Commons.Color.accent
-                      font.family: detail.fontFamily
-                      font.pixelSize: Style.font.caption
-                      font.bold: true
-                    }
-
-                    ClientLogoStack {
-                      anchors.verticalCenter: parent.verticalCenter
-                      strings: detail.strings
-                      identities: [targetChip.clientId]
-                      iconForClient: detail.iconForClient
-                      foreground: detail.foreground
-                      fontFamily: detail.fontFamily
-                      markSize: Style.space(15)
-                    }
-
-                    Text {
-                      anchors.verticalCenter: parent.verticalCenter
-                      textFormat: Text.PlainText
-                      text: detail.modelRoot.clientLabel(targetChip.clientId)
-                      color: detail.foreground
-                      font.family: detail.fontFamily
-                      font.pixelSize: Style.font.caption
-                    }
-                  }
-
-                  MouseArea {
-                    id: targetMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: detail.modelRoot.linkSkill(detail.record, targetChip.clientId)
-                  }
-
-                  PanelToolTip {
-                    visible: targetMouse.containsMouse
-                    text: detail.strings.t("manage.linkTooltip").arg(detail.modelRoot.skillDirOf(targetChip.clientId))
-                  }
-                }
-              }
-            }
-
-            Flow {
-              width: parent.width
-              spacing: Style.space(8)
-              visible: manageBlock.actions.length > 0 || detail.modelRoot.manageRunning
-
-              Text {
-                visible: detail.modelRoot.manageRunning
-                height: Style.space(28)
-                verticalAlignment: Text.AlignVCenter
-                textFormat: Text.PlainText
-                // Names the action that is waiting, e.g. "Remove figma ·
-                // waiting for the terminal…".
-                text: detail.modelRoot.actionSpinner + "  " + (detail.modelRoot.actionStatus !== ""
-                  ? detail.modelRoot.actionStatus : detail.strings.t("manage.waiting"))
-                color: Commons.Color.accent
-                font.family: detail.fontFamily
-                font.pixelSize: Style.font.caption
-              }
-
-              Repeater {
-                model: detail.modelRoot.manageRunning ? [] : manageBlock.actions
-                delegate: Button {
-                  required property var modelData
-                  text: modelData.label
-                  tooltipText: detail.strings.t("manage.asksFirst").arg(modelData.tooltip)
-                  bordered: true
-                  // Destructive ones are red and come last; every one shows
-                  // the exact command and asks before it runs.
-                  foreground: modelData.danger ? Commons.Color.urgent : detail.foreground
-                  accent: modelData.danger ? Commons.Color.urgent : Commons.Color.accent
-                  // A red tint so Remove reads as destructive at a glance.
-                  background: modelData.danger
-                    ? Qt.rgba(Commons.Color.urgent.r, Commons.Color.urgent.g, Commons.Color.urgent.b, 0.16)
-                    : "transparent"
-                  fontFamily: detail.fontFamily
-                  fontSize: Style.font.caption
-                  Accessible.name: modelData.label
-                  onClicked: detail.modelRoot.runManage(modelData.args, modelData.runLabel)
+                  target: modelData
+                  // Nerd Font marks: skill (open book), MCP server (plug).
+                  prefix: modelData.kind === "mcp" ? "\u{F06A5} " : "\u{F05DA} "
                 }
               }
             }
           }
         }
 
-        // An agent with no command for this (Cursor): the exact steps to do
-        // it there. Never a fake button.
-        Rectangle {
-          id: stepsCard
-          readonly property var info: detail.pluginSteps
-          width: parent.width
-          visible: !!info
-          height: visible ? stepsColumn.implicitHeight + Style.space(20) : 0
-          radius: Style.cornerRadius
-          color: Qt.rgba(detail.foreground.r, detail.foreground.g, detail.foreground.b, 0.05)
-          border.color: Qt.rgba(detail.foreground.r, detail.foreground.g, detail.foreground.b, 0.10)
-          border.width: 1
-
-          Column {
-            id: stepsColumn
-            x: Style.space(10)
-            y: Style.space(8)
-            width: parent.width - Style.space(20)
-            spacing: Style.space(6)
-
-            Text {
-              width: parent.width
-              textFormat: Text.PlainText
-              text: stepsCard.info ? stepsCard.info.title : ""
-              color: detail.foreground
-              opacity: 0.5
-              // Same label style as the "To disable" card above.
-              font.capitalization: Font.AllUppercase
-              font.family: detail.fontFamily
-              font.pixelSize: Style.font.caption
-              font.letterSpacing: 0.4
-              elide: Text.ElideRight
-            }
-
-            Text {
-              width: parent.width
-              textFormat: Text.PlainText
-              text: stepsCard.info ? stepsCard.info.reason : ""
-              color: detail.foreground
-              opacity: 0.85
-              font.family: detail.fontFamily
-              font.pixelSize: Style.font.caption
-              wrapMode: Text.WordWrap
-            }
-
-            Repeater {
-              model: stepsCard.info ? stepsCard.info.steps : []
-              delegate: Item {
-                required property var modelData
-                required property int index
-                width: stepsColumn.width
-                height: stepText.implicitHeight
-
-                Text {
-                  id: stepNumber
-                  width: Style.space(16)
-                  textFormat: Text.PlainText
-                  text: Commons.I18n.formatNumber(index + 1)
-                  color: Commons.Color.accent
-                  font.family: detail.fontFamily
-                  font.pixelSize: Style.font.caption
-                  font.bold: true
-                }
-                Text {
-                  id: stepText
-                  x: stepNumber.width + Style.space(4)
-                  width: parent.width - x
-                  textFormat: Text.PlainText
-                  text: modelData
-                  color: detail.foreground
-                  opacity: 0.85
-                  font.family: detail.fontFamily
-                  font.pixelSize: Style.font.caption
-                  wrapMode: Text.WordWrap
-                }
-              }
-            }
-
-            Text {
-              width: parent.width
-              visible: text !== ""
-              textFormat: Text.PlainText
-              text: stepsCard.info ? stepsCard.info.note : ""
-              color: detail.warnColor
-              font.family: detail.fontFamily
-              font.pixelSize: Style.font.caption
-              wrapMode: Text.WordWrap
-            }
-          }
-        }
-      }
-
-      // MCP connection evidence.
-      Column {
-        width: parent.width
-        spacing: Style.space(6)
-        visible: detail.record && detail.record.kind === "mcp"
-
-        SectionLabel { text: detail.strings.t("detail.section.connection") }
-        Field { label: detail.strings.t("detail.transport"); value: detail.record ? detail.record.transport : "" }
-        Field { label: detail.strings.t("detail.endpoint"); value: detail.record ? detail.modelRoot.shortPath(String(detail.record.endpoint || "")) : "" }
         Field {
-          label: detail.strings.t("detail.envKeys")
-          value: detail.record && detail.record.environmentKeys ? detail.record.environmentKeys.join(", ") : ""
+          label: detail.strings.t("detail.source")
+          value: detail.kind === "diagnostic" ? "" : detail.sourceLine(detail.record)
         }
-        Field {
-          label: detail.strings.t("detail.warning")
-          value: detail.record && detail.record.hasSecretRisk ? detail.strings.t("detail.secretWarning") : ""
-          valueColor: detail.warnColor
+
+        // A plugin's skill or MCP server links back to its plugin.
+        SlotField {
+          id: partOf
+          readonly property var plugin: detail.modelRoot.pluginOf(detail.record)
+          label: detail.strings.t("detail.partOf")
+          visible: !!plugin
+          LinkChip { target: partOf.plugin; prefix: "\u{F0431} " }
         }
-      }
 
-      // Diagnostics.
-      Column {
-        width: parent.width
-        spacing: Style.space(6)
-        visible: detail.record && detail.record.kind === "diagnostic"
-
-        SectionLabel { text: detail.strings.t("detail.section.issue") }
-        Field { label: detail.strings.t("detail.severity"); value: detail.record ? detail.record.status : "" }
-        Field { label: detail.strings.t("detail.fix"); value: detail.record ? detail.record.recovery : "" }
-      }
-
-      // Who can load it.
-      Column {
-        width: parent.width
-        spacing: Style.space(6)
-        visible: detail.record && detail.record.kind !== "diagnostic"
-
-        SectionLabel { text: detail.strings.t("detail.section.clients") }
-        Field {
-          label: detail.strings.t("detail.forClient").arg(detail.modelRoot.facetLabel("client"))
-          // The reason is the CLI's own sentence.
-          value: detail.modelRoot.effectiveActive && detail.record
-            ? detail.modelRoot.effectiveOf(detail.record).reason.replace(/^effective/, detail.strings.t("detail.loaded"))
-              || detail.strings.t("detail.notRead") : ""
-          valueColor: detail.record && detail.modelRoot.effectiveOf(detail.record).status === "effective"
-            ? Commons.Color.accent : detail.foreground
-        }
-        // One answer everywhere: the same readers the list row shows, as
-        // logo chips; clients it was placed for but you do not have, dimmed.
-        Item {
-          id: readersRow
-          readonly property var readers: {
-            detail.modelRoot.recordsRevision
-            return detail.modelRoot.readersOf(detail.record)
-          }
-          width: parent.width
-          visible: readers.installed.length + readers.absent.length > 0
-          height: visible ? readersFlow.implicitHeight : 0
-
-          Text {
-            width: detail.labelWidth
-            y: Style.space(4)
-            textFormat: Text.PlainText
-            text: detail.strings.t("detail.readBy")
-            color: detail.foreground
-            opacity: 0.5
-            font.family: detail.fontFamily
-            font.pixelSize: Style.font.caption
-          }
-
-          Flow {
-            id: readersFlow
-            x: detail.labelWidth + Style.space(10)
-            width: parent.width - x
-            spacing: Style.space(6)
-
-            Repeater {
-              model: readersRow.readers.installed.concat(readersRow.readers.absent)
-              // A reader whose agent documents a per-item switch (the
-              // snapshot's control.toggleFor) gets a state dot and toggles
-              // on click through the manage terminal; every other reader
-              // looks exactly as before. The dot keeps a fixed slot, so
-              // turning it off or on never moves the row.
-              delegate: Item {
-                id: readerChip
-                required property var modelData
-                required property int index
-                readonly property bool absent: index >= readersRow.readers.installed.length
-                readonly property string clientId: String(modelData)
-                readonly property var toggle: {
-                  detail.modelRoot.recordsRevision
-                  return absent ? null : detail.modelRoot.readerSwitch(detail.record, clientId)
-                }
-                readonly property bool hasToggle: toggle !== null
-                // Off for this agent: its switch says so, or the scan's
-                // disabledFor does (another agent may still load it).
-                readonly property bool isOff: (hasToggle && toggle.off === true)
-                  || (!absent && (detail.record.offClients || []).indexOf(clientId) >= 0)
-                readonly property bool busy: hasToggle && detail.modelRoot.manageRunning
-                  && detail.modelRoot.switchRunning === detail.modelRoot.switchKey(detail.record, clientId)
-                readonly property bool clickable: hasToggle && toggle.switchable === true
-                  && !detail.modelRoot.manageRunning
-                readonly property int pad: hasToggle ? Style.space(5) : 0
-                readonly property string label: detail.modelRoot.clientLabel(modelData)
-                readonly property string offText: isOff ? detail.modelRoot.offIn(clientId) : ""
-                readonly property string hint: !hasToggle ? offText
-                  : busy ? detail.strings.t("manage.waiting")
-                  : toggle.viaPlugin ? detail.strings.t("detail.switchPluginOff")
-                  : (isOff ? offText + " · " : "") + detail.strings.t("manage.asksFirst").arg(
-                      detail.strings.t(isOff ? "detail.switchOn" : "detail.switchOff").arg(label))
-                implicitWidth: chipRow.implicitWidth + pad * 2
-                implicitHeight: Style.space(22)
-                width: implicitWidth
-                height: implicitHeight
-                opacity: absent ? 0.45 : 1
-                Accessible.role: clickable ? Accessible.Button : Accessible.StaticText
-                Accessible.name: hint !== "" ? label + " · " + hint : label
-
-                Rectangle {
-                  anchors.fill: parent
-                  visible: readerChip.hasToggle
-                  radius: Style.cornerRadius
-                  color: Qt.rgba(detail.foreground.r, detail.foreground.g, detail.foreground.b,
-                    chipMouse.containsMouse && readerChip.clickable ? 0.08 : 0)
-                  Behavior on color { ColorAnimation { duration: Style.duration(120) } }
-                }
-
-                Row {
-                  id: chipRow
-                  x: readerChip.pad
-                  height: parent.height
-                  spacing: Style.space(5)
-
-                  // State slot: filled = on, hollow = off, spinner while
-                  // its terminal is open.
-                  Text {
-                    visible: readerChip.hasToggle
-                    width: Style.space(10)
-                    anchors.verticalCenter: parent.verticalCenter
-                    horizontalAlignment: Text.AlignHCenter
-                    textFormat: Text.PlainText
-                    text: readerChip.busy ? detail.modelRoot.actionSpinner : readerChip.isOff ? "○" : "●"
-                    color: readerChip.busy || !readerChip.isOff ? Commons.Color.accent : detail.foreground
-                    opacity: readerChip.isOff && !readerChip.busy ? 0.6 : 1
-                    font.family: detail.fontFamily
-                    font.pixelSize: readerChip.busy ? Style.font.caption : Math.round(Style.font.caption * 0.75)
-                  }
-                  ClientLogoStack {
-                    anchors.verticalCenter: parent.verticalCenter
-                    opacity: readerChip.isOff ? 0.45 : 1
-                    strings: detail.strings
-                    identities: [readerChip.clientId]
-                    iconForClient: detail.iconForClient
-                    foreground: detail.foreground
-                    fontFamily: detail.fontFamily
-                    markSize: Style.space(15)
-                  }
-                  Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    textFormat: Text.PlainText
-                    text: readerChip.absent ? detail.strings.t("detail.clientNotInstalled").arg(readerChip.label)
-                      : readerChip.label
-                    color: detail.foreground
-                    opacity: readerChip.isOff ? 0.55 : 1
-                    font.family: detail.fontFamily
-                    font.pixelSize: Style.font.caption
-                    font.strikeout: readerChip.isOff
-                  }
-                }
-
-                MouseArea {
-                  id: chipMouse
-                  anchors.fill: parent
-                  enabled: readerChip.hasToggle || readerChip.isOff
-                  hoverEnabled: true
-                  cursorShape: readerChip.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
-                  onClicked: if (readerChip.clickable) detail.modelRoot.toggleReader(detail.record, readerChip.clientId)
-                }
-
-                PanelToolTip {
-                  visible: readerChip.hint !== "" && chipMouse.containsMouse
-                  text: readerChip.hint
-                }
-              }
-            }
-          }
-        }
-        Field {
-          label: detail.strings.t("detail.via")
-          value: detail.record && detail.record.client === "shared" ? detail.strings.t("detail.sharedFolder") : ""
-        }
         Field {
           // Estimate: name + description stay in context; the body loads on use.
           label: detail.strings.t("detail.context")
-          value: detail.record && detail.record.kind === "skill" && detail.record.alwaysOnTokens >= 0
+          value: detail.kind === "skill" && detail.record.alwaysOnTokens >= 0
             ? detail.strings.t("detail.contextValue").arg(detail.modelRoot.tokenCount(detail.record.alwaysOnTokens))
               .arg(detail.modelRoot.tokenCount(detail.record.fullTokens))
             : ""
         }
-        Field {
-          label: detail.strings.t("detail.source")
-          value: detail.record ? detail.record.lockSource : ""
-        }
-        Field {
+
+        // Copies, only when there is more than one.
+        SlotField {
           label: detail.strings.t("detail.copies")
-          value: detail.record && detail.record.copyCount > 1
-            ? detail.strings.tn(detail.record.drift === "version" ? "detail.copiesVersion"
-                : detail.record.drift === "content" ? "detail.copiesContent" : "detail.copiesIdentical",
-                detail.record.copyCount).arg(Commons.I18n.formatNumber(detail.record.copyCount))
-            : ""
-          valueColor: detail.record && detail.record.drift !== "none" ? detail.warnColor : detail.foreground
-        }
-        Field {
-          label: detail.strings.t("detail.marketplace")
-          value: detail.record ? detail.record.marketplaceName : ""
-        }
-      }
-
-      // What a plugin brings. Turning the plugin off turns all of it off.
-      Column {
-        id: contents
-        readonly property var childRecords: detail.modelRoot.pluginChildren(detail.record)
-        readonly property var parts: detail.modelRoot.pluginParts(detail.record)
-        width: parent.width
-        spacing: Style.space(6)
-        visible: !!detail.record && detail.record.kind === "plugin"
-
-        SectionLabel { text: detail.strings.t("detail.section.contents") }
-        Text {
-          width: parent.width
-          textFormat: Text.PlainText
-          text: contents.parts.length > 0
-            ? (contents.childRecords.length > 0
-              ? detail.strings.t("detail.contentsAllOff").arg(contents.parts.join(" · "))
-              : contents.parts.join(" · "))
-            : detail.strings.t("detail.contentsEmpty")
-          color: detail.foreground
-          opacity: 0.85
-          font.family: detail.fontFamily
-          font.pixelSize: Style.font.caption
-          wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-        }
-        Flow {
-          width: parent.width
-          spacing: Style.space(6)
-          visible: contents.childRecords.length > 0
-          Repeater {
-            model: contents.childRecords
-            delegate: LinkChip {
-              required property var modelData
-              target: modelData
-              // Nerd Font marks: skill (open book), MCP server (plug).
-              prefix: modelData.kind === "mcp" ? "\u{F06A5} " : "\u{F05DA} "
+          visible: detail.kind === "skill" && detail.record.copyCount > 1
+          Badge {
+            id: copiesBadge
+            readonly property bool canKeep: {
+              detail.modelRoot.recordsRevision
+              return detail.modelRoot.keepableCopies(detail.record).length > 0 && !detail.modelRoot.manageRunning
             }
+            text: detail.record && detail.record.copyCount > 1
+              ? detail.strings.tn(detail.record.drift === "none" ? "detail.copiesSame" : "detail.copiesDiffer",
+                  detail.record.copyCount).arg(Commons.I18n.formatNumber(detail.record.copyCount)) : ""
+            tone: detail.record && detail.record.drift !== "none" ? "warn" : "muted"
+            glyph: tone === "warn" ? "⚠" : ""
+            foreground: detail.foreground
+            fontFamily: detail.fontFamily
+            // Lists the copies, each with Keep this one.
+            MouseArea {
+              id: copiesMouse
+              anchors.fill: parent
+              enabled: copiesBadge.canKeep
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: detail.modelRoot.agentSheetMode = "keep"
+            }
+            PanelToolTip { visible: copiesMouse.containsMouse; text: detail.strings.t("menu.keepCopy") }
           }
         }
-      }
 
-      // Every path that reaches this record.
-      Column {
-        width: parent.width
-        spacing: Style.space(6)
-        visible: detail.record && detail.record.path !== ""
-
-        // Links to one file read as: the source, then every link to it.
-        readonly property bool linked: !!detail.record && detail.record.locations.length > 1
-          && detail.record.duplicateKind !== "copy"
-        readonly property var ordered: {
-          if (!detail.record) return []
-          var list = detail.record.locations.length > 0 ? detail.record.locations.slice()
-            : [{ path: detail.record.path, isSymlink: detail.record.isSymlink }]
-          list.sort(function(left, right) { return (left.isSymlink ? 1 : 0) - (right.isSymlink ? 1 : 0) })
-          return list
+        // Issue: the fix, in full.
+        Field {
+          label: detail.strings.t("detail.fix")
+          value: detail.kind === "diagnostic" ? String(detail.record.recovery || "") : ""
         }
 
-        SectionLabel {
-          text: detail.record && detail.record.locations.length > 1
-            ? (detail.record.duplicateKind === "copy"
-              ? detail.strings.tn("detail.section.copies", detail.record.locations.length)
-                .arg(Commons.I18n.formatNumber(detail.record.locations.length))
-              : detail.strings.tn("detail.section.linked", detail.record.locations.length - 1)
-                .arg(Commons.I18n.formatNumber(detail.record.locations.length - 1)))
-            : detail.strings.t("detail.section.location")
-        }
-
-        Repeater {
-          id: locationRepeater
-          readonly property bool linked: parent.linked
-          // Separate copies of one skill: a copy the CLI can keep (the
-          // snapshot's group.canKeep) can become the one the others link to
-          // (manage dedupe; the terminal shows the plan and asks).
-          readonly property bool canDedupe: !!detail.record && detail.record.kind === "skill"
-            && detail.record.copyCount > 1 && detail.record.owner !== "inactive"
-            && detail.modelRoot.manageName(detail.record) !== ""
-          function canKeep(location) {
-            return canDedupe && !!location && location.canKeep === true
-              && location.isSymlink !== true && String(location.path || "").indexOf("/") === 0
+        // Where it lives. Every path copies on click; a linked record lists
+        // the source first, then the links to it.
+        SlotField {
+          id: locationField
+          readonly property bool linked: !!detail.record && detail.record.locations.length > 1
+            && detail.record.duplicateKind !== "copy"
+          readonly property var ordered: {
+            if (!detail.record || detail.record.path === "") return []
+            var list = detail.record.locations.length > 0 ? detail.record.locations.slice()
+              : [{ path: detail.kind === "mcp" && detail.record.configPath !== "" ? detail.record.configPath
+                  : detail.record.path, isSymlink: detail.record.isSymlink }]
+            list.sort(function(left, right) { return (left.isSymlink ? 1 : 0) - (right.isSymlink ? 1 : 0) })
+            return list
           }
-          model: parent.ordered
-          delegate: Item {
-            required property var modelData
+          label: detail.strings.t("detail.location")
+          visible: ordered.length > 0
+
+          Column {
             width: parent.width
-            height: pathText.implicitHeight + Style.space(4)
-
-            Text {
-              id: pathText
-              x: modelData.isSymlink === true && locationRepeater.linked ? Style.space(14) : 0
-              width: parent.width - x - linkTag.width - Style.space(6)
-                - (keepAction.visible ? keepAction.implicitWidth + Style.space(8) : 0)
-              textFormat: Text.PlainText
-              text: (modelData.isSymlink === true && locationRepeater.linked ? "↳ " : "")
-                + detail.modelRoot.shortPath(modelData.path)
-              color: detail.foreground
-              opacity: 0.8
-              font.family: detail.fontFamily
-              font.pixelSize: Style.font.caption
-              wrapMode: Text.WrapAnywhere
-            }
-
-            Text {
-              id: linkTag
-              // Next to its path, not across the panel.
-              x: Math.min(parent.width - implicitWidth, pathText.x + pathText.contentWidth + Style.space(8))
-              visible: modelData.isSymlink === true
-              textFormat: Text.PlainText
-              text: visible ? detail.strings.t("detail.link") : ""
-              color: detail.foreground
-              opacity: 0.45
-              font.family: detail.fontFamily
-              font.pixelSize: Style.font.caption
-            }
-
-            Text {
-              id: keepAction
-              x: Math.min(parent.width - implicitWidth,
-                pathText.x + pathText.contentWidth + Style.space(8)
-                + (linkTag.visible ? linkTag.implicitWidth + Style.space(8) : 0))
-              visible: locationRepeater.canKeep(modelData) && !detail.modelRoot.manageRunning
-              textFormat: Text.PlainText
-              text: visible ? detail.strings.t("detail.keepThisCopy") : ""
-              color: Commons.Color.accent
-              opacity: keepMouse.containsMouse ? 1 : 0.8
-              font.family: detail.fontFamily
-              font.pixelSize: Style.font.caption
-              font.underline: keepMouse.containsMouse
-              Accessible.role: Accessible.Button
-              Accessible.name: text
-
-              MouseArea {
-                id: keepMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: detail.modelRoot.dedupeKeep(detail.record, modelData)
+            spacing: Style.space(4)
+            Repeater {
+              model: locationField.ordered
+              delegate: PathLine {
+                required property var modelData
+                path: modelData.path
+                prefix: modelData.isSymlink === true && locationField.linked ? "↳ " : ""
+                suffix: modelData.isSymlink === true ? "  · " + detail.strings.t("detail.link") : ""
               }
-
-              PanelToolTip {
-                visible: keepMouse.containsMouse
-                text: detail.strings.t("detail.keepThisCopyTooltip").arg(detail.modelRoot.manageName(detail.record))
-              }
+            }
+            PathLine {
+              visible: !!detail.record && detail.record.canonicalPath !== ""
+                && detail.record.canonicalPath !== detail.record.path && detail.record.locations.length <= 1
+              path: detail.record ? detail.record.canonicalPath : ""
+              prefix: "→ "
             }
           }
-        }
-
-        Field {
-          label: detail.strings.t("detail.pointsTo")
-          visible: value !== ""
-          value: detail.record && detail.record.canonicalPath !== ""
-            && detail.record.canonicalPath !== detail.record.path
-            && detail.record.locations.length <= 1
-            ? detail.modelRoot.shortPath(detail.record.canonicalPath) : ""
         }
       }
     }
+  }
+
+  // Agent popover: the agent, whether the item is on there, and why it
+  // reads it. Closes on Esc, a click anywhere else, or another record.
+  Rectangle {
+    id: popover
+    z: 30
+    visible: detail.popoverClient !== "" && !!detail.record
+    onVisibleChanged: {
+      if (visible) Qt.callLater(function() { popover.forceActiveFocus() })
+      else if (detail.keyCatcher) detail.keyCatcher.forceActiveFocus()
+    }
+    Keys.onPressed: function(event) {
+      if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) return
+      if (event.key === Qt.Key_Escape) detail.closePopover()
+      // The popover stays in charge of the keyboard until it closes.
+      event.accepted = true
+    }
+    readonly property bool absent: agentsBlock.readers.absent.indexOf(detail.popoverClient) >= 0
+    readonly property bool isOff: detail.modelRoot.offFor(detail.record, detail.popoverClient)
+    // Its per-agent switch, when the agent documents one (or null).
+    readonly property var toggle: {
+      detail.modelRoot.recordsRevision
+      return popover.visible && !popover.absent ? detail.modelRoot.readerSwitch(detail.record, detail.popoverClient) : null
+    }
+    readonly property bool busy: !!popover.toggle && detail.modelRoot.manageRunning
+      && detail.modelRoot.switchRunning === detail.modelRoot.switchKey(detail.record, detail.popoverClient)
+    x: Math.max(0, Math.min(detail.width - width - Style.space(12), detail.popoverX))
+    y: flick.y + agentsBlock.y - flick.contentY + agentRow.height + Style.space(4)
+    width: Math.min(Style.space(300), detail.width - Style.space(12))
+    height: popoverColumn.implicitHeight + Style.space(20)
+    radius: Style.cornerRadius
+    color: Qt.rgba(detail.background.r, detail.background.g, detail.background.b, 1)
+    border.width: 1
+    border.color: Qt.alpha(detail.foreground, 0.25)
+
+    MouseArea { anchors.fill: parent }
+
+    // A click anywhere else closes it (and is not passed on).
+    MouseArea {
+      parent: popover.visible ? (detail.Window.contentItem || detail) : popover
+      anchors.fill: parent
+      z: 29
+      enabled: popover.visible
+      visible: popover.visible
+      onPressed: function(mouse) {
+        // This layer sits above the whole window, the popover included:
+        // a press inside the popover goes on to it.
+        var inside = popover.mapFromItem(parent, mouse.x, mouse.y)
+        if (popover.contains(inside)) { mouse.accepted = false; return }
+        detail.closePopover()
+        mouse.accepted = true
+      }
+    }
+
+    Column {
+      id: popoverColumn
+      x: Style.space(10)
+      y: Style.space(10)
+      width: parent.width - Style.space(20)
+      spacing: Style.space(6)
+
+      Row {
+        spacing: Style.space(8)
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          textFormat: Text.PlainText
+          text: detail.modelRoot.clientLabel(detail.popoverClient)
+          color: detail.foreground
+          font.family: detail.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          font.bold: true
+        }
+        Badge {
+          anchors.verticalCenter: parent.verticalCenter
+          text: popover.absent ? detail.strings.t("detail.notInstalled")
+            : popover.isOff ? detail.strings.t("settings.off") : detail.strings.t("settings.on")
+          tone: popover.absent || popover.isOff ? "muted" : "ok"
+          glyph: ""
+          foreground: detail.foreground
+          fontFamily: detail.fontFamily
+        }
+        // Flip it for this agent only; the terminal shows the plan first.
+        Button {
+          anchors.verticalCenter: parent.verticalCenter
+          visible: !!popover.toggle && popover.toggle.switchable === true
+          text: popover.busy ? detail.modelRoot.actionSpinner + " " + detail.strings.t("manage.waiting")
+            : popover.isOff ? detail.strings.t("agents.turnOn") : detail.strings.t("agents.turnOff")
+          bordered: true
+          foreground: detail.foreground
+          fontFamily: detail.fontFamily
+          fontSize: Style.font.caption
+          enabled: !detail.modelRoot.manageRunning
+          focusable: true
+          tooltipText: detail.strings.t("manage.asksFirst").arg(detail.strings.t(popover.isOff ? "detail.switchOn"
+            : "detail.switchOff").arg(detail.modelRoot.clientLabel(detail.popoverClient)))
+          onClicked: detail.modelRoot.toggleReader(detail.record, detail.popoverClient)
+        }
+      }
+      Text {
+        width: parent.width
+        visible: text !== ""
+        textFormat: Text.PlainText
+        text: !detail.record ? "" : popover.absent ? detail.strings.t("detail.placedForAbsent")
+          : popover.toggle && popover.toggle.viaPlugin ? detail.strings.t("detail.switchPluginOff")
+          : detail.record.client === "shared" && detail.record.kind === "skill"
+            ? detail.strings.t("detail.readsVia").arg(detail.strings.t("detail.sharedFolder"))
+          : ""
+        color: detail.mutedColor
+        font.family: detail.fontFamily
+        font.pixelSize: Style.font.caption
+        wrapMode: Text.WordWrap
+      }
+    }
+  }
+
+  // The ⋯ menu, under its button.
+  ActionsMenu {
+    id: actionsMenu
+    z: 40
+    x: titleBlock.width - width
+    y: titleBlock.y + Style.space(32)
+    modelRoot: detail.modelRoot
+    items: detail.menuItems
+    foreground: detail.foreground
+    background: detail.background
+    fontFamily: detail.fontFamily
+    keyCatcher: detail.keyCatcher
   }
 }

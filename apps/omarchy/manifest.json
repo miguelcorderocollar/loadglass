@@ -39,7 +39,8 @@
       "defaultEvidence": "mine",
       "notifyNewItems": false,
       "notifyDiagnostics": false,
-      "welcomeSeen": false
+      "welcomeSeen": false,
+      "showKeyHints": true
     },
     "schema": [
       {
@@ -181,6 +182,13 @@
         "label": "Diagnostic notifications",
         "defaultValue": false,
         "description": "Opt in to one coalesced notification when a complete scan finds new diagnostics."
+      },
+      {
+        "key": "showKeyHints",
+        "type": "boolean",
+        "label": "Show keyboard hints",
+        "defaultValue": true,
+        "description": "Show the row of keys at the bottom of the panel. Turn it off for a quieter panel; ? still lists every key."
       },
       {
         "key": "welcomeSeen",
