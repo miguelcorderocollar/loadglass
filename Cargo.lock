@@ -575,6 +575,7 @@ dependencies = [
  "crossterm",
  "icy_sixel",
  "inventory-core",
+ "libc",
  "ratatui",
  "resvg",
  "serde_json",

@@ -276,6 +276,9 @@ fn run_manage(
     app: &mut App,
     request: &manage::ManageRequest,
 ) -> io::Result<()> {
+    if let Some(logos) = &app.logos {
+        logos.suspend(terminal.backend_mut())?;
+    }
     restore_terminal(terminal)?;
     let outcome = manage::run_in_terminal(app.cli(), request);
     enable_raw_mode()?;

@@ -177,12 +177,15 @@ pub fn glyph(client: &str) -> Option<char> {
     }
 }
 
-/// Kitty image id of a logo: a fixed, unlikely prefix plus its index, so
-/// it fits a 24-bit foreground colour and never collides with ids other
-/// programs pick (they usually count from 1).
-fn image_id(index: usize) -> u32 {
-    0x53_4D_00 | (index as u32 + 1)
+/// Kitty image id of a logo: a fixed, unlikely prefix plus its index (and
+/// bit 7 for the dimmed copy), so it fits a 24-bit foreground colour and
+/// never collides with ids other programs pick (they usually count from 1).
+fn image_id(index: usize, dim: bool) -> u32 {
+    0x53_4D_00 | (u32::from(dim) << 7) | (index as u32 + 1)
 }
+
+/// Opacity of a dimmed logo (a client that has the item off).
+const DIM_ALPHA: f32 = 0.38;
 
 /// Row/column diacritics from the Kitty spec (`rowcolumn-diacritics.txt`);
 /// a logo needs only the first two.
@@ -242,15 +245,15 @@ impl Logos {
         self.mode
     }
 
-    /// Placeholder cells for a client's logo, or `None` when it has no
-    /// bundled logo or logos are not images.
-    pub fn span(&self, client: &str) -> Option<Span<'static>> {
+    /// Placeholder cells for a client's logo (faded when `dim`), or `None`
+    /// when it has no bundled logo or logos are not images.
+    pub fn span(&self, client: &str, dim: bool) -> Option<Span<'static>> {
         if !self.mode.images() {
             return None;
         }
         let file = logo_file(client)?;
         let index = ASSETS.iter().position(|(stem, _)| *stem == file)?;
-        let id = image_id(index);
+        let id = image_id(index, dim);
         let color = Color::Rgb((id >> 16) as u8, (id >> 8) as u8, id as u8);
         Some(Span::styled(placeholder_text(), Style::default().fg(color)))
     }
@@ -284,18 +287,38 @@ impl Logos {
         })
     }
 
-    /// Kitty commands that (re)transmit every logo as a virtual placement
-    /// of `LOGO_COLS`×1 cells. Responses are suppressed (`q=2`) so nothing
-    /// reaches the key reader.
+    /// Undoes [`Self::upload`]'s terminal mode while the TUI hands the
+    /// screen to another program (a manage run); `upload` sets it again.
+    pub fn suspend(&self, out: &mut impl Write) -> io::Result<()> {
+        if self.mode == Mode::Sixel {
+            write!(out, "\x1b[?8452l")?;
+            out.flush()?;
+        }
+        Ok(())
+    }
+
+    /// Kitty commands that (re)transmit every logo, plain and dimmed, as a
+    /// virtual placement of `LOGO_COLS`×1 cells. Responses are suppressed
+    /// (`q=2`) so nothing reaches the key reader.
     fn upload_kitty(&self, out: &mut impl Write) -> io::Result<()> {
         let (cw, ch) = self.cell;
         let width = cw * u32::from(LOGO_COLS);
         let height = ch;
-        for (index, (_, svg)) in ASSETS.iter().enumerate() {
-            let Some(rgba) = rasterize(svg, width, height, self.chip) else {
+        let images = ASSETS
+            .iter()
+            .enumerate()
+            .flat_map(|(index, (_, svg))| [(index, svg, false), (index, svg, true)]);
+        for (index, svg, dim) in images {
+            let Some(mut rgba) = rasterize(svg, width, height, self.chip) else {
                 continue;
             };
-            let id = image_id(index);
+            if dim {
+                // Kitty blends alpha itself, onto whatever row is behind.
+                for px in rgba.chunks_mut(4) {
+                    px[3] = (f32::from(px[3]) * DIM_ALPHA) as u8;
+                }
+            }
+            let id = image_id(index, dim);
             let data = base64::engine::general_purpose::STANDARD.encode(rgba);
             let chunks = data.as_bytes().chunks(4096).collect::<Vec<_>>();
             for (n, chunk) in chunks.iter().enumerate() {
@@ -318,7 +341,9 @@ impl Logos {
     /// exit). Terminals ignore whichever does not apply.
     pub fn delete(out: &mut impl Write) -> io::Result<()> {
         for index in 0..ASSETS.len() {
-            write!(out, "\x1b_Ga=d,d=I,q=2,i={}\x1b\\", image_id(index))?;
+            for dim in [false, true] {
+                write!(out, "\x1b_Ga=d,d=I,q=2,i={}\x1b\\", image_id(index, dim))?;
+            }
         }
         write!(out, "\x1b[?8452l")?;
         out.flush()
@@ -330,46 +355,79 @@ impl Logos {
 }
 
 /// Sixel data per logo, encoded on first use for each background colour
-/// it sits on, so a logo on the selected row gets that row's colour around
-/// its chip (Sixel has no partial transparency).
+/// it sits on and whether it is dimmed.
 #[derive(Debug, Clone)]
 pub struct Sixels {
     cell: (u32, u32),
     chip: Color,
-    cache: HashMap<(usize, Color), String>,
+    cache: HashMap<(Logo, Color), String>,
+}
+
+/// A logo the UI placed: bundled image index and whether it is dimmed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct Logo {
+    index: usize,
+    dim: bool,
 }
 
 impl Sixels {
-    fn get(&mut self, index: usize, bg: Color) -> Option<&str> {
+    fn get(&mut self, logo: Logo, bg: Color) -> Option<&str> {
         let (cw, ch) = self.cell;
-        let (_, svg) = ASSETS.get(index)?;
+        let (_, svg) = ASSETS.get(logo.index)?;
         let bg = match bg {
             Color::Rgb(..) => bg,
             _ => self.chip,
         };
-        if !self.cache.contains_key(&(index, bg)) {
-            let data = encode_sixel(svg, cw * u32::from(LOGO_COLS), ch, self.chip, bg)?;
-            self.cache.insert((index, bg), data);
+        if !self.cache.contains_key(&(logo, bg)) {
+            let width = cw * u32::from(LOGO_COLS);
+            let data = encode_sixel(svg, width, ch, self.chip, bg, logo.dim)?;
+            self.cache.insert((logo, bg), data);
         }
-        self.cache.get(&(index, bg)).map(String::as_str)
+        self.cache.get(&(logo, bg)).map(String::as_str)
     }
 }
 
-/// A logo as a Sixel image: the chip composited onto `bg`.
-fn encode_sixel(svg: &[u8], width: u32, height: u32, chip: Color, bg: Color) -> Option<String> {
+/// Colour that stands for "row background" while encoding: nothing in a
+/// logo is pure magenta, so the quantiser keeps it as its own register.
+const KEY: (u8, u8, u8) = (255, 0, 255);
+
+/// A logo as a Sixel image, a full cell high.
+///
+/// - The header sets `P2=1` and raster attributes of exactly
+///   `width`×`height`. foot then crops the last, partial six-pixel band at
+///   the cell's bottom edge, so nothing reaches the row below. A shorter
+///   image of whole bands would leave a strip of the terminal's default
+///   background under every logo, because foot erases the cells an image
+///   covers.
+/// - Pixels outside the chip are encoded as [`KEY`], and that register is
+///   then redefined as `bg`. Quantising the row colour together with the
+///   logo's dark edges would shift it and show a box around the chip on
+///   tinted rows.
+fn encode_sixel(
+    svg: &[u8],
+    width: u32,
+    height: u32,
+    chip: Color,
+    bg: Color,
+    dim: bool,
+) -> Option<String> {
     let rgba = rasterize(svg, width, height, chip)?;
     let Color::Rgb(r, g, b) = bg else {
         return None;
     };
+    let opacity = if dim { DIM_ALPHA } else { 1.0 };
     let rgb = rgba
         .chunks(4)
         .flat_map(|px| {
-            let a = u32::from(px[3]);
+            if px[3] == 0 {
+                return [KEY.0, KEY.1, KEY.2];
+            }
+            let a = f32::from(px[3]) / 255.0 * opacity;
             [(px[0], r), (px[1], g), (px[2], b)]
-                .map(|(c, under)| ((u32::from(c) * a + u32::from(under) * (255 - a)) / 255) as u8)
+                .map(|(c, under)| (f32::from(c) * a + f32::from(under) * (1.0 - a)).round() as u8)
         })
         .collect::<Vec<_>>();
-    icy_sixel::sixel_string(
+    let data = icy_sixel::sixel_string(
         &rgb,
         width as i32,
         height as i32,
@@ -379,11 +437,64 @@ fn encode_sixel(svg: &[u8], width: u32, height: u32, chip: Color, bg: Color) -> 
         icy_sixel::MethodForRep::Auto,
         icy_sixel::Quality::HIGH,
     )
-    .ok()
+    .ok()?;
+    rewrite_sixel(&data, (r, g, b))
 }
 
-/// Logo index and column of a placeholder cell the UI drew.
-fn placeholder_cell(cell: &Cell) -> Option<(usize, usize)> {
+/// Sets `P2=1` on icy_sixel's output (`ESC P q` → `ESC P 0;1 q`) and
+/// redefines the register closest to [`KEY`] as `bg`. `None` when the data
+/// has an unexpected shape.
+fn rewrite_sixel(data: &str, bg: (u8, u8, u8)) -> Option<String> {
+    let body = data.strip_prefix("\x1bPq")?.strip_suffix("\x1b\\")?;
+    let (raster, rest) = body.split_at(body.find('#')?);
+    let percent = |c: u8| (f32::from(c) * 100.0 / 255.0).round() as u32;
+    let key = [KEY.0, KEY.1, KEY.2].map(|c| percent(c) as f32);
+    // Colour definitions `#n;2;r;g;b` come first, then the bands.
+    let mut parts = rest
+        .split('#')
+        .skip(1)
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let mut closest: Option<(usize, f32)> = None;
+    for (at, part) in parts.iter().enumerate() {
+        let digits = part
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(part.len());
+        let Some(definition) = part[digits..].strip_prefix(";2;") else {
+            continue;
+        };
+        let rgb = definition
+            .split(';')
+            .map(|v| v.parse::<f32>().ok())
+            .collect::<Option<Vec<_>>>()?;
+        let [cr, cg, cb] = rgb[..] else {
+            return None;
+        };
+        let distance = (cr - key[0]).abs() + (cg - key[1]).abs() + (cb - key[2]).abs();
+        if closest.is_none_or(|(_, best)| distance < best) {
+            closest = Some((at, distance));
+        }
+    }
+    if let Some((at, _)) = closest.filter(|(_, distance)| *distance <= 6.0) {
+        let register = parts[at].split(';').next().unwrap_or_default().to_owned();
+        parts[at] = format!(
+            "{register};2;{};{};{}",
+            percent(bg.0),
+            percent(bg.1),
+            percent(bg.2)
+        );
+    }
+    let mut out = format!("\x1bP0;1q{raster}");
+    for part in parts {
+        out.push('#');
+        out.push_str(&part);
+    }
+    out.push_str("\x1b\\");
+    Some(out)
+}
+
+/// The logo and column of a placeholder cell the UI drew.
+fn placeholder_cell(cell: &Cell) -> Option<(Logo, usize)> {
     let mut chars = cell.symbol().chars();
     if chars.next()? != PLACEHOLDER || chars.next()? != DIACRITICS[0] {
         return None;
@@ -393,9 +504,12 @@ fn placeholder_cell(cell: &Cell) -> Option<(usize, usize)> {
     let Color::Rgb(r, g, b) = cell.fg else {
         return None;
     };
-    let id = (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b);
-    let index = id.checked_sub(image_id(0))? as usize;
-    (index < ASSETS.len()).then_some((index, col))
+    if (r, g) != (0x53, 0x4D) {
+        return None;
+    }
+    let dim = b & 0x80 != 0;
+    let index = usize::from(b & 0x7F).checked_sub(1)?;
+    (index < ASSETS.len()).then_some((Logo { index, dim }, col))
 }
 
 /// The terminal backend. With Sixel logos on, it writes each logo's first
@@ -403,9 +517,16 @@ fn placeholder_cell(cell: &Cell) -> Option<(usize, usize)> {
 /// it); otherwise it passes everything through. Doing this at write time,
 /// not in the buffer, keeps ratatui's diff on one-column cells (a Sixel
 /// string in a cell would count as hundreds of columns wide).
+///
+/// ratatui only writes cells that changed, so the backend remembers where
+/// it placed each image. Text over one half of a logo erases that half in
+/// the terminal, so the other half is blanked too, and a logo whose second
+/// cell comes back is drawn whole again.
 pub struct LogoBackend<B> {
     inner: B,
     sixels: Option<Sixels>,
+    /// First cell of every Sixel logo on screen, with its row background.
+    placed: HashMap<(u16, u16), Color>,
 }
 
 impl<B> LogoBackend<B> {
@@ -413,11 +534,13 @@ impl<B> LogoBackend<B> {
         Self {
             inner,
             sixels: None,
+            placed: HashMap::new(),
         }
     }
 
     pub fn set_sixels(&mut self, sixels: Option<Sixels>) {
         self.sixels = sixels;
+        self.placed.clear();
     }
 }
 
@@ -439,18 +562,52 @@ impl<B: Backend> Backend for LogoBackend<B> {
         let Some(sixels) = self.sixels.as_mut() else {
             return self.inner.draw(content);
         };
+        let content = content.collect::<Vec<_>>();
+        let written = content
+            .iter()
+            .map(|(x, y, _)| (*x, *y))
+            .collect::<std::collections::HashSet<_>>();
+        let blank = |bg: Color| {
+            let mut cell = Cell::new(" ");
+            cell.bg = bg;
+            cell
+        };
         let mut cells = Vec::new();
         for (x, y, cell) in content {
+            // The logo whose first cell is at `at`, drawn whole.
+            let mut image = |at: (u16, u16), logo: Logo, bg: Color| {
+                let mut cell = cell.clone();
+                if let Some(data) = sixels.get(logo, bg) {
+                    cell.set_symbol(data);
+                    self.placed.insert(at, bg);
+                }
+                (at.0, at.1, cell)
+            };
             match placeholder_cell(cell) {
-                Some((index, 0)) => {
-                    let mut cell = cell.clone();
-                    if let Some(data) = sixels.get(index, cell.bg) {
-                        cell.set_symbol(data);
-                    }
-                    cells.push((x, y, cell));
+                Some((logo, 0)) => cells.push(image((x, y), logo, cell.bg)),
+                // A second cell whose first one did not change: the image
+                // under it was overwritten, so draw the logo again.
+                Some((logo, _)) if x > 0 && !written.contains(&(x - 1, y)) => {
+                    cells.push(image((x - 1, y), logo, cell.bg));
                 }
                 Some(_) => {}
-                None => cells.push((x, y, cell.clone())),
+                None => {
+                    cells.push((x, y, cell.clone()));
+                    // Text over half a logo: blank the other half.
+                    if let Some(bg) = self.placed.remove(&(x, y)) {
+                        if !written.contains(&(x + 1, y)) {
+                            cells.push((x + 1, y, blank(bg)));
+                        }
+                    }
+                    if let Some(bg) = x
+                        .checked_sub(1)
+                        .and_then(|left| self.placed.remove(&(left, y)))
+                    {
+                        if !written.contains(&(x - 1, y)) {
+                            cells.push((x - 1, y, blank(bg)));
+                        }
+                    }
+                }
             }
         }
         self.inner
@@ -478,10 +635,14 @@ impl<B: Backend> Backend for LogoBackend<B> {
     }
 
     fn clear(&mut self) -> io::Result<()> {
+        self.placed.clear();
         self.inner.clear()
     }
 
     fn clear_region(&mut self, clear_type: ClearType) -> io::Result<()> {
+        if clear_type == ClearType::All {
+            self.placed.clear();
+        }
         self.inner.clear_region(clear_type)
     }
 
@@ -642,8 +803,13 @@ pub fn candidate_terminal() -> bool {
 /// Asks the terminal (in raw mode) which graphics it shows: a Kitty query
 /// image followed by a device-attributes request (DA1), which every
 /// terminal answers. An `OK` for the query means Kitty; otherwise a `4`
-/// among the DA1 parameters means Sixel. Gives up after `timeout`.
+/// among the DA1 parameters means Sixel. Reads with `poll(2)` up to
+/// `timeout` on this thread, so nothing keeps reading the terminal (and
+/// swallowing keys) after a terminal that never answers.
+#[cfg(unix)]
 pub fn query_graphics(timeout: Duration) -> Option<Graphics> {
+    use std::os::fd::AsRawFd;
+    use std::time::Instant;
     let mut tty = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -652,30 +818,46 @@ pub fn query_graphics(timeout: Duration) -> Option<Graphics> {
     tty.write_all(b"\x1b_Gi=5459537,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[c")
         .and_then(|()| tty.flush())
         .ok()?;
-    let (sender, receiver) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut seen = Vec::new();
-        let mut buf = [0u8; 64];
-        // Read until the device-attributes reply (`ESC [ ? … c`) ends.
-        while let Ok(n) = tty.read(&mut buf) {
-            if n == 0 {
-                break;
-            }
-            seen.extend_from_slice(&buf[..n]);
-            if da1_complete(&seen) || seen.len() > 4096 {
-                break;
-            }
+    let deadline = Instant::now() + timeout;
+    let mut seen = Vec::new();
+    let mut buf = [0u8; 64];
+    // Read until the device-attributes reply (`ESC [ ? … c`) ends.
+    while !da1_complete(&seen) && seen.len() <= 4096 {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
         }
-        let _ = sender.send(seen);
-    });
-    let reply = receiver.recv_timeout(timeout).ok()?;
-    if graphics_ok(&reply) {
+        let mut fds = libc::pollfd {
+            fd: tty.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let millis = libc::c_int::try_from(left.as_millis().max(1)).unwrap_or(libc::c_int::MAX);
+        // SAFETY: one valid pollfd for an fd that `tty` keeps open.
+        let ready = unsafe { libc::poll(&mut fds, 1, millis) };
+        if ready < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+            continue;
+        }
+        if ready <= 0 || fds.revents & libc::POLLIN == 0 {
+            break;
+        }
+        match tty.read(&mut buf) {
+            Ok(n) if n > 0 => seen.extend_from_slice(&buf[..n]),
+            _ => break,
+        }
+    }
+    if graphics_ok(&seen) {
         Some(Graphics::Kitty)
-    } else if da1_has_sixel(&reply) {
+    } else if da1_has_sixel(&seen) {
         Some(Graphics::Sixel)
     } else {
         None
     }
+}
+
+#[cfg(not(unix))]
+pub fn query_graphics(_timeout: Duration) -> Option<Graphics> {
+    None
 }
 
 /// The DA1 reply lists `4` (Sixel graphics) among its parameters.
@@ -748,7 +930,7 @@ mod tests {
     #[test]
     fn placeholders_encode_row_column_and_image_id() {
         let logos = Logos::new(Mode::Kitty, (10, 20), Color::Rgb(0, 0, 0));
-        let span = logos.span("codex").expect("codex logo");
+        let span = logos.span("codex", false).expect("codex logo");
         let chars = span.content.chars().collect::<Vec<_>>();
         assert_eq!(
             chars,
@@ -769,8 +951,8 @@ mod tests {
             .iter()
             .position(|(s, _)| *s == "codex")
             .expect("codex");
-        assert_eq!(id, image_id(index));
-        assert!(logos.span("amp").is_none());
+        assert_eq!(id, image_id(index, false));
+        assert!(logos.span("amp", false).is_none());
         let mut out = Vec::new();
         logos.upload(&mut out).expect("upload");
         let text = String::from_utf8(out).expect("ascii");
@@ -851,7 +1033,7 @@ mod tests {
         assert_eq!(glyph("gemini-cli"), None);
         let glyphs = Logos::glyphs();
         assert_eq!(glyphs.glyph("claude"), Some('\u{EC82}'));
-        assert!(glyphs.span("claude").is_none());
+        assert!(glyphs.span("claude", false).is_none());
         let kitty = Logos::new(Mode::Kitty, (10, 20), Color::Rgb(0, 0, 0));
         assert!(kitty.glyph("claude").is_none());
         assert!(kitty.sixels().is_none());
@@ -870,7 +1052,7 @@ mod tests {
         logos.upload(&mut out).expect("upload");
         assert_eq!(out, b"\x1b[?8452h");
         let line = Line::from(vec![
-            logos.span("codex").expect("codex"),
+            logos.span("codex", false).expect("codex"),
             Span::raw(" codex"),
         ]);
         let draw = |backend: LogoBackend<TestBackend>| {
@@ -900,5 +1082,124 @@ mod tests {
         assert_eq!(buffer[(1, 0)].symbol(), " ");
         assert_eq!(buffer[(3, 0)].symbol(), "c");
         assert_eq!(buffer[(7, 0)].symbol(), "x");
+    }
+
+    #[test]
+    fn sixel_logos_are_one_cell_high_and_cropped_there() {
+        for ch in [13, 15, 16, 20] {
+            let logos = Logos::new(Mode::Sixel, (9, ch), Color::Rgb(6, 11, 30));
+            let mut sixels = logos.sixels().expect("sixel mode");
+            let logo = Logo {
+                index: 3,
+                dim: false,
+            };
+            let data = sixels.get(logo, Color::Rgb(40, 44, 80)).expect("encoded");
+            // P2=1 and the raster height of the cell: the terminal crops the
+            // last partial band there instead of drawing into the next row.
+            let header = format!("\x1bP0;1q\"1;1;18;{ch}#");
+            assert!(data.starts_with(&header), "{data:?}");
+            assert!(data.ends_with("\x1b\\"));
+            // The background register is the row colour in Sixel percent.
+            assert!(data.contains(";2;16;17;31#"), "{data:?}");
+            // Whole six-row bands, the last one partial: `-` between bands.
+            assert_eq!(data.matches('-').count(), (ch as usize).div_ceil(6) - 1);
+        }
+    }
+
+    #[test]
+    fn sixel_key_register_becomes_the_row_background() {
+        let data = "\x1bPq\"1;1;4;6#0;2;100;0;100#1;2;50;0;0#0~~$#1??~~-\x1b\\";
+        let out = rewrite_sixel(data, (40, 44, 80)).expect("rewritten");
+        assert_eq!(
+            out,
+            "\x1bP0;1q\"1;1;4;6#0;2;16;17;31#1;2;50;0;0#0~~$#1??~~-\x1b\\"
+        );
+        // No key register: only the header changes.
+        let plain = "\x1bPq\"1;1;4;6#0;2;50;0;0#0~~-\x1b\\";
+        assert_eq!(
+            rewrite_sixel(plain, (0, 0, 0)).expect("rewritten"),
+            "\x1bP0;1q\"1;1;4;6#0;2;50;0;0#0~~-\x1b\\"
+        );
+        assert!(rewrite_sixel("garbage", (0, 0, 0)).is_none());
+    }
+
+    #[test]
+    fn dimmed_logos_use_their_own_image_ids() {
+        let logos = Logos::new(Mode::Kitty, (10, 20), Color::Rgb(0, 0, 0));
+        let plain = logos.span("codex", false).expect("codex");
+        let dim = logos.span("codex", true).expect("codex");
+        assert_ne!(plain.style.fg, dim.style.fg);
+        let cell = |span: &Span| {
+            let mut cell = Cell::default();
+            cell.set_symbol(&span.content.chars().take(3).collect::<String>());
+            cell.fg = span.style.fg.expect("id");
+            cell
+        };
+        let index = ASSETS
+            .iter()
+            .position(|(s, _)| *s == "codex")
+            .expect("codex");
+        assert_eq!(
+            placeholder_cell(&cell(&dim)),
+            Some((Logo { index, dim: true }, 0))
+        );
+        assert_eq!(
+            placeholder_cell(&cell(&plain)),
+            Some((Logo { index, dim: false }, 0))
+        );
+        let mut out = Vec::new();
+        logos.upload(&mut out).expect("upload");
+        let text = String::from_utf8(out).expect("ascii");
+        assert!(text.contains(&format!("i={},c=2", image_id(index, true))));
+    }
+
+    #[test]
+    fn text_over_half_a_sixel_logo_blanks_the_other_half() {
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+        use ratatui::text::Line;
+        use ratatui::widgets::Paragraph;
+
+        let bg = Color::Rgb(6, 11, 30);
+        let logos = Logos::new(Mode::Sixel, (9, 18), bg);
+        let mut backend = LogoBackend::new(TestBackend::new(8, 1));
+        backend.set_sixels(logos.sixels());
+        let mut terminal = Terminal::new(backend).expect("terminal");
+        let logo = logos.span("codex", false).expect("codex");
+        let cells = logo.content.chars().collect::<Vec<_>>();
+        let (first, second): (String, String) =
+            (cells[..3].iter().collect(), cells[3..].iter().collect());
+        let style = logo.style;
+        let mut frame = |spans: Vec<Span<'static>>| {
+            terminal
+                .draw(|frame| {
+                    frame.render_widget(
+                        Paragraph::new(Line::from(spans)).style(Style::default().bg(bg)),
+                        frame.area(),
+                    );
+                })
+                .expect("draw");
+            terminal.backend().inner.buffer().clone()
+        };
+        let is_sixel = |symbol: &str| symbol.starts_with("\x1bP");
+        let whole = || {
+            vec![
+                Span::styled(first.clone(), style),
+                Span::styled(second.clone(), style),
+            ]
+        };
+        assert!(is_sixel(frame(whole())[(0, 0)].symbol()));
+        // An overlay edge over the second cell: the first is blanked.
+        let buffer = frame(vec![Span::styled(first.clone(), style), Span::raw("│")]);
+        assert_eq!(buffer[(0, 0)].symbol(), " ");
+        assert_eq!(buffer[(0, 0)].bg, bg);
+        assert_eq!(buffer[(1, 0)].symbol(), "│");
+        // The overlay closes: only the second cell changed back, and the
+        // logo is drawn whole again from the first cell.
+        assert!(is_sixel(frame(whole())[(0, 0)].symbol()));
+        // Text over the first cell blanks the second.
+        let buffer = frame(vec![Span::raw("│"), Span::styled(second.clone(), style)]);
+        assert_eq!(buffer[(0, 0)].symbol(), "│");
+        assert_eq!(buffer[(1, 0)].symbol(), " ");
     }
 }

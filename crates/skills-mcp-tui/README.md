@@ -76,9 +76,9 @@ the selected tab, chips, keycaps, and cards (see Themes below).
   in the warning colour, never shared with `✕ off`), and `N copies ≠` when
   same-named copies differ (those rows also show the folder each copy lives
   in; identical copies and links are not marked in the list). An agent that
-  has the record turned off shows its badge dimmed. Logos are the plugin's SVGs as real
-  images in Kitty and Ghostty (see Client logos); elsewhere they are
-  two-letter badges in a stable colour per client (`CL`, `CX`, `CP`…;
+  has the record turned off shows its logo faded. Logos are the plugin's SVGs as
+  real images in Kitty, Ghostty and Sixel terminals such as foot, or Nerd Font
+  marks on Omarchy (see Client logos). Otherwise they are two-letter badges in a stable colour per client (`CL`, `CX`, `CP`…;
   Claude orange). The selected record is a full-width `selection`-coloured
   bar with a thin accent `▎` on its left edge. On All, group headers
   (`INSTALLED BY YOU`…) separate the owner groups.
@@ -205,16 +205,21 @@ most. It never asks inside tmux or screen.
   others): the device-attributes reply lists `4`. The UI draws the same
   placeholder cells, and the terminal backend writes each logo's first cell
   as Sixel data. Each logo is encoded once per cell size and background
-  colour.
+  colour. Each image is exactly one cell high, and the terminal crops its last
+  Sixel band there, so nothing spills into the row below.
 - **No graphics** (Alacritty, tmux): on Omarchy, which sets a Nerd Font in
   every terminal it ships, logos are Nerd Font marks in the client's colour
   (Claude, Codex, Copilot, VS Code, Junie). Other clients get two-letter
   badges. Outside Omarchy every client gets a badge, because a terminal
   cannot report its font.
 
+A client that has the item turned off shows its logo faded: a dimmed image,
+a dim Nerd Font mark, or a muted badge.
+
 `LOADGLASS_TUI_LOGOS=auto|kitty|sixel|glyphs|badges` overrides the choice.
-The older `SMV_TUI_IMAGES` still works: `0` means badges, and `1` asks the
-terminal even inside tmux. Without a truecolor theme, under `NO_COLOR`, and
+Any other value is ignored. The older `SMV_TUI_IMAGES` then applies: `0`
+means badges, and `1` asks the terminal even inside tmux. With neither set,
+the TUI uses auto. Without a truecolor theme, under `NO_COLOR`, and
 in tests, logos are badges. Images are freed on exit.
 
 ### Mouse
