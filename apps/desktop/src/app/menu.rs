@@ -85,7 +85,9 @@ pub fn items_for(
                     Some(Command::Link),
                 ));
             }
-            if snapshot.is_some_and(|s| !manage::switchable_clients(rec, s).is_empty()) {
+            let switchable =
+                snapshot.is_some_and(|s| !manage::switchable_clients(rec, s).is_empty());
+            if switchable {
                 items.push(item(A::Toggles, t("desktop.menu.toggles"), 0, None));
             }
             if snapshot.is_some_and(|s| crate::dedupe::keep_selected(rec, s).is_some()) {
@@ -96,7 +98,7 @@ pub fn items_for(
                     Some(Command::KeepCopy),
                 ));
             }
-            if !rec.how.is_empty() {
+            if !switchable && !rec.how.is_empty() {
                 items.push(item(A::HowTo, t("desktop.menu.howOff"), 0, None));
             }
         }

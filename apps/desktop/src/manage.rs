@@ -697,12 +697,14 @@ pub fn switchable_clients(
     row: &Record,
     snapshot: &InventorySnapshot,
 ) -> Vec<(String, AgentSwitch)> {
+    let installed = installed_clients(snapshot);
     let clients: BTreeSet<String> = occurrences(row, snapshot)
         .iter()
         .filter_map(|(control, _)| *control)
         .filter(|control| control.state != "inactive")
         .filter_map(|control| control.toggle_for.as_ref())
         .flatten()
+        .filter(|client| installed.contains(*client))
         .cloned()
         .collect();
     clients
