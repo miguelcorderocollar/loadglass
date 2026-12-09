@@ -219,22 +219,10 @@ Panel {
     selectedRecord: root.selectedRecord
     strings: translations
     cliExecutable: String(root.scanner && root.scanner.cliExecutable || "loadglass")
-    // A manage run may have added, removed, or updated skills. A queued
-    // run (Remove from several places) goes on while each step succeeds;
-    // the rescan waits for the last one.
-    onManageFinished: {
-      if (root.manageQueue.length > 0 && pathActions.manageExitCode === 0) {
-        var next = root.manageQueue[0]
-        root.manageQueue = root.manageQueue.slice(1)
-        pathActions.manageInTerminal(next.args, next.runLabel)
-        return
-      }
-      root.manageQueue = []
-      root.refresh()
-    }
+    // A manage run may have added, removed, or updated skills. A declined
+    // run changed nothing, so it needs no rescan.
+    onManageFinished: if (pathActions.manageResult !== "declined") root.refresh()
   }
-  // Steps still to run after the current manage terminal: [{args, runLabel}].
-  property var manageQueue: []
 
   readonly property int recordsRevision: inventoryModel.recordsRevision
   readonly property var records: inventoryModel.records
@@ -689,7 +677,6 @@ Panel {
 
   function runManage(args, label) {
     root.switchRunning = ""
-    root.manageQueue = []
     pathActions.manageInTerminal(args, label)
   }
 
@@ -724,15 +711,6 @@ Panel {
     if (root.manageRunning) root.switchRunning = root.switchKey(record, client)
   }
 
-  // Several manage runs, one terminal after another; each shows its plan
-  // and asks first. Stops at the first one that fails or is cancelled.
-  function runManageSequence(steps) {
-    if (!steps || steps.length === 0 || root.manageRunning) return
-    root.switchRunning = ""
-    pathActions.manageInTerminal(steps[0].args, steps[0].runLabel)
-    if (root.manageRunning) root.manageQueue = steps.slice(1)
-  }
-
   // ---- The inspector's ⋯ menu and its sheets. Only items that apply to
   // the record appear (manage actions, link targets, paths); the menu, the
   // Remove sheet and the agent sheet only read these lists.
@@ -743,9 +721,14 @@ Panel {
   property string agentSheetMode: ""
   property bool howSheetOpen: false
   property bool shortcutsOpen: false
+  // The agent the inspector's popover is open for ("" when closed).
+  property string agentPopover: ""
   readonly property bool overlayOpen: root.actionsMenuOpen || root.removeSheetOpen || root.agentSheetMode !== ""
-    || root.howSheetOpen || root.shortcutsOpen
-  onSelectedRecordChanged: if (root.actionsMenuOpen) root.actionsMenuOpen = false
+    || root.howSheetOpen || root.shortcutsOpen || root.agentPopover !== ""
+  onSelectedRecordChanged: {
+    if (root.actionsMenuOpen) root.actionsMenuOpen = false
+    root.agentPopover = ""
+  }
 
   function openActionsMenu() {
     if (!root.selectedRecord || root.menuItems(root.selectedRecord).length === 0) return
@@ -799,7 +782,9 @@ Panel {
     if (hasPath && ["skill", "mcp", "plugin"].indexOf(kind) >= 0)
       items.push({ id: "terminal", group: "open", label: translations.t("menu.openTui"), keys: "t" })
 
-    if (root.removePlaces(record).some(function(place) { return place.enabled }))
+    // Always offered for what can live on disk: the sheet says where it can
+    // go, or why it cannot and what to do instead.
+    if (["skill", "mcp", "plugin"].indexOf(kind) >= 0 && record.owner !== "inactive")
       items.push({ id: "remove", group: "danger", danger: true, label: translations.t("menu.remove") })
     return items
   }
@@ -840,9 +825,10 @@ Panel {
   }
 
   // Where a record can be removed from, one row per place: { key, clients,
-  // where, method, args, runLabel, enabled, reason, covers }. `covers`
-  // names the rows a row already includes (the skills CLI removes the copy
-  // every agent reads), so checking it checks those too.
+  // where, method, args, runLabel, enabled, reason, covers, openFolder }.
+  // `covers` names the rows a row already includes (the skills CLI removes
+  // the copy every agent reads). A row with `openFolder` has no command:
+  // the sheet offers to open the folder instead.
   function removePlaces(record) {
     var places = []
     if (!record || record.owner === "inactive") return places
@@ -872,12 +858,19 @@ Panel {
           args: action.args, runLabel: action.runLabel, covers: "" })
       }
     }
-    // Where no command reaches, say why instead of offering a fake row.
-    if (places.length === 0 && ["skill", "mcp", "plugin"].indexOf(record.kind) >= 0
-        && ["in-client", "via-plugin", "via-owner", "no"].indexOf(record.canRemove) >= 0) {
-      places.push({ key: "none", clients: record.kind === "skill" ? (record.readers || []).slice() : [record.client],
-        where: root.shortPath(record.path), method: "", args: [], runLabel: "", covers: "",
-        enabled: false, reason: inventoryModel.removeSentence(record) })
+    // Where no command reaches, say why instead of offering a fake row:
+    // the owner's reason (its plugin, Omarchy, the agent's own app), or no
+    // command at all for a hand-placed copy, whose folder can be opened.
+    if (places.length === 0 && ["skill", "mcp", "plugin"].indexOf(record.kind) >= 0) {
+      var clients = record.kind === "skill" ? (record.readers || []).slice() : [record.client]
+      var where = root.shortPath(record.kind === "skill" ? root.sourceFolder(record) : record.path)
+      if (["in-client", "via-plugin", "via-owner", "no"].indexOf(record.canRemove) >= 0) {
+        places.push({ key: "none", clients: clients, where: where, method: "", args: [], runLabel: "",
+          covers: "", enabled: false, reason: inventoryModel.removeSentence(record), openFolder: false })
+      } else {
+        places.push({ key: "none", clients: clients, where: where, method: "", args: [], runLabel: "",
+          covers: "", enabled: false, reason: "", openFolder: String(record.path || "") !== "" })
+      }
     }
     return places
   }

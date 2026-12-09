@@ -155,7 +155,7 @@ toggle; Select all · None); it also has Check for updates and Update all. The
 (Update for skills the skills CLI installed, Add to agent…, Turn on or off
 for an agent… where the agent documents a per-item switch
 (`control.toggleFor`, run as `loadglass manage skills|mcp disable|enable
-NAME --client CLIENT`), Keep one copy… for separate copies the CLI can merge
+NAME --client CLIENT`), Keep this copy… for separate copies the CLI can merge
 (`manage dedupe NAME --keep PATH`, which links the others to it and moves
 replaced folders to a backup), Disable or Enable for a plugin, How to turn it
 off… when no command can), open (Open folder,
@@ -164,17 +164,21 @@ plugin, Open in terminal UI), and last, in red, **Remove…**. Remove opens a
 sheet that asks where to remove it from: one row per place, each with the
 method (the skills CLI removes the copy every agent reads; a link is only
 unlinked; add-mcp edits one agent's config; a plugin uses its agent's own
-command), and places no command reaches say why. Every action opens a
-terminal running `loadglass manage …`, which prints the exact plan and asks
-before running it; several places run one after another, and the panel
-rescans when the last terminal closes. Copy and open pass the path as a
+command). You pick one place per run. Places no command reaches say why
+(only by uninstalling its plugin, it comes back when its owner updates, only
+in the agent's own app), and a hand-placed copy offers to open its folder.
+Every action opens a terminal running `loadglass manage …`, which prints the
+exact plan and asks before running it. The terminal writes its result (done,
+cancelled or failed) to a marker file in `$XDG_RUNTIME_DIR`, since some
+terminals do not pass the exit code through; the panel reports it and
+rescans unless the run was cancelled. Copy and open pass the path as a
 direct argument and never evaluate it as shell code.
 
 **Keys.** One table (`Keys.js`) drives the key handler, the footer row and
 the shortcuts list (`?`), so they cannot drift: `↑↓`/`j k` move, `Enter` (or
 `Space`, `e`) opens the selected record's folder, `.` opens the ⋯ menu,
 `←→`/`f`/`Tab` switch type, `o`/`i` switch owner, `c`/`s` cycle agent and
-scope filters, `x` clears them and the search (the type and owner tabs stay),
+scope filters, `x` (or `Delete`) clears them and the search (the type and owner tabs stay),
 `/` search, `,` settings, `y` copy, `t` open the record in the terminal UI
 (`loadglass-tui --kind … --owner … --select <id>`, found next to `cliPath` or
 on `PATH`), `p` jump to the item's plugin, `a` add, `r` rescan, `Esc` clear

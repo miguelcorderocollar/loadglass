@@ -4,10 +4,11 @@ import qs.Commons as Commons
 import qs.Ui
 
 // Remove: choose where. One row per place the record lives, with the
-// method that will be used. Each checked row runs its own `loadglass
-// manage …` terminal, which shows the plan and asks first. A row that
-// already includes others (the skills CLI removes the copy every agent
-// reads) checks them too. Places no command reaches say why instead.
+// method that will be used; one place per run, like the desktop app. The
+// chosen row runs one `loadglass manage …` terminal, which shows the plan
+// and asks first. A row that already includes others (the skills CLI
+// removes the copy every agent reads) marks them as included. Places no
+// command reaches say why, or offer to open the folder.
 SheetCard {
   id: sheet
 
@@ -20,7 +21,7 @@ SheetCard {
     sheet.modelRoot.recordsRevision
     return sheet.open ? sheet.modelRoot.removePlaces(sheet.record) : []
   }
-  property var checked: ({})
+  property string chosenKey: ""
 
   open: modelRoot.removeSheetOpen
   title: record ? strings.t("remove.title").arg(record.name) : ""
@@ -31,41 +32,33 @@ SheetCard {
   onOpenChanged: if (open) {
     // One place: it is the obvious choice. Several: the person picks.
     var enabled = sheet.modelRoot.removePlaces(sheet.record).filter(function(place) { return place.enabled })
-    var next = {}
-    if (enabled.length === 1) next[enabled[0].key] = true
-    sheet.checked = next
+    sheet.chosenKey = enabled.length === 1 ? enabled[0].key : ""
   }
 
   function coveredBy(place) {
     if (!place || place.key.indexOf("unlink:") !== 0) return null
     for (var i = 0; i < sheet.places.length; i++)
-      if (sheet.places[i].covers === "unlink" && sheet.checked[sheet.places[i].key]) return sheet.places[i]
+      if (sheet.places[i].covers === "unlink" && sheet.places[i].key === sheet.chosenKey) return sheet.places[i]
     return null
   }
-  function isChecked(place) { return !!sheet.checked[place.key] || sheet.coveredBy(place) !== null }
-  function toggle(place) {
-    if (!place.enabled || sheet.coveredBy(place) !== null) return
-    var next = {}
-    for (var key in sheet.checked) next[key] = sheet.checked[key]
-    next[place.key] = !next[place.key]
-    sheet.checked = next
+  function isChecked(place) { return place.key === sheet.chosenKey || sheet.coveredBy(place) !== null }
+  function choose(place) {
+    if (!place.enabled) return
+    sheet.chosenKey = place.key
   }
-  readonly property var steps: sheet.places.filter(function(place) {
-    return place.enabled && !!sheet.checked[place.key] && sheet.coveredBy(place) === null
-  }).map(function(place) { return { args: place.args, runLabel: place.runLabel } })
-  readonly property int placeCount: sheet.places.filter(function(place) {
-    return place.enabled && sheet.isChecked(place)
-  }).length
+  readonly property var chosen: {
+    for (var i = 0; i < sheet.places.length; i++)
+      if (sheet.places[i].enabled && sheet.places[i].key === sheet.chosenKey) return sheet.places[i]
+    return null
+  }
 
+  // Runs only from the Remove button (click, or Enter while it has focus).
   function confirm() {
-    if (sheet.steps.length === 0 || sheet.modelRoot.manageRunning) return
-    var steps = sheet.steps
+    if (!sheet.chosen || sheet.modelRoot.manageRunning) return
+    var place = sheet.chosen
     sheet.modelRoot.removeSheetOpen = false
-    sheet.modelRoot.runManageSequence(steps)
+    sheet.modelRoot.runManage(place.args, place.runLabel)
   }
-
-  Keys.onReturnPressed: sheet.confirm()
-  Keys.onEnterPressed: sheet.confirm()
 
   Column {
     width: parent.width
@@ -93,9 +86,9 @@ SheetCard {
         width: parent.width
         height: Math.max(Style.space(44), rowColumn.implicitHeight + Style.space(14))
         activeFocusOnTab: modelData.enabled
-        opacity: modelData.enabled ? 1 : 0.6
+        opacity: modelData.enabled || modelData.openFolder ? 1 : 0.6
 
-        Keys.onSpacePressed: sheet.toggle(modelData)
+        Keys.onSpacePressed: sheet.choose(modelData)
 
         Rectangle {
           anchors.fill: parent
@@ -107,22 +100,31 @@ SheetCard {
             : placeRow.isOn ? Qt.alpha(Commons.Color.urgent, 0.5) : Qt.alpha(sheet.foreground, 0.14)
         }
 
-        // Checkbox, or a dash where nothing can be removed.
+        // Radio, or a dash where nothing can be removed.
         Rectangle {
           id: box
           x: Style.space(10)
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(16)
           height: width
-          radius: Style.space(3)
-          color: placeRow.isOn ? Commons.Color.urgent : "transparent"
+          radius: width / 2
+          color: "transparent"
           border.width: placeRow.modelData.enabled ? 1.5 : 0
           border.color: placeRow.isOn ? Commons.Color.urgent : Qt.alpha(sheet.foreground, 0.5)
+          Rectangle {
+            anchors.centerIn: parent
+            visible: placeRow.isOn
+            width: parent.width - Style.space(7)
+            height: width
+            radius: width / 2
+            color: Commons.Color.urgent
+          }
           Text {
             anchors.centerIn: parent
+            visible: !placeRow.modelData.enabled
             textFormat: Text.PlainText
-            text: placeRow.isOn ? "✓" : placeRow.modelData.enabled ? "" : "—"
-            color: placeRow.isOn ? sheet.background : sheet.foreground
+            text: "—"
+            color: sheet.foreground
             font.family: sheet.fontFamily
             font.pixelSize: Style.font.caption
             font.bold: true
@@ -145,6 +147,25 @@ SheetCard {
               label: sheet.modelRoot.clientLabel(modelData)
               markSize: Style.space(16)
               hitSize: Style.space(22)
+            }
+          }
+          // The agents past four, as "+N" with their names on hover.
+          Text {
+            id: moreAgents
+            readonly property var rest: placeRow.modelData.clients.slice(4)
+            visible: rest.length > 0
+            anchors.verticalCenter: parent.verticalCenter
+            leftPadding: Style.space(2)
+            textFormat: Text.PlainText
+            text: "+" + Commons.I18n.formatNumber(rest.length)
+            color: sheet.foreground
+            opacity: 0.7
+            font.family: sheet.fontFamily
+            font.pixelSize: Style.font.caption
+            MouseArea { id: moreMouse; anchors.fill: parent; hoverEnabled: true }
+            PanelToolTip {
+              visible: moreMouse.containsMouse
+              text: moreAgents.rest.map(function(client) { return sheet.modelRoot.clientLabel(client) }).join(", ")
             }
           }
         }
@@ -181,7 +202,8 @@ SheetCard {
             width: parent.width
             visible: text !== ""
             textFormat: Text.PlainText
-            text: !placeRow.modelData.enabled ? sheet.strings.t("remove.cannot").arg(placeRow.modelData.reason)
+            text: placeRow.modelData.openFolder ? sheet.strings.t("remove.noCommand")
+              : !placeRow.modelData.enabled ? sheet.strings.t("remove.cannot").arg(placeRow.modelData.reason)
               : placeRow.cover ? sheet.strings.t("remove.included")
               : placeRow.modelData.method
             color: sheet.foreground
@@ -190,22 +212,46 @@ SheetCard {
             font.pixelSize: Style.font.caption
             wrapMode: Text.WordWrap
           }
+          // No command: open the folder to delete it by hand.
+          Text {
+            visible: placeRow.modelData.openFolder === true
+            textFormat: Text.PlainText
+            text: sheet.strings.t("menu.openFolder") + "…"
+            color: Commons.Color.accent
+            font.family: sheet.fontFamily
+            font.pixelSize: Style.font.caption
+            font.underline: folderMouse.containsMouse
+            z: 2
+            MouseArea {
+              id: folderMouse
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: {
+                sheet.modelRoot.removeSheetOpen = false
+                sheet.modelRoot.openSelectedPath()
+              }
+            }
+            Accessible.role: Accessible.Button
+            Accessible.name: text
+          }
         }
 
         MouseArea {
           id: rowMouse
           anchors.fill: parent
+          z: -1
           hoverEnabled: true
           enabled: placeRow.modelData.enabled
           cursorShape: Qt.PointingHandCursor
-          onClicked: { placeRow.forceActiveFocus(); sheet.toggle(placeRow.modelData) }
+          onClicked: { placeRow.forceActiveFocus(); sheet.choose(placeRow.modelData) }
         }
 
-        Accessible.role: Accessible.CheckBox
+        Accessible.role: Accessible.RadioButton
         Accessible.name: rowColumn.children[0].text + ", " + placeRow.modelData.where
         Accessible.checkable: placeRow.modelData.enabled
         Accessible.checked: placeRow.isOn
-        Accessible.onPressAction: sheet.toggle(placeRow.modelData)
+        Accessible.onPressAction: sheet.choose(placeRow.modelData)
       }
     }
 
@@ -258,20 +304,22 @@ SheetCard {
       foreground: sheet.foreground
       fontFamily: sheet.fontFamily
       fontSize: Style.font.bodySmall
+      focusable: true
       onClicked: sheet.closeRequested()
     }
     Button {
       id: removeButton
       anchors.right: parent.right
-      text: sheet.strings.tn("remove.confirm", sheet.placeCount).arg(Commons.I18n.formatNumber(sheet.placeCount))
+      text: sheet.strings.t("remove.run")
       bordered: true
       foreground: Commons.Color.urgent
       accent: Commons.Color.urgent
       background: Qt.alpha(Commons.Color.urgent, 0.16)
       fontFamily: sheet.fontFamily
       fontSize: Style.font.bodySmall
-      enabled: sheet.steps.length > 0 && !sheet.modelRoot.manageRunning
+      enabled: !!sheet.chosen && !sheet.modelRoot.manageRunning
       opacity: enabled ? 1 : 0.5
+      focusable: true
       tooltipText: sheet.strings.t("remove.confirmTooltip")
       onClicked: sheet.confirm()
     }

@@ -45,17 +45,26 @@ SheetCard {
           delegate: Item {
             required property var modelData
             width: parent.width
-            height: Math.max(cap.implicitHeight, label.implicitHeight)
+            height: Math.max(caps.implicitHeight, label.implicitHeight)
 
-            KeyCap {
-              id: cap
-              keys: modelData.keys
-              foreground: sheet.foreground
-              fontFamily: sheet.fontFamily
+            // Every key that does it, one cap each.
+            Row {
+              id: caps
+              anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(3)
+              Repeater {
+                model: String(modelData.legend || modelData.keys).split("  ")
+                delegate: KeyCap {
+                  required property var modelData
+                  keys: String(modelData)
+                  foreground: sheet.foreground
+                  fontFamily: sheet.fontFamily
+                }
+              }
             }
             Text {
               id: label
-              x: Style.space(64)
+              x: Style.space(124)
               width: parent.width - x
               anchors.verticalCenter: parent.verticalCenter
               textFormat: Text.PlainText

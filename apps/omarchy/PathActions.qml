@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import qs.Commons
 
@@ -24,8 +25,12 @@ Item {
   // closes it, so the panel waits (with a spinner) and rescans afterwards.
   property bool manageRunning: false
   property string manageLabel: ""
-  // Exit status of the last manage terminal, read in onManageFinished.
-  property int manageExitCode: 0
+  // How the last manage terminal ended: "ok", "declined" (nothing was
+  // run), "failed", or "unknown" (closed before it wrote a result). Read
+  // from a marker file the script writes, because terminals such as
+  // Alacritty do not pass the exit code through.
+  property string manageResult: ""
+  property string manageMarker: ""
   signal manageFinished()
   property string status: ""
   property bool statusError: false
@@ -110,13 +115,18 @@ Item {
   // the rescan diff. "$@" carries argv; nothing from the snapshot is parsed
   // by the shell.
   // The prompts arrive translated as $2..$4 and are printed with %s, never
-  // as a format; the answer stays y/N in every language.
+  // as a format; the answer stays y/N in every language. $5 is the result
+  // marker: ok, declined or failed (empty when there is no private dir).
   readonly property string manageScript: [
-    'cli=$1; ask=$2; done_=$3; none=$4; shift 4',
+    'cli=$1; ask=$2; done_=$3; none=$4; marker=$5; shift 5',
+    'mark() { [ -n "$marker" ] && printf "%s" "$1" > "$marker"; }',
     'printf "\\033]0;Loadglass · manage\\007"',
-    '"$cli" manage "$@" || { printf "\\n%s " "$done_"; read -r _; exit 1; }',
+    '"$cli" manage "$@" || { mark failed; printf "\\n%s " "$done_"; read -r _; exit 1; }',
     'printf "\\n%s [y/N] " "$ask"; read -r answer',
-    'case $answer in [yY]*) "$cli" manage "$@" --yes; status=$?;; *) printf "%s\\n" "$none"; status=0;; esac',
+    'case $answer in',
+    '  [yY]*) if "$cli" manage "$@" --yes; then mark ok; status=0; else mark failed; status=1; fi;;',
+    '  *) printf "%s\\n" "$none"; mark declined; status=2;;',
+    'esac',
     'printf "\\n%s " "$done_"; read -r _',
     'exit $status'
   ].join("\n")
@@ -125,12 +135,35 @@ Item {
     id: manageProcess
     command: []
     onExited: function(exitCode) {
-      root.manageRunning = false
-      root.manageExitCode = exitCode
-      if (exitCode === 0) root.showSuccess(root.tr("action.manageDone").arg(root.manageLabel))
-      else root.showError(root.tr("action.manageFailed").arg(exitCode).arg(root.manageLabel))
-      root.manageFinished()
+      if (root.manageMarker === "") {
+        // No private dir for a marker: the exit code is all there is.
+        root.finishManage(exitCode === 0 ? "ok" : exitCode === 2 ? "declined" : "failed")
+        return
+      }
+      markerProcess.command = ["sh", "-c", 'cat -- "$1" 2>/dev/null; rm -f -- "$1"', "sh", root.manageMarker]
+      markerProcess.running = true
     }
+  }
+
+  Process {
+    id: markerProcess
+    command: []
+    stdout: StdioCollector { id: markerOutput; waitForEnd: true }
+    onExited: {
+      var result = String(markerOutput.text || "").trim()
+      root.finishManage(["ok", "declined", "failed"].indexOf(result) >= 0 ? result : "unknown")
+    }
+  }
+
+  function finishManage(result) {
+    root.manageRunning = false
+    root.manageMarker = ""
+    root.manageResult = result
+    if (result === "ok") root.showSuccess(root.tr("action.manageDone").arg(root.manageLabel))
+    else if (result === "declined") root.showSuccess(root.tr("action.manageDeclined").arg(root.manageLabel))
+    else if (result === "failed") root.showError(root.tr("action.manageFailedRun").arg(root.manageLabel))
+    else root.showError(root.tr("action.manageUnknown").arg(root.manageLabel))
+    root.manageFinished()
   }
 
   // `args` after `manage`, e.g. ["skills", "update", "pdf-tools", "--global"].
@@ -154,9 +187,16 @@ Item {
     root.manageRunning = true
     root.spinnerIndex = 0
     root.status = root.tr("action.manageWaiting").arg(root.manageLabel)
+    // The marker lives in the per-user runtime dir; without one the run
+    // falls back to the exit code.
+    var runtime = String(Quickshell.env("XDG_RUNTIME_DIR") || "")
+    root.manageMarker = runtime.indexOf("/") === 0
+      ? runtime.replace(/\/+$/, "") + "/loadglass-manage-" + Date.now() + "-" + Math.floor(Math.random() * 1e9)
+      : ""
+    root.manageResult = ""
     manageProcess.command = ["uwsm-app", "--", "xdg-terminal-exec", "sh", "-c", root.manageScript,
       "smv-manage", root.cliExecutable, root.tr("terminal.runNow"), root.tr("terminal.pressEnter"),
-      root.tr("terminal.nothingRun")].concat(args)
+      root.tr("terminal.nothingRun"), root.manageMarker].concat(args)
     manageProcess.running = true
   }
 

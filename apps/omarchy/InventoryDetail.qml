@@ -34,11 +34,13 @@ Item {
     return detail.modelRoot.menuItems(detail.record)
   }
 
-  // The client the agent popover is open for ("" when closed).
-  property string popoverClient: ""
+  // The client the agent popover is open for ("" when closed). It lives on
+  // the panel so an open popover counts as an overlay (keys go to it).
+  readonly property string popoverClient: modelRoot.agentPopover
   property real popoverX: 0
+  function closePopover() { detail.modelRoot.agentPopover = "" }
   onRecordChanged: {
-    detail.popoverClient = ""
+    detail.closePopover()
     descriptionText.expanded = false
     envBlock.expanded = false
   }
@@ -508,7 +510,7 @@ Item {
               clickable: true
               onClicked: {
                 detail.popoverX = agentRow.x + x
-                detail.popoverClient = detail.popoverClient === clientId ? "" : clientId
+                detail.modelRoot.agentPopover = detail.popoverClient === clientId ? "" : clientId
               }
             }
           }
@@ -767,11 +769,21 @@ Item {
   }
 
   // Agent popover: the agent, whether the item is on there, and why it
-  // reads it. Closes on a second click or another record.
+  // reads it. Closes on Esc, a click anywhere else, or another record.
   Rectangle {
     id: popover
     z: 30
     visible: detail.popoverClient !== "" && !!detail.record
+    onVisibleChanged: {
+      if (visible) Qt.callLater(function() { popover.forceActiveFocus() })
+      else if (detail.keyCatcher) detail.keyCatcher.forceActiveFocus()
+    }
+    Keys.onPressed: function(event) {
+      if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) return
+      if (event.key === Qt.Key_Escape) detail.closePopover()
+      // The popover stays in charge of the keyboard until it closes.
+      event.accepted = true
+    }
     readonly property bool absent: agentsBlock.readers.absent.indexOf(detail.popoverClient) >= 0
     readonly property bool isOff: detail.modelRoot.offFor(detail.record, detail.popoverClient)
     // Its per-agent switch, when the agent documents one (or null).
@@ -791,6 +803,23 @@ Item {
     border.color: Qt.alpha(detail.foreground, 0.25)
 
     MouseArea { anchors.fill: parent }
+
+    // A click anywhere else closes it (and is not passed on).
+    MouseArea {
+      parent: popover.visible ? (detail.Window.contentItem || detail) : popover
+      anchors.fill: parent
+      z: 29
+      enabled: popover.visible
+      visible: popover.visible
+      onPressed: function(mouse) {
+        // This layer sits above the whole window, the popover included:
+        // a press inside the popover goes on to it.
+        var inside = popover.mapFromItem(parent, mouse.x, mouse.y)
+        if (popover.contains(inside)) { mouse.accepted = false; return }
+        detail.closePopover()
+        mouse.accepted = true
+      }
+    }
 
     Column {
       id: popoverColumn
@@ -830,6 +859,7 @@ Item {
           fontFamily: detail.fontFamily
           fontSize: Style.font.caption
           enabled: !detail.modelRoot.manageRunning
+          focusable: true
           tooltipText: detail.strings.t("manage.asksFirst").arg(detail.strings.t(popover.isOff ? "detail.switchOn"
             : "detail.switchOff").arg(detail.modelRoot.clientLabel(detail.popoverClient)))
           onClicked: detail.modelRoot.toggleReader(detail.record, detail.popoverClient)
