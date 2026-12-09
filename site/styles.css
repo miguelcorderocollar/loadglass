@@ -545,3 +545,54 @@ summary { transition: color 150ms ease; }
   .matrix col.c-cap { width: 64px; }
   .matrix thead th:not(:first-child) { white-space: normal; line-height: 1.25; }
 }
+
+/* ── Install: one panel per surface ──
+   Without JS the option links jump to panels stacked below them.
+   main.js turns the links into ARIA tabs (.is-tabs) and shows one panel. */
+.install, .ipanel { scroll-margin-top: 74px; }
+.itabs { margin-top: 30px; }
+.itab-list {
+  display: flex; flex-wrap: wrap; gap: 4px; width: fit-content; max-width: 100%;
+  padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2);
+}
+.itab {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px 14px; border-radius: 3px; color: var(--muted); text-decoration: none; font-size: 14px;
+  transition: color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+.itab:hover { color: var(--fg); }
+.itab small { font-size: 11px; color: var(--muted); }
+.itab .itab-soon { color: var(--accent-2); border: 1px dashed var(--accent); border-radius: 999px; padding: 0 6px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; font-size: 10px; }
+.itab[aria-selected="true"] { color: var(--fg); background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--accent); font-weight: 700; }
+.itab:focus-visible { outline-offset: 1px; }
+
+.ipanel { padding: 0; }
+.ipanel + .ipanel { border-top: 0; }
+.itabs:not(.is-tabs) .ipanel { margin-top: 40px; }
+.itabs:not(.is-tabs) .ipanel + .ipanel { padding-top: 40px; border-top: 1px dashed var(--line); }
+.itabs.is-tabs .ipanel { margin-top: 26px; }
+.ipanel[hidden] { display: none; }
+.itabs.is-tabs .ipanel:not([hidden]) { animation: ipanel-in 220ms var(--ease-out); }
+@keyframes ipanel-in { from { opacity: 0; transform: translateY(6px); } }
+.ipanel-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.ipanel-head h3 { margin: 0; font-size: 18px; }
+.ipanel-desc { color: var(--fg-2); max-width: 68ch; margin: 10px 0 0; }
+.ipanel .installer { margin-top: 20px; }
+.ipanel-note { color: var(--muted); font-size: 13px; margin: 14px 0 0; max-width: 80ch; }
+.ipanel-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; margin-top: 22px; }
+.soon-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; color: var(--fg-2); }
+.soon-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+
+.surface-go { margin-top: 12px; font-size: 13px; text-decoration: none; }
+.surface-go:hover { text-decoration: underline; }
+.promise a { color: inherit; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.promise a:hover { color: var(--fg); }
+
+@media (max-width: 640px) {
+  .itab-list { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .itab { padding: 8px 10px; }
+  .itab:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .itabs.is-tabs .ipanel:not([hidden]) { animation: fade-in 150ms ease; }
+}

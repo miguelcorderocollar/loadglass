@@ -81,7 +81,7 @@
           <div class="cta">
             <a class="btn btn-primary" href="#install">Install</a>
           </div>
-          <p class="promise">Omarchy plugin · Linux CLI + TUI · desktop app (preview)</p>
+          <p class="promise"><a href="#install-omarchy">Omarchy plugin</a> · Linux <a href="#install-cli">CLI</a> + <a href="#install-tui">TUI</a> · <a href="#install-desktop">desktop app</a> (preview)</p>
         </div>
 
         <!-- A live HTML rendition of the plugin panel, with the demo machine's data. -->
@@ -279,21 +279,25 @@
             <header><h3>Omarchy plugin</h3><span class="badge badge-ok">Ready</span></header>
             <p>A bar icon that opens the full panel: search, filter by who installed it, inspect, rescan. Install, link and remove are opt-in and show the command first.</p>
             <p class="plat">Omarchy 4.5+ · opens as a tiled app or a bar popup</p>
+            <a class="surface-go" href="#install-omarchy">Install the Omarchy plugin <span aria-hidden="true">→</span></a>
           </article>
           <article class="surface">
             <header><h3>CLI</h3><span class="badge badge-ok">Ready</span></header>
             <p><code>ls</code>, <code>show</code>, <code>doctor</code>, <code>diff</code> and the per-agent <code>--for</code> view, plus a versioned JSON snapshot for scripts.</p>
             <p class="plat">Linux x86_64 and arm64 · macOS from source</p>
+            <a class="surface-go" href="#install-cli">Install the CLI <span aria-hidden="true">→</span></a>
           </article>
           <article class="surface">
             <header><h3>TUI</h3><span class="badge badge-ok">Ready</span></header>
             <p>The panel in any terminal, keyboard-first, with the same tabs, filters and inspector. Works over SSH.</p>
             <p class="plat">Linux · macOS from source</p>
+            <a class="surface-go" href="#install-tui">Install the TUI <span aria-hidden="true">→</span></a>
           </article>
           <article class="surface">
             <header><h3>Desktop app</h3><span class="badge badge-beta">Preview</span></header>
             <p>A native GPUI window with the same views, for machines without Omarchy.</p>
             <p class="plat">Linux from source · macOS and Windows planned</p>
+            <a class="surface-go" href="#install-desktop">Install the desktop app <span aria-hidden="true">→</span></a>
           </article>
         </div>
       </div>
@@ -313,22 +317,145 @@
     <section class="install" id="install" aria-labelledby="install-h">
       <div class="wrap">
         <h2 id="install-h">Install</h2>
-        <div class="installer">
-          <div class="installer-bar">
-            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span class="installer-title">~ install</span>
-            <button class="copy" type="button" data-copy="install-cmd" aria-label="Copy install commands">Copy</button>
-          </div>
-<pre id="install-cmd"><code><span class="ln" data-hint="fetch">curl -fsSL <span class="url">https://raw.githubusercontent.com/miguelcorderocollar/loadglass/main/install.sh</span> <span class="flag">-o</span> install.sh</span>
+        <p class="section-lede">Pick how you want to use Loadglass. Every app reads the same scan from the CLI, so they always agree.</p>
+        <div class="itabs" data-install-tabs>
+          <nav class="itab-list" aria-label="Install options">
+            <a class="itab" href="#install-omarchy">Omarchy plugin</a>
+            <a class="itab" href="#install-desktop">Desktop app <small>Linux</small></a>
+            <a class="itab" href="#install-tui">TUI</a>
+            <a class="itab" href="#install-cli">CLI</a>
+            <a class="itab" href="#install-macos">macOS app <small class="itab-soon">Soon</small></a>
+          </nav>
+          <!-- PLACEHOLDER: elements with data-placeholder are swapped for the marketplace entry,
+               `omarchy plugin add`, and release download links when they exist. -->
+          <section class="ipanel" id="install-omarchy" aria-labelledby="install-omarchy-h">
+            <header class="ipanel-head">
+              <h3 id="install-omarchy-h">Omarchy plugin</h3><span class="badge badge-ok">Ready</span>
+            </header>
+            <p class="ipanel-desc">A bar icon that opens the full panel. On a machine with <code>omarchy</code>, the installer adds the plugin, enables it, and installs the CLI it reads from.</p>
+            <div class="installer">
+              <div class="installer-bar">
+                <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="installer-title">~ install plugin</span>
+                <button class="copy" type="button" data-copy="install-cmd-omarchy" aria-label="Copy the Omarchy plugin install commands">Copy</button>
+              </div>
+<pre id="install-cmd-omarchy"><code><span class="ln" data-hint="fetch">curl -fsSL <span class="url">https://raw.githubusercontent.com/miguelcorderocollar/loadglass/main/install.sh</span> <span class="flag">-o</span> install.sh</span>
 <span class="ln" data-hint="read it">less install.sh</span>
-<span class="ln" data-hint="run">sh install.sh</span>
+<span class="ln" data-hint="installs the CLI + TUI, and the plugin on Omarchy">sh install.sh</span>
 <span class="ln ln-idle" aria-hidden="true"><span class="caret"></span></span></code></pre>
-          <div class="installer-status" aria-label="Installer guarantees">
-            <span>✓ no sudo</span><span>✓ checksums verified</span><span>✓ CLI + plugin</span>
-          </div>
+              <div class="installer-status" aria-label="Installer guarantees"><span>✓ no sudo</span><span>✓ checksums verified</span><span>✓ CLI + plugin</span></div>
+            </div>
+            <p class="ipanel-note">Needs Omarchy 4.5+. Until the marketplace listing exists, the plugin comes from the installer above or the manual steps in its guide.</p>
+            <div class="ipanel-foot">
+              <div class="cta"><a class="btn btn-primary" href="https://github.com/miguelcorderocollar/loadglass/tree/main/apps/omarchy#install">Plugin guide</a><a class="btn btn-ghost" href="https://github.com/miguelcorderocollar/loadglass/tree/main/apps/omarchy#manual-install-from-a-staged-plugin-repository">Install by hand</a></div>
+              <ul class="soon-list">
+                <li><span class="badge badge-soon">Coming soon</span> <span data-placeholder="omarchy-marketplace">Omarchy marketplace listing, one click from the shell</span></li>
+                <li><span class="badge badge-soon">Coming soon</span> <span data-placeholder="omarchy-plugin-add"><code>omarchy plugin add</code></span></li>
+              </ul>
+            </div>
+          </section>
+          <section class="ipanel" id="install-desktop" aria-labelledby="install-desktop-h">
+            <header class="ipanel-head">
+              <h3 id="install-desktop-h">Desktop app</h3><span class="badge badge-beta">Preview</span>
+            </header>
+            <p class="ipanel-desc">A native window with the same views, for Linux machines without Omarchy. Built from source for now; the script adds a <b>Loadglass Desktop</b> launcher entry.</p>
+            <div class="installer">
+              <div class="installer-bar">
+                <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="installer-title">~ build desktop app</span>
+                <button class="copy" type="button" data-copy="install-cmd-desktop" aria-label="Copy the desktop app install commands">Copy</button>
+              </div>
+<pre id="install-cmd-desktop"><code><span class="ln" data-hint="get the source">git clone <span class="url">https://github.com/miguelcorderocollar/loadglass</span></span>
+<span class="ln" data-hint="enter it">cd loadglass</span>
+<span class="ln" data-hint="build, install, add launcher entry">sh apps/desktop/packaging/install-local.sh</span>
+<span class="ln ln-idle" aria-hidden="true"><span class="caret"></span></span></code></pre>
+              <div class="installer-status" aria-label="Installer guarantees"><span>✓ no sudo</span><span>✓ writes only its own files</span><span>✓ rerun to update</span></div>
+            </div>
+            <p class="ipanel-note">Needs Rust plus the Wayland, xkbcommon and Vulkan development libraries. Remove it with <code>--uninstall</code>.</p>
+            <div class="ipanel-foot">
+              <div class="cta"><a class="btn btn-primary" href="https://github.com/miguelcorderocollar/loadglass/tree/main/apps/desktop#install-for-your-user-linux">Desktop app guide</a></div>
+              <ul class="soon-list">
+                <li><span class="badge badge-soon">Coming soon</span> <span data-placeholder="desktop-release">Prebuilt Linux downloads</span> <a href="https://github.com/miguelcorderocollar/loadglass/releases">on GitHub Releases</a></li>
+              </ul>
+            </div>
+          </section>
+          <section class="ipanel" id="install-tui" aria-labelledby="install-tui-h">
+            <header class="ipanel-head">
+              <h3 id="install-tui-h">TUI</h3><span class="badge badge-ok">Ready</span>
+            </header>
+            <p class="ipanel-desc">The panel in any terminal, keyboard-first, with the same tabs, filters and inspector. Works over SSH. The installer puts <code>loadglass-tui</code> next to the CLI.</p>
+            <div class="installer">
+              <div class="installer-bar">
+                <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="installer-title">~ install tui</span>
+                <button class="copy" type="button" data-copy="install-cmd-tui" aria-label="Copy the TUI install commands">Copy</button>
+              </div>
+<pre id="install-cmd-tui"><code><span class="ln" data-hint="fetch">curl -fsSL <span class="url">https://raw.githubusercontent.com/miguelcorderocollar/loadglass/main/install.sh</span> <span class="flag">-o</span> install.sh</span>
+<span class="ln" data-hint="read it">less install.sh</span>
+<span class="ln" data-hint="installs loadglass + loadglass-tui">sh install.sh</span>
+<span class="ln" data-hint="open it">loadglass-tui</span>
+<span class="ln ln-idle" aria-hidden="true"><span class="caret"></span></span></code></pre>
+              <div class="installer-status" aria-label="Installer guarantees"><span>✓ no sudo</span><span>✓ checksums verified</span><span>✓ ~/.local/bin</span></div>
+            </div>
+            <p class="ipanel-note">Linux x86_64 and arm64. From a checkout, run <code>sh install.sh --from-source</code>; on macOS, build from source.</p>
+            <div class="ipanel-foot">
+              <div class="cta"><a class="btn btn-primary" href="https://github.com/miguelcorderocollar/loadglass/blob/main/docs/install.md">Install guide</a></div>
+              <ul class="soon-list">
+                <li><span class="badge badge-soon">Coming soon</span> <span data-placeholder="tui-release">Release downloads</span> <a href="https://github.com/miguelcorderocollar/loadglass/releases">on GitHub Releases</a></li>
+              </ul>
+            </div>
+          </section>
+          <section class="ipanel" id="install-cli" aria-labelledby="install-cli-h">
+            <header class="ipanel-head">
+              <h3 id="install-cli-h">CLI</h3><span class="badge badge-ok">Ready</span>
+            </header>
+            <p class="ipanel-desc"><code>ls</code>, <code>show</code>, <code>doctor</code>, <code>diff</code> and the per-agent <code>--for</code> view, plus a versioned JSON snapshot for scripts. Every other app reads this scan.</p>
+            <div class="installer">
+              <div class="installer-bar">
+                <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="installer-title">~ install cli</span>
+                <button class="copy" type="button" data-copy="install-cmd-cli" aria-label="Copy the CLI install commands">Copy</button>
+              </div>
+<pre id="install-cmd-cli"><code><span class="ln" data-hint="fetch">curl -fsSL <span class="url">https://raw.githubusercontent.com/miguelcorderocollar/loadglass/main/install.sh</span> <span class="flag">-o</span> install.sh</span>
+<span class="ln" data-hint="read it">less install.sh</span>
+<span class="ln" data-hint="installs loadglass + loadglass-tui">sh install.sh</span>
+<span class="ln" data-hint="everything, grouped by who installed it">loadglass ls</span>
+<span class="ln ln-idle" aria-hidden="true"><span class="caret"></span></span></code></pre>
+              <div class="installer-status" aria-label="Installer guarantees"><span>✓ no sudo</span><span>✓ checksums verified</span><span>✓ ~/.local/bin</span></div>
+            </div>
+            <p class="ipanel-note">Linux x86_64 and arm64. Remove everything with <code>sh install.sh --uninstall</code>.</p>
+            <div class="ipanel-foot">
+              <div class="cta"><a class="btn btn-primary" href="https://github.com/miguelcorderocollar/loadglass/blob/main/docs/install.md">Install guide</a><a class="btn btn-ghost" href="https://github.com/miguelcorderocollar/loadglass#quick-start-cli">Quick start</a></div>
+              <ul class="soon-list">
+                <li><span class="badge badge-soon">Coming soon</span> <span data-placeholder="cli-release">Release downloads</span> <a href="https://github.com/miguelcorderocollar/loadglass/releases">on GitHub Releases</a></li>
+              </ul>
+            </div>
+          </section>
+          <section class="ipanel" id="install-macos" aria-labelledby="install-macos-h">
+            <header class="ipanel-head">
+              <h3 id="install-macos-h">macOS app</h3><span class="badge badge-soon">Coming soon</span>
+            </header>
+            <p class="ipanel-desc">A native Mac app on the same scan. There is no download yet; it will be published on the GitHub Releases page. Until then you can build it from source with Xcode.</p>
+            <div class="installer">
+              <div class="installer-bar">
+                <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="installer-title">~ build macos app</span>
+                <button class="copy" type="button" data-copy="install-cmd-macos" aria-label="Copy the macOS build commands">Copy</button>
+              </div>
+<pre id="install-cmd-macos"><code><span class="ln" data-hint="get the source">git clone <span class="url">https://github.com/miguelcorderocollar/loadglass</span></span>
+<span class="ln" data-hint="enter it">cd loadglass</span>
+<span class="ln" data-hint="build and launch">./script/build_and_run.sh</span>
+<span class="ln ln-idle" aria-hidden="true"><span class="caret"></span></span></code></pre>
+              <div class="installer-status" aria-label="Installer guarantees"><span>✓ from source</span><span>✓ needs Xcode + Rust</span></div>
+            </div>
+            <div class="ipanel-foot">
+              <div class="cta"><a class="btn btn-primary" href="https://github.com/miguelcorderocollar/loadglass/releases" data-placeholder="macos-download">GitHub Releases</a></div>
+              <ul class="soon-list">
+                <li><span class="badge badge-soon">Coming soon</span> <span data-placeholder="macos-download-note">Signed macOS download</span> <a href="https://github.com/miguelcorderocollar/loadglass/releases">on GitHub Releases</a></li>
+              </ul>
+            </div>
+          </section>
         </div>
-        <!-- PLACEHOLDER: swap in the marketplace entry and `omarchy plugin add` URL when they exist. -->
-        <p class="after soon-line"><span class="badge badge-soon">Soon</span> <span data-placeholder="omarchy-marketplace">Omarchy marketplace</span> · <span data-placeholder="omarchy-plugin-add"><code>omarchy plugin add</code></span></p>
       </div>
     </section>
   </main>
