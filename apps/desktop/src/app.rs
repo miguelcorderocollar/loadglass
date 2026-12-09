@@ -7,8 +7,14 @@
 //! size is `16 px × zoom`, so Ctrl+= / Ctrl+- / Ctrl+0 scale everything.
 
 mod inspector;
+mod keymap;
+mod menu;
 mod overlays;
+mod remove_sheet;
+mod sheets;
+mod skeleton;
 mod welcome;
+mod widgets;
 
 use crate::effective::{self, Effective};
 use crate::i18n::{self, t, tf, tn};
@@ -28,6 +34,7 @@ use gpui::{
     rems,
 };
 use inventory_core::InventorySnapshot;
+use keymap::Command;
 use overlays::{Flow, Form, FormKind, Overlay, Picker, PickerAction};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -148,6 +155,12 @@ pub struct InventoryApp {
     agents: overlays::AgentsState,
     /// The first-run welcome, over everything else while open.
     welcome: Option<Welcome>,
+    /// The open sheet's scroll position, per kind of sheet.
+    sheet_scroll: (Option<std::mem::Discriminant<Overlay>>, gpui::ScrollHandle),
+    /// The record whose long description is expanded.
+    more_description: Option<String>,
+    /// The MCP server whose env keys are expanded.
+    more_env: Option<String>,
     /// What the filtered client loads (`ls --for`), per record id.
     effective: Option<(String, BTreeMap<String, Effective>)>,
     cli: String,
@@ -180,13 +193,8 @@ impl InventoryApp {
         let run_theme = options.theme;
         let theme = Theme::resolve(run_theme.unwrap_or(settings.theme), os_dark, fonts);
         let previews = theme_previews(os_dark, fonts);
-        let search = cx.new(|cx| {
-            TextInput::new(
-                t("header.searchPlaceholder") + "   /",
-                input_colors(&theme),
-                cx,
-            )
-        });
+        let placeholder = search_placeholder(settings.show_key_hints);
+        let search = cx.new(|cx| TextInput::new(placeholder, input_colors(&theme), cx));
         let mut subscriptions = vec![cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
             let InputEvent::Changed(text) = event;
             this.filter.query = text.clone();
@@ -268,6 +276,9 @@ impl InventoryApp {
             overlay: Overlay::None,
             agents: overlays::AgentsState::default(),
             welcome,
+            sheet_scroll: (None, gpui::ScrollHandle::new()),
+            more_description: None,
+            more_env: None,
             effective: None,
             cli: options.cli,
             cwd,
@@ -666,14 +677,19 @@ impl InventoryApp {
         if let Some(snapshot) = &self.snapshot {
             self.inventory = Some(Inventory::from_snapshot(snapshot));
         }
-        let placeholder = t("header.searchPlaceholder") + "   /";
+        self.refresh_search_placeholder(cx);
+        self.effective = None;
+        self.refresh_rows(self.selected_id());
+        cx.notify();
+    }
+
+    /// The search placeholder ends in its `/` key only while hints are on.
+    fn refresh_search_placeholder(&mut self, cx: &mut Context<Self>) {
+        let placeholder = search_placeholder(self.settings.show_key_hints);
         self.search.update(cx, |input, cx| {
             input.set_placeholder(placeholder);
             cx.notify();
         });
-        self.effective = None;
-        self.refresh_rows(self.selected_id());
-        cx.notify();
     }
 
     // -------------------------------------------------------------- actions
@@ -739,7 +755,7 @@ impl InventoryApp {
             Open::Install => self.open_form(FormKind::InstallSkill, cx),
             Open::AddMcp => self.open_form(FormKind::AddMcp, cx),
             Open::Update => self.request_manage(ManageAction::Update, cx),
-            Open::Remove => self.request_manage(ManageAction::Remove, cx),
+            Open::Remove => self.open_remove(cx),
             Open::Toggle => self.request_plugin_toggle(cx),
             Open::Link => self.open_picker(PickerAction::Link, cx),
             Open::Unlink => self.open_picker(PickerAction::Unlink, cx),
@@ -1057,39 +1073,43 @@ impl InventoryApp {
         if primary || mods.alt {
             return;
         }
-        // Printable keys by the character typed ("D", "?", ","), others by name.
+        // Printable keys by the character typed ("D", "?", ","), others by
+        // name; the table in `keymap.rs` (also the shortcuts list) decides.
         let typed = keystroke
             .key_char
             .as_deref()
             .filter(|c| c.chars().count() == 1 && *c != " ");
-        let name = typed.unwrap_or(key);
-        match name {
-            "j" | "down" => self.select(self.selected + 1, cx),
-            "k" | "up" => self.select(self.selected.saturating_sub(1), cx),
-            "pagedown" => self.select(self.selected + 10, cx),
-            "pageup" => self.select(self.selected.saturating_sub(10), cx),
-            "home" | "g" => self.select(0, cx),
-            "end" | "G" => self.select(usize::MAX, cx),
-            "l" | "right" => self.cycle_kind(1, cx),
-            "tab" if mods.shift => self.cycle_kind(-1, cx),
-            "tab" => self.cycle_kind(1, cx),
-            "h" | "left" => self.cycle_kind(-1, cx),
-            "o" | "i" => self.cycle_owner(1, cx),
-            "O" | "I" => self.cycle_owner(-1, cx),
-            "r" | "R" => {
-                self.rescan(cx);
-                cx.notify();
-            }
-            "/" => {
-                window.focus(&self.search.focus_handle(cx));
-                cx.notify();
-            }
-            "x" | "X" => self.clear_filters(cx),
-            "C" => self.set_query("", cx),
-            "y" => self.copy_path(cx),
-            "e" | "enter" => self.open_path(false, cx),
-            "E" => self.open_path(true, cx),
-            "p" => {
+        let name = match typed.unwrap_or(key) {
+            "tab" if mods.shift => "shift-tab",
+            other => other,
+        };
+        let Some(command) = keymap::command_for(name) else {
+            return;
+        };
+        self.run_command(command, window, cx);
+        cx.notify();
+    }
+
+    fn run_command(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+        match command {
+            Command::Down => self.select(self.selected + 1, cx),
+            Command::Up => self.select(self.selected.saturating_sub(1), cx),
+            Command::PageDown => self.select(self.selected + 10, cx),
+            Command::PageUp => self.select(self.selected.saturating_sub(10), cx),
+            Command::First => self.select(0, cx),
+            Command::Last => self.select(usize::MAX, cx),
+            Command::NextKind => self.cycle_kind(1, cx),
+            Command::PrevKind => self.cycle_kind(-1, cx),
+            Command::NextOwner => self.cycle_owner(1, cx),
+            Command::PrevOwner => self.cycle_owner(-1, cx),
+            Command::Rescan => self.rescan(cx),
+            Command::Search => window.focus(&self.search.focus_handle(cx)),
+            Command::ClearFilters => self.clear_filters(cx),
+            Command::ClearSearch => self.set_query("", cx),
+            Command::CopyPath => self.copy_path(cx),
+            Command::OpenFolder => self.open_path(false, cx),
+            Command::OpenFile => self.open_path(true, cx),
+            Command::JumpToPlugin => {
                 if let Some(id) = self
                     .selected_record()
                     .and_then(|r| self.plugin_of(r))
@@ -1098,21 +1118,20 @@ impl InventoryApp {
                     self.jump_to(&id, cx);
                 }
             }
-            "u" => self.request_manage(ManageAction::Update, cx),
-            "D" => self.request_manage(ManageAction::Remove, cx),
-            "T" => self.request_plugin_toggle(cx),
-            "L" => self.open_picker(PickerAction::Link, cx),
-            "U" => self.open_picker(PickerAction::Unlink, cx),
-            "S" => self.keep_copy(None, cx),
-            "a" => self.open_form(FormKind::InstallSkill, cx),
-            "M" => self.open_form(FormKind::AddMcp, cx),
-            "K" => self.start_manage(manage::check_request(), cx),
-            "A" => self.start_manage(manage::update_all_request(), cx),
-            "," => {
-                self.open_settings();
-                cx.notify();
-            }
-            "escape" => {
+            Command::Actions => self.toggle_menu(cx),
+            Command::Update => self.request_manage(ManageAction::Update, cx),
+            Command::Remove => self.open_remove(cx),
+            Command::TogglePlugin => self.request_plugin_toggle(cx),
+            Command::Link => self.open_picker(PickerAction::Link, cx),
+            Command::Unlink => self.open_picker(PickerAction::Unlink, cx),
+            Command::KeepCopy => self.keep_copy(None, cx),
+            Command::AddSkill => self.open_form(FormKind::InstallSkill, cx),
+            Command::AddMcp => self.open_form(FormKind::AddMcp, cx),
+            Command::Check => self.start_manage(manage::check_request(), cx),
+            Command::UpdateAll => self.start_manage(manage::update_all_request(), cx),
+            Command::Settings => self.open_settings(),
+            Command::Shortcuts => self.open_shortcuts(false, cx),
+            Command::Escape => {
                 if self.job.is_some() && self.inventory.is_none() {
                     self.cancel_scan();
                 } else if !self.filter.query.is_empty() || self.filter.client.is_some() {
@@ -1121,9 +1140,7 @@ impl InventoryApp {
                     window.remove_window();
                 }
             }
-            _ => return,
         }
-        cx.notify();
     }
 
     // ------------------------------------------------------------ rendering
@@ -1334,7 +1351,12 @@ impl InventoryApp {
                             } else {
                                 th.fg(0.45 * dim)
                             })
-                            .child(count.to_string()),
+                            .when(self.inventory.is_some(), |d| d.child(count.to_string()))
+                            .when(self.inventory.is_none(), |d| {
+                                d.child(
+                                    widgets::skeleton_bar(&th, r(14.).into(), 9.).rounded_full(),
+                                )
+                            }),
                     ),
             )
             .child(
@@ -1402,6 +1424,9 @@ impl InventoryApp {
             .child(right.flex_1().min_w_0().justify_end())
     }
 
+    /// The agent filter: "All agents" as text, then one icon per agent
+    /// (20 px in a 32 px target, 8 px apart) with its name as a tooltip.
+    /// The row keeps one height and scrolls sideways instead of wrapping.
     fn client_chips(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let th = self.theme;
         let clients = self
@@ -1409,43 +1434,73 @@ impl InventoryApp {
             .as_ref()
             .map(|i| i.clients.clone())
             .unwrap_or_default();
-        let show_labels = clients.len() <= 10;
-        let chip = |id: SharedString, selected: bool| {
-            div()
-                .id(id)
-                .flex()
-                .flex_col()
-                .px(r(8.))
-                .pt(r(5.))
-                .rounded(th.round(2.))
-                .cursor_pointer()
-                .when(selected, |d| d.bg(th.surface))
-                .hover(|s| s.bg(th.fg(0.05)))
-        };
-        let underline =
-            |selected: bool| div().mt(r(4.)).h(r(2.)).when(selected, |d| d.bg(th.accent));
         let all_selected = self.filter.client.is_none();
+        let underline = |selected: bool| {
+            div()
+                .absolute()
+                .bottom_0()
+                .left(r(6.))
+                .right(r(6.))
+                .h(r(2.))
+                .rounded(th.round(1.))
+                .when(selected, |d| d.bg(th.accent))
+        };
         let mut row = div()
+            .id("client-row")
+            .h(r(36.))
             .flex()
-            .flex_wrap()
-            .gap(r(4.))
+            .flex_none()
+            .items_center()
+            .gap(r(8.))
+            .overflow_x_scroll()
             .text_size(r(12.5))
             .child(
-                chip("client-all".into(), all_selected)
+                div()
+                    .id("client-all")
+                    .relative()
+                    .h(r(32.))
+                    .px(r(10.))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .rounded(th.round(3.))
+                    .cursor_pointer()
+                    .when(all_selected, |d| d.bg(th.surface))
+                    .hover(|s| s.bg(th.fg(0.05)))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.set_client(None, cx)))
                     .child(
                         div()
-                            .text_color(th.fg(if all_selected { 1.0 } else { 0.8 }))
+                            .text_color(th.fg(if all_selected { 1.0 } else { 0.75 }))
                             .when(all_selected, |d| d.font_weight(th.strong))
                             .child(t("filter.allClients")),
                     )
                     .child(underline(all_selected)),
             );
+        if self.inventory.is_none() && self.job.is_some() {
+            // First scan: placeholders where the agents will be.
+            let dots = div().flex().gap(r(20.)).pl(r(6.)).children((0..5).map(|_| {
+                widgets::skeleton_bar(&th, r(20.).into(), 20.)
+                    .rounded_full()
+                    .into_any_element()
+            }));
+            return row.child(widgets::shimmer("client-skeleton", dots));
+        }
         for client in clients {
             let selected = self.filter.client.as_deref() == Some(client.as_str());
             let value = client.clone();
             row = row.child(
-                chip(format!("client-{client}").into(), selected)
+                self.agent_icon(format!("client-{client}"), &client, 20., false, None)
+                    .relative()
+                    .size(r(32.))
+                    .rounded_full()
+                    .cursor_pointer()
+                    .when(selected, |d| {
+                        d.bg(Hsla {
+                            a: 0.16,
+                            ..th.accent
+                        })
+                    })
+                    .hover(|s| s.bg(th.fg(0.07)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         let next = if this.filter.client.as_deref() == Some(value.as_str()) {
                             None
@@ -1454,22 +1509,17 @@ impl InventoryApp {
                         };
                         this.set_client(next, cx)
                     }))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(r(7.))
-                            .child(self.logo(&client, 15.))
-                            .when(show_labels || selected, |d| {
-                                d.child(
-                                    div()
-                                        .text_color(th.fg(if selected { 1.0 } else { 0.8 }))
-                                        .when(selected, |d| d.font_weight(th.strong))
-                                        .child(client_label(&client)),
-                                )
-                            }),
-                    )
                     .child(underline(selected)),
+            );
+        }
+        // The selected agent's name, since its icon alone is not enough.
+        if let Some(client) = &self.filter.client {
+            row = row.child(
+                div()
+                    .flex_none()
+                    .pl(r(4.))
+                    .font_weight(th.strong)
+                    .child(widgets::agent_name(client)),
             );
         }
         row
@@ -1517,6 +1567,9 @@ impl InventoryApp {
     }
 
     fn list(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.inventory.is_none() && self.job.is_some() {
+            return self.list_skeleton();
+        }
         if self.inventory.is_none() || self.rows.is_empty() {
             return self.empty_state(cx).into_any_element();
         }
@@ -1578,25 +1631,20 @@ impl InventoryApp {
             (_, Some(Some(e))) if e.status == "disabled" => t("badge.disabled"),
             (_, Some(Some(e))) if e.status == "inactive" => t("badge.notLoaded"),
             (_, Some(None)) => t("badge.notLoaded"),
-            _ if rec.state == "disabled" => t("badge.disabled"),
+            _ if rec.state == "disabled" => t("desktop.status.off"),
             _ if rec.state == "inactive" && self.filter.owner != Owner::Inactive => {
                 t("badge.inactive")
             }
             _ => String::new(),
         };
-        let count = rec.copy_count.max(rec.locations.len());
-        let copies = if count >= 2 {
-            format!(
-                "×{count}{}",
-                if rec.copy_count > 1 && rec.drift != "none" {
-                    " ≠"
-                } else {
-                    ""
-                }
-            )
-        } else {
-            String::new()
+        let badge_tone = match rec.kind {
+            Kind::Issue if rec.status == "error" => widgets::Tone::Bad,
+            Kind::Issue => widgets::Tone::Warn,
+            _ => widgets::Tone::Muted,
         };
+        // Identical copies are not news; only copies that differ get a badge.
+        let copies = (rec.copy_count > 1 && rec.drift != "none")
+            .then(|| tn("desktop.copies.row", rec.copy_count, &[]));
         let mut logos = div().flex().gap(r(6.)).items_center().flex_none();
         // Agents that have it off while others load it: faded, "Off in X".
         let off = self
@@ -1605,30 +1653,15 @@ impl InventoryApp {
             .map(|snapshot| manage::off_clients(rec, snapshot))
             .unwrap_or_default();
         for client in inv.identities(rec).iter().take(6) {
-            if off.iter().any(|c| c == client) {
-                let tip: SharedString = tf("detail.offIn", &[&client_label(client)]).into();
-                let th = self.theme;
-                logos = logos.child(
-                    div()
-                        .id(SharedString::from(format!("off-{}-{client}", rec.id)))
-                        .opacity(0.3)
-                        .child(self.logo(client, 15.))
-                        .tooltip(move |_, cx| {
-                            let text = tip.clone();
-                            cx.new(|_| inspector::Tip { text, theme: th }).into()
-                        }),
-                );
-            } else {
-                logos = logos.child(self.logo(client, 15.));
-            }
+            let is_off = off.iter().any(|c| c == client);
+            logos = logos.child(self.agent_icon(
+                SharedString::from(format!("row-{position}-{client}")),
+                client,
+                16.,
+                is_off,
+                is_off.then(|| t("desktop.agent.off")),
+            ));
         }
-        let small = |text: String, color: Hsla| {
-            div()
-                .flex_none()
-                .text_size(r(12.))
-                .text_color(color)
-                .child(text)
-        };
         // The section header travels inside the row's container, so the
         // virtualized list measures them together.
         div()
@@ -1698,14 +1731,17 @@ impl InventoryApp {
                                             .child(rec.name.clone()),
                                     )
                                     .when(rec.has_secret_risk, |d| {
-                                        d.child(small(
-                                            format!("⚠ {}", t("badge.secret")),
-                                            th.warning,
+                                        d.child(widgets::badge(
+                                            &th,
+                                            widgets::Tone::Warn,
+                                            t("badge.secret"),
                                         ))
                                     })
-                                    .when(!badge.is_empty(), |d| d.child(small(badge, th.fg(0.55))))
-                                    .when(!copies.is_empty(), |d| {
-                                        d.child(small(copies, th.fg(0.45)))
+                                    .when(!badge.is_empty(), |d| {
+                                        d.child(widgets::badge(&th, badge_tone, badge))
+                                    })
+                                    .when_some(copies, |d, copies| {
+                                        d.child(widgets::badge(&th, widgets::Tone::Warn, copies))
                                     })
                                     .child(logos),
                             )
@@ -1840,39 +1876,32 @@ impl InventoryApp {
             .and_then(|j| j.progress.lock().ok().map(|p| p.clone()))
     }
 
+    /// "Finding sources…", then "Reading 12 of 40 sources".
     fn progress_text(&self) -> String {
         let Some(p) = self.progress() else {
-            return String::new();
-        };
-        let path = if p.path.is_empty() {
-            String::new()
-        } else {
-            let home = std::env::var("HOME").unwrap_or_default();
-            match p.path.strip_prefix(&home) {
-                Some(rest) if !home.is_empty() => format!("~{rest}"),
-                _ => p.path.clone(),
-            }
+            return format!("{}…", t("scan.finding"));
         };
         match (p.phase.as_str(), p.total) {
             ("discover", _) if p.completed == 0 => format!("{}…", t("scan.finding")),
-            (_, 0) => format!("{} · {path}", t("scan.reading")),
-            _ => format!(
-                "{} · {path}",
-                tf(
-                    "scan.readingCount",
-                    &[&format!("{}/{}", p.completed, p.total)]
-                )
+            (_, 0) => format!("{}…", t("scan.reading")),
+            _ => tf(
+                "desktop.scan.sources",
+                &[&p.completed.to_string(), &p.total.to_string()],
             ),
         }
     }
 
-    fn progress_bar(&self, width: f32) -> impl IntoElement {
+    /// Determinate once the scan knows how many sources there are; until
+    /// then a segment slides along the track.
+    fn progress_bar(&self, width: f32) -> AnyElement {
         let fraction = self
             .progress()
             .filter(|p| p.total > 0)
-            .map(|p| p.completed as f32 / p.total as f32)
-            .unwrap_or(0.0);
-        bar(&self.theme, width, fraction)
+            .map(|p| p.completed as f32 / p.total as f32);
+        match fraction {
+            Some(fraction) => bar(&self.theme, width, fraction).into_any_element(),
+            None => skeleton::indeterminate_bar(&self.theme, width),
+        }
     }
 
     fn footer(&self) -> impl IntoElement {
@@ -1902,16 +1931,14 @@ impl InventoryApp {
         } else if self.job.is_some() {
             left = left
                 .child(div().text_color(th.accent).child(self.spinner()))
-                .child(div().overflow_hidden().line_clamp(1).text_ellipsis().child(
-                    if self.inventory.is_some() {
-                        format!("{} · {}", t("footer.scanning"), self.progress_text())
-                    } else {
-                        self.progress_text()
-                    },
-                ))
-                .when(self.inventory.is_some(), |d| {
-                    d.child(self.progress_bar(120.))
-                });
+                .child(
+                    div()
+                        .overflow_hidden()
+                        .line_clamp(1)
+                        .text_ellipsis()
+                        .child(self.progress_text()),
+                )
+                .child(self.progress_bar(120.));
         } else if let Some(inv) = &self.inventory {
             let mut parts = vec![
                 tf("footer.scannedAt", &[&self.scanned_at]),
@@ -1975,6 +2002,7 @@ impl InventoryApp {
             ("r", t("hint.rescan")),
         ];
         let mut right = div().flex().flex_none().gap(r(14.)).text_color(th.fg(0.45));
+        let hints = if self.hints() { hints } else { Vec::new() };
         for (key, label) in hints {
             right = right.child(
                 div()
@@ -2065,15 +2093,16 @@ impl Render for InventoryApp {
                     window.focus(&input.focus_handle(cx));
                 }
             }
-            Overlay::Settings | Overlay::Picker(_) | Overlay::Manage(_) if search_focused => {
-                window.focus(&self.focus);
-            }
-            _ if search_focused && self.welcome.is_some() => window.focus(&self.focus),
+            Overlay::Form(_) => {}
+            Overlay::None if search_focused && self.welcome.is_some() => window.focus(&self.focus),
+            Overlay::None => {}
+            _ if search_focused => window.focus(&self.focus),
             _ => {}
         }
         let th = self.theme;
         let issues_only = self.filter.kind == Kind::Issue && self.rows.is_empty();
-        let body: AnyElement = if issues_only || self.inventory.is_none() {
+        let first_scan = self.inventory.is_none() && self.job.is_some();
+        let body: AnyElement = if issues_only || (self.inventory.is_none() && !first_scan) {
             div()
                 .flex_1()
                 .min_h_0()
@@ -2143,6 +2172,11 @@ impl Drop for InventoryApp {
         self.cancel_scan();
         self.remember_browse_state();
     }
+}
+
+fn search_placeholder(hints: bool) -> String {
+    let base = t("header.searchPlaceholder");
+    if hints { base + "   /" } else { base }
 }
 
 fn is_dark(appearance: WindowAppearance) -> bool {

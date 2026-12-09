@@ -278,7 +278,9 @@ fn installed_by(row: &Record) -> &str {
 }
 
 /// Whether `D` is offered for an MCP server (ignoring which project the TUI
-/// runs in).
+/// runs in). The remove sheet asks `mcp_remove_request` instead, which
+/// also knows the project; kept for the TUI parity tests.
+#[cfg(test)]
 pub fn can_remove_mcp(row: &Record) -> bool {
     row.kind == Kind::Mcp
         && installed_by(row) == "user"
@@ -687,6 +689,29 @@ pub fn agent_switch(
                 .any(|reader| *reader == client || normalized_client(reader) == client)
     });
     plugin_off.then_some(AgentSwitch::OffViaPlugin)
+}
+
+/// Every agent with an on/off switch for this record, and its state now
+/// (the toggles sheet lists these), in name order.
+pub fn switchable_clients(
+    row: &Record,
+    snapshot: &InventorySnapshot,
+) -> Vec<(String, AgentSwitch)> {
+    let clients: BTreeSet<String> = occurrences(row, snapshot)
+        .iter()
+        .filter_map(|(control, _)| *control)
+        .filter(|control| control.state != "inactive")
+        .filter_map(|control| control.toggle_for.as_ref())
+        .flatten()
+        .cloned()
+        .collect();
+    clients
+        .into_iter()
+        .filter_map(|client| {
+            let state = agent_switch(row, snapshot, &client)?;
+            (state != AgentSwitch::OffViaPlugin).then_some((client, state))
+        })
+        .collect()
 }
 
 /// A click on a switchable reader chip: `skills|mcp disable|enable NAME

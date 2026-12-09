@@ -5,7 +5,9 @@
 mod agents;
 pub(super) use agents::AgentsState;
 
-use super::{InventoryApp, bar, keycap, r};
+use super::menu::Menu;
+use super::remove_sheet::RemoveSheet;
+use super::{InventoryApp, bar, r};
 use crate::i18n::{self, t, tf};
 use crate::input::TextInput;
 use crate::manage::{self, ManageRequest};
@@ -25,6 +27,22 @@ pub enum Overlay {
     Form(Form),
     Picker(Picker),
     Manage(Flow),
+    /// The inspector's `⋯` menu (drawn by the inspector, `app/menu.rs`).
+    Actions(Menu),
+    /// The popover under an agent icon in the inspector.
+    Agent(String),
+    /// Remove: choose where (`app/remove_sheet.rs`).
+    Remove(RemoveSheet),
+    /// Per-agent on/off for a record id (`app/sheets.rs`).
+    Toggles(String),
+    /// "How to turn it off…" for a record id.
+    HowTo(String),
+    /// The copies of a skill, by record id.
+    Copies(String),
+    /// The key table; Esc returns to Settings when opened from there.
+    Shortcuts {
+        from_settings: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -159,9 +177,42 @@ impl InventoryApp {
         let typed = event.keystroke.key_char.clone().unwrap_or_default();
         match &mut self.overlay {
             Overlay::None => false,
+            Overlay::Actions(_) => self.menu_key(event, window, cx),
+            Overlay::Remove(_) => self.remove_key(event, window, cx),
+            Overlay::Agent(_) => {
+                // Any key closes the popover; only Esc stops there.
+                self.overlay = Overlay::None;
+                cx.notify();
+                key == "escape"
+            }
+            Overlay::HowTo(_) | Overlay::Copies(_) | Overlay::Toggles(_) => {
+                match (key, typed.as_str()) {
+                    ("escape", _) | ("enter", _) | (_, "q") => {
+                        self.close_overlay(window, cx);
+                        true
+                    }
+                    _ => false,
+                }
+            }
+            Overlay::Shortcuts { from_settings } => {
+                let back = *from_settings;
+                match (key, typed.as_str()) {
+                    ("escape", _) | ("enter", _) | (_, "q") | (_, "?") => {
+                        if back {
+                            self.open_settings();
+                            cx.notify();
+                        } else {
+                            self.close_overlay(window, cx);
+                        }
+                        true
+                    }
+                    _ => false,
+                }
+            }
             Overlay::Settings => {
                 match (key, typed.as_str()) {
                     ("escape", _) | (_, ",") | (_, "q") => self.close_overlay(window, cx),
+                    (_, "?") => self.open_shortcuts(true, cx),
                     (_, "+") | (_, "=") => self.zoom_by(zoom::Command::In, cx),
                     (_, "-") => self.zoom_by(zoom::Command::Out, cx),
                     (_, "0") => self.zoom_by(zoom::Command::Reset, cx),
@@ -280,6 +331,12 @@ impl InventoryApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        if matches!(
+            self.overlay,
+            Overlay::None | Overlay::Actions(_) | Overlay::Agent(_)
+        ) {
+            self.sheet_scroll.0 = None;
+        }
         let (title, body, width): (String, AnyElement, f32) = match &self.overlay {
             Overlay::None => return None,
             Overlay::Settings => (t("settings.title"), self.settings_sheet(cx), 640.),
@@ -292,9 +349,40 @@ impl InventoryApp {
                 (tf(key, &[&picker.name]), self.picker_sheet(cx), 460.)
             }
             Overlay::Manage(flow) => (flow.request.label.clone(), self.manage_sheet(cx), 680.),
+            // Drawn in place by the inspector.
+            Overlay::Actions(_) | Overlay::Agent(_) => return None,
+            Overlay::Remove(sheet) => (
+                tf("desktop.remove.title", &[&sheet.name]),
+                self.remove_sheet(cx),
+                560.,
+            ),
+            Overlay::HowTo(id) => {
+                let id = id.clone();
+                (self.howto_title(&id), self.howto_sheet(&id, cx), 540.)
+            }
+            Overlay::Copies(id) => {
+                let id = id.clone();
+                (self.copies_title(&id), self.copies_sheet(&id, cx), 600.)
+            }
+            Overlay::Toggles(id) => {
+                let id = id.clone();
+                (self.toggles_title(&id), self.toggles_sheet(&id, cx), 520.)
+            }
+            Overlay::Shortcuts { .. } => {
+                (t("desktop.shortcuts.title"), self.shortcuts_sheet(), 560.)
+            }
         };
         let th = self.theme;
         let busy = matches!(&self.overlay, Overlay::Manage(flow) if !flow.settled);
+        // A new sheet starts at the top; its scrollbar shows from the next
+        // frame, once the content was measured.
+        let kind = std::mem::discriminant(&self.overlay);
+        if self.sheet_scroll.0 != Some(kind) {
+            self.sheet_scroll = (Some(kind), gpui::ScrollHandle::new());
+            window.request_animation_frame();
+        }
+        let scroll = self.sheet_scroll.1.clone();
+        let scrollbar = self.sheet_scrollbar(&scroll);
         Some(
             div()
                 .id("overlay")
@@ -369,17 +457,89 @@ impl InventoryApp {
                         )
                         .child(
                             div()
-                                .id("sheet-body")
+                                .relative()
                                 .flex_1()
                                 .min_h_0()
-                                .overflow_y_scroll()
-                                .px(r(20.))
-                                .py(r(14.))
-                                .child(body),
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .id("sheet-body")
+                                        .flex_1()
+                                        .min_h_0()
+                                        .overflow_y_scroll()
+                                        .track_scroll(&scroll)
+                                        .px(r(20.))
+                                        .py(r(14.))
+                                        .child(body),
+                                )
+                                .children(scrollbar),
                         ),
                 )
                 .into_any_element(),
         )
+    }
+
+    /// A visible scrollbar and top/bottom fades while a sheet's content
+    /// overflows (nothing when it fits).
+    fn sheet_scrollbar(&self, scroll: &gpui::ScrollHandle) -> Vec<AnyElement> {
+        let th = self.theme;
+        let view = scroll.bounds().size.height;
+        let max = scroll.max_offset().height;
+        if max <= gpui::px(1.) || view <= gpui::px(1.) {
+            return Vec::new();
+        }
+        let offset = (-scroll.offset().y).max(gpui::px(0.)).min(max);
+        let content = view + max;
+        let thumb = (view * (view / content)).max(gpui::px(28.));
+        let top = (view - thumb) * (offset / max);
+        let fade = |top_edge: bool| {
+            let (from, to) = if top_edge {
+                (th.panel, gpui::Hsla { a: 0., ..th.panel })
+            } else {
+                (gpui::Hsla { a: 0., ..th.panel }, th.panel)
+            };
+            div()
+                .absolute()
+                .left_0()
+                .right(r(10.))
+                .h(r(16.))
+                .when(top_edge, |d| d.top_0())
+                .when(!top_edge, |d| d.bottom_0())
+                .bg(gpui::linear_gradient(
+                    180.,
+                    gpui::linear_color_stop(from, 0.),
+                    gpui::linear_color_stop(to, 1.),
+                ))
+                .into_any_element()
+        };
+        let mut out = vec![
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right(gpui::px(3.))
+                .w(gpui::px(5.))
+                .rounded_full()
+                .bg(th.fg(0.06))
+                .child(
+                    div()
+                        .absolute()
+                        .top(top)
+                        .w_full()
+                        .h(thumb)
+                        .rounded_full()
+                        .bg(th.fg(0.35)),
+                )
+                .into_any_element(),
+        ];
+        if offset > gpui::px(1.) {
+            out.push(fade(true));
+        }
+        if offset < max - gpui::px(1.) {
+            out.push(fade(false));
+        }
+        out
     }
 
     /// A selectable chip (Settings choices, form clients).
@@ -529,17 +689,53 @@ impl InventoryApp {
             .into_any_element()
     }
 
+    /// A group heading in Settings (Appearance, Start-up, …).
+    fn settings_group(&self, label: String, first: bool) -> AnyElement {
+        let th = self.theme;
+        div()
+            .when(!first, |d| {
+                d.mt(r(14.)).border_t_1().border_color(th.fg(0.08))
+            })
+            .pt(r(if first { 2. } else { 14. }))
+            .pb(r(2.))
+            .text_size(r(13.))
+            .font_weight(th.strong)
+            .child(label)
+            .into_any_element()
+    }
+
+    /// Settings → Keyboard → "Show keyboard hints".
+    pub(super) fn set_key_hints(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.settings.show_key_hints = on;
+        self.save_settings();
+        self.refresh_search_placeholder(cx);
+        cx.notify();
+    }
+
     fn settings_sheet(&self, cx: &mut Context<Self>) -> AnyElement {
         let th = self.theme;
         let s = &self.settings;
         let mut col = div().flex().flex_col();
 
-        // Zoom.
+        // ---- Appearance: theme, zoom, language.
+        col = col.child(self.settings_group(t("desktop.group.appearance"), true));
+        let themes = self.theme_groups(cx);
+        col = col.child(self.setting_row(
+            t("desktop.theme"),
+            Some(format!(
+                "{} · {}",
+                t(&self.theme.id.hint_key()),
+                t("desktop.themeHint")
+            )),
+            themes.into_any_element(),
+        ));
         let zoom_row = div()
+            .id("zoom-row")
             .flex()
             .flex_wrap()
             .items_center()
             .gap(r(6.))
+            .tooltip(super::widgets::tip(t("desktop.zoomKeys"), th))
             .child(self.chip("zoom-out", "−".into(), false, false).on_click(
                 cx.listener(|this, _: &ClickEvent, _, cx| this.zoom_by(zoom::Command::Out, cx)),
             ))
@@ -560,11 +756,44 @@ impl InventoryApp {
                         this.zoom_by(zoom::Command::Reset, cx)
                     })),
             )
-            .child(keycap(&th, "Ctrl =  −  0"));
+            .children(self.hint("Ctrl =  −  0"));
         col =
             col.child(self.setting_row(t("desktop.zoomLabel"), None, zoom_row.into_any_element()));
+        let mut languages = div().flex().flex_wrap().gap(r(6.));
+        let current = i18n::language();
+        let mut options: Vec<(String, String)> = vec![(
+            String::new(),
+            format!("{} ({})", t("desktop.languageAuto"), i18n::detect()),
+        )];
+        options.extend(
+            i18n::LANGUAGES
+                .iter()
+                .map(|c| ((*c).to_owned(), language_name(c))),
+        );
+        for (code, label) in options {
+            let selected = if code.is_empty() {
+                s.language.is_empty()
+            } else {
+                s.language == code
+            };
+            let value = code.clone();
+            languages = languages.child(
+                self.chip(format!("lang-{code}"), label, selected, false)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.settings.language = value.clone();
+                        this.save_settings();
+                        this.apply_language(cx);
+                    })),
+            );
+        }
+        col = col.child(self.setting_row(
+            t("desktop.language"),
+            Some(format!("{}: {current}", t("settings.showing"))),
+            languages.into_any_element(),
+        ));
 
-        // Opens on: kind, then owner group.
+        // ---- Start-up: opens on, owner group, remember, welcome.
+        col = col.child(self.settings_group(t("desktop.group.startup"), false));
         let mut kinds = div().flex().flex_wrap().gap(r(6.));
         for kind in Kind::ALL {
             kinds = kinds.child(
@@ -600,76 +829,58 @@ impl InventoryApp {
         }
         col =
             col.child(self.setting_row(t("desktop.ownerDefault"), None, owners.into_any_element()));
+        let remember = self.switch("remember", s.remember).on_click(cx.listener(
+            |this, _: &ClickEvent, _, cx| {
+                let on = !this.settings.remember;
+                this.settings.remember = on;
+                if on {
+                    this.remember_browse_state();
+                } else {
+                    this.settings.saved = settings::Saved::default();
+                    this.save_settings();
+                }
+                cx.notify();
+            },
+        ));
+        col = col.child(self.setting_row(
+            t("settings.remember"),
+            None,
+            div().flex().child(remember).into_any_element(),
+        ));
+        col = col.child(self.welcome_setting(cx));
+
+        // ---- Agents shown.
+        col = col.child(self.settings_group(t("desktop.group.agents"), false));
         col = col.child(self.agents_row(cx));
 
-        // Remember search and filters.
-        let mut remember = div().flex().gap(r(6.));
-        for (on, label) in [(true, t("settings.on")), (false, t("settings.off"))] {
-            remember = remember.child(
-                self.chip(format!("remember-{on}"), label, s.remember == on, false)
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.settings.remember = on;
-                        if on {
-                            this.remember_browse_state();
-                        } else {
-                            this.settings.saved = settings::Saved::default();
-                            this.save_settings();
-                        }
-                        cx.notify();
-                    })),
-            );
-        }
-        col =
-            col.child(self.setting_row(t("settings.remember"), None, remember.into_any_element()));
-
-        // Theme: chips grouped into system / light / dark, applied on click.
-        let themes = self.theme_groups(cx);
+        // ---- Keyboard: hints off by default; the full list on request.
+        col = col.child(self.settings_group(t("desktop.group.keyboard"), false));
+        let hints = self
+            .switch("key-hints", s.show_key_hints)
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.set_key_hints(!this.settings.show_key_hints, cx)
+            }));
         col = col.child(self.setting_row(
-            t("desktop.theme"),
-            Some(format!(
-                "{} · {}",
-                t(&self.theme.id.hint_key()),
-                t("desktop.themeHint")
-            )),
-            themes.into_any_element(),
+            t("desktop.hints.show"),
+            Some(t("desktop.hints.hint")),
+            div().flex().child(hints).into_any_element(),
         ));
-
-        // Language.
-        let mut languages = div().flex().flex_wrap().gap(r(6.));
-        let current = i18n::language();
-        let mut options: Vec<(String, String)> = vec![(
-            String::new(),
-            format!("{} ({})", t("desktop.languageAuto"), i18n::detect()),
-        )];
-        options.extend(
-            i18n::LANGUAGES
-                .iter()
-                .map(|c| ((*c).to_owned(), language_name(c))),
+        col = col.child(
+            self.setting_row(
+                String::new(),
+                None,
+                div()
+                    .flex()
+                    .child(
+                        self.chip("shortcuts", t("desktop.shortcuts.open"), false, false)
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.open_shortcuts(true, cx)
+                            }))
+                            .children(self.hint("?")),
+                    )
+                    .into_any_element(),
+            ),
         );
-        for (code, label) in options {
-            let selected = if code.is_empty() {
-                s.language.is_empty()
-            } else {
-                s.language == code
-            };
-            let value = code.clone();
-            languages = languages.child(
-                self.chip(format!("lang-{code}"), label, selected, false)
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.settings.language = value.clone();
-                        this.save_settings();
-                        this.apply_language(cx);
-                    })),
-            );
-        }
-        col = col.child(self.setting_row(
-            t("desktop.language"),
-            Some(format!("{}: {current}", t("settings.showing"))),
-            languages.into_any_element(),
-        ));
-
-        // First-run welcome (app/welcome.rs).
-        col = col.child(self.welcome_setting(cx));
 
         // Where it is saved, or why it could not be.
         let footer = match (&self.settings_error, settings::path()) {
@@ -690,7 +901,7 @@ impl InventoryApp {
         col.child(
             div()
                 .pt(r(12.))
-                .mt(r(6.))
+                .mt(r(10.))
                 .border_t_1()
                 .border_color(th.fg(0.1))
                 .text_size(r(11.5))
@@ -698,13 +909,62 @@ impl InventoryApp {
                 .flex_col()
                 .gap(r(4.))
                 .child(footer)
-                .child(
-                    div()
-                        .text_color(th.fg(0.45))
-                        .child(t("desktop.settingsKeys")),
-                ),
+                .when(self.hints(), |d| {
+                    d.child(
+                        div()
+                            .text_color(th.fg(0.45))
+                            .child(t("desktop.settingsKeys")),
+                    )
+                }),
         )
         .into_any_element()
+    }
+
+    /// An on/off switch: a pill with a knob, accent while on.
+    pub(super) fn switch(
+        &self,
+        id: impl Into<SharedString>,
+        on: bool,
+    ) -> gpui::Stateful<gpui::Div> {
+        let th = self.theme;
+        div()
+            .id(id.into())
+            .flex()
+            .items_center()
+            .gap(r(8.))
+            .cursor_pointer()
+            .child(
+                div()
+                    .w(r(34.))
+                    .h(r(20.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .px(r(2.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(if on { th.accent } else { th.fg(0.3) })
+                    .bg(if on {
+                        gpui::Hsla {
+                            a: 0.85,
+                            ..th.accent
+                        }
+                    } else {
+                        th.fg(0.08)
+                    })
+                    .when(on, |d| d.justify_end())
+                    .child(div().size(r(14.)).rounded_full().bg(if on {
+                        th.background
+                    } else {
+                        th.fg(0.55)
+                    })),
+            )
+            .child(
+                div()
+                    .text_size(r(12.5))
+                    .text_color(th.fg(0.75))
+                    .child(t(if on { "settings.on" } else { "settings.off" })),
+            )
     }
 
     fn form_sheet(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
@@ -755,8 +1015,8 @@ impl InventoryApp {
                     .child(input.clone()),
             );
         }
-        // Clients.
-        let mut clients = div().flex().flex_wrap().gap(r(6.));
+        // Clients: the whole chip is the toggle.
+        let mut clients = div().flex().flex_wrap().gap(r(8.));
         if form.clients.is_empty() {
             clients = clients.child(
                 div()
@@ -769,29 +1029,55 @@ impl InventoryApp {
         for (i, (client, on)) in form.clients.iter().enumerate() {
             let focused = client_focus == Some(i);
             clients = clients.child(
-                self.chip(format!("form-client-{client}"), String::new(), *on, focused)
+                self.agent_chip(format!("form-client-{client}"), client, *on, focused)
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         if let Overlay::Form(form) = &mut this.overlay {
                             form.clients[i].1 = !form.clients[i].1;
                             form.error = None;
                         }
                         cx.notify();
-                    }))
-                    .child(
-                        div()
-                            .text_color(th.accent)
-                            .child(if *on { "☑" } else { "☐" }),
-                    )
-                    .child(self.logo(client, 14.))
-                    .child(client_label(client)),
+                    })),
             );
         }
+        let quiet_link = |id: &'static str, label: String| {
+            div()
+                .id(id)
+                .text_color(th.accent)
+                .cursor_pointer()
+                .hover(|s| s.underline())
+                .child(label)
+        };
+        let set_all = |on: bool| {
+            move |this: &mut Self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>| {
+                if let Overlay::Form(form) = &mut this.overlay {
+                    for (_, chosen) in &mut form.clients {
+                        *chosen = on;
+                    }
+                    form.error = None;
+                }
+                cx.notify();
+            }
+        };
         col = col.child(
             div()
                 .pt(r(8.))
+                .flex()
+                .items_center()
+                .gap(r(8.))
                 .text_size(r(12.))
-                .text_color(th.fg(0.6))
-                .child(t("add.installFor")),
+                .child(div().text_color(th.fg(0.6)).child(t("add.installFor")))
+                .when(form.clients.len() > 1, |d| {
+                    d.child(div().text_color(th.fg(0.3)).child("·"))
+                        .child(
+                            quiet_link("form-all", t("desktop.selectAll"))
+                                .on_click(cx.listener(set_all(true))),
+                        )
+                        .child(div().text_color(th.fg(0.3)).child("·"))
+                        .child(
+                            quiet_link("form-none", t("desktop.selectNone"))
+                                .on_click(cx.listener(set_all(false))),
+                        )
+                }),
         );
         col = col.child(clients);
         if let Some(error) = &form.error {
@@ -803,53 +1089,142 @@ impl InventoryApp {
                     .child(error.clone()),
             );
         }
-        let mut buttons = div()
+        // Footer: maintenance as quiet text on the left, the one primary
+        // action filled on the right.
+        let quiet = |id: &'static str, label: String| {
+            div()
+                .id(id)
+                .flex()
+                .items_center()
+                .gap(r(6.))
+                .h(r(30.))
+                .px(r(6.))
+                .rounded(th.round(2.))
+                .text_size(r(12.5))
+                .text_color(th.fg(0.7))
+                .cursor_pointer()
+                .hover(|s| s.text_color(th.foreground).bg(th.fg(0.05)))
+                .child(label)
+        };
+        let mut left = div()
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(r(8.))
-            .pt(r(12.))
-            .child(
-                self.button(
-                    "form-submit",
-                    t("desktop.reviewPlan"),
-                    cx.listener(|this, _: &ClickEvent, _, cx| this.submit_form(cx)),
-                )
-                .border_color(th.accent)
-                .child(keycap(&th, "↵")),
-            );
+            .gap(r(4.))
+            .ml(-r(6.));
         if kind == FormKind::InstallSkill {
-            buttons = buttons
+            left = left
                 .child(
-                    self.button(
-                        "form-check",
-                        t("add.checkUpdates"),
-                        cx.listener(|this, _: &ClickEvent, _, cx| {
+                    quiet("form-check", t("add.checkUpdates"))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.start_manage(manage::check_request(), cx)
-                        }),
-                    )
-                    .child(keycap(&th, "K")),
+                        }))
+                        .children(self.hint("K")),
                 )
                 .child(
-                    self.button(
-                        "form-update-all",
-                        t("add.updateAll"),
-                        cx.listener(|this, _: &ClickEvent, _, cx| {
+                    quiet("form-update-all", t("add.updateAll"))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.start_manage(manage::update_all_request(), cx)
-                        }),
-                    )
-                    .child(keycap(&th, "A")),
+                        }))
+                        .children(self.hint("A")),
                 );
         }
-        col.child(buttons)
-            .child(
+        let submit = div()
+            .id("form-submit")
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(r(6.))
+            .h(r(32.))
+            .px(r(14.))
+            .rounded(th.round(3.))
+            .bg(th.accent)
+            .text_color(th.background)
+            .font_weight(th.strong)
+            .text_size(r(13.))
+            .cursor_pointer()
+            .hover(|s| s.opacity(0.9))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.submit_form(cx)))
+            .child(t("desktop.reviewPlan"))
+            .children(self.hint("↵"));
+        col.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(r(12.))
+                .pt(r(14.))
+                .child(left)
+                .child(submit),
+        )
+        .when(self.hints(), |d| {
+            d.child(
                 div()
                     .pt(r(8.))
                     .text_size(r(11.5))
                     .text_color(th.fg(0.45))
                     .child(t("desktop.formHint")),
             )
-            .into_any_element()
+        })
+        .into_any_element()
+    }
+
+    /// An agent chip for the Add sheet: 36 px tall, the whole chip toggles.
+    /// Selected: accent border, tinted fill and a 16 px ✓ in a circle;
+    /// unselected: neutral border, muted label and an empty circle.
+    fn agent_chip(
+        &self,
+        id: String,
+        client: &str,
+        on: bool,
+        focused: bool,
+    ) -> gpui::Stateful<gpui::Div> {
+        let th = self.theme;
+        div()
+            .id(SharedString::from(id))
+            .flex()
+            .items_center()
+            .gap(r(8.))
+            .h(r(36.))
+            .pl(r(9.))
+            .pr(r(12.))
+            .rounded(th.round(3.))
+            .border_color(if on || focused { th.accent } else { th.fg(0.2) })
+            .map(|d| {
+                if on || focused {
+                    d.border_2()
+                } else {
+                    d.border_1()
+                }
+            })
+            .when(on, |d| {
+                d.bg(gpui::Hsla {
+                    a: 0.12,
+                    ..th.accent
+                })
+            })
+            .text_size(r(12.5))
+            .text_color(th.fg(if on { 1.0 } else { 0.65 }))
+            .when(on, |d| d.font_weight(th.strong))
+            .cursor_pointer()
+            .hover(|s| s.border_color(th.accent))
+            .child(
+                div()
+                    .size(r(16.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .border_1()
+                    .border_color(if on { th.accent } else { th.fg(0.35) })
+                    .when(on, |d| d.bg(th.accent))
+                    .text_size(r(10.))
+                    .text_color(th.background)
+                    .when(on, |d| d.child("✓")),
+            )
+            .child(self.logo(client, 16.))
+            .child(client_label(client))
     }
 
     fn picker_sheet(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -1171,7 +1546,7 @@ impl InventoryApp {
                                 .border_color(run_tone)
                                 .text_color(run_tone)
                                 .font_weight(th.strong)
-                                .child(keycap(&th, "↵")),
+                                .children(self.hint("↵")),
                             )
                             .child(
                                 self.button(
@@ -1181,7 +1556,7 @@ impl InventoryApp {
                                         this.close_overlay(window, cx)
                                     }),
                                 )
-                                .child(keycap(&th, "Esc")),
+                                .children(self.hint("Esc")),
                             ),
                     );
             }
@@ -1297,7 +1672,7 @@ impl InventoryApp {
                             this.close_overlay(window, cx)
                         }),
                     )
-                    .child(keycap(&th, "↵")),
+                    .children(self.hint("↵")),
                 )
                 .when(rescanning, |d| {
                     d.child(div().text_color(th.accent).child(self.spinner()))
