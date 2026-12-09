@@ -596,16 +596,22 @@ owns it (`--global` picks the global copy when there is also a project one):
 - a link you made runs `unlink`;
 - a real folder no tool owns is **moved** to the backup folder `dedupe` uses
   (`~/.local/state/loadglass/backups/<UTC time>/`), never deleted;
-  `undo-dedupe` moves it back. It is refused while another agent links to it
-  (the link would dangle), and a copy a plugin, the agent itself, an account
-  sync or the OS would re-create is refused with what to do instead;
+  `undo-dedupe` moves it back. When several agents read that folder (or
+  `--from shared`), the plan says that every one of them loses the skill;
+  agents that read it directly are named, not blocked. It is refused while
+  another agent links to it (the link would dangle), and a copy a plugin, the
+  agent itself, an account sync, the OS or another tool would re-create is
+  refused with what to do instead. Whether a copy is a link is decided by the
+  entry itself, so an agent skills folder that is a link into a dotfiles
+  repository still has real folders in it;
 - an agent with no copy of its own (it reads another agent's folder) is
   refused with the `--from` that reaches that folder, and `skills disable
   NAME --client CLIENT` to turn it off only there.
 
 The plan's action is `skills.remove`, `unlink`, or `skills.remove-copy`
 (`plan.dedupe.operation` = `remove`; `result.copies[].status` = `removed`).
-Paths in the plan and messages use `~`.
+Paths in the plan, the run's result lines, the diff, the `Undo:` line and
+progress messages use `~`; `--json` keeps absolute paths.
 
 Every action is a **dry run** unless `--yes` (`-y`) is given. The dry run
 prints the exact command, the environment it adds, why, and whether it uses the

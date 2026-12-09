@@ -649,3 +649,84 @@ fn remove_from_routes_skills_cli_installs_to_skills_remove() {
         "{message}"
     );
 }
+
+#[test]
+fn remove_from_handles_a_symlinked_agent_folder_and_redacts_the_run() {
+    let sandbox = Sandbox::new("remove-from-dotfiles");
+    let home = sandbox.root.join("home");
+    // `~/.claude/skills` is a link into a dotfiles repository; the skill
+    // folder inside it is real.
+    let dotfiles = home.join("dotfiles/skills");
+    write_skill(&dotfiles.join("web"), "web", "mine");
+    fs::remove_dir_all(home.join(".claude/skills")).unwrap();
+    std::os::unix::fs::symlink(&dotfiles, home.join(".claude/skills")).unwrap();
+    let home_text = home.display().to_string();
+
+    let dry = sandbox.run("ok", &["skills", "remove", "web", "--from", "claude"]);
+    assert!(dry.status.success(), "{}", text(&dry.stderr));
+    let plan = text(&dry.stdout);
+    assert!(
+        plan.contains("skills.remove-copy"),
+        "a real folder, not a link: {plan}"
+    );
+
+    let run = sandbox.run(
+        "ok",
+        &["skills", "remove", "web", "--from", "claude", "--yes"],
+    );
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    let out = text(&run.stdout);
+    assert!(out.contains("✓ ~/.claude/skills/web"), "{out}");
+    assert!(
+        out.contains("Undo: loadglass manage undo-dedupe ~/"),
+        "{out}"
+    );
+    assert!(
+        !out.contains(&home_text),
+        "execute output is redacted: {out}"
+    );
+    let progress = text(&run.stderr);
+    assert!(
+        !progress.contains(&home_text),
+        "progress is redacted: {progress}"
+    );
+    assert!(!dotfiles.join("web").exists(), "moved to the backup");
+
+    let preview = sandbox.run("ok", &["undo-dedupe"]);
+    let preview = text(&preview.stdout);
+    assert!(
+        preview.contains("move ~/") && !preview.contains("remove the link"),
+        "{preview}"
+    );
+    let undo = sandbox.run("ok", &["undo-dedupe", "--yes"]);
+    assert!(undo.status.success(), "{}", text(&undo.stderr));
+    assert!(dotfiles.join("web/SKILL.md").is_file());
+}
+
+#[test]
+fn removing_a_folder_several_agents_read_says_they_all_lose_it() {
+    let sandbox = Sandbox::new("remove-from-shared");
+    let home = sandbox.root.join("home");
+    write_skill(&home.join(".agents/skills/notes"), "notes", "hand-made");
+    let dry = sandbox.run("ok", &["skills", "remove", "notes", "--from", "shared"]);
+    assert!(dry.status.success(), "{}", text(&dry.stderr));
+    let plan = text(&dry.stdout);
+    assert!(
+        plan.contains("Every agent reading this folder loses it"),
+        "{plan}"
+    );
+    assert!(plan.contains("read this folder directly"), "{plan}");
+    assert!(
+        !plan.contains(&home.display().to_string()),
+        "plan is redacted: {plan}"
+    );
+
+    // The unlink plan and its run are redacted too.
+    let claude = home.join(".claude/skills/notes");
+    std::os::unix::fs::symlink(home.join(".agents/skills/notes"), &claude).unwrap();
+    let run = sandbox.run("ok", &["unlink", "notes", "--from", "claude", "--yes"]);
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    let out = text(&run.stdout);
+    assert!(out.contains("~/.claude/skills/notes"), "{out}");
+    assert!(!out.contains(&home.display().to_string()), "{out}");
+}

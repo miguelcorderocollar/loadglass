@@ -103,7 +103,9 @@ pub(super) fn plan(
         return Ok(plan);
     }
 
-    if record.is_symlink {
+    // The entry itself, not an ancestor: `~/.claude/skills` may be a link
+    // into a dotfiles repository while the skill folder in it is real.
+    if is_link(&folder) {
         let in_dir = registry
             .skill_dir(from)
             .is_some_and(|dir| folder.parent() == Some(dir));
@@ -136,9 +138,12 @@ pub(super) fn plan(
         ));
     }
     // Links other agents made to this folder would dangle.
+    let real = folder_of(&record.canonical_path).unwrap_or_else(|| folder.clone());
     let linked: BTreeSet<&str> = named
         .iter()
-        .filter(|r| r.is_symlink && folder_of(&r.canonical_path).as_deref() == Some(&folder))
+        .filter(|r| r.id != record.id)
+        .filter(|r| folder_of(&r.path).is_some_and(|f| is_link(&f)))
+        .filter(|r| folder_of(&r.canonical_path).as_deref() == Some(real.as_path()))
         .map(|r| r.primary_client.as_str())
         .collect();
     if !linked.is_empty() {
@@ -152,14 +157,29 @@ pub(super) fn plan(
     }
     let readers: Vec<String> = std::iter::once(&record.primary_client)
         .chain(&record.compatible_clients)
-        .filter(|c| !c.is_empty())
+        .filter(|c| !c.is_empty() && *c != SHARED)
         .cloned()
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    Ok(super::dedupe::plan_remove(
-        name, record, &folder, readers, registry,
-    ))
+    let mut plan = super::dedupe::plan_remove(name, record, &folder, readers.clone(), registry);
+    if readers.len() > 1 || from == SHARED {
+        // Agents that read the folder directly are not blocked, only named.
+        plan.explanation.push_str(&format!(
+            " Every agent reading this folder loses it: {}.",
+            readers.join(", ")
+        ));
+        plan.notes.push(format!(
+            "{} read this folder directly, so removing it here removes it for them too; to keep it for them, turn it off only for {from} with `loadglass manage skills disable {name} --client {from}`.",
+            readers.join(", ")
+        ));
+    }
+    Ok(plan)
+}
+
+/// Whether the entry at `path` is itself a symlink (ancestors not counted).
+fn is_link(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
 }
 
 /// Why a tool would put the folder back, for owners other than you.
@@ -186,12 +206,20 @@ fn recreated_by(owner: &str, record: &SkillRecord) -> Option<String> {
         "sync" => Some(format!(
             "it is synced from your account and comes back on the next sync.{how}"
         )),
-        _ => Some(format!(
+        "distro" => Some(format!(
             "it is installed by the OS ({}) and comes back on update.{how}",
             if installer.is_empty() {
                 "a system package"
             } else {
                 installer
+            }
+        )),
+        other => Some(format!(
+            "it is managed by {other}{}, which would put it back; change it there.{how}",
+            if installer.is_empty() {
+                String::new()
+            } else {
+                format!(" ({installer})")
             }
         )),
     }
