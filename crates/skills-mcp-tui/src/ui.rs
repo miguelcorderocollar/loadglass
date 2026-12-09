@@ -2200,7 +2200,7 @@ fn manage_keys(
         .collect::<Vec<_>>();
     let rank = |key: &str| match key {
         "L" => 0,
-        "u" | "T" => 1,
+        "u" => 1,
         "U" => 2,
         "T" => 3,
         "D" => 4,

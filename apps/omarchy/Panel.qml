@@ -675,11 +675,13 @@ Panel {
     pathActions.manageInTerminal(args, label)
   }
 
-  // Per-agent on/off (ADR-022) from the inspector's "Read by" chips. The
+  // Per-agent on/off (ADR-023) from the inspector's "Read by" chips. The
   // state comes from the model (record.switches); this only builds argv.
   // `switchRunning` names the chip whose terminal is open, so only that
   // chip shows the spinner.
   property string switchRunning: ""
+  // "Off in Codex": an agent that has the record off while others load it.
+  function offIn(client) { return translations.t("detail.offIn").arg(root.clientLabel(client)) }
   function switchKey(record, client) { return record ? record.kind + "|" + record.id + "|" + client : "" }
   // { switchable, off, viaPlugin, file } for a reader, or null when it has no switch.
   function readerSwitch(record, client) {

@@ -105,6 +105,7 @@
   "detail.partOf": "Parte di",
   "detail.pointsTo": "Punta a",
   "detail.readBy": "Letto da",
+  "detail.offIn": "Disattivato in %1",
   "detail.secretWarning": "In questa configurazione c'è un segreto scritto in chiaro (valore nascosto). Spostalo in una variabile d'ambiente.",
   "detail.section.clients": "CLIENT",
   "detail.section.connection": "CONNESSIONE",

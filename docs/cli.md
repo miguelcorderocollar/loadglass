@@ -554,7 +554,7 @@ snapshot was rejected; a missing default baseline asks you to run
 The inventory commands never change anything. `manage` is the explicit,
 opt-in exception: it delegates to the upstream `skills` CLI
 (vercel-labs/skills) and `add-mcp`, plus one native, non-destructive link
-operation and per-agent on/off switches. See ADR-018 and ADR-022 in
+operation and per-agent on/off switches. See ADR-018, ADR-022 and ADR-023 in
 `docs/decisions.md`.
 
 ```sh
@@ -569,7 +569,7 @@ loadglass manage unlink web --from codex           # remove only that symlink
 loadglass manage plugin remove superpowers         # the agent's own uninstall
 loadglass manage plugin disable superpowers [--client claude]
 loadglass manage plugin enable superpowers
-loadglass manage skills disable web --client codex  # off for one agent (ADR-022)
+loadglass manage skills disable web --client codex  # off for one agent (ADR-023)
 loadglass manage mcp enable demo --client codex     # back on for one agent
 ```
 
@@ -643,7 +643,7 @@ loadglass manage mcp enable docs --client claude --workspace ~/src/app
 These turn one skill or MCP server off (or back on) for one agent, by writing
 the setting that agent documents, and nothing else. Other agents that read
 the same folder or server keep loading it. It is the one place `manage` edits
-client configuration itself (ADR-022), so the edit is deliberately small:
+client configuration itself (ADR-023), so the edit is deliberately small:
 
 | Agent | Skill switch | MCP server switch |
 | --- | --- | --- |

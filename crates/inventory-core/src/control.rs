@@ -1030,6 +1030,30 @@ fn skill_control(
     control
 }
 
+/// A skill some agents have off stays `active` while an installed agent
+/// still loads it; `disabledFor` names the agents that have it off. Only a
+/// skill no installed reader loads is `disabled`.
+pub(crate) fn settle_shared_state(skills: &mut [SkillRecord], detected: &[String]) {
+    for skill in skills {
+        let readers = skill_readers(skill);
+        let Some(control) = skill.control.as_mut() else {
+            continue;
+        };
+        if control.state != "disabled" || control.plugin_id.is_some() {
+            continue;
+        }
+        let Some(off) = control.disabled_for.as_ref() else {
+            continue;
+        };
+        let still_loaded = readers
+            .iter()
+            .any(|client| detected.contains(client) && !off.contains(client));
+        if still_loaded {
+            control.state = "active".into();
+        }
+    }
+}
+
 fn apply_skill_enabled(control: &mut ControlRecord, enabled: Option<bool>) {
     if let Some(enabled) = enabled {
         control.enabled = Some(enabled);

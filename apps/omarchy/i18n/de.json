@@ -105,6 +105,7 @@
   "detail.partOf": "Teil von",
   "detail.pointsTo": "Verweist auf",
   "detail.readBy": "Gelesen von",
+  "detail.offIn": "Aus in %1",
   "detail.secretWarning": "In dieser Konfiguration steht ein Geheimnis im Klartext (Wert ausgeblendet). Verschiebe es in eine Umgebungsvariable.",
   "detail.section.clients": "CLIENTS",
   "detail.section.connection": "VERBINDUNG",

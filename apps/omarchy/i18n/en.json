@@ -105,6 +105,7 @@
   "detail.partOf": "Part of",
   "detail.pointsTo": "Points to",
   "detail.readBy": "Read by",
+  "detail.offIn": "Off in %1",
   "detail.secretWarning": "A literal secret is written in this config (value hidden). Move it to an environment variable.",
   "detail.section.clients": "CLIENTS",
   "detail.section.connection": "CONNECTION",

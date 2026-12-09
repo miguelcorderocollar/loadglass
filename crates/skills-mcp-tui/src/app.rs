@@ -574,6 +574,10 @@ impl App {
     }
 
     /// `T` on a plugin: disable it while it is on, enable it while it is off.
+    pub fn selected_is_plugin(&self) -> bool {
+        self.selected_row().is_some_and(|row| row.kind == "plugin")
+    }
+
     pub fn request_plugin_toggle(&mut self) {
         let Some(row) = self.selected_row().cloned() else {
             return;

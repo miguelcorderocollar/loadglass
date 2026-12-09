@@ -533,7 +533,7 @@ pub fn unlink_request(
 // ------------------------------------------------------------------ per-agent
 
 /// How one reader of a record stands with the per-agent switch
-/// (`manage skills|mcp disable|enable NAME --client C`, ADR-022). Readers
+/// (`manage skills|mcp disable|enable NAME --client C`, ADR-023). Readers
 /// without a state have no switch Loadglass can write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderState {

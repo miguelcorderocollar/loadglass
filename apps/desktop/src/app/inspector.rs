@@ -16,9 +16,9 @@ use gpui::{
 };
 
 /// The hover hint on a reader chip with an on/off switch.
-struct Tip {
-    text: SharedString,
-    theme: Theme,
+pub(super) struct Tip {
+    pub(super) text: SharedString,
+    pub(super) theme: Theme,
 }
 
 impl Render for Tip {
@@ -171,13 +171,37 @@ impl InventoryApp {
             .snapshot
             .as_deref()
             .and_then(|snapshot| manage::agent_switch(rec, snapshot, client));
+        let off_here = self.snapshot.as_deref().is_some_and(|snapshot| {
+            manage::off_clients(rec, snapshot)
+                .iter()
+                .any(|c| c == client)
+        });
         let Some(switch) = switch else {
-            return div()
+            let chip = div()
+                .id(SharedString::from(format!("reader-{client}")))
                 .flex()
                 .items_center()
                 .gap(r(7.))
-                .child(self.logo(client, 14.))
-                .child(client_label(client))
+                .child(
+                    div()
+                        .opacity(if off_here { 0.45 } else { 1.0 })
+                        .child(self.logo(client, 14.)),
+                )
+                .child(
+                    div()
+                        .when(off_here, |d| d.line_through().text_color(th.fg(0.5)))
+                        .child(client_label(client)),
+                );
+            if !off_here {
+                return chip.into_any_element();
+            }
+            // Off for this agent, with no switch here: say so on hover.
+            let tip: SharedString = tf("detail.offIn", &[&client_label(client)]).into();
+            return chip
+                .tooltip(move |_, cx| {
+                    let text = tip.clone();
+                    cx.new(|_| Tip { text, theme: th }).into()
+                })
                 .into_any_element();
         };
         let label = client_label(client);
@@ -191,9 +215,13 @@ impl InventoryApp {
             div().text_color(th.fg(0.45)).child("○")
         };
         let tip: SharedString = match switch {
-            AgentSwitch::On => tf("desktop.toggle.turnOff", &[&label]),
-            AgentSwitch::Off => tf("desktop.toggle.turnOn", &[&label]),
-            AgentSwitch::OffViaPlugin => t("desktop.toggle.offViaPlugin"),
+            AgentSwitch::On => tf("detail.switchOff", &[&label]),
+            AgentSwitch::Off => format!(
+                "{} · {}",
+                tf("detail.offIn", &[&label]),
+                tf("detail.switchOn", &[&label])
+            ),
+            AgentSwitch::OffViaPlugin => t("detail.switchPluginOff"),
         }
         .into();
         let mut chip = div()
@@ -517,6 +545,18 @@ impl InventoryApp {
 
         // Title, state pill, kind.
         let state = state_label(&rec.state);
+        let off_line = match self.snapshot.as_deref() {
+            Some(snapshot) if rec.state != "disabled" => {
+                let off = manage::off_clients(rec, snapshot);
+                if off.is_empty() {
+                    String::new()
+                } else {
+                    let labels: Vec<String> = off.iter().map(|c| client_label(c)).collect();
+                    tf("detail.offIn", &[&labels.join(", ")])
+                }
+            }
+            _ => String::new(),
+        };
         let mut kind_line = rec.kind.label();
         if rec.kind == Kind::Mcp && !rec.transport.is_empty() {
             kind_line = format!("{kind_line}  ·  {}", rec.transport);
@@ -563,7 +603,11 @@ impl InventoryApp {
                             )
                         },
                     )
-                    .child(div().text_color(th.fg(0.55)).child(kind_line)),
+                    .child(div().text_color(th.fg(0.55)).child(kind_line))
+                    // Still active for others, but off for these agents.
+                    .when(!off_line.is_empty(), |d| {
+                        d.child(div().text_color(th.warning).child(off_line))
+                    }),
             )
             .child(self.path_actions(rec, cx));
 

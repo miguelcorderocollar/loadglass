@@ -68,6 +68,8 @@ pub(super) fn plan(
             informational_exit_codes: Vec::new(),
         }),
         link: None,
+        edits: Vec::new(),
+        undo: None,
         notes,
     })
 }

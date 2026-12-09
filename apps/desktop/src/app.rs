@@ -1575,8 +1575,29 @@ impl InventoryApp {
             String::new()
         };
         let mut logos = div().flex().gap(r(6.)).items_center().flex_none();
+        // Agents that have it off while others load it: faded, "Off in X".
+        let off = self
+            .snapshot
+            .as_deref()
+            .map(|snapshot| manage::off_clients(rec, snapshot))
+            .unwrap_or_default();
         for client in inv.identities(rec).iter().take(6) {
-            logos = logos.child(self.logo(client, 15.));
+            if off.iter().any(|c| c == client) {
+                let tip: SharedString = tf("detail.offIn", &[&client_label(client)]).into();
+                let th = self.theme;
+                logos = logos.child(
+                    div()
+                        .id(SharedString::from(format!("off-{}-{client}", rec.id)))
+                        .opacity(0.3)
+                        .child(self.logo(client, 15.))
+                        .tooltip(move |_, cx| {
+                            let text = tip.clone();
+                            cx.new(|_| inspector::Tip { text, theme: th }).into()
+                        }),
+                );
+            } else {
+                logos = logos.child(self.logo(client, 15.));
+            }
         }
         let small = |text: String, color: Hsla| {
             div()

@@ -7,7 +7,7 @@
 //! only native operation is `link`, which creates one symlink and never
 //! overwrites anything.
 //!
-//! The exception is `skills|mcp disable|enable` (ADR-022, `toggle`), which
+//! The exception is `skills|mcp disable|enable` (ADR-023, `toggle`), which
 //! flips one agent's own documented per-item switch with a minimal, checked
 //! edit of that agent's config file.
 //!

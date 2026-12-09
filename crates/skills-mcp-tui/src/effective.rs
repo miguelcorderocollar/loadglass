@@ -56,13 +56,9 @@ struct Candidate<'a> {
 fn state<'a>(candidate: &Candidate<'a>, client: &str) -> &'a str {
     match candidate.control {
         None => "active",
-        Some(control) if control.state == "disabled" => {
-            if control.disabled_for_client(client) {
-                "disabled"
-            } else {
-                "active"
-            }
-        }
+        Some(control) if control.state == "inactive" => "inactive",
+        Some(control) if control.disabled_for_client(client) => "disabled",
+        Some(control) if control.state == "disabled" => "active",
         Some(control) => control.state.as_str(),
     }
 }
@@ -175,7 +171,6 @@ pub fn resolve(
                     }
                     let elsewhere = candidate
                         .control
-                        .filter(|control| control.state == "disabled")
                         .and_then(|control| Some((control.disabled_for.as_ref()?, control)));
                     if let Some((clients, control)) = elsewhere {
                         reason.push_str(&format!(" · disabled only for {}", clients.join(", ")));

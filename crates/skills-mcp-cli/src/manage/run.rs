@@ -100,6 +100,10 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
     };
     let plan = build_plan(&args.action, &registry, before.as_ref(), &cwd)?;
     progress.emit("plan", "completed", Some(&plan.explanation));
+    // Config edits print `~` for the home folder, in the File: line and diff.
+    let home = before
+        .as_ref()
+        .and_then(|snapshot| snapshot.scan.home.clone());
 
     if !options.yes {
         if options.json {
@@ -109,12 +113,12 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                 result: None,
             })?;
         } else {
-            print_plan(&plan, true);
+            print_plan(&plan, true, home.as_deref());
         }
         return Ok(Outcome::DryRun);
     }
     if !options.json {
-        print_plan(&plan, false);
+        print_plan(&plan, false, home.as_deref());
     }
     let before = before.expect("executed plans always scan first");
 
@@ -365,7 +369,30 @@ fn print_json<T: Serialize>(value: &T) -> Result<(), String> {
     Ok(())
 }
 
-fn print_plan(plan: &Plan, dry_run: bool) {
+/// `text` with the home folder written as `~` (whole path components only).
+fn tilde(text: &str, home: Option<&str>) -> String {
+    let Some(home) = home
+        .map(|h| h.trim_end_matches('/'))
+        .filter(|h| !h.is_empty())
+    else {
+        return text.to_owned();
+    };
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(home) {
+        let after = &rest[at + home.len()..];
+        let whole = after.is_empty()
+            || after.starts_with(['/', '"', '\'', ' ', ',', ']', ')'])
+            || after.starts_with(char::is_whitespace);
+        out.push_str(&rest[..at]);
+        out.push_str(if whole { "~" } else { home });
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+fn print_plan(plan: &Plan, dry_run: bool, home: Option<&str>) {
     let style = Style::detect();
     let label = |text: &str| style.dim(&format!("{text:<10}"));
     if dry_run {
@@ -403,11 +430,16 @@ fn print_plan(plan: &Plan, dry_run: bool) {
     }
     for edit in &plan.edits {
         let what = if edit.creates { "creates" } else { "edits" };
-        out!("  {}{} ({what} it)", label("File:"), edit.path);
+        out!(
+            "  {}{} ({what} it)",
+            label("File:"),
+            tilde(&edit.path, home)
+        );
         if let Some(backup) = &edit.backup {
-            out!("  {}{}", label("Backup:"), backup);
+            out!("  {}{}", label("Backup:"), tilde(backup, home));
         }
         for line in edit.diff.iter().skip(2) {
+            let line = &tilde(line, home);
             let styled = match line.chars().next() {
                 Some('+') => style.paint("32", line),
                 Some('-') => style.error(line),
@@ -417,7 +449,7 @@ fn print_plan(plan: &Plan, dry_run: bool) {
         }
     }
     if let Some(undo) = &plan.undo {
-        out!("  {}{}", label("Undo:"), undo);
+        out!("  {}{}", label("Undo:"), tilde(undo, home));
     }
     out!("  {}{}", label("Why:"), plan.explanation);
     let network = match &plan.command {

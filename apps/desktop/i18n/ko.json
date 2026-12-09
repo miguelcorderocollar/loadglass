@@ -22,9 +22,6 @@
   "desktop.themeGroup.system": "시스템 설정 따름",
   "desktop.themeGroup.light": "라이트",
   "desktop.themeGroup.dark": "다크",
-  "desktop.toggle.turnOff": "%1에서 끄기",
-  "desktop.toggle.turnOn": "%1에서 켜기",
-  "desktop.toggle.offViaPlugin": "꺼짐: 해당 플러그인이 꺼져 있습니다",
   "desktop.plan.file": "파일",
   "desktop.plan.newFile": "%1 (새 파일)",
   "desktop.plan.backup": "백업"

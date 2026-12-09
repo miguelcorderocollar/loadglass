@@ -564,7 +564,7 @@ pub fn plugin_steps(row: &Record) -> Option<PluginSteps> {
 
 // ------------------------------------------------------------------ per-agent
 
-/// One reader's on/off switch for a record (ADR-022), from the snapshot's
+/// One reader's on/off switch for a record (ADR-023), from the snapshot's
 /// `control.toggleFor` and `control.disabledFor`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AgentSwitch {
@@ -610,6 +610,31 @@ fn occurrences<'a>(
             .collect(),
         _ => Vec::new(),
     }
+}
+
+/// Agents that have this record off while no other copy is loaded for
+/// them, e.g. `["codex"]`. The record can still be active for others; the
+/// surfaces draw these faded with "Off in Codex".
+pub fn off_clients(row: &Record, snapshot: &InventorySnapshot) -> Vec<String> {
+    let mut off = BTreeSet::new();
+    let mut loaded = BTreeSet::new();
+    for (control, readers) in occurrences(row, snapshot) {
+        if control.is_some_and(|c| c.state == "inactive") {
+            continue;
+        }
+        for reader in readers {
+            let client = normalized_client(reader);
+            if client.is_empty() || client == "shared" {
+                continue;
+            }
+            if control.is_some_and(|c| c.disabled_for_client(&client)) {
+                off.insert(client);
+            } else {
+                loaded.insert(client);
+            }
+        }
+    }
+    off.difference(&loaded).cloned().collect()
 }
 
 /// The name `manage skills|mcp disable|enable` gets: the same name the other

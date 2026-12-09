@@ -253,6 +253,7 @@ mod tests {
                 plugin_id: None,
                 disabled_for: None,
                 manage_actions: actions.iter().map(|a| (*a).to_owned()).collect(),
+                toggle_for: None,
             }),
         }
     }

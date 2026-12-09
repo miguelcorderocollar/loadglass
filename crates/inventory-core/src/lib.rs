@@ -27,10 +27,10 @@ pub use model::{
     SCHEMA_VERSION, ScanError, ScanLimits, ScanMetadata, ScanOptions, SkillGroupRecord,
     SkillLockProvenanceRecord, SkillRecord, SourceKind, SourceRecord, SourceSpec,
 };
+pub use parser::strip_jsonc;
 pub use plugin_manage::{
     PLUGIN_ACTIONS, PluginCommand, agent_name, is_safe_plugin_name, manual_steps, plugin_command,
 };
-pub use parser::strip_jsonc;
 pub use preferences::{
     apply_hidden_preference, load_hidden_clients, preferences_path, save_hidden_clients,
     set_clients_hidden, show_all_clients,
@@ -1220,12 +1220,14 @@ mod tests {
                 .unwrap()
         };
         let shared = control("shared-one");
-        assert_eq!(shared.state, "disabled");
+        // Off for Codex and Crush, but Claude Code still loads it: Active.
+        assert_eq!(shared.state, "active");
         assert_eq!(
             shared.disabled_for,
             Some(vec!["codex".to_owned(), "crush".to_owned()])
         );
         assert!(!shared.disabled_for_client("claude"));
+        assert!(shared.disabled_for_client("codex"));
         let toggles = shared.toggle_for.unwrap();
         assert!(toggles.contains(&"codex".to_owned()) && toggles.contains(&"claude".to_owned()));
         assert!(!toggles.contains(&"cursor".to_owned()));

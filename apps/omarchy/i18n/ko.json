@@ -105,6 +105,7 @@
   "detail.partOf": "소속",
   "detail.pointsTo": "대상 경로",
   "detail.readBy": "읽는 클라이언트",
+  "detail.offIn": "%1에서 꺼짐",
   "detail.secretWarning": "이 설정에 비밀값이 그대로 적혀 있습니다(값은 숨김). 환경 변수로 옮기세요.",
   "detail.section.clients": "클라이언트",
   "detail.section.connection": "연결",

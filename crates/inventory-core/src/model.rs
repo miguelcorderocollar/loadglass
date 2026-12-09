@@ -281,12 +281,13 @@ pub struct ControlRecord {
 impl ControlRecord {
     /// Whether this record is turned off for `client`. A disable recorded in
     /// one client's configuration does not reach clients that never read it.
+    /// `disabledFor` is authoritative when present: a shared skill stays
+    /// `active` while another agent loads it, yet is off for these.
     pub fn disabled_for_client(&self, client: &str) -> bool {
-        self.state == "disabled"
-            && self
-                .disabled_for
-                .as_ref()
-                .is_none_or(|clients| clients.iter().any(|c| c == client))
+        match self.disabled_for.as_ref() {
+            Some(clients) => clients.iter().any(|c| c == client),
+            None => self.state == "disabled",
+        }
     }
 }
 

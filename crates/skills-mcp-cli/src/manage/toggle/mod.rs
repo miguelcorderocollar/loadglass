@@ -1,4 +1,4 @@
-//! Per-agent on/off switches (ADR-022): turn one skill or MCP server off, or
+//! Per-agent on/off switches (ADR-023): turn one skill or MCP server off, or
 //! back on, for one client, by writing that client's own documented setting.
 //!
 //! This is the only place `manage` edits client configuration itself. The

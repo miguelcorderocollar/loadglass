@@ -570,6 +570,7 @@ QtObject {
       duplicateLocationCount: 0,
       // Per-reader on/off switches (readerSwitches); empty when none.
       switches: ({}),
+      offClients: [],
       locations: [],
       locationsText: ""
     })
@@ -651,7 +652,7 @@ QtObject {
     return result
   }
 
-  // Per-agent on/off switches (ADR-022) for one displayed record, from its
+  // Per-agent on/off switches (ADR-023) for one displayed record, from its
   // occurrences' `control.toggleFor` / `control.disabledFor`:
   // { client: { switchable, off, viaPlugin, file } }. A reader gets an entry
   // only when `manage skills|mcp disable|enable --client` can flip it
@@ -675,9 +676,12 @@ QtObject {
       }
       return result
     }
+    // disabledFor names the agents that have it off, even while the record
+    // stays active for others; older snapshots only say "disabled".
     var offFor = function(control, client) {
-      return String(control.state || "") === "disabled"
-        && (listOf(control.disabledFor) === null || clientsOf(control.disabledFor).indexOf(client) >= 0)
+      return listOf(control.disabledFor) !== null
+        ? clientsOf(control.disabledFor).indexOf(client) >= 0
+        : String(control.state || "") === "disabled"
     }
     var result = {}
     var pluginOff = {}
@@ -711,6 +715,35 @@ QtObject {
     for (var off in pluginOff)
       if (!result[off] && !loaded[off]) result[off] = { switchable: false, off: true, viaPlugin: true, file: "" }
     return result
+  }
+
+  // Agents that have a record off while it is not loaded for them through
+  // another copy, e.g. ["codex"]: drawn faded with "Off in Codex".
+  function offClients(kind, occurrences) {
+    var listOf = function(value) {
+      return value !== undefined && value !== null && typeof value.length === "number"
+        && typeof value !== "string" ? Array.prototype.slice.call(value) : null
+    }
+    var off = {}
+    var loaded = {}
+    for (var i = 0; i < occurrences.length; i++) {
+      var occurrence = occurrences[i]
+      var control = occurrence.control || {}
+      if (root.ownerOf(kind, occurrence) === "inactive" || String(control.state || "") === "inactive") continue
+      var named = listOf(control.disabledFor)
+      var readers = [kind === "mcp" ? occurrence.client : occurrence.primaryClient]
+        .concat(listOf(occurrence.compatibleClients) || [])
+      for (var r = 0; r < readers.length; r++) {
+        var client = normalizedClient(readers[r])
+        if (client === "" || client === "shared") continue
+        var isOff = named !== null
+          ? named.map(normalizedClient).indexOf(client) >= 0
+          : String(control.state || "") === "disabled"
+        if (isOff) off[client] = true
+        else loaded[client] = true
+      }
+    }
+    return Object.keys(off).filter(function(client) { return !loaded[client] }).sort()
   }
 
   // Where `manage link` can put a skill: installed clients with a global
@@ -829,12 +862,14 @@ QtObject {
       result[result.length - 1].readers = root.skillReaders(skillGroup.records)
       result[result.length - 1].occurrenceIds = skillGroup.records.map(function(skill) { return String(skill.id || "") })
       result[result.length - 1].switches = root.readerSwitches("skill", skillGroup.records, [])
+      result[result.length - 1].offClients = root.offClients("skill", skillGroup.records)
     }
     for (var m = 0; m < (value.mcps || []).length; m++) {
       var mcp = value.mcps[m]
       addRecord(result, "mcp", mcp, mcp.name, mcp.client, mcp.scope, mcp.status,
         mcp.origin, mcp.workspaceName, mcp.transport, mcp.path, String(mcp.endpoint || ""))
       result[result.length - 1].switches = root.readerSwitches("mcp", [mcp], value.mcps || [])
+      result[result.length - 1].offClients = root.offClients("mcp", [mcp])
     }
     var pluginIndex = {}
     for (var p = 0; p < (value.plugins || []).length; p++) {

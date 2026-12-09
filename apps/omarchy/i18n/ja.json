@@ -105,6 +105,7 @@
   "detail.partOf": "所属",
   "detail.pointsTo": "リンク先",
   "detail.readBy": "読み込むクライアント",
+  "detail.offIn": "%1 ではオフ",
   "detail.secretWarning": "この設定にはシークレットが直接書かれています（値は非表示）。環境変数に移してください。",
   "detail.section.clients": "クライアント",
   "detail.section.connection": "接続",

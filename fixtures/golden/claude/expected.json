@@ -578,7 +578,7 @@
           "enabled": false,
           "how": "Set skillOverrides[\"claude-denied\"] = \"off\" in Claude settings.json",
           "installedBy": "user",
-          "state": "disabled",
+          "state": "active",
           "toggleFor": [
             "claude",
             "crush"

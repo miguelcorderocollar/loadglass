@@ -105,6 +105,7 @@
   "detail.partOf": "所属",
   "detail.pointsTo": "指向",
   "detail.readBy": "读取者",
+  "detail.offIn": "已在 %1 中关闭",
   "detail.secretWarning": "此配置中直接写入了密钥（值已隐藏）。请将其移到环境变量中。",
   "detail.section.clients": "客户端",
   "detail.section.connection": "连接",

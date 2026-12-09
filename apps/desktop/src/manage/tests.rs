@@ -416,6 +416,17 @@ fn toggle_snapshot() -> InventorySnapshot {
 }
 
 #[test]
+fn off_clients_name_only_agents_with_no_loaded_copy() {
+    let snapshot = toggle_snapshot();
+    let deploy = deploy(&snapshot);
+    // Claude Code reads only its own link, which is off; Codex and Cursor
+    // still load the Codex copy, so the record stays active for them.
+    assert_eq!(off_clients(&deploy, &snapshot), vec!["claude".to_owned()]);
+    let plain = fixture::snapshot("complete");
+    assert!(off_clients(&self::deploy(&plain), &plain).is_empty());
+}
+
+#[test]
 fn agent_switches_follow_toggle_for_and_disabled_for() {
     let snapshot = toggle_snapshot();
     let deploy = deploy(&snapshot);

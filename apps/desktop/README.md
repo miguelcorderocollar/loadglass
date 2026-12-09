@@ -207,7 +207,7 @@ src/app/welcome.rs    first-run welcome: scan + numbers, what you can do, theme
      and the tool's last lines. The app then rescans.
   Free text is validated before it reaches an argv; nothing goes through a
   shell.
-- **Per-agent switches** (ADR-022) live on the inspector's "Read by" chips,
+- **Per-agent switches** (ADR-023) live on the inspector's "Read by" chips,
   nowhere else. A chip whose agent is in `control.toggleFor` gets a fixed
   state mark (● on, ○ off and muted, a spinner while it changes) and a hover
   hint; clicking it runs `manage skills|mcp disable|enable NAME --client ID`

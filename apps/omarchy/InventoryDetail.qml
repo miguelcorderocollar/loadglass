@@ -220,6 +220,21 @@ Item {
               font.family: detail.fontFamily
               font.pixelSize: Style.font.caption
             }
+
+            // Still active for other agents, but off for these: "Off in Codex".
+            Text {
+              readonly property var off: detail.record && detail.record.state !== "disabled"
+                ? (detail.record.offClients || []) : []
+              visible: off.length > 0
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: visible ? detail.strings.t("detail.offIn").arg(off.map(function(client) {
+                return detail.modelRoot.clientLabel(client)
+              }).join(", ")) : ""
+              color: detail.warnColor
+              font.family: detail.fontFamily
+              font.pixelSize: Style.font.caption
+            }
           }
         }
 
@@ -760,17 +775,21 @@ Item {
                   return absent ? null : detail.modelRoot.readerSwitch(detail.record, clientId)
                 }
                 readonly property bool hasToggle: toggle !== null
-                readonly property bool isOff: hasToggle && toggle.off === true
+                // Off for this agent: its switch says so, or the scan's
+                // disabledFor does (another agent may still load it).
+                readonly property bool isOff: (hasToggle && toggle.off === true)
+                  || (!absent && (detail.record.offClients || []).indexOf(clientId) >= 0)
                 readonly property bool busy: hasToggle && detail.modelRoot.manageRunning
                   && detail.modelRoot.switchRunning === detail.modelRoot.switchKey(detail.record, clientId)
                 readonly property bool clickable: hasToggle && toggle.switchable === true
                   && !detail.modelRoot.manageRunning
                 readonly property int pad: hasToggle ? Style.space(5) : 0
                 readonly property string label: detail.modelRoot.clientLabel(modelData)
-                readonly property string hint: !hasToggle ? ""
+                readonly property string offText: isOff ? detail.modelRoot.offIn(clientId) : ""
+                readonly property string hint: !hasToggle ? offText
                   : busy ? detail.strings.t("manage.waiting")
                   : toggle.viaPlugin ? detail.strings.t("detail.switchPluginOff")
-                  : detail.strings.t("manage.asksFirst").arg(
+                  : (isOff ? offText + " · " : "") + detail.strings.t("manage.asksFirst").arg(
                       detail.strings.t(isOff ? "detail.switchOn" : "detail.switchOff").arg(label))
                 implicitWidth: chipRow.implicitWidth + pad * 2
                 implicitHeight: Style.space(22)
@@ -835,14 +854,14 @@ Item {
                 MouseArea {
                   id: chipMouse
                   anchors.fill: parent
-                  enabled: readerChip.hasToggle
+                  enabled: readerChip.hasToggle || readerChip.isOff
                   hoverEnabled: true
                   cursorShape: readerChip.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
                   onClicked: if (readerChip.clickable) detail.modelRoot.toggleReader(detail.record, readerChip.clientId)
                 }
 
                 PanelToolTip {
-                  visible: readerChip.hasToggle && chipMouse.containsMouse
+                  visible: readerChip.hint !== "" && chipMouse.containsMouse
                   text: readerChip.hint
                 }
               }

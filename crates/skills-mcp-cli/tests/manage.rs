@@ -337,6 +337,14 @@ fn skill_disable_dry_run_shows_the_edit_and_changes_nothing() {
     assert!(stdout.contains("+enabled = false"), "{stdout}");
     assert!(stdout.contains("Network:  no"), "{stdout}");
     assert!(!stdout.contains("DEMO-SECRET"), "{stdout}");
+    // The home folder prints as `~`, in the File: line and the diff.
+    assert!(
+        stdout.contains("~/.codex/config.toml (edits it)"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("+path = \"~/.codex/skills/pdf"), "{stdout}");
+    let home = sandbox.root.join("home").display().to_string();
+    assert!(!stdout.contains(&home), "{stdout}");
     assert_eq!(fs::read_to_string(&config).unwrap(), original);
     assert!(!sandbox.log().exists());
 }
