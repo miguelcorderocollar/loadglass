@@ -38,7 +38,7 @@ Options (`--help` lists them):
 | `--welcome` / `--welcome-step N` | Show the first-run welcome again (on step N, 1–3, for captures). Settings → Welcome → Show welcome again (or `w` in Settings) does the same |
 | `--no-welcome` | Do not show the first-run welcome at launch |
 | `--prefill TEXT` | First field of the install / add-MCP form |
-| `--cli PATH` or `LOADGLASS_CLI` | The `loadglass` used for manage (default: `loadglass` on `PATH`, else the pre-rename `skills-mcp-visualizer`) |
+| `--cli PATH` or `LOADGLASS_CLI` | The `loadglass` used for manage (default: the bundled CLI on macOS, `loadglass` on `PATH`, or the pre-rename `skills-mcp-visualizer`) |
 | `--timing` or `LOADGLASS_DESKTOP_TIMING=1` | Print startup, scan, and first-frame timings to stderr |
 | `LOADGLASS_FONT=<family>` | Override the interface font in every theme. Paths and commands keep the monospace family: the first installed of JetBrainsMono Nerd Font, JetBrains Mono, SF Mono, Menlo, Cascadia Mono, Consolas, DejaVu Sans Mono, Liberation Mono |
 | `LOADGLASS_DESKTOP_SLOW_SCAN_MS=<ms>` | Dev aid: sleep this long per scanned source, to check the progress UI |
@@ -46,6 +46,20 @@ Options (`--help` lists them):
 `cargo test` runs the unit tests (model, zoom math, settings parse, i18n
 fallback and plurals, effective view, manage argv, plan/progress/report
 parsing, text-field word jumps).
+
+## Build a local macOS app
+
+On macOS with Rust and Xcode installed, run this from the repository root:
+
+```sh
+./apps/desktop/packaging/package-macos.sh
+open "dist/Loadglass Desktop.app"
+```
+
+The local debug bundle includes the Loadglass icon and the CLI used for manage
+actions. It compiles Metal shaders at runtime and uses ad hoc signing. You can
+move the bundle into Applications. The GPUI and SwiftUI bundles share the
+macOS icon generated from [the porthole SVG](../../assets/icon.svg).
 
 ## Install for your user (Linux)
 

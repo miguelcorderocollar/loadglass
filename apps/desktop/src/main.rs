@@ -44,8 +44,8 @@ loadglass-desktop [options]
                                            action (dry run only) after the scan
   --prefill TEXT                           first field of the install/add-MCP form
   --cli PATH                               loadglass for manage
-                                           (default: LOADGLASS_CLI, else loadglass
-                                           on PATH, else skills-mcp-visualizer)
+                                           (default: LOADGLASS_CLI, the bundled CLI
+                                           on macOS, or loadglass on PATH)
   --settings                               same as --open settings
   --show-hidden                            ignore hidden agents (Settings > Agents shown)
   --welcome                                show the first-run welcome (again)
@@ -69,9 +69,23 @@ pub(crate) fn env_compat(name: &str, legacy: &str) -> Option<String> {
         .find_map(|key| std::env::var(key).ok().filter(|v| !v.is_empty()))
 }
 
-/// `loadglass` when it is on `PATH`, else the pre-rename
-/// `skills-mcp-visualizer` when only that is installed, else `loadglass`.
+/// Prefer the macOS bundle's helper, then look for the current or legacy CLI on PATH.
 fn default_cli() -> String {
+    #[cfg(target_os = "macos")]
+    if let Some(helper) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| {
+            let macos = exe.parent()?;
+            let contents = macos.parent()?;
+            macos
+                .ends_with("Contents/MacOS")
+                .then(|| contents.join("Helpers/loadglass"))
+        })
+        .filter(|helper| helper.is_file())
+    {
+        return helper.to_string_lossy().into_owned();
+    }
+
     const NAMES: [&str; 2] = ["loadglass", "skills-mcp-visualizer"];
     let dirs: Vec<std::path::PathBuf> = std::env::var_os("PATH")
         .map(|path| std::env::split_paths(&path).collect())

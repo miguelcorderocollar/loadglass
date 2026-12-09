@@ -80,7 +80,7 @@ skills it contains, and the one setting that turns them all off.*
 | Omarchy plugin | [apps/omarchy](apps/omarchy) | Bar widget + app window for Omarchy 4.5+ |
 | Terminal UI (`loadglass-tui`) | [crates/skills-mcp-tui](crates/skills-mcp-tui) | Ratatui browser on the same snapshot |
 | macOS app | [apps/macos](apps/macos) | SwiftUI app on the shared CLI (parked) |
-| Desktop app | [apps/desktop](apps/desktop) | Preview: GPUI app, Linux from source; macOS and Windows planned ([#68](https://github.com/miguelcorderocollar/loadglass/issues/68)) |
+| Desktop app | [apps/desktop](apps/desktop) | Preview: GPUI app, Linux and local macOS builds from source; Windows planned ([#68](https://github.com/miguelcorderocollar/loadglass/issues/68)) |
 | Raycast | [apps/raycast](apps/raycast) | Parked, not started |
 
 ## How it works
