@@ -1083,7 +1083,11 @@ fn clickable_elements_register_hits() {
 fn logo_cells_replace_badges_when_images_are_on() {
     let mut app = loaded();
     app.palette = themed();
-    app.logos = Some(crate::logos::Logos::new((10, 20), Color::Rgb(6, 11, 30)));
+    app.logos = Some(crate::logos::Logos::new(
+        crate::logos::Mode::Kitty,
+        (10, 20),
+        Color::Rgb(6, 11, 30),
+    ));
     let buffer = render(&app, WIDE);
     let text = screen(&buffer);
     assert!(text.contains('\u{10EEEE}'), "placeholders drawn");
@@ -1101,6 +1105,24 @@ fn logo_cells_replace_badges_when_images_are_on() {
     app.toggle_help();
     let after = colors(&render(&app, WIDE));
     assert!(!after.is_empty() && after.iter().all(|color| before.contains(color)));
+}
+
+#[test]
+fn glyph_mode_draws_nerd_font_marks_and_keeps_other_badges() {
+    let mut app = loaded();
+    app.palette = themed();
+    app.logos = Some(crate::logos::Logos::glyphs());
+    let buffer = render(&app, WIDE);
+    let text = screen(&buffer);
+    assert!(text.contains('\u{EC82}'), "Claude mark");
+    assert!(text.contains('\u{EC81}'), "Codex mark");
+    assert!(!text.contains('\u{10EEEE}'), "no image placeholders");
+    let claude = buffer
+        .content()
+        .iter()
+        .find(|cell| cell.symbol() == "\u{EC82}")
+        .expect("claude glyph cell");
+    assert_eq!(claude.fg, app.palette.client("claude").fg.expect("colour"));
 }
 
 /// `deploy` switchable for Codex (on) and Claude Code (off in its own

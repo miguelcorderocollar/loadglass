@@ -14,6 +14,7 @@ path = "src/main.rs"
 base64 = "0.22"
 clap.workspace = true
 crossterm = "0.28"
+icy_sixel = "0.1"
 inventory-core = { path = "../inventory-core" }
 resvg = { version = "0.45", default-features = false }
 ratatui = { version = "0.29", default-features = false, features = ["crossterm", "underline-color"] }

@@ -192,15 +192,30 @@ reverse. In Kitty and Ghostty keycaps and pills get rounded ends.
 ### Client logos
 
 The client logos in `apps/omarchy/assets/clients/` are embedded in the
-binary, rasterised with resvg at the terminal's cell size (a round chip in
-the theme background, like the plugin), and sent once with the Kitty
-graphics protocol as virtual placements; the screen then shows them through
-Unicode placeholder cells, so they redraw and scroll like text. At start
-the TUI asks the terminal whether it supports the protocol (only in Kitty or
-Ghostty, never inside tmux or screen; half a second at most).
-`SMV_TUI_IMAGES=0` turns logos off and `=1` skips the check. Without
-support, without a truecolor theme, and in tests, logos are two-letter
-badges. Images are freed on exit.
+binary and rasterised with resvg at the terminal's cell size, as a round chip
+in the theme background like the plugin. At start the TUI asks the terminal
+which graphics it shows. It sends a Kitty graphics query and a
+device-attributes request in one round trip, and waits half a second at
+most. It never asks inside tmux or screen.
+
+- **Kitty graphics** (Kitty, Ghostty): the logos are sent once as virtual
+  placements, and the screen shows them through Unicode placeholder cells,
+  so they redraw and scroll like text.
+- **Sixel** (foot, Omarchy's default terminal, plus WezTerm, Konsole and
+  others): the device-attributes reply lists `4`. The UI draws the same
+  placeholder cells, and the terminal backend writes each logo's first cell
+  as Sixel data. Each logo is encoded once per cell size and background
+  colour.
+- **No graphics** (Alacritty, tmux): on Omarchy, which sets a Nerd Font in
+  every terminal it ships, logos are Nerd Font marks in the client's colour
+  (Claude, Codex, Copilot, VS Code, Junie). Other clients get two-letter
+  badges. Outside Omarchy every client gets a badge, because a terminal
+  cannot report its font.
+
+`LOADGLASS_TUI_LOGOS=auto|kitty|sixel|glyphs|badges` overrides the choice.
+The older `SMV_TUI_IMAGES` still works: `0` means badges, and `1` asks the
+terminal even inside tmux. Without a truecolor theme, under `NO_COLOR`, and
+in tests, logos are badges. Images are freed on exit.
 
 ### Mouse
 

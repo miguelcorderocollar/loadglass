@@ -324,14 +324,21 @@ fn pill(text: &str, style: Style, bg: ratatui::style::Color, p: Palette) -> Vec<
     }
 }
 
-/// A client's logo: the bundled image when the terminal shows images, else
-/// its two-letter monogram in the client's colour.
+/// A client's logo: the bundled image when the terminal shows images, its
+/// Nerd Font mark in glyph mode, else its two-letter monogram in the
+/// client's colour.
 fn logo(app_logos: Option<&Logos>, client: &str, p: Palette) -> Span<'static> {
     if let Some(span) = app_logos.and_then(|logos| logos.span(client)) {
         return span;
     }
-    let mark = client_mark(client);
     let style = p.client(client).add_modifier(Modifier::BOLD);
+    if let Some(glyph) = app_logos.and_then(|logos| logos.glyph(client)) {
+        return Span::styled(
+            format!("{glyph:<width$}", width = LOGO_COLS as usize),
+            style,
+        );
+    }
+    let mark = client_mark(client);
     let style = if p.filled() {
         style.patch(p.bg(p.card_bg))
     } else {
