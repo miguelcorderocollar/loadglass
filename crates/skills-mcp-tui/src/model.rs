@@ -401,6 +401,18 @@ pub struct Row {
     pub parts: Vec<String>,
     /// Declared version of a skill or plugin; empty when none.
     pub version: String,
+    /// 0 for a listed record; 1 for what an open plugin brings (Plugins).
+    pub depth: u8,
+}
+
+/// What a plugin brings that has no row of its own (agents, commands,
+/// hooks): its parts without the scanned skill and MCP server counts.
+pub fn plugin_extras(row: &Row) -> Vec<String> {
+    row.parts
+        .iter()
+        .filter(|part| !part.starts_with(|c: char| c.is_ascii_digit()))
+        .cloned()
+        .collect()
 }
 
 impl Row {

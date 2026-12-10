@@ -11,7 +11,7 @@
                                         │                                                                              │
   ▎● deploy                             │ BROWSE                                                                       │
   ▎   deploy summary                    │ ↑ ↓  j k     Move; PgUp PgDn by ten, Home End to the ends                    │
-                                        │ ← →  Tab     Switch kind: Skills, MCP, Plugins, Catalogs, Issues             │
+                                        │ ← →  Tab     Switch kind; on Plugins, → ← open or close a plugin             │
     BUILT INTO CLIENTS                  │ 1 – 5        Jump to a kind                                                  │CX Codex
                                         │ o  I         Next / previous owner group (Yours, From plugins, Built-in…)    │  ✓ matches source
    ● imagegen  ~/.codex/skills          │ Enter        Open the inspector (narrow terminals)                           │alled 2026-11-02

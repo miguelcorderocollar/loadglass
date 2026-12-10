@@ -1490,3 +1490,41 @@ fn updated_row_shows_lock_days() {
     assert_eq!(updated_value("", ""), None);
     assert_eq!(updated_value("yesterday", ""), None);
 }
+
+#[test]
+fn plugins_open_to_show_their_contents_once() {
+    let mut app = loaded();
+    app.set_page(Page::Plugins);
+    let plugins = app.visible_rows.len();
+    let index = app
+        .visible_rows
+        .iter()
+        .position(|row| row.id == "plugin:github")
+        .expect("github plugin");
+    app.selected = index;
+    assert!(app.on_plugin_tree());
+    app.plugin_tree(1);
+    let children: Vec<_> = app.visible_rows.iter().filter(|r| r.depth > 0).collect();
+    assert!(!children.is_empty(), "→ opens the plugin");
+    assert!(children.iter().all(|r| r.kind != "plugin"));
+    assert_eq!(
+        app.selected_row().map(|r| r.id.as_str()),
+        Some("plugin:github")
+    );
+    assert_eq!(app.listed_rows().len(), plugins, "the count stays honest");
+    let screen = screen(&render(&app, WIDE));
+    assert!(screen.contains("▾ "), "an open plugin shows ▾");
+    // Into its contents, then ← closes it and selects the plugin again.
+    app.plugin_tree(1);
+    assert_eq!(app.selected_row().map(|r| r.depth), Some(1));
+    app.plugin_tree(-1);
+    assert_eq!(app.visible_rows.len(), plugins);
+    assert_eq!(
+        app.selected_row().map(|r| r.id.as_str()),
+        Some("plugin:github")
+    );
+    // Other pages never nest.
+    app.expanded_plugins.insert("plugin:github".into());
+    app.set_page(Page::Skills);
+    assert!(app.visible_rows.iter().all(|r| r.depth == 0));
+}

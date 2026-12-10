@@ -12,7 +12,7 @@ use crate::runner::{ScanEvent, ScanHandle, ScanResult, spawn_scan};
 use crate::theme::Palette;
 use inventory_core::{InventorySnapshot, ProgressEvent};
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -35,6 +35,9 @@ pub struct App {
     pub records: Vec<Row>,
     pub all_rows: Vec<Row>,
     pub visible_rows: Vec<Row>,
+    /// Plugins whose contents show under them on the Plugins page, by id
+    /// (this run only).
+    pub expanded_plugins: BTreeSet<String>,
     pub selected: usize,
     pub page: Page,
     pub owner: Owner,
@@ -123,6 +126,7 @@ impl App {
             hits: RefCell::new(Vec::new()),
             all_rows: Vec::new(),
             visible_rows: Vec::new(),
+            expanded_plugins: BTreeSet::new(),
             selected: 0,
             page: launch.page,
             owner: launch.owner,
@@ -462,15 +466,27 @@ impl App {
                 self.effective_of(row)
                     .is_some_and(|effective| effective.status == "effective")
             };
-            active_count(&self.visible_rows, Some(&loaded))
+            active_count(&self.listed_rows(), Some(&loaded))
         } else {
-            active_count(&self.visible_rows, None)
+            active_count(&self.listed_rows(), None)
         }
+    }
+
+    /// The listed rows, without the contents shown under open plugins.
+    pub fn listed_rows(&self) -> std::borrow::Cow<'_, [Row]> {
+        if self.visible_rows.iter().all(|row| row.depth == 0) {
+            return std::borrow::Cow::Borrowed(&self.visible_rows);
+        }
+        self.visible_rows
+            .iter()
+            .filter(|row| row.depth == 0)
+            .cloned()
+            .collect()
     }
 
     /// " · ~N tokens always loaded" for the skills in view.
     pub fn context_summary(&self) -> String {
-        context_summary(&self.visible_rows)
+        context_summary(&self.listed_rows())
     }
 
     /// Where an empty search does match, in the plugin's wording.
@@ -974,13 +990,13 @@ impl App {
             .as_ref()
             .map(|snapshot| rows_for_page(snapshot, self.page))
             .unwrap_or_default();
-        self.visible_rows = filter_rows(
+        self.visible_rows = self.with_plugin_contents(filter_rows(
             &self.all_rows,
             self.page.kind().unwrap_or(KindFilter::All),
             self.owner,
             &self.search,
             &self.filters,
-        );
+        ));
         self.selected = self.selected.min(self.visible_rows.len().saturating_sub(1));
         if self.visible_rows.is_empty() {
             self.detail_open = false;
@@ -1118,13 +1134,108 @@ impl App {
     fn apply_search_input(&mut self) {
         self.search = self.search_input.clone();
         self.selected = 0;
-        self.visible_rows = filter_rows(
+        self.visible_rows = self.with_plugin_contents(filter_rows(
             &self.all_rows,
             self.page.kind().unwrap_or(KindFilter::All),
             self.owner,
             &self.search,
             &self.filters,
-        );
+        ));
+    }
+
+    /// On the Plugins page: each open plugin followed by what it brings
+    /// (depth 1, in the plugin's section). Other pages pass through.
+    fn with_plugin_contents(&self, rows: Vec<Row>) -> Vec<Row> {
+        if self.page != Page::Plugins || self.expanded_plugins.is_empty() {
+            return rows;
+        }
+        let mut out = Vec::with_capacity(rows.len());
+        for row in rows {
+            let children: Vec<Row> = if self.expanded_plugins.contains(&row.id) {
+                self.plugin_children(&row)
+                    .into_iter()
+                    .map(|child| Row {
+                        depth: 1,
+                        section: row.section.clone(),
+                        ..child.clone()
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            out.push(row);
+            out.extend(children);
+        }
+        out
+    }
+
+    /// True when the row is a plugin on the Plugins page that has
+    /// something to show when opened.
+    pub fn plugin_opens(&self, row: &Row) -> bool {
+        self.page == Page::Plugins
+            && row.depth == 0
+            && row.kind == "plugin"
+            && (!self.plugin_children(row).is_empty()
+                || !crate::model::plugin_extras(row).is_empty())
+    }
+
+    /// Whether the selected row takes → and ← (an openable plugin or
+    /// what one brings).
+    pub fn on_plugin_tree(&self) -> bool {
+        self.selected_row()
+            .is_some_and(|row| row.depth > 0 || self.plugin_opens(row))
+    }
+
+    /// Opens or closes the plugin on row `index` (`None` toggles); the
+    /// plugin stays selected.
+    pub fn set_plugin_open(&mut self, index: usize, open: Option<bool>) {
+        let Some(row) = self.visible_rows.get(index) else {
+            return;
+        };
+        if !self.plugin_opens(row) {
+            return;
+        }
+        let id = row.id.clone();
+        let open = open.unwrap_or(!self.expanded_plugins.contains(&id));
+        if open {
+            self.expanded_plugins.insert(id.clone());
+        } else {
+            self.expanded_plugins.remove(&id);
+        }
+        self.rebuild_rows();
+        if let Some(found) = self
+            .visible_rows
+            .iter()
+            .position(|r| r.depth == 0 && r.id == id)
+        {
+            self.selected = found;
+        }
+    }
+
+    /// → (dx 1) and ← (dx -1) on the Plugins page: → opens the plugin or
+    /// steps into it, ← closes it or goes back up from its contents.
+    pub fn plugin_tree(&mut self, dx: i32) {
+        let Some(row) = self.selected_row() else {
+            return;
+        };
+        if row.depth > 0 {
+            if dx < 0 {
+                if let Some(parent) = (0..self.selected)
+                    .rev()
+                    .find(|&i| self.visible_rows[i].depth == 0)
+                {
+                    self.set_plugin_open(parent, Some(false));
+                }
+            }
+            return;
+        }
+        let open = self.expanded_plugins.contains(&row.id);
+        match (dx > 0, open) {
+            (true, false) => self.set_plugin_open(self.selected, Some(true)),
+            (true, true) => self.move_selection(1),
+            (false, true) => self.set_plugin_open(self.selected, Some(false)),
+            (false, false) => {}
+        }
     }
 
     pub fn selected_row(&self) -> Option<&Row> {

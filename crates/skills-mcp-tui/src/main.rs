@@ -240,9 +240,16 @@ fn handle_mouse(app: &mut App, mouse: MouseEvent, split: bool) {
             }
             match target {
                 Some(Hit::Row(index)) => {
-                    // A second click on the selection opens the inspector
-                    // on narrow terminals.
-                    if !split && index == app.selected {
+                    // A click on a plugin beside the inspector opens or
+                    // closes it. A second click on the selection opens the
+                    // inspector on narrow terminals.
+                    let opens = app
+                        .visible_rows
+                        .get(index)
+                        .is_some_and(|row| app.plugin_opens(row));
+                    if split && opens {
+                        app.set_plugin_open(index, None);
+                    } else if !split && index == app.selected {
                         app.toggle_detail();
                     } else {
                         app.select_row(index);
@@ -310,6 +317,12 @@ fn local_utc_offset() -> Option<i32> {
     let hours: i32 = text[1..3].parse().ok()?;
     let minutes: i32 = text[3..5].parse().ok()?;
     Some(sign * (hours * 60 + minutes))
+}
+
+/// Whether the terminal is wide enough for the list and the inspector
+/// side by side.
+fn split_now() -> bool {
+    crossterm::terminal::size().is_ok_and(|(width, _)| width >= ui::SPLIT_WIDTH)
 }
 
 fn handle_key(app: &mut App, key: KeyEvent) {
@@ -385,6 +398,13 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Esc => app.escape(),
         KeyCode::Char('/') => app.begin_search(),
         KeyCode::Char('r') | KeyCode::Char('R') => app.refresh(),
+        // Plugins page: Enter opens or closes a plugin beside the
+        // inspector; on a narrow terminal it still opens the inspector.
+        KeyCode::Enter
+            if app.selected_row().is_some_and(|row| app.plugin_opens(row)) && split_now() =>
+        {
+            app.set_plugin_open(app.selected, None)
+        }
         KeyCode::Enter => app.toggle_detail(),
         KeyCode::Char('y') => app.copy_selected_path(),
         KeyCode::Char('u') => app.request_manage(manage::ManageAction::Update),
@@ -410,6 +430,10 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Char('t') => app.cycle_facet(Facet::Transport),
         KeyCode::Char('C') => app.clear_search(),
         KeyCode::Char('x') | KeyCode::Char('X') => app.clear_filters(),
+        // Plugins page: → opens a plugin, ← closes it (Tab, l, h still
+        // switch pages).
+        KeyCode::Right if !app.detail_open && app.on_plugin_tree() => app.plugin_tree(1),
+        KeyCode::Left if !app.detail_open && app.on_plugin_tree() => app.plugin_tree(-1),
         KeyCode::Tab | KeyCode::Right | KeyCode::Char('l') => {
             app.detail_open = false;
             app.next_page(1);

@@ -135,7 +135,8 @@ to another agent), then Source, Context, Copies, Location (a click copies
 it). MCP servers show their command or URL and env keys (collapsed past
 four, values never shown); plugins show their contents.
 
-Every action sits in the `⋯` menu at the inspector's top right (`.`):
+Every action sits in the `⋯` menu at the inspector's top right (`.`, or
+right-click a list row to select it and open the menu at the pointer):
 update, add to agent, turn on/off for an agent, keep this copy, how to turn
 it off (only when no command can), open folder/file, copy path, copy
 command/URL/fix. **Remove…** is last and red; it opens a sheet that lists
@@ -172,7 +173,8 @@ Same letters as the TUI where the two overlap. `?` lists them in the app.
 | `Ctrl+0` | Reset zoom to 100 % |
 | `Ctrl` + scroll wheel | Zoom in / out |
 | `j`/`k`, `↑`/`↓`, `PgUp`/`PgDn`, `g`/`Home`, `G`/`End` | Move |
-| `l`/`h`, `→`/`←`, `Tab`/`Shift+Tab` | Next / previous kind |
+| `l`/`h`, `→`/`←`, `Tab`/`Shift+Tab` | Next / previous kind (on Plugins, `→`/`←` open and close a plugin) |
+| `→` / `←` / `Enter` / click (Plugins) | Open or close a plugin: its skills and MCP servers show indented under it |
 | `o` / `O` (also `i` / `I`) | Next / previous owner group |
 | `/` or `Ctrl+F` | Search (Enter or ↓ returns to the list, Esc clears, then leaves) |
 | `x` | Clear the client filter and search; `C` clears only the search |
