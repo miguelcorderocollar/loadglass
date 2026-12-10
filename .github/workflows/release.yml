@@ -80,7 +80,7 @@ jobs:
           path: dist/*.zip*
 
   publish:
-    needs: [cli, plugin, macos]
+    needs: [cli, plugin]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -90,7 +90,30 @@ jobs:
           merge-multiple: true
       - name: Verify checksums
         run: cd dist && sha256sum -c ./*.sha256
-      - name: Add a version-free copy of the macOS zip
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.tar.gz
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+
+  # macOS runners can queue for a long time (GitHub capacity), so the Linux
+  # downloads and plugin publish without waiting; the Mac zip is attached to
+  # the same release when this finishes. Re-run this job alone if it times out.
+  publish-macos:
+    needs: [macos, publish]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: dist
+      - name: Verify checksum
+        run: cd dist && sha256sum -c ./*.sha256
+      - name: Add a version-free copy of the zip
         # The site links releases/latest/download/<this name>, so its download
         # button follows every release without an edit.
         run: |
@@ -101,10 +124,8 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: |
-            dist/*.tar.gz
-            dist/*.zip
-      - name: Create release
+          subject-path: dist/*.zip
+      - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
