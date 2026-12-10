@@ -1,25 +1,54 @@
-# Loadglass
+<p align="center">
+  <img src="assets/icon.svg" width="76" height="76" alt="Loadglass porthole mark">
+</p>
 
-**See what your agents actually load.**
+<h1 align="center">Loadglass</h1>
 
-See every AI-agent **skill**, **MCP server**, and **plugin** on your machine in
-one place — across Claude Code, Codex, Cursor, OpenCode, GitHub Copilot, VS Code,
-and more — and answer the questions that matter:
+<p align="center">
+  See what your coding agents actually load. Every <b>skill</b>, <b>MCP server</b>
+  and <b>plugin</b> across Claude Code, Codex, Cursor, OpenCode, GitHub Copilot,
+  VS Code and more, in one place: who installed it, which agents read it, what
+  it costs in context, and exactly where to turn it off.
+</p>
+
+![The Loadglass desktop app: skills grouped by owner, with grill-me selected and its two drifted copies shown in the inspector](docs/images/readme/desktop.png)
+
+Loadglass answers the questions that matter:
 
 - Which skills did **I** install, and which come with a plugin, a client, or my distro?
-- Which ones are active, disabled, or just stale cache that nothing loads?
+- Which ones are active, turned off for one agent, or just stale cache that nothing loads?
 - Can I turn this off, and exactly where?
-- Is the same skill copied (or drifted) across several clients?
+- Is the same skill copied (or drifted) across several clients, and which copy should stay?
 
 Everything is read-only and local: the scanner reads configuration, plugin
 manifests, lockfiles, and `SKILL.md` metadata, never executes plugin or MCP
 code, never contacts MCP endpoints, and redacts secret values.
 
-![The Omarchy panel listing skills grouped by who installed them](docs/images/omarchy-skills.png)
+## One quiet inspector, one actions menu
 
-*The Omarchy panel on the synthetic demo machine: skills grouped into yours,
-from plugins, and built into clients, with drifted copies, disabled items, and
-the always-loaded context cost in the footer.*
+Every surface shows the same simple detail view: the name, `Skill · Global`
+and its state, the description, then a row of **agent logos** for the agents
+that read it. A logo is faded when the item is **off for that agent**; click
+it to turn it on or off there, or use the dashed `+` to add it to another
+agent. Below that, only the facts that have a value: Source, Updated, Context
+cost, Copies, and Location.
+
+Actions live in one **`⋯` menu** at the inspector's top right (also `.`, or
+right-click a row): update, add to agent, turn on or off for an agent,
+**keep one copy** when a skill exists in several places, open or copy the
+path, and remove.
+
+![Right-clicking a grill-me row in the desktop app opens the actions menu at the pointer](docs/images/readme/desktop-menu.png)
+
+**Remove asks where.** When several agents read the same folder, the sheet
+says so and offers to turn it off for just one agent instead. Nothing changes
+until you confirm the plan.
+
+![The remove sheet for grill-me: the agents that share the folder, the backup it makes, and "Only turn it off for Claude Code instead"](docs/images/readme/desktop-remove.png)
+
+The Omarchy plugin panel shows the same view in the shell's theme:
+
+![The Omarchy plugin panel with grill-me selected: agent logos, Source, Updated, Context, Copies and Location](docs/images/readme/plugin.png)
 
 ## Try it on a demo machine
 
@@ -67,10 +96,12 @@ Shadowed by another copy (2)
 Always-on context for claude: ~299 tokens across 12 skills (estimate)
 ```
 
-![The terminal UI showing a plugin and the skills it contains](docs/images/tui-plugins.png)
+![The terminal UI in foot, with real agent logos in each row and grill-me's readers, source and copies in the inspector](docs/images/readme/tui.png)
 
-*The terminal UI (`sh tools/demo.sh tui`) in the Omarchy theme: a plugin, the
-skills it contains, and the one setting that turns them all off.*
+*The terminal UI (`sh tools/demo.sh tui`) in foot. Agent logos are real images
+in Sixel and Kitty-graphics terminals (foot, Ghostty, Kitty, WezTerm), Nerd
+Font marks on Omarchy, and two-letter badges elsewhere; an agent that has the
+item off shows its logo faded.*
 
 ## Surfaces
 
@@ -117,8 +148,6 @@ Installing and updating is already solved by
 delegates to them instead of reimplementing them
 ([ADR-018](docs/decisions.md#adr-018-opt-in-management-is-delegated-dry-run-first)):
 
-![A skills-CLI skill in the panel with Update and Remove actions](docs/images/omarchy-manage.png)
-
 - **Dry run by default.** `manage` prints the exact command, the network it
   needs, and what it changes. Nothing runs without `--yes`.
 - **No shell.** Commands run as an argv list with telemetry off, in their own
@@ -130,11 +159,15 @@ delegates to them instead of reimplementing them
 - **Native and reversible.** `manage link SKILL --to CLIENT` symlinks an
   existing skill into another client and prints the undo command;
   `manage unlink SKILL --from CLIENT` removes only such a symlink.
-- **Same actions everywhere.** The Omarchy plugin (`+ Add`, the inspector's
-  Manage row) and the TUI (`a`, `M`, `L`, `U`, `u`, `D`, `K`, `A`) offer
-  install, add MCP server, link to another installed client, unlink, update,
-  remove, check, and update all. Each opens the CLI's dry-run plan and runs
-  only after you answer `y`.
+- **Remove from where you mean.** `manage skills remove NAME --from CLIENT`
+  removes one agent's copy; when agents share a folder, the apps offer
+  turning it off for one agent instead.
+- **Same actions everywhere.** The desktop app and the Omarchy plugin
+  (`+ Add` and the `⋯` menu) and the TUI (`.` for the actions menu, or `a`,
+  `M`, `L`, `U`, `T`, `u`, `D`, `K`, `A`) offer install, add MCP server, add
+  to another agent, turn on or off per agent, keep one copy, update, remove,
+  check, and update all. Each opens the CLI's dry-run plan and runs only
+  after you confirm.
 
 ## Install (Linux / Omarchy)
 

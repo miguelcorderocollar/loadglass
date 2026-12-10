@@ -3,7 +3,7 @@
 window.LOADGLASS_DEMO = {
   "scan": {
     "status": "complete",
-    "completedAt": "2026-12-08T01:37:22Z",
+    "completedAt": "2026-12-10T01:35:25Z",
     "home": "~",
     "workspaces": [
       "acme-web"
@@ -21,231 +21,79 @@ window.LOADGLASS_DEMO = {
   },
   "skills": [
     {
-      "id": "skill-15875765fb737fe59ea23fe832afeafa",
-      "name": "pdf",
-      "summary": "Use this skill whenever the user wants to do anything with PDF files.",
-      "primaryClient": "codex",
+      "id": "skill-04a2824535afde83a4e0c8a68101ce3b",
+      "name": "figma-implement-design",
+      "summary": "Figma workflow: implement design.",
+      "primaryClient": "cursor",
       "compatibleClients": [
-        "codex",
-        "copilot",
-        "vscode",
         "cursor",
-        "opencode"
+        "grok-bot"
       ],
       "scope": "global",
       "status": "available",
-      "origin": "installer",
-      "path": "~/.codex/skills/pdf/SKILL.md",
-      "canonicalPath": "~/.codex/skills/pdf/SKILL.md",
+      "origin": "plugin",
+      "path": "~/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e/skills/figma-implement-design/SKILL.md",
+      "canonicalPath": "~/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e/skills/figma-implement-design/SKILL.md",
       "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-827452b883433dbeeb99054d2c8cebd2",
+      "contentFingerprint": "skill-content-fingerprint-4b9c88d13bc97ffc9dbef29c0159f050",
       "control": {
-        "installedBy": "user",
-        "state": "disabled",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Add [[skills.config]] name = \"pdf\" enabled = false to Codex config.toml",
-        "configPath": "~/.codex/config.toml"
-      },
-      "group": {
-        "copyCount": 3,
-        "drift": "content"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 18,
-        "fullTokens": 43
-      }
-    },
-    {
-      "id": "skill-263ead3002592244c2ca4c52f636ec93",
-      "name": "skill-creator",
-      "summary": "Guide for creating effective skills (ships with Codex).",
-      "primaryClient": "codex",
-      "compatibleClients": [
-        "codex",
-        "copilot",
-        "vscode",
-        "cursor",
-        "opencode"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "system",
-      "path": "~/.codex/skills/.system/skill-creator/SKILL.md",
-      "canonicalPath": "~/.codex/skills/.system/skill-creator/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-668d8302b1db33da6ce564c6c5a55577",
-      "control": {
-        "installedBy": "harness",
-        "installer": "codex",
+        "installedBy": "plugin",
+        "installer": "figma",
         "state": "active",
-        "canDisable": "yes",
-        "canRemove": "no",
-        "how": "Add [[skills.config]] name = \"skill-creator\" enabled = false to Codex config.toml",
-        "configPath": "~/.codex/config.toml"
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the figma plugin; disable or uninstall that plugin",
+        "pluginId": "plugin-97cf8caeb04ffc9fbb49791813ada6f6"
       },
       "group": {
         "copyCount": 1,
         "drift": "none"
       },
       "contextCost": {
-        "alwaysOnTokens": 17,
+        "alwaysOnTokens": 14,
+        "fullTokens": 44
+      }
+    },
+    {
+      "id": "skill-0d6928ae2e75e576b5527053f1824cad",
+      "name": "linear-triage",
+      "summary": "Triage new Linear issues: label, prioritize, and assign.",
+      "primaryClient": "codex",
+      "compatibleClients": [
+        "codex",
+        "copilot",
+        "vscode",
+        "cursor",
+        "opencode"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "managed",
+      "path": "~/.codex/plugins/cache/openai-curated/linear/5e0b7d21/skills/linear-triage/SKILL.md",
+      "canonicalPath": "~/.codex/plugins/cache/openai-curated/linear/5e0b7d21/skills/linear-triage/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-055e63e995889cce808117dfd917350e",
+      "control": {
+        "installedBy": "plugin",
+        "installer": "linear",
+        "state": "active",
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the linear plugin; disable or uninstall that plugin",
+        "configPath": "~/.codex/config.toml",
+        "pluginId": "plugin-d49ec35c1077ff076a9ee156d6f5c3b4"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 18,
         "fullTokens": 45
       }
     },
     {
-      "id": "skill-28180cee66002490c7be9f7886f609d6",
-      "name": "skill-installer",
-      "summary": "Install Codex skills from a curated list or a GitHub repo (ships with Codex).",
-      "primaryClient": "codex",
-      "compatibleClients": [
-        "codex",
-        "copilot",
-        "vscode",
-        "cursor",
-        "opencode"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "system",
-      "path": "~/.codex/skills/.system/skill-installer/SKILL.md",
-      "canonicalPath": "~/.codex/skills/.system/skill-installer/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-9b9adb6e27a4d84773ecccd0239ae932",
-      "control": {
-        "installedBy": "harness",
-        "installer": "codex",
-        "state": "active",
-        "canDisable": "yes",
-        "canRemove": "no",
-        "how": "Add [[skills.config]] name = \"skill-installer\" enabled = false to Codex config.toml",
-        "configPath": "~/.codex/config.toml"
-      },
-      "group": {
-        "copyCount": 1,
-        "drift": "none"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 23,
-        "fullTokens": 51
-      }
-    },
-    {
-      "id": "skill-3e8566297f48867c8faca791e2189ff2",
-      "name": "writing-plans",
-      "summary": "Use when you have a spec or requirements for a multi-step task, before touching code.",
-      "primaryClient": "claude",
-      "compatibleClients": [
-        "claude",
-        "copilot",
-        "vscode",
-        "cursor",
-        "opencode"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "plugin",
-      "path": "~/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2/skills/writing-plans/SKILL.md",
-      "canonicalPath": "~/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2/skills/writing-plans/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-a9a109a8b96dd214b133df054792e985",
-      "control": {
-        "installedBy": "plugin",
-        "installer": "superpowers",
-        "state": "active",
-        "canDisable": "via-plugin",
-        "canRemove": "via-plugin",
-        "how": "Comes with the superpowers plugin; disable or uninstall that plugin",
-        "configPath": "~/.claude/settings.json",
-        "pluginId": "plugin-c9ad099b3ad7a6f0c3e8a6320eeb4930"
-      },
-      "group": {
-        "copyCount": 1,
-        "drift": "none"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 25,
-        "fullTokens": 52
-      }
-    },
-    {
-      "id": "skill-4b6fcd9c41e7803b6639abb8f6a6c80b",
-      "name": "systematic-debugging",
-      "summary": "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes.",
-      "primaryClient": "claude",
-      "compatibleClients": [
-        "claude",
-        "copilot",
-        "vscode",
-        "cursor",
-        "opencode"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "plugin",
-      "path": "~/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2/skills/systematic-debugging/SKILL.md",
-      "canonicalPath": "~/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2/skills/systematic-debugging/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-f0f80ec6e0075e47b3be84e75ae7c259",
-      "control": {
-        "installedBy": "plugin",
-        "installer": "superpowers",
-        "state": "active",
-        "canDisable": "via-plugin",
-        "canRemove": "via-plugin",
-        "how": "Comes with the superpowers plugin; disable or uninstall that plugin",
-        "configPath": "~/.claude/settings.json",
-        "pluginId": "plugin-c9ad099b3ad7a6f0c3e8a6320eeb4930"
-      },
-      "group": {
-        "copyCount": 1,
-        "drift": "none"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 28,
-        "fullTokens": 57
-      }
-    },
-    {
-      "id": "skill-50bd215d382523a21790cd3b7f522f01",
-      "name": "pdf",
-      "summary": "Use this skill whenever the user wants to do anything with PDF files.",
-      "primaryClient": "claude",
-      "compatibleClients": [
-        "claude",
-        "copilot",
-        "vscode",
-        "cursor",
-        "opencode",
-        "amp",
-        "crush"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "native",
-      "path": "~/.claude/skills/pdf/SKILL.md",
-      "canonicalPath": "~/.claude/skills/pdf/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-827452b883433dbeeb99054d2c8cebd2",
-      "control": {
-        "installedBy": "user",
-        "state": "active",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Add \"Skill(pdf)\" to permissions.deny in Claude settings.json",
-        "configPath": "~/.claude/settings.json"
-      },
-      "group": {
-        "copyCount": 3,
-        "drift": "content"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 18,
-        "fullTokens": 43
-      }
-    },
-    {
-      "id": "skill-524caff15992fe1ce8da3b122f3f7ee0",
+      "id": "skill-0eac25cb0bb276313a31591f58e0effb",
       "name": "find-skills",
       "summary": "Helps users discover and install agent skills when they ask \"how do I do X\" or \"find a skill for X\".",
       "primaryClient": "grok-build",
@@ -258,7 +106,7 @@ window.LOADGLASS_DEMO = {
       "path": "~/.grok/skills/find-skills/SKILL.md",
       "canonicalPath": "~/.agents/skills/find-skills/SKILL.md",
       "isSymlink": true,
-      "contentFingerprint": "skill-content-fingerprint-b10b68239af7f3d7a2cb731585b544ff",
+      "contentFingerprint": "skill-content-fingerprint-0fe5ec65f7605df44b286fa1458c27ac",
       "control": {
         "installedBy": "skills-cli",
         "installer": "skills",
@@ -282,658 +130,7 @@ window.LOADGLASS_DEMO = {
       }
     },
     {
-      "id": "skill-560fff24102bfd69ce05dbed0bac256c",
-      "name": "interrogate",
-      "summary": "Adversarial, multi-model review that tries to break a change or design before it ships.",
-      "primaryClient": "claude",
-      "compatibleClients": [
-        "claude",
-        "copilot",
-        "vscode",
-        "opencode"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "plugin",
-      "path": "~/.claude/plugins/cache/cursor-plugins/pstack/0.15.51/skills/interrogate/SKILL.md",
-      "canonicalPath": "~/.claude/plugins/cache/cursor-plugins/pstack/0.15.51/skills/interrogate/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-95df50c170e47fc60f9c329d9d48af7e",
-      "control": {
-        "installedBy": "plugin",
-        "installer": "pstack",
-        "state": "disabled",
-        "canDisable": "via-plugin",
-        "canRemove": "via-plugin",
-        "how": "Comes with the pstack plugin; disable or uninstall that plugin",
-        "configPath": "~/.claude/settings.json",
-        "pluginId": "plugin-6a57b480b21d0fc09bf05b8dcaeb6bbe"
-      },
-      "group": {
-        "copyCount": 2,
-        "drift": "none"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 25,
-        "fullTokens": 52
-      }
-    },
-    {
-      "id": "skill-61e6a79ecf19e96a64391da58950d5c4",
-      "name": "frontend-design",
-      "summary": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one.",
-      "primaryClient": "claude",
-      "compatibleClients": [
-        "claude",
-        "copilot",
-        "vscode",
-        "cursor",
-        "opencode",
-        "amp",
-        "crush"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "native",
-      "path": "~/.claude/skills/frontend-design/SKILL.md",
-      "canonicalPath": "~/.agents/skills/frontend-design/SKILL.md",
-      "isSymlink": true,
-      "contentFingerprint": "skill-content-fingerprint-7ae8298af1f9e863b6747a512c385961",
-      "control": {
-        "installedBy": "skills-cli",
-        "installer": "skills",
-        "state": "active",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Add \"Skill(frontend-design)\" to permissions.deny in Claude settings.json. Remove with `npx skills remove -g frontend-design`",
-        "configPath": "~/.claude/settings.json"
-      },
-      "group": {
-        "copyCount": 1,
-        "drift": "none"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 30,
-        "fullTokens": 62
-      },
-      "lockfileProvenance": {
-        "sourceURL": "https://github.com/anthropics/skills.git",
-        "source": "anthropics/skills",
-        "lockScope": "global"
-      }
-    },
-    {
-      "id": "skill-6de549b7bacbfd7303d8917095aae5ae",
-      "name": "poteto-mode",
-      "summary": "poteto's agent style for concise, detailed responses, deliberate subagents, and verified work.",
-      "primaryClient": "cursor",
-      "compatibleClients": [
-        "cursor",
-        "grok-bot"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "plugin",
-      "path": "~/.cursor/plugins/pstack/skills/poteto-mode/SKILL.md",
-      "canonicalPath": "~/.cursor/plugins/pstack/skills/poteto-mode/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-5e21f49559f439b26e6aa27646a35ed7",
-      "control": {
-        "installedBy": "plugin",
-        "installer": "pstack",
-        "state": "active",
-        "canDisable": "via-plugin",
-        "canRemove": "via-plugin",
-        "how": "Comes with the pstack plugin; disable or uninstall that plugin",
-        "pluginId": "plugin-f0f2983cef10c265e001dd8c073bd532"
-      },
-      "group": {
-        "copyCount": 2,
-        "drift": "none"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 27,
-        "fullTokens": 53
-      }
-    },
-    {
-      "id": "skill-70db6bc52d4842f50b1370a41913ccfd",
-      "name": "poteto-mode",
-      "summary": "poteto's agent style for concise, detailed responses, deliberate subagents, and verified work.",
-      "primaryClient": "claude",
-      "compatibleClients": [
-        "claude",
-        "copilot",
-        "vscode",
-        "opencode"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "plugin",
-      "path": "~/.claude/plugins/cache/cursor-plugins/pstack/0.15.51/skills/poteto-mode/SKILL.md",
-      "canonicalPath": "~/.claude/plugins/cache/cursor-plugins/pstack/0.15.51/skills/poteto-mode/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-5e21f49559f439b26e6aa27646a35ed7",
-      "control": {
-        "installedBy": "plugin",
-        "installer": "pstack",
-        "state": "disabled",
-        "canDisable": "via-plugin",
-        "canRemove": "via-plugin",
-        "how": "Comes with the pstack plugin; disable or uninstall that plugin",
-        "configPath": "~/.claude/settings.json",
-        "pluginId": "plugin-6a57b480b21d0fc09bf05b8dcaeb6bbe"
-      },
-      "group": {
-        "copyCount": 2,
-        "drift": "none"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 27,
-        "fullTokens": 53
-      }
-    },
-    {
-      "id": "skill-76db41f7e873775c8b11b12029166d1b",
-      "name": "pdf",
-      "summary": "Fill and validate acme-web's invoice PDF templates.",
-      "primaryClient": "claude",
-      "compatibleClients": [
-        "claude",
-        "copilot",
-        "vscode",
-        "cursor",
-        "opencode",
-        "amp",
-        "crush",
-        "cline-cli"
-      ],
-      "scope": "workspace",
-      "status": "available",
-      "origin": "native",
-      "workspaceName": "acme-web",
-      "path": "acme-web/.claude/skills/pdf/SKILL.md",
-      "canonicalPath": "acme-web/.claude/skills/pdf/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-20aff4fd49c21adae523a98bb05d1822",
-      "control": {
-        "installedBy": "user",
-        "state": "active",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Add \"Skill(pdf)\" to permissions.deny in Claude settings.json",
-        "configPath": "~/.claude/settings.json"
-      },
-      "group": {
-        "copyCount": 3,
-        "drift": "content"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 14,
-        "fullTokens": 39
-      }
-    },
-    {
-      "id": "skill-7f5e2ea2e5ea3806c1d1c61eda742606",
-      "name": "vercel-react-best-practices",
-      "summary": "React and Next.js performance optimization guidelines from Vercel Engineering.",
-      "primaryClient": "shared",
-      "compatibleClients": [
-        "amp",
-        "claude",
-        "codex",
-        "copilot",
-        "crush",
-        "cursor",
-        "factory-droid",
-        "junie",
-        "opencode",
-        "vscode"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "shared",
-      "path": "~/.agents/skills/vercel-react-best-practices/SKILL.md",
-      "canonicalPath": "~/.agents/skills/vercel-react-best-practices/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-8ae2a09faba25d4b441763731cd7d414",
-      "control": {
-        "installedBy": "skills-cli",
-        "installer": "skills",
-        "state": "active",
-        "canDisable": "per-client",
-        "canRemove": "yes",
-        "how": "Read by several clients; disable it in each client's own config. Remove with `npx skills remove -g vercel-react-best-practices`"
-      },
-      "group": {
-        "copyCount": 2,
-        "drift": "content"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 27,
-        "fullTokens": 57
-      },
-      "lockfileProvenance": {
-        "sourceURL": "https://github.com/vercel-labs/agent-skills.git",
-        "source": "vercel-labs/agent-skills",
-        "lockScope": "global"
-      }
-    },
-    {
-      "id": "skill-85e90d5ab2195ba9af293798402f49f9",
-      "name": "grill-me",
-      "summary": "A relentless interview to sharpen a plan or design.",
-      "primaryClient": "claude",
-      "compatibleClients": [
-        "claude",
-        "copilot",
-        "vscode",
-        "cursor",
-        "opencode",
-        "amp",
-        "crush"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "native",
-      "path": "~/.claude/skills/grill-me/SKILL.md",
-      "canonicalPath": "~/.claude/skills/grill-me/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-14443562c61402d0ee634bf50cf55048",
-      "control": {
-        "installedBy": "user",
-        "state": "active",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Add \"Skill(grill-me)\" to permissions.deny in Claude settings.json",
-        "configPath": "~/.claude/settings.json"
-      },
-      "group": {
-        "copyCount": 2,
-        "drift": "content"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 15,
-        "fullTokens": 40
-      }
-    },
-    {
-      "id": "skill-8daed83789e6ecb3ceb11f2a5210fdd8",
-      "name": "frontend-design",
-      "summary": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one.",
-      "primaryClient": "shared",
-      "compatibleClients": [
-        "amp",
-        "claude",
-        "codex",
-        "copilot",
-        "crush",
-        "cursor",
-        "factory-droid",
-        "junie",
-        "opencode",
-        "vscode"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "shared",
-      "path": "~/.agents/skills/frontend-design/SKILL.md",
-      "canonicalPath": "~/.agents/skills/frontend-design/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-7ae8298af1f9e863b6747a512c385961",
-      "control": {
-        "installedBy": "skills-cli",
-        "installer": "skills",
-        "state": "active",
-        "canDisable": "per-client",
-        "canRemove": "yes",
-        "how": "Read by several clients; disable it in each client's own config. Remove with `npx skills remove -g frontend-design`"
-      },
-      "group": {
-        "copyCount": 1,
-        "drift": "none"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 30,
-        "fullTokens": 62
-      },
-      "lockfileProvenance": {
-        "sourceURL": "https://github.com/anthropics/skills.git",
-        "source": "anthropics/skills",
-        "lockScope": "global"
-      }
-    },
-    {
-      "id": "skill-980f89a5ca0d37423d51d162c6ee25a0",
-      "name": "find-skills",
-      "summary": "Helps users discover and install agent skills when they ask \"how do I do X\" or \"find a skill for X\".",
-      "primaryClient": "shared",
-      "compatibleClients": [
-        "amp",
-        "claude",
-        "codex",
-        "copilot",
-        "crush",
-        "cursor",
-        "factory-droid",
-        "junie",
-        "opencode",
-        "vscode"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "shared",
-      "path": "~/.agents/skills/find-skills/SKILL.md",
-      "canonicalPath": "~/.agents/skills/find-skills/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-b10b68239af7f3d7a2cb731585b544ff",
-      "control": {
-        "installedBy": "skills-cli",
-        "installer": "skills",
-        "state": "active",
-        "canDisable": "per-client",
-        "canRemove": "yes",
-        "how": "Read by several clients; disable it in each client's own config. Remove with `npx skills remove -g find-skills`"
-      },
-      "group": {
-        "copyCount": 1,
-        "drift": "none"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 28,
-        "fullTokens": 55
-      },
-      "lockfileProvenance": {
-        "sourceURL": "https://github.com/vercel-labs/skills.git",
-        "source": "vercel-labs/skills",
-        "lockScope": "global"
-      }
-    },
-    {
-      "id": "skill-a9cdee08a3b1ab2226060778c601568d",
-      "name": "supabase-postgres-best-practices",
-      "summary": "Postgres best practices maintained by Supabase, for Postgres running anywhere.",
-      "primaryClient": "shared",
-      "compatibleClients": [
-        "amp",
-        "claude",
-        "codex",
-        "copilot",
-        "crush",
-        "cursor",
-        "factory-droid",
-        "junie",
-        "opencode",
-        "vscode"
-      ],
-      "scope": "workspace",
-      "status": "available",
-      "origin": "shared",
-      "workspaceName": "acme-web",
-      "path": "acme-web/.agents/skills/supabase-postgres-best-practices/SKILL.md",
-      "canonicalPath": "acme-web/.agents/skills/supabase-postgres-best-practices/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-3a1f65e1f8182efe9cd6726256caadea",
-      "control": {
-        "installedBy": "skills-cli",
-        "installer": "skills",
-        "state": "active",
-        "canDisable": "per-client",
-        "canRemove": "yes",
-        "how": "Read by several clients; disable it in each client's own config. Remove with `npx skills remove supabase-postgres-best-practices`"
-      },
-      "group": {
-        "copyCount": 1,
-        "drift": "none"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 28,
-        "fullTokens": 60
-      },
-      "lockfileProvenance": {
-        "sourceURL": "https://github.com/supabase/agent-skills.git",
-        "source": "supabase/agent-skills",
-        "lockScope": "project"
-      }
-    },
-    {
-      "id": "skill-af6f52aa65d169bba0f10a2b9dda7828",
-      "name": "web-design-guidelines",
-      "summary": "Review UI code for Web Interface Guidelines compliance.",
-      "primaryClient": "shared",
-      "compatibleClients": [
-        "amp",
-        "claude",
-        "codex",
-        "copilot",
-        "crush",
-        "cursor",
-        "factory-droid",
-        "junie",
-        "opencode",
-        "vscode"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "shared",
-      "path": "~/.agents/skills/web-design-guidelines/SKILL.md",
-      "canonicalPath": "~/.agents/skills/web-design-guidelines/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-e3e95014824ce0fcf97c37b85ed22f5f",
-      "control": {
-        "installedBy": "skills-cli",
-        "installer": "skills",
-        "state": "active",
-        "canDisable": "per-client",
-        "canRemove": "yes",
-        "how": "Read by several clients; disable it in each client's own config. Remove with `npx skills remove -g web-design-guidelines`"
-      },
-      "group": {
-        "copyCount": 1,
-        "drift": "none"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 19,
-        "fullTokens": 49
-      },
-      "lockfileProvenance": {
-        "sourceURL": "https://github.com/vercel-labs/agent-skills.git",
-        "source": "vercel-labs/agent-skills",
-        "lockScope": "global"
-      }
-    },
-    {
-      "id": "skill-c3fe61824cd36c75d942f893d00a2398",
-      "name": "brainstorming",
-      "summary": "You MUST use this before any creative work: creating features, building components, or planning anything new.",
-      "primaryClient": "claude",
-      "compatibleClients": [
-        "claude",
-        "copilot",
-        "vscode",
-        "cursor",
-        "opencode"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "plugin",
-      "path": "~/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2/skills/brainstorming/SKILL.md",
-      "canonicalPath": "~/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2/skills/brainstorming/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-5e30d5015349e4c3f26cafb16c5c41ac",
-      "control": {
-        "installedBy": "plugin",
-        "installer": "superpowers",
-        "state": "active",
-        "canDisable": "via-plugin",
-        "canRemove": "via-plugin",
-        "how": "Comes with the superpowers plugin; disable or uninstall that plugin",
-        "configPath": "~/.claude/settings.json",
-        "pluginId": "plugin-c9ad099b3ad7a6f0c3e8a6320eeb4930"
-      },
-      "group": {
-        "copyCount": 1,
-        "drift": "none"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 31,
-        "fullTokens": 58
-      }
-    },
-    {
-      "id": "skill-c43bf9ef5aaaaa1f747e6c465e5f2d3f",
-      "name": "emil-design-eng",
-      "summary": "Emil Kowalski's design-engineering philosophy for UI polish, component design, and animation decisions.",
-      "primaryClient": "shared",
-      "compatibleClients": [
-        "amp",
-        "claude",
-        "codex",
-        "copilot",
-        "crush",
-        "cursor",
-        "factory-droid",
-        "junie",
-        "opencode",
-        "vscode"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "shared",
-      "path": "~/.agents/skills/emil-design-eng/SKILL.md",
-      "canonicalPath": "~/.agents/skills/emil-design-eng/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-72443dbbd00555076a68a0a5a1c2e5ca",
-      "control": {
-        "installedBy": "skills-cli",
-        "installer": "skills",
-        "state": "active",
-        "canDisable": "per-client",
-        "canRemove": "yes",
-        "how": "Read by several clients; disable it in each client's own config. Remove with `npx skills remove -g emil-design-eng`"
-      },
-      "group": {
-        "copyCount": 1,
-        "drift": "none"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 30,
-        "fullTokens": 58
-      },
-      "lockfileProvenance": {
-        "sourceURL": "https://github.com/emilkowalski/skills.git",
-        "source": "emilkowalski/skills",
-        "lockScope": "global"
-      }
-    },
-    {
-      "id": "skill-cd9d942293acf673df9605d8cf62bc86",
-      "name": "webapp-testing",
-      "summary": "Toolkit for interacting with and testing local web applications using Playwright.",
-      "primaryClient": "claude",
-      "compatibleClients": [
-        "claude",
-        "copilot",
-        "vscode",
-        "cursor",
-        "opencode",
-        "amp",
-        "crush"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "native",
-      "path": "~/.claude/skills/webapp-testing/SKILL.md",
-      "canonicalPath": "~/.claude/skills/webapp-testing/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-e9d8b168d3da51acaba7b77e391c21fd",
-      "control": {
-        "installedBy": "user",
-        "state": "disabled",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Add \"Skill(webapp-testing)\" to permissions.deny in Claude settings.json",
-        "configPath": "~/.claude/settings.json"
-      },
-      "group": {
-        "copyCount": 1,
-        "drift": "none"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 24,
-        "fullTokens": 52
-      }
-    },
-    {
-      "id": "skill-dbe74e16375057f85afa09f783662bcf",
-      "name": "interrogate",
-      "summary": "Adversarial, multi-model review that tries to break a change or design before it ships.",
-      "primaryClient": "cursor",
-      "compatibleClients": [
-        "cursor",
-        "grok-bot"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "plugin",
-      "path": "~/.cursor/plugins/pstack/skills/interrogate/SKILL.md",
-      "canonicalPath": "~/.cursor/plugins/pstack/skills/interrogate/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-95df50c170e47fc60f9c329d9d48af7e",
-      "control": {
-        "installedBy": "plugin",
-        "installer": "pstack",
-        "state": "active",
-        "canDisable": "via-plugin",
-        "canRemove": "via-plugin",
-        "how": "Comes with the pstack plugin; disable or uninstall that plugin",
-        "pluginId": "plugin-f0f2983cef10c265e001dd8c073bd532"
-      },
-      "group": {
-        "copyCount": 2,
-        "drift": "none"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 25,
-        "fullTokens": 52
-      }
-    },
-    {
-      "id": "skill-e9335d1def026f4b0e7b9629ec00f13d",
-      "name": "unslop",
-      "summary": "Cut AI tells from any writing.",
-      "primaryClient": "cursor",
-      "compatibleClients": [
-        "cursor",
-        "grok-bot"
-      ],
-      "scope": "global",
-      "status": "available",
-      "origin": "plugin",
-      "path": "~/.cursor/plugins/pstack/skills/unslop/SKILL.md",
-      "canonicalPath": "~/.cursor/plugins/pstack/skills/unslop/SKILL.md",
-      "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-0c9d690ee71f454700ddee31bfd9d4eb",
-      "control": {
-        "installedBy": "plugin",
-        "installer": "pstack",
-        "state": "active",
-        "canDisable": "via-plugin",
-        "canRemove": "via-plugin",
-        "how": "Comes with the pstack plugin; disable or uninstall that plugin",
-        "pluginId": "plugin-f0f2983cef10c265e001dd8c073bd532"
-      },
-      "group": {
-        "copyCount": 1,
-        "drift": "none"
-      },
-      "contextCost": {
-        "alwaysOnTokens": 9,
-        "fullTokens": 35
-      }
-    },
-    {
-      "id": "skill-edf3a7a3c160982fb2977c5576feb83c",
+      "id": "skill-3a5874d17f0d70ce521a317b6b76bc13",
       "name": "grill-me",
       "summary": "A relentless interview to sharpen a plan or design.",
       "primaryClient": "shared",
@@ -955,7 +152,7 @@ window.LOADGLASS_DEMO = {
       "path": "~/.agents/skills/grill-me/SKILL.md",
       "canonicalPath": "~/.agents/skills/grill-me/SKILL.md",
       "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-0e7d330eb03daec30ae260aa873b11f5",
+      "contentFingerprint": "skill-content-fingerprint-5a6f1460acfd743e2ee586d3c1ca3346",
       "control": {
         "installedBy": "skills-cli",
         "installer": "skills",
@@ -979,7 +176,72 @@ window.LOADGLASS_DEMO = {
       }
     },
     {
-      "id": "skill-efd585b2b85e01e3daae8acb07b665a3",
+      "id": "skill-3fcbff61fc1f029b9463575d0fa479c2",
+      "name": "figma-create-design-system-rules",
+      "summary": "Figma workflow: create design system rules.",
+      "primaryClient": "cursor",
+      "compatibleClients": [
+        "cursor",
+        "grok-bot"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e/skills/figma-create-design-system-rules/SKILL.md",
+      "canonicalPath": "~/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e/skills/figma-create-design-system-rules/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-8b8e44ae56f05f73146e6f14e65ef296",
+      "control": {
+        "installedBy": "plugin",
+        "installer": "figma",
+        "state": "active",
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the figma plugin; disable or uninstall that plugin",
+        "pluginId": "plugin-97cf8caeb04ffc9fbb49791813ada6f6"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 19,
+        "fullTokens": 51
+      }
+    },
+    {
+      "id": "skill-44e91aaa4860dc1ef90bfa6539bab71a",
+      "name": "review-animations",
+      "summary": "Reviews animation and motion code against a high craft bar derived from Emil Kowalski's design engineering philosophy.",
+      "primaryClient": "cursor",
+      "compatibleClients": [
+        "cursor",
+        "grok-bot"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "native",
+      "path": "~/.cursor/skills/review-animations/SKILL.md",
+      "canonicalPath": "~/.cursor/skills/review-animations/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-a5ec740f1dbaa755b6fb178c7b63f211",
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "unknown",
+        "canRemove": "yes"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 34,
+        "fullTokens": 62
+      }
+    },
+    {
+      "id": "skill-485547ff6c7e79292e2073234385037a",
       "name": "tdd",
       "summary": "Test-driven development. Use when the user wants to build features or fix bugs test-first.",
       "primaryClient": "shared",
@@ -1001,7 +263,7 @@ window.LOADGLASS_DEMO = {
       "path": "~/.agents/skills/tdd/SKILL.md",
       "canonicalPath": "~/.agents/skills/tdd/SKILL.md",
       "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-cff9460b325f5d138b70b4269a43ee61",
+      "contentFingerprint": "skill-content-fingerprint-5e9e1e38b6ec3e9e608af74294507d1f",
       "control": {
         "installedBy": "skills-cli",
         "installer": "skills",
@@ -1025,7 +287,91 @@ window.LOADGLASS_DEMO = {
       }
     },
     {
-      "id": "skill-f853ea4ad922815dd677d16677367b89",
+      "id": "skill-49fc48b1e6c86b26f6d50ab7d832f388",
+      "name": "vercel-react-best-practices",
+      "summary": "React and Next.js performance optimization guidelines from Vercel Engineering.",
+      "primaryClient": "shared",
+      "compatibleClients": [
+        "amp",
+        "claude",
+        "codex",
+        "copilot",
+        "crush",
+        "cursor",
+        "factory-droid",
+        "junie",
+        "opencode",
+        "vscode"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "shared",
+      "path": "~/.agents/skills/vercel-react-best-practices/SKILL.md",
+      "canonicalPath": "~/.agents/skills/vercel-react-best-practices/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-22db3a2df318c03076a3cf91e724f95c",
+      "control": {
+        "installedBy": "skills-cli",
+        "installer": "skills",
+        "state": "active",
+        "canDisable": "per-client",
+        "canRemove": "yes",
+        "how": "Read by several clients; disable it in each client's own config. Remove with `npx skills remove -g vercel-react-best-practices`"
+      },
+      "group": {
+        "copyCount": 2,
+        "drift": "content"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 27,
+        "fullTokens": 57
+      },
+      "lockfileProvenance": {
+        "sourceURL": "https://github.com/vercel-labs/agent-skills.git",
+        "source": "vercel-labs/agent-skills",
+        "lockScope": "global"
+      }
+    },
+    {
+      "id": "skill-4d873597bd74ccaf03dfbaeda7884d0a",
+      "name": "pdf",
+      "summary": "Use this skill whenever the user wants to do anything with PDF files.",
+      "primaryClient": "claude",
+      "compatibleClients": [
+        "claude",
+        "copilot",
+        "vscode",
+        "cursor",
+        "opencode",
+        "amp",
+        "crush"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "native",
+      "path": "~/.claude/skills/pdf/SKILL.md",
+      "canonicalPath": "~/.claude/skills/pdf/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-3c397ae424dee6cb9eab49c0c259f3ad",
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Set skillOverrides[\"pdf\"] = \"off\" in Claude settings.json",
+        "configPath": "~/.claude/settings.json"
+      },
+      "group": {
+        "copyCount": 3,
+        "drift": "content"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 18,
+        "fullTokens": 43
+      }
+    },
+    {
+      "id": "skill-55fc6dbb5fc5858d6ded41a6cbcde8bb",
       "name": "vercel-react-best-practices",
       "summary": "React and Next.js performance optimization guidelines from Vercel Engineering.",
       "primaryClient": "gemini-cli",
@@ -1038,12 +384,14 @@ window.LOADGLASS_DEMO = {
       "path": "~/.gemini/skills/vercel-react-best-practices/SKILL.md",
       "canonicalPath": "~/.gemini/skills/vercel-react-best-practices/SKILL.md",
       "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-b5b4124590fba7fd581d74293292eaf7",
+      "contentFingerprint": "skill-content-fingerprint-07e366dbbf90a9dfef8f6bd8483b3e85",
       "control": {
         "installedBy": "user",
         "state": "active",
-        "canDisable": "unknown",
-        "canRemove": "yes"
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Add \"vercel-react-best-practices\" to skills.disabled in settings.json",
+        "configPath": "~/.gemini/settings.json"
       },
       "group": {
         "copyCount": 2,
@@ -1055,9 +403,9 @@ window.LOADGLASS_DEMO = {
       }
     },
     {
-      "id": "skill-fa9032e5852896ea513fb8265b9e3d7e",
-      "name": "review-animations",
-      "summary": "Reviews animation and motion code against a high craft bar derived from Emil Kowalski's design engineering philosophy.",
+      "id": "skill-58ee867f8b3e7807a5d028d821e5cba3",
+      "name": "figma-code-connect",
+      "summary": "Figma workflow: code connect.",
       "primaryClient": "cursor",
       "compatibleClients": [
         "cursor",
@@ -1065,59 +413,974 @@ window.LOADGLASS_DEMO = {
       ],
       "scope": "global",
       "status": "available",
-      "origin": "native",
-      "path": "~/.cursor/skills/review-animations/SKILL.md",
-      "canonicalPath": "~/.cursor/skills/review-animations/SKILL.md",
+      "origin": "plugin",
+      "path": "~/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e/skills/figma-code-connect/SKILL.md",
+      "canonicalPath": "~/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e/skills/figma-code-connect/SKILL.md",
       "isSymlink": false,
-      "contentFingerprint": "skill-content-fingerprint-9e64ffac4526dca8ea0471cc31e9fcfc",
+      "contentFingerprint": "skill-content-fingerprint-011d870d394d2080d2b5b6453847b49c",
       "control": {
-        "installedBy": "user",
+        "installedBy": "plugin",
+        "installer": "figma",
         "state": "active",
-        "canDisable": "unknown",
-        "canRemove": "yes"
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the figma plugin; disable or uninstall that plugin",
+        "pluginId": "plugin-97cf8caeb04ffc9fbb49791813ada6f6"
       },
       "group": {
         "copyCount": 1,
         "drift": "none"
       },
       "contextCost": {
-        "alwaysOnTokens": 34,
+        "alwaysOnTokens": 12,
+        "fullTokens": 41
+      }
+    },
+    {
+      "id": "skill-5b0da692ba407a8c7116faa3a35478c5",
+      "name": "frontend-design",
+      "summary": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one.",
+      "primaryClient": "claude",
+      "compatibleClients": [
+        "claude",
+        "copilot",
+        "vscode",
+        "cursor",
+        "opencode",
+        "amp",
+        "crush"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "native",
+      "path": "~/.claude/skills/frontend-design/SKILL.md",
+      "canonicalPath": "~/.agents/skills/frontend-design/SKILL.md",
+      "isSymlink": true,
+      "contentFingerprint": "skill-content-fingerprint-77a1ab9da7f5a840f3ed98c22878192c",
+      "control": {
+        "installedBy": "skills-cli",
+        "installer": "skills",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Set skillOverrides[\"frontend-design\"] = \"off\" in Claude settings.json. Remove with `npx skills remove -g frontend-design`",
+        "configPath": "~/.claude/settings.json"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 30,
         "fullTokens": 62
+      },
+      "lockfileProvenance": {
+        "sourceURL": "https://github.com/anthropics/skills.git",
+        "source": "anthropics/skills",
+        "lockScope": "global"
+      }
+    },
+    {
+      "id": "skill-6135d21c0154b16dd2d833e904b51d26",
+      "name": "interrogate",
+      "summary": "Adversarial, multi-model review that tries to break a change or design before it ships.",
+      "primaryClient": "claude",
+      "compatibleClients": [
+        "claude",
+        "copilot",
+        "vscode",
+        "opencode"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.claude/plugins/cache/cursor-plugins/pstack/0.15.51/skills/interrogate/SKILL.md",
+      "canonicalPath": "~/.claude/plugins/cache/cursor-plugins/pstack/0.15.51/skills/interrogate/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-b1791e253512440f82d0a5233c20da36",
+      "control": {
+        "installedBy": "plugin",
+        "installer": "pstack",
+        "state": "disabled",
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the pstack plugin; disable or uninstall that plugin",
+        "configPath": "~/.claude/settings.json",
+        "pluginId": "plugin-d6f5a4fa19abb4c625c4d33feb130623"
+      },
+      "group": {
+        "copyCount": 2,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 25,
+        "fullTokens": 52
+      }
+    },
+    {
+      "id": "skill-6149ce922485946fbc7d98a2a597e927",
+      "name": "figma-generate-design",
+      "summary": "Figma workflow: generate design.",
+      "primaryClient": "cursor",
+      "compatibleClients": [
+        "cursor",
+        "grok-bot"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e/skills/figma-generate-design/SKILL.md",
+      "canonicalPath": "~/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e/skills/figma-generate-design/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-665da0c56daa11998b9285ae3f872c1d",
+      "control": {
+        "installedBy": "plugin",
+        "installer": "figma",
+        "state": "active",
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the figma plugin; disable or uninstall that plugin",
+        "pluginId": "plugin-97cf8caeb04ffc9fbb49791813ada6f6"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 14,
+        "fullTokens": 43
+      }
+    },
+    {
+      "id": "skill-65ed5feb0d19a5b91815a46f9773bb85",
+      "name": "frontend-design",
+      "summary": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one.",
+      "primaryClient": "shared",
+      "compatibleClients": [
+        "amp",
+        "claude",
+        "codex",
+        "copilot",
+        "crush",
+        "cursor",
+        "factory-droid",
+        "junie",
+        "opencode",
+        "vscode"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "shared",
+      "path": "~/.agents/skills/frontend-design/SKILL.md",
+      "canonicalPath": "~/.agents/skills/frontend-design/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-77a1ab9da7f5a840f3ed98c22878192c",
+      "control": {
+        "installedBy": "skills-cli",
+        "installer": "skills",
+        "state": "active",
+        "canDisable": "per-client",
+        "canRemove": "yes",
+        "how": "Read by several clients; disable it in each client's own config. Remove with `npx skills remove -g frontend-design`"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 30,
+        "fullTokens": 62
+      },
+      "lockfileProvenance": {
+        "sourceURL": "https://github.com/anthropics/skills.git",
+        "source": "anthropics/skills",
+        "lockScope": "global"
+      }
+    },
+    {
+      "id": "skill-65f86140ba89b6be1ca627f2b9c3809a",
+      "name": "emil-design-eng",
+      "summary": "Emil Kowalski's design-engineering philosophy for UI polish, component design, and animation decisions.",
+      "primaryClient": "shared",
+      "compatibleClients": [
+        "amp",
+        "claude",
+        "codex",
+        "copilot",
+        "crush",
+        "cursor",
+        "factory-droid",
+        "junie",
+        "opencode",
+        "vscode"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "shared",
+      "path": "~/.agents/skills/emil-design-eng/SKILL.md",
+      "canonicalPath": "~/.agents/skills/emil-design-eng/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-09e27cf058d2caa4bc7f0d8de87ea6d2",
+      "control": {
+        "installedBy": "skills-cli",
+        "installer": "skills",
+        "state": "active",
+        "canDisable": "per-client",
+        "canRemove": "yes",
+        "how": "Read by several clients; disable it in each client's own config. Remove with `npx skills remove -g emil-design-eng`"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 30,
+        "fullTokens": 58
+      },
+      "lockfileProvenance": {
+        "sourceURL": "https://github.com/emilkowalski/skills.git",
+        "source": "emilkowalski/skills",
+        "lockScope": "global"
+      }
+    },
+    {
+      "id": "skill-7d98028fdd011ae19a4159faacff1c6d",
+      "name": "unslop",
+      "summary": "Cut AI tells from any writing.",
+      "primaryClient": "cursor",
+      "compatibleClients": [
+        "cursor",
+        "grok-bot"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.cursor/plugins/pstack/skills/unslop/SKILL.md",
+      "canonicalPath": "~/.cursor/plugins/pstack/skills/unslop/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-ba72f7b0d381417f775752c9723f78d1",
+      "control": {
+        "installedBy": "plugin",
+        "installer": "pstack",
+        "state": "active",
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the pstack plugin; disable or uninstall that plugin",
+        "pluginId": "plugin-03acca4a19080e82ae619051d0118f9c"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 9,
+        "fullTokens": 35
+      }
+    },
+    {
+      "id": "skill-820e878f9422bd8a78f76382e8c22a75",
+      "name": "pdf",
+      "summary": "Use this skill whenever the user wants to do anything with PDF files.",
+      "primaryClient": "codex",
+      "compatibleClients": [
+        "codex",
+        "copilot",
+        "vscode",
+        "cursor",
+        "opencode"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "installer",
+      "path": "~/.codex/skills/pdf/SKILL.md",
+      "canonicalPath": "~/.codex/skills/pdf/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-3c397ae424dee6cb9eab49c0c259f3ad",
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Add [[skills.config]] name = \"pdf\" enabled = false to Codex config.toml",
+        "configPath": "~/.codex/config.toml",
+        "disabledFor": [
+          "codex"
+        ]
+      },
+      "group": {
+        "copyCount": 3,
+        "drift": "content"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 18,
+        "fullTokens": 43
+      }
+    },
+    {
+      "id": "skill-8df48f72d60d216517e76bee40b6eefb",
+      "name": "figma-generate-library",
+      "summary": "Figma workflow: generate library.",
+      "primaryClient": "cursor",
+      "compatibleClients": [
+        "cursor",
+        "grok-bot"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e/skills/figma-generate-library/SKILL.md",
+      "canonicalPath": "~/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e/skills/figma-generate-library/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-5b7ed1961e1e01cc307a6cdd36e9efac",
+      "control": {
+        "installedBy": "plugin",
+        "installer": "figma",
+        "state": "active",
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the figma plugin; disable or uninstall that plugin",
+        "pluginId": "plugin-97cf8caeb04ffc9fbb49791813ada6f6"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 14,
+        "fullTokens": 44
+      }
+    },
+    {
+      "id": "skill-916815277a03ecae10ed40b4f20a347f",
+      "name": "poteto-mode",
+      "summary": "poteto's agent style for concise, detailed responses, deliberate subagents, and verified work.",
+      "primaryClient": "cursor",
+      "compatibleClients": [
+        "cursor",
+        "grok-bot"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.cursor/plugins/pstack/skills/poteto-mode/SKILL.md",
+      "canonicalPath": "~/.cursor/plugins/pstack/skills/poteto-mode/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-a560b22702b2f538e9d3c77466dd2c20",
+      "control": {
+        "installedBy": "plugin",
+        "installer": "pstack",
+        "state": "active",
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the pstack plugin; disable or uninstall that plugin",
+        "pluginId": "plugin-03acca4a19080e82ae619051d0118f9c"
+      },
+      "group": {
+        "copyCount": 2,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 27,
+        "fullTokens": 53
+      }
+    },
+    {
+      "id": "skill-93e04811827756c7b8836081f8513fa0",
+      "name": "skill-installer",
+      "summary": "Install Codex skills from a curated list or a GitHub repo (ships with Codex).",
+      "primaryClient": "codex",
+      "compatibleClients": [
+        "codex",
+        "copilot",
+        "vscode",
+        "cursor",
+        "opencode"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "system",
+      "path": "~/.codex/skills/.system/skill-installer/SKILL.md",
+      "canonicalPath": "~/.codex/skills/.system/skill-installer/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-aaa043f750fe7ef54bfa64f3f0c4c9ba",
+      "control": {
+        "installedBy": "harness",
+        "installer": "codex",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "no",
+        "how": "Add [[skills.config]] name = \"skill-installer\" enabled = false to Codex config.toml",
+        "configPath": "~/.codex/config.toml"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 23,
+        "fullTokens": 51
+      }
+    },
+    {
+      "id": "skill-a2b78ba580aae71651aca11270308a32",
+      "name": "brainstorming",
+      "summary": "You MUST use this before any creative work: creating features, building components, or planning anything new.",
+      "primaryClient": "claude",
+      "compatibleClients": [
+        "claude",
+        "copilot",
+        "vscode",
+        "cursor",
+        "opencode"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2/skills/brainstorming/SKILL.md",
+      "canonicalPath": "~/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2/skills/brainstorming/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-4edd661d56d8a948f5a2170fad0e73a2",
+      "control": {
+        "installedBy": "plugin",
+        "installer": "superpowers",
+        "state": "active",
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the superpowers plugin; disable or uninstall that plugin",
+        "configPath": "~/.claude/settings.json",
+        "pluginId": "plugin-8d04facd3af2f98426fc0fdcee950c65"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 31,
+        "fullTokens": 58
+      }
+    },
+    {
+      "id": "skill-a6742470ebc03aebce3549738d8cda7e",
+      "name": "systematic-debugging",
+      "summary": "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes.",
+      "primaryClient": "claude",
+      "compatibleClients": [
+        "claude",
+        "copilot",
+        "vscode",
+        "cursor",
+        "opencode"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2/skills/systematic-debugging/SKILL.md",
+      "canonicalPath": "~/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2/skills/systematic-debugging/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-48c7230141fc830895906c60476422f9",
+      "control": {
+        "installedBy": "plugin",
+        "installer": "superpowers",
+        "state": "active",
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the superpowers plugin; disable or uninstall that plugin",
+        "configPath": "~/.claude/settings.json",
+        "pluginId": "plugin-8d04facd3af2f98426fc0fdcee950c65"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 28,
+        "fullTokens": 57
+      }
+    },
+    {
+      "id": "skill-a7605bdfcf18838d84699fe714d08d24",
+      "name": "webapp-testing",
+      "summary": "Toolkit for interacting with and testing local web applications using Playwright.",
+      "primaryClient": "claude",
+      "compatibleClients": [
+        "claude",
+        "copilot",
+        "vscode",
+        "cursor",
+        "opencode",
+        "amp",
+        "crush"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "native",
+      "path": "~/.claude/skills/webapp-testing/SKILL.md",
+      "canonicalPath": "~/.claude/skills/webapp-testing/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-e5619245ccce308be9163078d1fc2604",
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Set skillOverrides[\"webapp-testing\"] = \"off\" in Claude settings.json",
+        "configPath": "~/.claude/settings.json",
+        "disabledFor": [
+          "claude"
+        ]
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 24,
+        "fullTokens": 52
+      }
+    },
+    {
+      "id": "skill-b2a8eacc39ddb79dbec8adf84a9243d3",
+      "name": "skill-creator",
+      "summary": "Guide for creating effective skills (ships with Codex).",
+      "primaryClient": "codex",
+      "compatibleClients": [
+        "codex",
+        "copilot",
+        "vscode",
+        "cursor",
+        "opencode"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "system",
+      "path": "~/.codex/skills/.system/skill-creator/SKILL.md",
+      "canonicalPath": "~/.codex/skills/.system/skill-creator/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-8cd72f558aef57b0e5a64616ac12766e",
+      "control": {
+        "installedBy": "harness",
+        "installer": "codex",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "no",
+        "how": "Add [[skills.config]] name = \"skill-creator\" enabled = false to Codex config.toml",
+        "configPath": "~/.codex/config.toml"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 17,
+        "fullTokens": 45
+      }
+    },
+    {
+      "id": "skill-b97ff79a4cc36240c97bccaa05021d88",
+      "name": "writing-plans",
+      "summary": "Use when you have a spec or requirements for a multi-step task, before touching code.",
+      "primaryClient": "claude",
+      "compatibleClients": [
+        "claude",
+        "copilot",
+        "vscode",
+        "cursor",
+        "opencode"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2/skills/writing-plans/SKILL.md",
+      "canonicalPath": "~/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2/skills/writing-plans/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-4a0d2499837cea254a46754bd3862373",
+      "control": {
+        "installedBy": "plugin",
+        "installer": "superpowers",
+        "state": "active",
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the superpowers plugin; disable or uninstall that plugin",
+        "configPath": "~/.claude/settings.json",
+        "pluginId": "plugin-8d04facd3af2f98426fc0fdcee950c65"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 25,
+        "fullTokens": 52
+      }
+    },
+    {
+      "id": "skill-beb9414f15264539afffa122f416f3eb",
+      "name": "figma-create-new-file",
+      "summary": "Figma workflow: create new file.",
+      "primaryClient": "cursor",
+      "compatibleClients": [
+        "cursor",
+        "grok-bot"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e/skills/figma-create-new-file/SKILL.md",
+      "canonicalPath": "~/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e/skills/figma-create-new-file/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-04a3e2c97fab954fbe37d636092197ec",
+      "control": {
+        "installedBy": "plugin",
+        "installer": "figma",
+        "state": "active",
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the figma plugin; disable or uninstall that plugin",
+        "pluginId": "plugin-97cf8caeb04ffc9fbb49791813ada6f6"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 14,
+        "fullTokens": 43
+      }
+    },
+    {
+      "id": "skill-c1f72a8a6ad4b6ac663f8c5c1247e6c7",
+      "name": "supabase-postgres-best-practices",
+      "summary": "Postgres best practices maintained by Supabase, for Postgres running anywhere.",
+      "primaryClient": "shared",
+      "compatibleClients": [
+        "amp",
+        "claude",
+        "codex",
+        "copilot",
+        "crush",
+        "cursor",
+        "factory-droid",
+        "junie",
+        "opencode",
+        "vscode"
+      ],
+      "scope": "workspace",
+      "status": "available",
+      "origin": "shared",
+      "workspaceName": "acme-web",
+      "path": "acme-web/.agents/skills/supabase-postgres-best-practices/SKILL.md",
+      "canonicalPath": "acme-web/.agents/skills/supabase-postgres-best-practices/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-f7f7f5aea5a288318cbdbdf20196cf31",
+      "control": {
+        "installedBy": "skills-cli",
+        "installer": "skills",
+        "state": "active",
+        "canDisable": "per-client",
+        "canRemove": "yes",
+        "how": "Read by several clients; disable it in each client's own config. Remove with `npx skills remove supabase-postgres-best-practices`"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 28,
+        "fullTokens": 60
+      },
+      "lockfileProvenance": {
+        "sourceURL": "https://github.com/supabase/agent-skills.git",
+        "source": "supabase/agent-skills",
+        "lockScope": "project"
+      }
+    },
+    {
+      "id": "skill-cd9e261142d416ff688dfdb808e075d8",
+      "name": "find-skills",
+      "summary": "Helps users discover and install agent skills when they ask \"how do I do X\" or \"find a skill for X\".",
+      "primaryClient": "shared",
+      "compatibleClients": [
+        "amp",
+        "claude",
+        "codex",
+        "copilot",
+        "crush",
+        "cursor",
+        "factory-droid",
+        "junie",
+        "opencode",
+        "vscode"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "shared",
+      "path": "~/.agents/skills/find-skills/SKILL.md",
+      "canonicalPath": "~/.agents/skills/find-skills/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-0fe5ec65f7605df44b286fa1458c27ac",
+      "control": {
+        "installedBy": "skills-cli",
+        "installer": "skills",
+        "state": "active",
+        "canDisable": "per-client",
+        "canRemove": "yes",
+        "how": "Read by several clients; disable it in each client's own config. Remove with `npx skills remove -g find-skills`"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 28,
+        "fullTokens": 55
+      },
+      "lockfileProvenance": {
+        "sourceURL": "https://github.com/vercel-labs/skills.git",
+        "source": "vercel-labs/skills",
+        "lockScope": "global"
+      }
+    },
+    {
+      "id": "skill-d444f5625f90be54096adf0031f00a91",
+      "name": "web-design-guidelines",
+      "summary": "Review UI code for Web Interface Guidelines compliance.",
+      "primaryClient": "shared",
+      "compatibleClients": [
+        "amp",
+        "claude",
+        "codex",
+        "copilot",
+        "crush",
+        "cursor",
+        "factory-droid",
+        "junie",
+        "opencode",
+        "vscode"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "shared",
+      "path": "~/.agents/skills/web-design-guidelines/SKILL.md",
+      "canonicalPath": "~/.agents/skills/web-design-guidelines/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-88543fda44b2c3f0275e581e589e43b0",
+      "control": {
+        "installedBy": "skills-cli",
+        "installer": "skills",
+        "state": "active",
+        "canDisable": "per-client",
+        "canRemove": "yes",
+        "how": "Read by several clients; disable it in each client's own config. Remove with `npx skills remove -g web-design-guidelines`"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 19,
+        "fullTokens": 49
+      },
+      "lockfileProvenance": {
+        "sourceURL": "https://github.com/vercel-labs/agent-skills.git",
+        "source": "vercel-labs/agent-skills",
+        "lockScope": "global"
+      }
+    },
+    {
+      "id": "skill-dc5f157232047972c157517353b8107c",
+      "name": "figma-use",
+      "summary": "Figma workflow: use.",
+      "primaryClient": "cursor",
+      "compatibleClients": [
+        "cursor",
+        "grok-bot"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e/skills/figma-use/SKILL.md",
+      "canonicalPath": "~/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e/skills/figma-use/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-6ef1419d1fd2696df295c4d167788ef6",
+      "control": {
+        "installedBy": "plugin",
+        "installer": "figma",
+        "state": "active",
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the figma plugin; disable or uninstall that plugin",
+        "pluginId": "plugin-97cf8caeb04ffc9fbb49791813ada6f6"
+      },
+      "group": {
+        "copyCount": 1,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 8,
+        "fullTokens": 34
+      }
+    },
+    {
+      "id": "skill-e2ed65234f8fce90ef52b5a6b4176a3b",
+      "name": "grill-me",
+      "summary": "A relentless interview to sharpen a plan or design.",
+      "primaryClient": "claude",
+      "compatibleClients": [
+        "claude",
+        "copilot",
+        "vscode",
+        "cursor",
+        "opencode",
+        "amp",
+        "crush"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "native",
+      "path": "~/.claude/skills/grill-me/SKILL.md",
+      "canonicalPath": "~/.claude/skills/grill-me/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-a3fae9a84774187d10381ad9416cb266",
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Set skillOverrides[\"grill-me\"] = \"off\" in Claude settings.json",
+        "configPath": "~/.claude/settings.json"
+      },
+      "group": {
+        "copyCount": 2,
+        "drift": "content"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 15,
+        "fullTokens": 40
+      }
+    },
+    {
+      "id": "skill-ed26fdd01885cf8f830c91d233db0466",
+      "name": "pdf",
+      "summary": "Fill and validate acme-web's invoice PDF templates.",
+      "primaryClient": "claude",
+      "compatibleClients": [
+        "claude",
+        "copilot",
+        "vscode",
+        "cursor",
+        "opencode",
+        "amp",
+        "crush",
+        "cline-cli"
+      ],
+      "scope": "workspace",
+      "status": "available",
+      "origin": "native",
+      "workspaceName": "acme-web",
+      "path": "acme-web/.claude/skills/pdf/SKILL.md",
+      "canonicalPath": "acme-web/.claude/skills/pdf/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-ab5c796cbf33f1eb222c458373c51d0e",
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Set skillOverrides[\"pdf\"] = \"off\" in Claude settings.json",
+        "configPath": "~/.claude/settings.json"
+      },
+      "group": {
+        "copyCount": 3,
+        "drift": "content"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 14,
+        "fullTokens": 39
+      }
+    },
+    {
+      "id": "skill-f3c895347b0fd766435e032e735a61f2",
+      "name": "interrogate",
+      "summary": "Adversarial, multi-model review that tries to break a change or design before it ships.",
+      "primaryClient": "cursor",
+      "compatibleClients": [
+        "cursor",
+        "grok-bot"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.cursor/plugins/pstack/skills/interrogate/SKILL.md",
+      "canonicalPath": "~/.cursor/plugins/pstack/skills/interrogate/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-b1791e253512440f82d0a5233c20da36",
+      "control": {
+        "installedBy": "plugin",
+        "installer": "pstack",
+        "state": "active",
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the pstack plugin; disable or uninstall that plugin",
+        "pluginId": "plugin-03acca4a19080e82ae619051d0118f9c"
+      },
+      "group": {
+        "copyCount": 2,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 25,
+        "fullTokens": 52
+      }
+    },
+    {
+      "id": "skill-fb128c11704df106c82fe2bb25593337",
+      "name": "poteto-mode",
+      "summary": "poteto's agent style for concise, detailed responses, deliberate subagents, and verified work.",
+      "primaryClient": "claude",
+      "compatibleClients": [
+        "claude",
+        "copilot",
+        "vscode",
+        "opencode"
+      ],
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.claude/plugins/cache/cursor-plugins/pstack/0.15.51/skills/poteto-mode/SKILL.md",
+      "canonicalPath": "~/.claude/plugins/cache/cursor-plugins/pstack/0.15.51/skills/poteto-mode/SKILL.md",
+      "isSymlink": false,
+      "contentFingerprint": "skill-content-fingerprint-a560b22702b2f538e9d3c77466dd2c20",
+      "control": {
+        "installedBy": "plugin",
+        "installer": "pstack",
+        "state": "disabled",
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the pstack plugin; disable or uninstall that plugin",
+        "configPath": "~/.claude/settings.json",
+        "pluginId": "plugin-d6f5a4fa19abb4c625c4d33feb130623"
+      },
+      "group": {
+        "copyCount": 2,
+        "drift": "none"
+      },
+      "contextCost": {
+        "alwaysOnTokens": 27,
+        "fullTokens": 53
       }
     }
   ],
   "mcps": [
     {
-      "id": "mcp-0c3ec8240ff97a4c6535b34b19ab6cd0",
-      "name": "notion",
-      "client": "vscode",
+      "id": "mcp-0ff1d459b06f10e4f5d26e9875af958d",
+      "name": "figma-desktop",
+      "client": "cursor",
       "scope": "global",
       "status": "configured",
       "origin": "native",
       "transport": "http",
-      "endpoint": "https://mcp.notion.com/mcp",
-      "path": "~/.config/Code/User/mcp.json",
-      "environmentKeys": [],
-      "hasSecretRisk": false,
-      "control": {
-        "installedBy": "user",
-        "state": "active",
-        "canDisable": "unknown",
-        "canRemove": "yes",
-        "how": "Remove or comment out \"notion\" in mcp.json",
-        "configPath": "~/.config/Code/User/mcp.json"
-      }
-    },
-    {
-      "id": "mcp-1e9f12bf77aac3b0126e7bcfb599571b",
-      "name": "context7",
-      "client": "claude",
-      "scope": "global",
-      "status": "configured",
-      "origin": "native",
-      "transport": "stdio",
-      "endpoint": "npx",
-      "path": "~/.claude.json",
+      "endpoint": "http://127.0.0.1:3845/mcp",
+      "path": "~/.cursor/mcp.json",
       "environmentKeys": [],
       "hasSecretRisk": false,
       "control": {
@@ -1125,12 +1388,12 @@ window.LOADGLASS_DEMO = {
         "state": "active",
         "canDisable": "yes",
         "canRemove": "yes",
-        "how": "Toggle it in Claude Code with `/mcp`, or remove \"context7\" from .claude.json",
-        "configPath": "~/.claude.json"
+        "how": "Toggle it in Cursor Settings → MCP, or remove \"figma-desktop\" from mcp.json",
+        "configPath": "~/.cursor/mcp.json"
       }
     },
     {
-      "id": "mcp-339c5048fad6799e3ee6f27cd7224374",
+      "id": "mcp-10b872cfedc189c5a881467cf303d994",
       "name": "stripe",
       "client": "claude",
       "scope": "workspace",
@@ -1154,220 +1417,30 @@ window.LOADGLASS_DEMO = {
       }
     },
     {
-      "id": "mcp-399b099b8ae983a962b3ac9a183f107c",
-      "name": "supabase",
-      "client": "codex",
-      "scope": "global",
-      "status": "configured",
-      "origin": "native",
-      "transport": "stdio",
-      "endpoint": "npx",
-      "path": "~/.codex/config.toml",
-      "environmentKeys": [
-        "SUPABASE_ACCESS_TOKEN"
-      ],
-      "hasSecretRisk": true,
-      "control": {
-        "installedBy": "user",
-        "state": "active",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Set enabled = false under [mcp_servers.supabase] in config.toml",
-        "configPath": "~/.codex/config.toml"
-      }
-    },
-    {
-      "id": "mcp-437c536e2f2b8ea75ced49cdda6f376c",
-      "name": "figma-desktop",
-      "client": "cursor",
-      "scope": "global",
-      "status": "configured",
-      "origin": "native",
-      "transport": "http",
-      "endpoint": "http://127.0.0.1:3845/mcp",
-      "path": "~/.cursor/mcp.json",
-      "environmentKeys": [],
-      "hasSecretRisk": false,
-      "control": {
-        "installedBy": "user",
-        "state": "active",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Toggle it in Cursor Settings → MCP, or remove \"figma-desktop\" from mcp.json",
-        "configPath": "~/.cursor/mcp.json"
-      }
-    },
-    {
-      "id": "mcp-61df90785f671da648d1656fe59b9027",
-      "name": "cloudflare-docs",
-      "client": "copilot",
-      "scope": "workspace",
-      "status": "configured",
-      "origin": "compatibility",
-      "workspaceName": "acme-web",
-      "transport": "http",
-      "endpoint": "https://docs.mcp.cloudflare.com/mcp",
-      "path": "acme-web/.mcp.json",
-      "environmentKeys": [],
-      "hasSecretRisk": false,
-      "control": {
-        "installedBy": "user",
-        "state": "active",
-        "canDisable": "unknown",
-        "canRemove": "yes",
-        "how": "Remove or comment out \"cloudflare-docs\" in .mcp.json",
-        "configPath": "acme-web/.mcp.json"
-      }
-    },
-    {
-      "id": "mcp-6abe6969dedf92de67e9033efb0e5c7c",
-      "name": "context7",
-      "client": "opencode",
-      "scope": "global",
-      "status": "configured",
-      "origin": "native",
-      "transport": "http",
-      "endpoint": "https://mcp.context7.com/mcp",
-      "path": "~/.config/opencode/opencode.json",
-      "environmentKeys": [],
-      "hasSecretRisk": false,
-      "control": {
-        "installedBy": "user",
-        "state": "active",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Set mcp.context7.enabled = false in opencode.json",
-        "configPath": "~/.config/opencode/opencode.json"
-      }
-    },
-    {
-      "id": "mcp-6f5b73e9bab0ea13bc49c96875a67942",
-      "name": "sentry",
-      "client": "cursor",
-      "scope": "global",
-      "status": "configured",
-      "origin": "native",
-      "transport": "http",
-      "endpoint": "https://mcp.sentry.dev/mcp",
-      "path": "~/.cursor/mcp.json",
-      "environmentKeys": [],
-      "hasSecretRisk": false,
-      "control": {
-        "installedBy": "user",
-        "state": "active",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Toggle it in Cursor Settings → MCP, or remove \"sentry\" from mcp.json",
-        "configPath": "~/.cursor/mcp.json"
-      }
-    },
-    {
-      "id": "mcp-7ae2df0421711584f81980e00e12235b",
-      "name": "cloudflare-docs",
-      "client": "claude",
-      "scope": "workspace",
-      "status": "configured",
-      "origin": "native",
-      "workspaceName": "acme-web",
-      "transport": "http",
-      "endpoint": "https://docs.mcp.cloudflare.com/mcp",
-      "path": "acme-web/.mcp.json",
-      "environmentKeys": [],
-      "hasSecretRisk": false,
-      "control": {
-        "installedBy": "user",
-        "state": "active",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Toggle it in Claude Code with `/mcp`, or remove \"cloudflare-docs\" from .mcp.json",
-        "configPath": "acme-web/.mcp.json"
-      }
-    },
-    {
-      "id": "mcp-8108fd7ce46ec387eca5dddb342f2ad7",
-      "name": "playwright",
-      "client": "opencode",
-      "scope": "global",
-      "status": "disabled",
-      "origin": "native",
-      "transport": "stdio",
-      "endpoint": "npx @playwright/mcp@latest",
-      "path": "~/.config/opencode/opencode.json",
-      "environmentKeys": [],
-      "hasSecretRisk": false,
-      "control": {
-        "installedBy": "user",
-        "state": "disabled",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Set mcp.playwright.enabled = false in opencode.json",
-        "configPath": "~/.config/opencode/opencode.json"
-      }
-    },
-    {
-      "id": "mcp-81512ae3423194f7bde25d3a4903aa0d",
+      "id": "mcp-145205e605ed3c45aba0327f7e2da9b7",
       "name": "linear",
       "client": "codex",
       "scope": "global",
       "status": "configured",
-      "origin": "native",
+      "origin": "managed",
       "transport": "http",
       "endpoint": "https://mcp.linear.app/mcp",
-      "path": "~/.codex/config.toml",
+      "path": "~/.codex/plugins/cache/openai-curated/linear/5e0b7d21/.mcp.json",
       "environmentKeys": [],
       "hasSecretRisk": false,
       "control": {
-        "installedBy": "user",
+        "installedBy": "plugin",
+        "installer": "linear",
         "state": "active",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Set enabled = false under [mcp_servers.linear] in config.toml",
-        "configPath": "~/.codex/config.toml"
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the linear plugin; disable or uninstall that plugin",
+        "configPath": "~/.codex/config.toml",
+        "pluginId": "plugin-d49ec35c1077ff076a9ee156d6f5c3b4"
       }
     },
     {
-      "id": "mcp-aee6de4f8936589204b8dfa9d65d5064",
-      "name": "chrome-devtools",
-      "client": "gemini-cli",
-      "scope": "global",
-      "status": "configured",
-      "origin": "native",
-      "transport": "stdio",
-      "endpoint": "npx",
-      "path": "~/.gemini/settings.json",
-      "environmentKeys": [],
-      "hasSecretRisk": false,
-      "control": {
-        "installedBy": "user",
-        "state": "active",
-        "canDisable": "unknown",
-        "canRemove": "yes",
-        "configPath": "~/.gemini/settings.json"
-      }
-    },
-    {
-      "id": "mcp-b582ce41feede8b62798a595cd7a2f10",
-      "name": "github",
-      "client": "claude",
-      "scope": "global",
-      "status": "configured",
-      "origin": "native",
-      "transport": "http",
-      "endpoint": "https://api.githubcopilot.com/mcp/",
-      "path": "~/.claude.json",
-      "environmentKeys": [],
-      "hasSecretRisk": true,
-      "control": {
-        "installedBy": "user",
-        "state": "active",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Toggle it in Claude Code with `/mcp`, or remove \"github\" from .claude.json",
-        "configPath": "~/.claude.json"
-      }
-    },
-    {
-      "id": "mcp-c894954612273c44eac24e5ce2a81c07",
+      "id": "mcp-37b682b89114c4fb3b30667f3c0ec079",
       "name": "stripe",
       "client": "copilot",
       "scope": "workspace",
@@ -1391,28 +1464,7 @@ window.LOADGLASS_DEMO = {
       }
     },
     {
-      "id": "mcp-cf7f057b457432e05b5d601c6366a18d",
-      "name": "figma",
-      "client": "vscode",
-      "scope": "global",
-      "status": "configured",
-      "origin": "native",
-      "transport": "http",
-      "endpoint": "https://mcp.figma.com/mcp",
-      "path": "~/.config/Code/User/mcp.json",
-      "environmentKeys": [],
-      "hasSecretRisk": false,
-      "control": {
-        "installedBy": "user",
-        "state": "active",
-        "canDisable": "unknown",
-        "canRemove": "yes",
-        "how": "Remove or comment out \"figma\" in mcp.json",
-        "configPath": "~/.config/Code/User/mcp.json"
-      }
-    },
-    {
-      "id": "mcp-dae0e5a9b6fce29c54258ebb91df8ce2",
+      "id": "mcp-401ff53e44a3d13ea293fd5ed1fa847e",
       "name": "playwright",
       "client": "claude",
       "scope": "global",
@@ -1433,7 +1485,92 @@ window.LOADGLASS_DEMO = {
       }
     },
     {
-      "id": "mcp-f87ae7e5a646e26379206c58648d2ba0",
+      "id": "mcp-591d44553a5b1e1e247d5d5f316ec56b",
+      "name": "figma",
+      "client": "vscode",
+      "scope": "global",
+      "status": "configured",
+      "origin": "native",
+      "transport": "http",
+      "endpoint": "https://mcp.figma.com/mcp",
+      "path": "~/.config/Code/User/mcp.json",
+      "environmentKeys": [],
+      "hasSecretRisk": false,
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "unknown",
+        "canRemove": "yes",
+        "how": "Remove or comment out \"figma\" in mcp.json",
+        "configPath": "~/.config/Code/User/mcp.json"
+      }
+    },
+    {
+      "id": "mcp-5ee48fb230555517ced9439a7f76f68c",
+      "name": "notion",
+      "client": "vscode",
+      "scope": "global",
+      "status": "configured",
+      "origin": "native",
+      "transport": "http",
+      "endpoint": "https://mcp.notion.com/mcp",
+      "path": "~/.config/Code/User/mcp.json",
+      "environmentKeys": [],
+      "hasSecretRisk": false,
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "unknown",
+        "canRemove": "yes",
+        "how": "Remove or comment out \"notion\" in mcp.json",
+        "configPath": "~/.config/Code/User/mcp.json"
+      }
+    },
+    {
+      "id": "mcp-6523ff82ad317d7939f7f459e4b172a7",
+      "name": "context7",
+      "client": "opencode",
+      "scope": "global",
+      "status": "configured",
+      "origin": "native",
+      "transport": "http",
+      "endpoint": "https://mcp.context7.com/mcp",
+      "path": "~/.config/opencode/opencode.json",
+      "environmentKeys": [],
+      "hasSecretRisk": false,
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Set mcp.context7.enabled = false in opencode.json",
+        "configPath": "~/.config/opencode/opencode.json"
+      }
+    },
+    {
+      "id": "mcp-74c2ef29483344d9d935ffbabed1f5fb",
+      "name": "cloudflare-docs",
+      "client": "copilot",
+      "scope": "workspace",
+      "status": "configured",
+      "origin": "compatibility",
+      "workspaceName": "acme-web",
+      "transport": "http",
+      "endpoint": "https://docs.mcp.cloudflare.com/mcp",
+      "path": "acme-web/.mcp.json",
+      "environmentKeys": [],
+      "hasSecretRisk": false,
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "unknown",
+        "canRemove": "yes",
+        "how": "Remove or comment out \"cloudflare-docs\" in .mcp.json",
+        "configPath": "acme-web/.mcp.json"
+      }
+    },
+    {
+      "id": "mcp-94641045997eedbaffb0d9decea04404",
       "name": "vercel",
       "client": "grok-build",
       "scope": "global",
@@ -1451,11 +1588,381 @@ window.LOADGLASS_DEMO = {
         "canRemove": "yes",
         "configPath": "~/.grok/config.toml"
       }
+    },
+    {
+      "id": "mcp-b0c8c7ce745d297e84d0f5087a49d855",
+      "name": "playwright",
+      "client": "opencode",
+      "scope": "global",
+      "status": "disabled",
+      "origin": "native",
+      "transport": "stdio",
+      "endpoint": "npx @playwright/mcp@latest",
+      "path": "~/.config/opencode/opencode.json",
+      "environmentKeys": [],
+      "hasSecretRisk": false,
+      "control": {
+        "installedBy": "user",
+        "state": "disabled",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Set mcp.playwright.enabled = false in opencode.json",
+        "configPath": "~/.config/opencode/opencode.json"
+      }
+    },
+    {
+      "id": "mcp-b2990e721b67927493de5951c6b1b215",
+      "name": "figma",
+      "client": "cursor",
+      "scope": "global",
+      "status": "configured",
+      "origin": "plugin",
+      "transport": "http",
+      "endpoint": "https://mcp.figma.com/mcp",
+      "path": "~/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e/.mcp.json",
+      "environmentKeys": [],
+      "hasSecretRisk": false,
+      "control": {
+        "installedBy": "plugin",
+        "installer": "figma",
+        "state": "active",
+        "canDisable": "via-plugin",
+        "canRemove": "via-plugin",
+        "how": "Comes with the figma plugin; disable or uninstall that plugin",
+        "pluginId": "plugin-97cf8caeb04ffc9fbb49791813ada6f6"
+      }
+    },
+    {
+      "id": "mcp-b8172a806bd12df4f3a30bdbde2fa603",
+      "name": "chrome-devtools",
+      "client": "gemini-cli",
+      "scope": "global",
+      "status": "configured",
+      "origin": "native",
+      "transport": "stdio",
+      "endpoint": "npx",
+      "path": "~/.gemini/settings.json",
+      "environmentKeys": [],
+      "hasSecretRisk": false,
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "unknown",
+        "canRemove": "yes",
+        "configPath": "~/.gemini/settings.json"
+      }
+    },
+    {
+      "id": "mcp-cecc8856e0c13cd515d4c4874305b433",
+      "name": "supabase",
+      "client": "codex",
+      "scope": "global",
+      "status": "configured",
+      "origin": "native",
+      "transport": "stdio",
+      "endpoint": "npx",
+      "path": "~/.codex/config.toml",
+      "environmentKeys": [
+        "SUPABASE_ACCESS_TOKEN"
+      ],
+      "hasSecretRisk": true,
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Set enabled = false under [mcp_servers.supabase] in config.toml",
+        "configPath": "~/.codex/config.toml"
+      }
+    },
+    {
+      "id": "mcp-d25540452d2e00106c92a4a9c7e45e8b",
+      "name": "sentry",
+      "client": "cursor",
+      "scope": "global",
+      "status": "configured",
+      "origin": "native",
+      "transport": "http",
+      "endpoint": "https://mcp.sentry.dev/mcp",
+      "path": "~/.cursor/mcp.json",
+      "environmentKeys": [],
+      "hasSecretRisk": false,
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Toggle it in Cursor Settings → MCP, or remove \"sentry\" from mcp.json",
+        "configPath": "~/.cursor/mcp.json"
+      }
+    },
+    {
+      "id": "mcp-dcd73246776181750afe3cd21ec666d9",
+      "name": "github",
+      "client": "claude",
+      "scope": "global",
+      "status": "configured",
+      "origin": "native",
+      "transport": "http",
+      "endpoint": "https://api.githubcopilot.com/mcp/",
+      "path": "~/.claude.json",
+      "environmentKeys": [],
+      "hasSecretRisk": true,
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Toggle it in Claude Code with `/mcp`, or remove \"github\" from .claude.json",
+        "configPath": "~/.claude.json"
+      }
+    },
+    {
+      "id": "mcp-de4cb5604ce7f0a5aa86364d77483330",
+      "name": "linear",
+      "client": "codex",
+      "scope": "global",
+      "status": "configured",
+      "origin": "native",
+      "transport": "http",
+      "endpoint": "https://mcp.linear.app/mcp",
+      "path": "~/.codex/config.toml",
+      "environmentKeys": [],
+      "hasSecretRisk": false,
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Set enabled = false under [mcp_servers.linear] in config.toml",
+        "configPath": "~/.codex/config.toml"
+      }
+    },
+    {
+      "id": "mcp-e408b51712c85c10aef82a5cb11b5176",
+      "name": "cloudflare-docs",
+      "client": "claude",
+      "scope": "workspace",
+      "status": "configured",
+      "origin": "native",
+      "workspaceName": "acme-web",
+      "transport": "http",
+      "endpoint": "https://docs.mcp.cloudflare.com/mcp",
+      "path": "acme-web/.mcp.json",
+      "environmentKeys": [],
+      "hasSecretRisk": false,
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Toggle it in Claude Code with `/mcp`, or remove \"cloudflare-docs\" from .mcp.json",
+        "configPath": "acme-web/.mcp.json"
+      }
+    },
+    {
+      "id": "mcp-f2a1550c6120b1bd2d9769c6c0cfbec1",
+      "name": "context7",
+      "client": "claude",
+      "scope": "global",
+      "status": "configured",
+      "origin": "native",
+      "transport": "stdio",
+      "endpoint": "npx",
+      "path": "~/.claude.json",
+      "environmentKeys": [],
+      "hasSecretRisk": false,
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Toggle it in Claude Code with `/mcp`, or remove \"context7\" from .claude.json",
+        "configPath": "~/.claude.json"
+      }
     }
   ],
   "plugins": [
     {
-      "id": "plugin-513d02769ab7b7ead6d2b72c8de4fb30",
+      "id": "plugin-03acca4a19080e82ae619051d0118f9c",
+      "name": "pstack",
+      "summary": "if you want to go fast, go deep first. pstack helps you write less, but higher quality code.",
+      "version": "0.15.51",
+      "client": "cursor",
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.cursor/plugins/pstack",
+      "compatibleClients": [
+        "cursor",
+        "grok-bot"
+      ],
+      "capabilities": [
+        "Skills"
+      ],
+      "isInstalled": true,
+      "control": {
+        "installedBy": "user",
+        "state": "installed",
+        "canDisable": "unknown",
+        "canRemove": "yes"
+      }
+    },
+    {
+      "id": "plugin-8d04facd3af2f98426fc0fdcee950c65",
+      "name": "superpowers",
+      "summary": "Core skills library for Claude Code: TDD, debugging, collaboration patterns, and proven techniques",
+      "version": "7.0.2",
+      "client": "claude",
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2",
+      "compatibleClients": [
+        "claude",
+        "copilot",
+        "vscode",
+        "cursor",
+        "opencode"
+      ],
+      "marketplaceName": "claude-plugins-official",
+      "capabilities": [
+        "Skills"
+      ],
+      "isInstalled": true,
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Run `claude plugin disable superpowers@claude-plugins-official` (or /plugin in Claude Code), or set enabledPlugins[\"superpowers@claude-plugins-official\"] = false in settings.json",
+        "configPath": "~/.claude/settings.json"
+      }
+    },
+    {
+      "id": "plugin-97cf8caeb04ffc9fbb49791813ada6f6",
+      "name": "figma",
+      "summary": "Bring Figma designs into code: implement designs, generate libraries, and keep design systems in sync.",
+      "version": "2.1.0",
+      "client": "cursor",
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.cursor/plugins/cache/cursor-public/figma/3c1f0a9e",
+      "compatibleClients": [
+        "cursor",
+        "grok-bot"
+      ],
+      "capabilities": [
+        "Skills",
+        "MCP servers"
+      ],
+      "isInstalled": true,
+      "control": {
+        "installedBy": "user",
+        "state": "installed",
+        "canDisable": "in-client",
+        "canRemove": "in-client",
+        "how": "In Cursor: Settings → Plugins, then switch figma off or choose Uninstall. Deleting the cache folder does not remove it"
+      }
+    },
+    {
+      "id": "plugin-cec63072aadc265c784c9a6d8e363caf",
+      "name": "grok-build",
+      "summary": "Grok Build <-> Claude Code bridge for review, critique, and delegation.",
+      "version": "0.2.1",
+      "client": "claude",
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.claude/plugins/cache/xai-grok-build/grok-build/0.2.1",
+      "compatibleClients": [
+        "claude",
+        "copilot",
+        "vscode",
+        "cursor",
+        "opencode"
+      ],
+      "marketplaceName": "xai-grok-build",
+      "capabilities": [
+        "Agents",
+        "Commands"
+      ],
+      "isInstalled": true,
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Run `claude plugin disable grok-build@xai-grok-build` (or /plugin in Claude Code), or set enabledPlugins[\"grok-build@xai-grok-build\"] = false in settings.json",
+        "configPath": "~/.claude/settings.json"
+      }
+    },
+    {
+      "id": "plugin-d49ec35c1077ff076a9ee156d6f5c3b4",
+      "name": "linear",
+      "summary": "Find, create, and update Linear issues and projects from Codex.",
+      "version": "1.4.0",
+      "client": "codex",
+      "scope": "global",
+      "status": "available",
+      "origin": "managed",
+      "path": "~/.codex/plugins/cache/openai-curated/linear/5e0b7d21",
+      "compatibleClients": [
+        "codex",
+        "copilot",
+        "vscode",
+        "cursor",
+        "opencode"
+      ],
+      "marketplaceName": "openai-curated",
+      "capabilities": [
+        "Skills",
+        "MCP servers"
+      ],
+      "isInstalled": true,
+      "control": {
+        "installedBy": "user",
+        "state": "active",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Set enabled = false under [plugins.\"linear@openai-curated\"] in Codex config.toml",
+        "configPath": "~/.codex/config.toml"
+      }
+    },
+    {
+      "id": "plugin-d6f5a4fa19abb4c625c4d33feb130623",
+      "name": "pstack",
+      "summary": "if you want to go fast, go deep first. rigorous agent workflows you can parallelize with confidence.",
+      "version": "0.15.51",
+      "client": "claude",
+      "scope": "global",
+      "status": "available",
+      "origin": "plugin",
+      "path": "~/.claude/plugins/cache/cursor-plugins/pstack/0.15.51",
+      "compatibleClients": [
+        "claude",
+        "copilot",
+        "vscode",
+        "cursor",
+        "opencode"
+      ],
+      "marketplaceName": "cursor-plugins",
+      "capabilities": [
+        "Skills"
+      ],
+      "isInstalled": true,
+      "control": {
+        "installedBy": "user",
+        "state": "disabled",
+        "canDisable": "yes",
+        "canRemove": "yes",
+        "how": "Run `claude plugin disable pstack@cursor-plugins` (or /plugin in Claude Code), or set enabledPlugins[\"pstack@cursor-plugins\"] = false in settings.json",
+        "configPath": "~/.claude/settings.json"
+      }
+    },
+    {
+      "id": "plugin-f9518f3318bde48c38828e9ddc13ec1b",
       "name": "code-review",
       "summary": "Automated code review for pull requests using multiple specialized agents with confidence-based scoring",
       "version": "1.0.1",
@@ -1483,125 +1990,6 @@ window.LOADGLASS_DEMO = {
         "canRemove": "yes",
         "how": "Not listed in Claude's installed_plugins.json. Safe to ignore; the client does not load it",
         "configPath": "~/.claude/settings.json"
-      }
-    },
-    {
-      "id": "plugin-6a57b480b21d0fc09bf05b8dcaeb6bbe",
-      "name": "pstack",
-      "summary": "if you want to go fast, go deep first. rigorous agent workflows you can parallelize with confidence.",
-      "version": "0.15.51",
-      "client": "claude",
-      "scope": "global",
-      "status": "available",
-      "origin": "plugin",
-      "path": "~/.claude/plugins/cache/cursor-plugins/pstack/0.15.51",
-      "compatibleClients": [
-        "claude",
-        "copilot",
-        "vscode",
-        "cursor",
-        "opencode"
-      ],
-      "marketplaceName": "cursor-plugins",
-      "capabilities": [
-        "Skills"
-      ],
-      "isInstalled": true,
-      "control": {
-        "installedBy": "user",
-        "state": "disabled",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Run `/plugin disable pstack` in Claude Code, or set enabledPlugins[\"pstack@cursor-plugins\"] = false in settings.json",
-        "configPath": "~/.claude/settings.json"
-      }
-    },
-    {
-      "id": "plugin-c24123fd74694f7373f1a8fa46f50277",
-      "name": "grok-build",
-      "summary": "Grok Build <-> Claude Code bridge for review, critique, and delegation.",
-      "version": "0.2.1",
-      "client": "claude",
-      "scope": "global",
-      "status": "available",
-      "origin": "plugin",
-      "path": "~/.claude/plugins/cache/xai-grok-build/grok-build/0.2.1",
-      "compatibleClients": [
-        "claude",
-        "copilot",
-        "vscode",
-        "cursor",
-        "opencode"
-      ],
-      "marketplaceName": "xai-grok-build",
-      "capabilities": [
-        "Agents",
-        "Commands"
-      ],
-      "isInstalled": true,
-      "control": {
-        "installedBy": "user",
-        "state": "active",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Run `/plugin disable grok-build` in Claude Code, or set enabledPlugins[\"grok-build@xai-grok-build\"] = false in settings.json",
-        "configPath": "~/.claude/settings.json"
-      }
-    },
-    {
-      "id": "plugin-c9ad099b3ad7a6f0c3e8a6320eeb4930",
-      "name": "superpowers",
-      "summary": "Core skills library for Claude Code: TDD, debugging, collaboration patterns, and proven techniques",
-      "version": "7.0.2",
-      "client": "claude",
-      "scope": "global",
-      "status": "available",
-      "origin": "plugin",
-      "path": "~/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2",
-      "compatibleClients": [
-        "claude",
-        "copilot",
-        "vscode",
-        "cursor",
-        "opencode"
-      ],
-      "marketplaceName": "claude-plugins-official",
-      "capabilities": [
-        "Skills"
-      ],
-      "isInstalled": true,
-      "control": {
-        "installedBy": "user",
-        "state": "active",
-        "canDisable": "yes",
-        "canRemove": "yes",
-        "how": "Run `/plugin disable superpowers` in Claude Code, or set enabledPlugins[\"superpowers@claude-plugins-official\"] = false in settings.json",
-        "configPath": "~/.claude/settings.json"
-      }
-    },
-    {
-      "id": "plugin-f0f2983cef10c265e001dd8c073bd532",
-      "name": "pstack",
-      "summary": "if you want to go fast, go deep first. pstack helps you write less, but higher quality code.",
-      "version": "0.15.51",
-      "client": "cursor",
-      "scope": "global",
-      "status": "available",
-      "origin": "plugin",
-      "path": "~/.cursor/plugins/pstack",
-      "compatibleClients": [
-        "cursor",
-        "grok-bot"
-      ],
-      "capabilities": [
-        "Skills"
-      ],
-      "isInstalled": true,
-      "control": {
-        "installedBy": "user",
-        "state": "installed",
-        "canDisable": "unknown",
-        "canRemove": "yes"
       }
     }
   ]
