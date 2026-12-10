@@ -388,10 +388,11 @@ fn mcp_ops(
                 p
             };
             let flag = |leaf: &str| {
-                let pointer: String = key(leaf)
-                    .iter()
-                    .map(|k| format!("/{}", pointer_escape(k)))
-                    .collect();
+                let pointer: String = key(leaf).iter().fold(String::new(), |mut out, k| {
+                    out.push('/');
+                    out.push_str(&pointer_escape(k));
+                    out
+                });
                 parsed.pointer(&pointer).and_then(Value::as_bool)
             };
             // OpenCode v1 documents `enabled: false`; v2 (`mcp.servers`)

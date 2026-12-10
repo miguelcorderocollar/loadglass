@@ -30,3 +30,29 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends librsvg2-bin imagemagick
       - name: Check client logos are the same size
         run: sh tools/check-client-icons.sh
+
+  # The desktop app is its own workspace. Its tests include the check that every
+  # string key it uses exists in the shared plugin catalogs, so a plugin-only
+  # change that renames a key fails here instead of showing raw keys.
+  desktop:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GPUI build libraries
+        run: >
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev
+          libxcb1-dev libx11-xcb-dev libfontconfig1-dev libfreetype6-dev libssl-dev
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Test desktop app
+        run: cargo test --locked
+      - name: Lint desktop app
+        run: cargo clippy --locked --all-targets -- -D warnings

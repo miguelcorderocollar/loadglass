@@ -50,10 +50,11 @@ pub(crate) fn apply(text: &str, edit: &JsonEdit) -> Result<String, String> {
         };
         for depth in (1..=deepest).rev() {
             let prefix = &path[..depth];
-            let pointer: String = prefix
-                .iter()
-                .map(|k| format!("/{}", k.replace('~', "~0").replace('/', "~1")))
-                .collect();
+            let pointer: String = prefix.iter().fold(String::new(), |mut out, k| {
+                out.push('/');
+                out.push_str(&k.replace('~', "~0").replace('/', "~1"));
+                out
+            });
             let empty = match expected.pointer(&pointer) {
                 Some(Value::Object(map)) => map.is_empty(),
                 Some(Value::Array(items)) => items.is_empty(),
@@ -677,7 +678,8 @@ impl<'a> Editor<'a> {
         let comma_end = if has_comma { after + 1 } else { entry.end };
         let line_end = self.trivia_to_line_end(comma_end);
 
-        if on_own_line && let Some(line_end) = line_end {
+        // A `let` chain would need Rust 1.88; the workspace supports 1.85.
+        if let Some(line_end) = line_end.filter(|_| on_own_line) {
             // Remove whole lines, from the entry's line start through its line end.
             let start = self.line_start(entry.start);
             let end = if self.text[line_end..].starts_with("\r\n") {
