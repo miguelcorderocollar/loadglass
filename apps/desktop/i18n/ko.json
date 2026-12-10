@@ -132,5 +132,21 @@
   "detail.forClient": "%1용",
   "detail.pointsTo": "대상 경로",
   "detail.section.copies": {"other": "위치  ·  별도 사본 %1개"},
-  "detail.section.linked": {"other": "위치  ·  파일 1개, 링크 %1개"}
+  "detail.section.linked": {"other": "위치  ·  파일 1개, 링크 %1개"},
+  "desktop.step.parse": "결과 읽는 중",
+  "desktop.updates.count": { "other": "업데이트 %1개" },
+  "desktop.updates.checkedNow": "방금 확인함",
+  "desktop.updates.checkedMinutes": { "other": "%1분 전에 확인함" },
+  "desktop.updates.checkedHours": { "other": "%1시간 전에 확인함" },
+  "desktop.updates.checkedDays": { "other": "%1일 전에 확인함" },
+  "desktop.updates.found": { "other": "스킬 %1개를 업데이트할 수 있습니다" },
+  "desktop.updates.none": "확인한 스킬이 모두 최신입니다",
+  "desktop.updates.newInSources": { "other": "추적 중인 소스에 새 스킬 %1개" },
+  "desktop.updates.errNpx": "Node.js가 없습니다: npx를 찾을 수 없습니다. Node.js 18 이상을 설치한 뒤 다시 확인하세요.",
+  "desktop.updates.errTimeout": "확인이 너무 오래 걸려 중지했습니다. 나중에 다시 시도하세요.",
+  "desktop.updates.errNetwork": "네트워크(npm 레지스트리 또는 GitHub)에 연결할 수 없습니다.",
+  "desktop.updates.errParse": "Loadglass가 skills CLI의 응답을 읽지 못했습니다. 출력은 아래에 있습니다.",
+  "desktop.updates.output": "skills CLI 출력",
+  "desktop.updates.failedSources": "확인하지 못함: %1",
+  "desktop.updates.cancelled": "확인 취소됨"
 }

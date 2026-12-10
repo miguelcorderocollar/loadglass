@@ -84,11 +84,15 @@ pub struct ManageRequest {
 }
 
 impl ManageRequest {
+    /// `label` is a sentence ("update deploy"); titles show it capitalized
+    /// ("Update deploy").
     fn new(label: impl Into<String>, args: Vec<String>) -> Self {
-        Self {
-            label: label.into(),
-            args,
-        }
+        let label: String = label.into();
+        let mut chars = label.chars();
+        let label = chars.next().map_or_else(String::new, |first| {
+            first.to_uppercase().chain(chars).collect()
+        });
+        Self { label, args }
     }
 }
 
@@ -922,11 +926,6 @@ pub fn add_mcp_request(
     args.push("--global".into());
     push_agents(&mut args, clients)?;
     Ok(ManageRequest::new(format!("add MCP server {target}"), args))
-}
-
-/// `K`: read-only `skills check`.
-pub fn check_request() -> ManageRequest {
-    ManageRequest::new("check skills for updates", argv(&["skills", "check"]))
 }
 
 /// `A`: `skills update --global`.

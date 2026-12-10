@@ -25,13 +25,19 @@ const TAIL_LINES: usize = 8;
 const DRY_RUN_TIMEOUT: Duration = Duration::from_secs(90);
 
 /// Steps the CLI reports with `--progress jsonl`, in order. A link has no
-/// tool to find, so it skips `check-tool`.
+/// tool to find, so it skips `check-tool`; `skills check` changes nothing,
+/// so it reads the result instead of rescanning.
 pub const STEPS: [&str; 5] = ["plan", "check-tool", "run", "rescan", "diff"];
 pub const LINK_STEPS: [&str; 4] = ["plan", "run", "rescan", "diff"];
+pub const CHECK_STEPS: [&str; 4] = ["plan", "check-tool", "run", "parse"];
+
+/// `manage skills check`: the read-only update check.
+pub fn is_check(args: &[String]) -> bool {
+    args.len() == 2 && args[0] == "skills" && args[1] == "check"
+}
 
 /// `(1-based step, total)` for a progress step of a plan.
-pub fn step_position(step: &str, link: bool) -> (usize, usize) {
-    let steps: &[&str] = if link { &LINK_STEPS } else { &STEPS };
+pub fn step_position(step: &str, steps: &[&str]) -> (usize, usize) {
     let index = steps.iter().position(|s| *s == step).unwrap_or(0);
     (index + 1, steps.len())
 }
@@ -117,6 +123,26 @@ impl Plan {
     }
 }
 
+/// Text without ANSI escape sequences (the tool may colour its lines).
+pub fn strip_ansi(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            if chars.next() == Some('[') {
+                for c in chars.by_ref() {
+                    if ('@'..='~').contains(&c) {
+                        break;
+                    }
+                }
+            }
+        } else if !c.is_control() {
+            out.push(c);
+        }
+    }
+    out
+}
+
 fn quote(word: &str) -> String {
     let plain = !word.is_empty()
         && word
@@ -165,6 +191,12 @@ struct RunResult {
     #[serde(default)]
     message: String,
     diff: Option<Diff>,
+    /// `skills check`: the parsed result.
+    #[serde(default)]
+    check: Option<serde_json::Value>,
+    /// `skills check`: the tool's output when the CLI could not read it.
+    #[serde(default)]
+    output: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -204,6 +236,10 @@ pub struct Finish {
     pub summary: Option<DiffSummary>,
     /// Last lines the tool wrote, when the CLI's message does not carry them.
     pub tail: Vec<String>,
+    /// `skills check`: which skills have updates.
+    pub check: Option<crate::updates::SkillUpdates>,
+    /// `skills check`: the tool's raw output, when it could not be read.
+    pub output: String,
 }
 
 /// Classifies an execute run from its exit code, stdout, and stderr tail.
@@ -215,6 +251,14 @@ pub fn classify(exit: Option<i32>, stdout: &str, tail: Vec<String>, cancelled: b
         .and_then(|r| r.diff.as_ref())
         .map(|d| d.summary.clone());
     let changed = summary.as_ref().is_some_and(|s| !s.is_empty());
+    let check = result
+        .as_ref()
+        .and_then(|r| r.check.clone())
+        .and_then(crate::updates::SkillUpdates::from_value);
+    let output = result
+        .as_ref()
+        .and_then(|r| r.output.clone())
+        .unwrap_or_default();
     match result {
         Some(result) if result.status == "done" && exit == Some(0) => Finish {
             status: Status::Done,
@@ -222,9 +266,11 @@ pub fn classify(exit: Option<i32>, stdout: &str, tail: Vec<String>, cancelled: b
             message: result.message,
             summary,
             tail: Vec::new(),
+            check,
+            output,
         },
         Some(result) => {
-            let status = if cancelled {
+            let status = if cancelled || result.status == "cancelled" {
                 Status::Cancelled
             } else if changed {
                 Status::Partial
@@ -238,6 +284,8 @@ pub fn classify(exit: Option<i32>, stdout: &str, tail: Vec<String>, cancelled: b
                 message: result.message,
                 summary,
                 tail: if carries_tail { Vec::new() } else { tail },
+                check,
+                output,
             }
         }
         None => Finish {
@@ -256,6 +304,8 @@ pub fn classify(exit: Option<i32>, stdout: &str, tail: Vec<String>, cancelled: b
             } else {
                 Vec::new()
             },
+            check: None,
+            output: String::new(),
         },
     }
 }
@@ -448,6 +498,9 @@ pub fn execute(cli: String, args: Vec<String>) -> Job {
         pid: pid.clone(),
         started: Instant::now(),
     };
+    // The update check shows the tool's own lines ("Checking skills from
+    // source: …") as the running step's detail.
+    let live_detail = is_check(&args);
     std::thread::Builder::new()
         .name("manage-run".into())
         .spawn(move || {
@@ -463,6 +516,8 @@ pub fn execute(cli: String, args: Vec<String>) -> Job {
                                 message: start_error(&cli, &error),
                                 summary: None,
                                 tail: Vec::new(),
+                                check: None,
+                                output: String::new(),
                             }),
                         );
                     }
@@ -483,7 +538,9 @@ pub fn execute(cli: String, args: Vec<String>) -> Job {
                 std::thread::spawn(move || {
                     for line in BufReader::new(s).lines().map_while(Result::ok) {
                         if let Some((step, status, message)) = parse_progress(&line) {
-                            if status == "failed" && message.contains("cancelled") {
+                            if status == "cancelled"
+                                || (status == "failed" && message.contains("cancelled"))
+                            {
                                 if let Ok(mut c) = cancelled.lock() {
                                     *c = true;
                                 }
@@ -498,6 +555,15 @@ pub fn execute(cli: String, args: Vec<String>) -> Job {
                                 );
                             }
                         } else if !line.trim().is_empty() {
+                            if live_detail {
+                                if let Ok(mut slot) = phase.lock() {
+                                    if let Phase::Running { step, detail } = &mut *slot {
+                                        if step == "run" {
+                                            *detail = strip_ansi(line.trim());
+                                        }
+                                    }
+                                }
+                            }
                             if let Ok(mut t) = tail.lock() {
                                 t.push_back(line.chars().take(400).collect::<String>());
                                 if t.len() > TAIL_LINES {
@@ -643,6 +709,13 @@ mod tests {
         let f = classify(Some(1), failed, vec![], true);
         assert_eq!(f.status, Status::Cancelled);
 
+        // A stopped check says so in its own report.
+        let stopped = r#"{"dryRun":false,"plan":{"action":"a"},
+            "result":{"status":"cancelled","message":"Check cancelled"}}"#;
+        let f = classify(Some(1), stopped, vec![], false);
+        assert_eq!(f.status, Status::Cancelled);
+        assert_eq!(f.message, "Check cancelled");
+
         // No report at all: the CLI's last stderr line is the reason.
         let f = classify(
             Some(2),
@@ -676,8 +749,9 @@ mod tests {
             steps,
             ["plan", "plan", "run", "run", "rescan", "diff", "done"]
         );
-        assert_eq!(step_position("run", true), (2, 4));
-        assert_eq!(step_position("run", false), (3, 5));
+        assert_eq!(step_position("run", &LINK_STEPS), (2, 4));
+        assert_eq!(step_position("run", &STEPS), (3, 5));
+        assert_eq!(step_position("parse", &CHECK_STEPS), (4, 4));
         let stdout = r#"{"dryRun":false,"plan":{"action":"link","explanation":"x",
             "link":{"source":"/home/tester/.agents/skills/deploy","target":"/home/tester/.cursor/skills/deploy",
             "createsParent":false,"operation":"create","undo":"rm /home/tester/.cursor/skills/deploy"}},
@@ -687,6 +761,32 @@ mod tests {
         let finish = classify(Some(0), stdout, vec![], false);
         assert_eq!(finish.status, Status::Done);
         assert_eq!(finish.summary.map(|s| (s.added, s.changed)), Some((1, 1)));
+    }
+
+    /// `manage skills check --yes --json` (skills 1.10.1 output, trimmed).
+    #[test]
+    fn reads_the_update_check_and_its_parse_failure() {
+        let done = r#"{"dryRun":false,"plan":{"action":"skills.check"},
+            "result":{"status":"done","exitCode":1,"message":"3 skills can be updated",
+            "check":{"checkedAt":"2026-12-10T10:00:00Z","updates":[{"name":"frontend-design"},
+            {"name":"shadcn"},{"name":"unslop"}],"newInSources":[{"source":"a/b","count":3,"names":[]}],
+            "raw":"↑ frontend-design has an update"}}}"#;
+        let finish = classify(Some(0), done, vec![], false);
+        assert_eq!(finish.status, Status::Done);
+        let check = finish.check.expect("check");
+        assert_eq!(check.names.len(), 3);
+        assert_eq!(check.new_in_sources, 3);
+
+        let unreadable = r#"{"dryRun":false,"plan":{"action":"skills.check"},
+            "result":{"status":"failed","exitCode":1,
+            "message":"could not read the skills CLI's check output","output":"Something new"}}"#;
+        let finish = classify(Some(1), unreadable, vec![], false);
+        assert_eq!(finish.status, Status::Failed);
+        assert!(finish.check.is_none());
+        assert_eq!(finish.output, "Something new");
+        assert!(is_check(&["skills".into(), "check".into()]));
+        assert!(!is_check(&["skills".into(), "update".into()]));
+        assert_eq!(strip_ansi("\x1b[2m↑ a\x1b[0m\r"), "↑ a");
     }
 
     #[test]

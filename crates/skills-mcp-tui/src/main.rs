@@ -12,6 +12,7 @@ mod model;
 mod runner;
 mod theme;
 mod ui;
+mod updates;
 
 use app::App;
 use args::Args;
@@ -292,6 +293,8 @@ fn run_manage(
     execute!(terminal.backend_mut(), EnterAlternateScreen)?;
     terminal.clear()?;
     app.manage_outcome = Some(outcome.clone());
+    // An update drops the skill from the CLI's cached check.
+    app.reload_updates();
     app.refresh();
     app.message = Some(outcome);
     Ok(())
@@ -417,7 +420,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Char('S') => app.request_dedupe(),
         KeyCode::Char('a') => app.open_form(forms::FormKind::InstallSkill),
         KeyCode::Char('M') => app.open_form(forms::FormKind::AddMcp),
-        KeyCode::Char('K') => app.request_global(manage::check_request()),
+        KeyCode::Char('K') => app.start_update_check(),
         KeyCode::Char('A') => app.request_global(manage::update_all_request()),
         KeyCode::Char('e') => app.open_selected_path(),
         KeyCode::Char('c') => app.cycle_facet(Facet::Client),
@@ -713,11 +716,10 @@ mod tests {
             app.pending_manage.take().map(|request| request.args),
             Some(vec!["skills".into(), "update".into(), "--global".into()])
         );
+        // `K` checks in the background, never through the manage screen.
         press(&mut app, KeyCode::Char('K'));
-        assert_eq!(
-            app.pending_manage.take().map(|request| request.label),
-            Some("check skills for updates".into())
-        );
+        assert!(app.pending_manage.is_none());
+        assert!(app.update_check.is_some());
     }
 
     fn click(app: &mut App, x: u16, y: u16, split: bool) {

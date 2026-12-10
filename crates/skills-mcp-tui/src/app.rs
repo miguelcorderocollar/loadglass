@@ -18,6 +18,14 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 
+/// `K` while it runs.
+pub struct UpdateCheck {
+    pub step: String,
+    pub detail: String,
+    handle: crate::updates::CheckHandle,
+    receiver: Receiver<crate::updates::CheckEvent>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppStatus {
     Empty,
@@ -82,6 +90,10 @@ pub struct App {
     pub form: Option<Form>,
     /// Outcome of the last manage action, kept through the rescan it starts.
     pub manage_outcome: Option<String>,
+    /// The last update check (`K`), from the CLI's cache at start.
+    pub updates: Option<crate::updates::SkillUpdates>,
+    /// A running update check: its current step and the tool's last line.
+    pub update_check: Option<UpdateCheck>,
     /// Client logos as terminal images; `None` draws letter badges.
     pub logos: Option<crate::logos::Logos>,
     /// Clickable regions of the last frame, for the mouse.
@@ -122,6 +134,14 @@ impl App {
             menu: None,
             form: None,
             manage_outcome: None,
+            // The cached result only; never a check at start. Tests stay
+            // independent of the machine's cache.
+            updates: if cfg!(test) {
+                None
+            } else {
+                crate::updates::load()
+            },
+            update_check: None,
             logos: None,
             hits: RefCell::new(Vec::new()),
             all_rows: Vec::new(),
@@ -179,6 +199,7 @@ impl App {
     }
 
     pub fn poll_events(&mut self) {
+        self.poll_update_check();
         while let Ok(event) = self.receiver.try_recv() {
             match event {
                 ScanEvent::Progress(progress) => {
@@ -585,6 +606,9 @@ impl App {
             self.detail_open = false;
         } else if self.scan_handle.is_some() {
             self.cancel_scan();
+        } else if let Some(check) = &self.update_check {
+            check.handle.cancel();
+            self.message = Some("Stopping the update check…".into());
         } else if !self.search.is_empty() {
             self.clear_search();
         }
@@ -937,7 +961,89 @@ impl App {
         }
     }
 
-    /// `K` check for updates, `A` update all.
+    /// `K`: the read-only update check, in the background. The key press
+    /// is the opt-in; nothing checks on its own.
+    pub fn start_update_check(&mut self) {
+        if self.update_check.is_some() {
+            self.message = Some("The update check is already running".into());
+            return;
+        }
+        let (sender, receiver) = mpsc::channel();
+        let handle = crate::updates::spawn_check(sender, self.cli.clone());
+        self.message = None;
+        self.update_check = Some(UpdateCheck {
+            step: "plan".into(),
+            detail: String::new(),
+            handle,
+            receiver,
+        });
+    }
+
+    fn poll_update_check(&mut self) {
+        let Some(check) = self.update_check.as_mut() else {
+            return;
+        };
+        let mut done = None;
+        while let Ok(event) = check.receiver.try_recv() {
+            match event {
+                crate::updates::CheckEvent::Step(step, detail) => {
+                    check.step = step;
+                    check.detail = detail;
+                }
+                crate::updates::CheckEvent::Done(result) => done = Some(result),
+            }
+        }
+        let Some(result) = done else {
+            return;
+        };
+        self.update_check = None;
+        match result {
+            Ok(updates) => {
+                self.message = Some(updates.summary());
+                self.updates = Some(updates);
+            }
+            Err(error) if error.cancelled => {
+                self.message = Some("Check cancelled".to_owned());
+            }
+            Err(error) => {
+                let mut text = format!("Update check failed: {}", error.message);
+                if let Some(first) = error.output.lines().find(|l| !l.trim().is_empty()) {
+                    text.push_str(&format!(" · output: {}", first.trim()));
+                }
+                self.message = Some(text);
+            }
+        }
+    }
+
+    /// The CLI's cache, after a manage run may have changed it.
+    pub fn reload_updates(&mut self) {
+        // A missing or unreadable cache means no known updates.
+        self.updates = crate::updates::load();
+    }
+
+    /// The last check found an update for this skill, and `u` can run it.
+    pub fn has_update(&self, row: &Row) -> bool {
+        self.updates.as_ref().is_some_and(|updates| {
+            row.depth == 0
+                && manage::can_manage(row)
+                && manage::manage_name(row).is_some_and(|name| updates.names.contains(&name))
+        })
+    }
+
+    /// Skills in the inventory with an update (one per name).
+    pub fn update_count(&self) -> usize {
+        if self.updates.is_none() {
+            return 0;
+        }
+        self.records
+            .iter()
+            .filter(|row| self.has_update(row))
+            .filter_map(manage::manage_name)
+            .collect::<BTreeSet<_>>()
+            .len()
+    }
+
+    /// `A` update all.
     pub fn request_global(&mut self, request: ManageRequest) {
         if !self.manage_blocked() {
             self.pending_manage = Some(request);
@@ -1265,6 +1371,9 @@ impl App {
     pub fn quit(&mut self) {
         if let Some(handle) = &self.scan_handle {
             handle.cancel();
+        }
+        if let Some(check) = &self.update_check {
+            check.handle.cancel();
         }
         self.should_quit = true;
     }

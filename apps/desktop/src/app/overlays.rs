@@ -8,7 +8,7 @@ pub(super) use agents::AgentsState;
 use super::menu::Menu;
 use super::remove_sheet::RemoveSheet;
 use super::{InventoryApp, bar, r};
-use crate::i18n::{self, t, tf};
+use crate::i18n::{self, t, tf, tn};
 use crate::input::TextInput;
 use crate::manage::{self, ManageRequest};
 use crate::model::{Kind, Owner, client_label};
@@ -144,6 +144,19 @@ pub struct Flow {
     pub settled: bool,
     /// The plan is a native link/unlink or config edit (no tool to find).
     pub link_only: bool,
+}
+
+impl Flow {
+    /// The steps this run reports, for "Step 2 of 4".
+    pub fn steps(&self) -> &'static [&'static str] {
+        if runner::is_check(&self.request.args) {
+            &runner::CHECK_STEPS
+        } else if self.link_only {
+            &runner::LINK_STEPS
+        } else {
+            &runner::STEPS
+        }
+    }
 }
 
 impl InventoryApp {
@@ -1150,6 +1163,18 @@ impl InventoryApp {
                         }))
                         .children(self.hint("K")),
                 )
+                .children(
+                    self.updates
+                        .as_ref()
+                        .and_then(|u| u.checked_ago(crate::updates::now_seconds()))
+                        .map(|ago| {
+                            div()
+                                .text_size(r(11.5))
+                                .text_color(th.fg(0.5))
+                                .pr(r(6.))
+                                .child(ago)
+                        }),
+                )
                 .child(
                     quiet("form-update-all", t("add.updateAll"))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -1590,7 +1615,7 @@ impl InventoryApp {
                     );
             }
             Phase::Running { step, detail } => {
-                let (number, total) = runner::step_position(step, flow.link_only);
+                let (number, total) = runner::step_position(step, flow.steps());
                 let label = t(&format!("desktop.step.{step}"));
                 let elapsed = flow.job.started.elapsed().as_secs();
                 col = col
@@ -1633,10 +1658,13 @@ impl InventoryApp {
 
     fn finish_view(&self, label: &str, finish: &Finish, cx: &mut Context<Self>) -> AnyElement {
         let th = self.theme;
+        let is_check = label == manage::check_request().label;
         let (glyph, color, key) = match finish.status {
             Status::Done => ("✓", th.ok, "desktop.resultDone"),
             Status::Partial => ("◐", th.warning, "desktop.resultPartial"),
             Status::Failed => ("!", th.urgent, "desktop.resultFailed"),
+            // The check only reads: a stop is plain, not a warning.
+            Status::Cancelled if is_check => ("■", th.fg(0.7), "desktop.updates.cancelled"),
             Status::Cancelled => ("■", th.warning, "desktop.resultCancelled"),
         };
         let short = |p: &str| {
@@ -1653,7 +1681,32 @@ impl InventoryApp {
                 .child(glyph)
                 .child(tf(key, &[label])),
         );
-        if !finish.message.is_empty() {
+        // The update check: what it found, in the reader's language.
+        if let Some(check) = &finish.check {
+            let mut found = if check.names.is_empty() {
+                t("desktop.updates.none")
+            } else {
+                tn("desktop.updates.found", check.names.len(), &[])
+            };
+            if check.new_in_sources > 0 {
+                found = format!(
+                    "{found} · {}",
+                    tn("desktop.updates.newInSources", check.new_in_sources, &[])
+                );
+            }
+            col = col.child(div().text_color(th.foreground).child(found));
+            if let Some(failed) = check.failed_line() {
+                col = col.child(div().text_color(th.warning).child(failed));
+            }
+        }
+        // A failed check: name the cause first.
+        if finish.status == Status::Failed && finish.check.is_none() {
+            if let Some(cause) = check_cause(label, &finish.message) {
+                col = col.child(div().text_color(th.foreground).child(t(cause)));
+            }
+        }
+        let plain_cancel = is_check && finish.status == Status::Cancelled;
+        if !finish.message.is_empty() && finish.check.is_none() && !plain_cancel {
             let message = match finish.exit_code {
                 Some(code) if finish.status != Status::Done => {
                     format!("{} (exit {code})", short(&finish.message))
@@ -1686,6 +1739,33 @@ impl InventoryApp {
                         .children(finish.tail.iter().map(|l| short(l).into_any_element())),
                 );
         }
+        if !finish.output.is_empty() {
+            col = col
+                .child(
+                    div()
+                        .text_color(th.fg(0.55))
+                        .child(t("desktop.updates.output")),
+                )
+                .child(
+                    div()
+                        .id("check-output")
+                        .max_h(r(180.))
+                        .overflow_y_scroll()
+                        .p(r(8.))
+                        .rounded(th.round(2.))
+                        .bg(th.fg(0.05))
+                        .text_size(r(11.5))
+                        .flex()
+                        .flex_col()
+                        .children(
+                            finish
+                                .output
+                                .lines()
+                                .take(200)
+                                .map(|l| short(l).into_any_element()),
+                        ),
+                );
+        }
         let rescanning = self.job.is_some();
         col.child(
             div()
@@ -1710,6 +1790,25 @@ impl InventoryApp {
         )
         .into_any_element()
     }
+}
+
+/// For a failed update check: the i18n key naming why, from the CLI's
+/// message (npx missing, timeout, network, unreadable output).
+fn check_cause(label: &str, message: &str) -> Option<&'static str> {
+    if label != manage::check_request().label {
+        return None;
+    }
+    Some(if message.contains("`npx` was not found") {
+        "desktop.updates.errNpx"
+    } else if message.contains("timed out") {
+        "desktop.updates.errTimeout"
+    } else if message.starts_with("network error") {
+        "desktop.updates.errNetwork"
+    } else if message.contains("could not read") {
+        "desktop.updates.errParse"
+    } else {
+        return None;
+    })
 }
 
 /// Native names for the language chips.

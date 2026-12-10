@@ -132,5 +132,21 @@
   "detail.forClient": "Para %1",
   "detail.pointsTo": "Aponta para",
   "detail.section.copies": {"one": "LOCAIS  ·  %1 CÓPIA SEPARADA", "many": "LOCAIS  ·  %1 CÓPIAS SEPARADAS", "other": "LOCAIS  ·  %1 CÓPIAS SEPARADAS"},
-  "detail.section.linked": {"one": "LOCAL  ·  1 ARQUIVO, %1 LINK", "many": "LOCAL  ·  1 ARQUIVO, %1 LINKS", "other": "LOCAL  ·  1 ARQUIVO, %1 LINKS"}
+  "detail.section.linked": {"one": "LOCAL  ·  1 ARQUIVO, %1 LINK", "many": "LOCAL  ·  1 ARQUIVO, %1 LINKS", "other": "LOCAL  ·  1 ARQUIVO, %1 LINKS"},
+  "desktop.step.parse": "Lendo o resultado",
+  "desktop.updates.count": { "one": "%1 atualização", "other": "%1 atualizações" },
+  "desktop.updates.checkedNow": "Verificado agora mesmo",
+  "desktop.updates.checkedMinutes": { "one": "Verificado há %1 min", "other": "Verificado há %1 min" },
+  "desktop.updates.checkedHours": { "one": "Verificado há %1 hora", "other": "Verificado há %1 horas" },
+  "desktop.updates.checkedDays": { "one": "Verificado há %1 dia", "other": "Verificado há %1 dias" },
+  "desktop.updates.found": { "one": "%1 skill pode ser atualizada", "other": "%1 skills podem ser atualizadas" },
+  "desktop.updates.none": "Todas as skills verificadas estão atualizadas",
+  "desktop.updates.newInSources": { "one": "%1 skill nova nas fontes acompanhadas", "other": "%1 skills novas nas fontes acompanhadas" },
+  "desktop.updates.errNpx": "Falta o Node.js: o npx não foi encontrado. Instale o Node.js 18 ou mais recente e verifique de novo.",
+  "desktop.updates.errTimeout": "A verificação demorou demais e foi interrompida. Tente mais tarde.",
+  "desktop.updates.errNetwork": "Não foi possível acessar a rede (registro do npm ou GitHub).",
+  "desktop.updates.errParse": "O Loadglass não conseguiu ler a resposta da skills CLI; a saída está abaixo.",
+  "desktop.updates.output": "Saída da skills CLI",
+  "desktop.updates.failedSources": "Não foi possível verificar: %1",
+  "desktop.updates.cancelled": "Verificação cancelada"
 }

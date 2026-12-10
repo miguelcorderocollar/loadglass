@@ -54,6 +54,8 @@ enum Tone {
     Warn,
     Error,
     Muted,
+    /// An update is available.
+    Accent,
 }
 
 fn tone(p: Palette, tone: Tone) -> Style {
@@ -61,6 +63,7 @@ fn tone(p: Palette, tone: Tone) -> Style {
         Tone::Warn => p.warn(),
         Tone::Error => p.error(),
         Tone::Muted => p.muted(),
+        Tone::Accent => p.accent(),
     }
 }
 
@@ -626,7 +629,69 @@ fn scan_in_centre(app: &App) -> bool {
 /// Scan status for the footer: spinner and step while scanning, then the
 /// scan time and what the list shows. `compact` leaves out the context
 /// estimate.
+/// The update check while it runs ("⠋ Checking for updates · step 3 of 4 ·
+/// Checking skills from source: …"), else "↑ 3 updates · A update all ·
+/// checked 5 min ago" on the Skills page when the last check found some.
+fn update_spans(app: &App, p: Palette, compact: bool) -> Vec<Span<'static>> {
+    if let Some(check) = &app.update_check {
+        let number = crate::updates::STEPS
+            .iter()
+            .position(|s| *s == check.step)
+            .unwrap_or(0)
+            + 1;
+        let mut text = format!(
+            "Checking for updates · step {number} of {}",
+            crate::updates::STEPS.len()
+        );
+        if !compact && !check.detail.is_empty() {
+            text.push_str(&format!(" · {}", app.paths.text(&check.detail)));
+        }
+        return vec![
+            Span::styled(format!("{} ", app.spinner()), p.accent()),
+            Span::styled(text, p.text()),
+            Span::styled("  ·  ", p.muted()),
+        ];
+    }
+    let count = app.update_count();
+    let failed = app.updates.as_ref().and_then(|u| u.failed_line());
+    if app.page != Page::Skills || (count == 0 && failed.is_none()) {
+        return Vec::new();
+    }
+    let mut spans = Vec::new();
+    if count > 0 {
+        spans.push(Span::styled(
+            format!("↑ {count} update{}", if count == 1 { "" } else { "s" }),
+            p.accent().add_modifier(Modifier::BOLD),
+        ));
+        spans.push(Span::styled(" · ", p.muted()));
+        spans.extend(keycap("A", p));
+        spans.push(Span::styled(" update all", p.muted()));
+    } else {
+        spans.push(Span::styled("✓ No updates found", p.muted()));
+    }
+    if let Some(failed) = failed {
+        spans.push(Span::styled(" · ", p.muted()));
+        spans.push(Span::styled(app.paths.text(&failed), p.warn()));
+    }
+    let ago = app
+        .updates
+        .as_ref()
+        .and_then(|u| u.checked_ago(crate::updates::now_seconds()));
+    if let Some(ago) = ago {
+        spans.push(Span::styled(format!(" · {ago}"), p.muted()));
+    }
+    spans.push(Span::styled("  ·  ", p.muted()));
+    spans
+}
+
 fn status_spans(app: &App, p: Palette, compact: bool) -> Vec<Span<'static>> {
+    // The update hint leads; the scan status after it reads as before.
+    let mut spans = update_spans(app, p, compact);
+    spans.extend(scan_status_spans(app, p, compact));
+    spans
+}
+
+fn scan_status_spans(app: &App, p: Palette, compact: bool) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
     match app.status {
         AppStatus::Scanning => {
@@ -1107,6 +1172,9 @@ fn list_lines(app: &App, p: Palette, width: usize, roomy: bool) -> Vec<ListLine>
         .iter()
         .map(|row| {
             let mut badges = badges(row, app.effective_of(row), app.owner);
+            if app.has_update(row) {
+                badges.update = Some(("↑ update".into(), Tone::Accent));
+            }
             badges.off = index
                 .as_ref()
                 .map(|index| manage::reader_states_in(row, index))
@@ -1144,6 +1212,7 @@ fn list_lines(app: &App, p: Palette, width: usize, roomy: bool) -> Vec<ListLine>
         column(|b| &b.state),
         column(|b| &b.warning),
         column(|b| &b.copies),
+        column(|b| &b.update),
     ];
     let marks_width = marks.iter().map(|m| chips_width(m)).max().unwrap_or(0);
     let mut lines = Vec::new();
@@ -1256,8 +1325,9 @@ struct RowLayout {
     width: usize,
     /// Folder of a copy whose content differs from same-named copies.
     copy_root: Option<String>,
-    /// Widths of the state, warning, and copies columns (0 = no column).
-    badge_widths: [usize; 3],
+    /// Widths of the state, warning, copies, and update columns (0 = no
+    /// column).
+    badge_widths: [usize; 4],
     marks_width: usize,
     /// Before the state mark: a plugin's chevron, or the indent of what
     /// an open plugin brings.
@@ -1290,9 +1360,14 @@ fn row_line(
         &row.name
     };
     let mut right = Vec::new();
-    for (column, badge) in [&badges.state, &badges.warning, &badges.copies]
-        .into_iter()
-        .enumerate()
+    for (column, badge) in [
+        &badges.state,
+        &badges.warning,
+        &badges.copies,
+        &badges.update,
+    ]
+    .into_iter()
+    .enumerate()
     {
         let width = layout.badge_widths[column];
         if width == 0 {
@@ -1365,6 +1440,8 @@ struct Badges {
     state: Option<(String, Tone)>,
     warning: Option<(String, Tone)>,
     copies: Option<(String, Tone)>,
+    /// `↑ update` after a check found one.
+    update: Option<(String, Tone)>,
     /// Readers with the record turned off: their marks are dimmed.
     off: BTreeSet<String>,
 }
@@ -1656,6 +1733,7 @@ fn draw_detail(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette, full: b
             children: app.plugin_children(row),
             logos: app.logos.as_ref(),
             readers: app.reader_states(row),
+            update: app.has_update(row),
         };
         detail_lines(row, &app.paths, effective, &related, p, width)
     } else if app.status == AppStatus::Scanning {
@@ -1784,6 +1862,8 @@ pub(crate) struct Related<'a> {
     /// Per-agent switch state of each reader (`T`); readers without a
     /// switch are absent and render as plain chips.
     pub readers: BTreeMap<String, ReaderState>,
+    /// The last update check found an update for it (`u` runs it).
+    pub update: bool,
 }
 
 /// Inspector. `effective` is the client facet and what that client does with
@@ -1884,6 +1964,15 @@ fn owned_detail_lines(
         )),
         Line::from(head_spans(row, p)),
     ];
+    if related.update {
+        let mut spans = vec![Span::styled(
+            "↑ Update available  ",
+            p.accent().add_modifier(Modifier::BOLD),
+        )];
+        spans.extend(keycap("u", p));
+        spans.push(Span::styled(" update", p.muted()));
+        lines.push(Line::from(spans));
+    }
     if row.kind == "mcp" && row.has_secret_risk {
         push_wrapped(
             &mut lines,

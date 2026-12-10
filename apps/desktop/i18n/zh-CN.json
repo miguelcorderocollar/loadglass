@@ -132,5 +132,21 @@
   "detail.forClient": "用于 %1",
   "detail.pointsTo": "指向",
   "detail.section.copies": {"other": "位置  ·  %1 个独立副本"},
-  "detail.section.linked": {"other": "位置  ·  1 个文件，%1 个链接"}
+  "detail.section.linked": {"other": "位置  ·  1 个文件，%1 个链接"},
+  "desktop.step.parse": "正在读取结果",
+  "desktop.updates.count": { "other": "%1 个更新" },
+  "desktop.updates.checkedNow": "刚刚检查",
+  "desktop.updates.checkedMinutes": { "other": "%1 分钟前检查" },
+  "desktop.updates.checkedHours": { "other": "%1 小时前检查" },
+  "desktop.updates.checkedDays": { "other": "%1 天前检查" },
+  "desktop.updates.found": { "other": "%1 个技能可以更新" },
+  "desktop.updates.none": "检查的技能均为最新",
+  "desktop.updates.newInSources": { "other": "跟踪的来源中有 %1 个新技能" },
+  "desktop.updates.errNpx": "缺少 Node.js：找不到 npx。请安装 Node.js 18 或更高版本，然后再次检查。",
+  "desktop.updates.errTimeout": "检查耗时过长，已停止。请稍后再试。",
+  "desktop.updates.errNetwork": "无法连接网络（npm 注册表或 GitHub）。",
+  "desktop.updates.errParse": "Loadglass 无法读取 skills CLI 的回复；其输出如下。",
+  "desktop.updates.output": "skills CLI 的输出",
+  "desktop.updates.failedSources": "无法检查：%1",
+  "desktop.updates.cancelled": "已取消检查"
 }

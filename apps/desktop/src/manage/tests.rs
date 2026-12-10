@@ -583,3 +583,61 @@ fn a_real_folder_no_tool_owns_can_be_removed_from_its_agent() {
     let distro: InventorySnapshot = serde_json::from_value(value).expect("decodes");
     assert!(copy_removals(&deploy(&distro), &distro).is_empty());
 }
+
+/// Sheet and toast titles are translated sentences ("Update pdf-tools"),
+/// never the raw lowercase description or an untranslated key.
+#[test]
+fn titles_are_capitalized_and_translated() {
+    let global = row(
+        "pdf-tools",
+        "/h/.agents/skills/pdf-tools/SKILL.md",
+        "skills",
+        "global",
+    );
+    let titles = |language: &str| {
+        crate::i18n::set_language(language);
+        // (only "en" here: tests share the process-wide language)
+        let mut out = vec![
+            request(&global, ManageAction::Update)
+                .expect("update")
+                .label,
+            request(&global, ManageAction::Remove)
+                .expect("remove")
+                .label,
+            check_request().label,
+            update_all_request().label,
+            install_skill_request("acme/skills", &strings(&["claude"]), "/h")
+                .expect("install")
+                .label,
+            add_mcp_request("https://mcp.example.test/mcp", "demo", &[])
+                .expect("mcp")
+                .label,
+            mcp_remove_request(
+                &mcp("user", "cursor", "global", "/h/.cursor/mcp.json"),
+                "/w",
+            )
+            .expect("mcp remove")
+            .label,
+        ];
+        let snapshot = snapshot_with("user");
+        let deploy = deploy(&snapshot);
+        out.extend(link_request(&deploy, &snapshot, "cursor").map(|r| r.label));
+        out.extend(unlink_request(&deploy, &snapshot, "claude").map(|r| r.label));
+        out
+    };
+    let english = titles("en");
+    assert_eq!(english[0], "Update pdf-tools");
+    assert_eq!(english[2], "Check skills for updates");
+    assert_eq!(english[5], "Add MCP server demo");
+    assert_eq!(english[6], "Remove github from Cursor");
+    assert_eq!(english.len(), 9, "{english:?}");
+    for title in &english {
+        assert!(
+            title.starts_with(|c: char| c.is_uppercase()),
+            "{title:?} is not capitalized"
+        );
+        assert!(!title.contains("manage."), "{title:?} is a raw key");
+    }
+    // Other languages: `every_key_the_source_uses_is_translated` checks
+    // that each `manage.*Run` key used here exists in all 9 catalogs.
+}

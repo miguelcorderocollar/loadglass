@@ -126,7 +126,8 @@ pub(crate) fn hex_lower(bytes: &[u8]) -> String {
     output
 }
 
-pub(crate) fn now_rfc3339() -> String {
+/// The current time as `YYYY-MM-DDTHH:MM:SSZ`.
+pub fn now_rfc3339() -> String {
     let seconds = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()

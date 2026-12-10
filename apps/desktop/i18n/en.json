@@ -132,5 +132,21 @@
   "detail.forClient": "For %1",
   "detail.pointsTo": "Points to",
   "detail.section.copies": {"one": "LOCATIONS  ·  %1 SEPARATE COPY", "other": "LOCATIONS  ·  %1 SEPARATE COPIES"},
-  "detail.section.linked": {"one": "LOCATION  ·  1 FILE, %1 LINK", "other": "LOCATION  ·  1 FILE, %1 LINKS"}
+  "detail.section.linked": {"one": "LOCATION  ·  1 FILE, %1 LINK", "other": "LOCATION  ·  1 FILE, %1 LINKS"},
+  "desktop.step.parse": "Reading the result",
+  "desktop.updates.count": { "one": "%1 update", "other": "%1 updates" },
+  "desktop.updates.checkedNow": "Checked just now",
+  "desktop.updates.checkedMinutes": { "one": "Checked %1 min ago", "other": "Checked %1 min ago" },
+  "desktop.updates.checkedHours": { "one": "Checked %1 hour ago", "other": "Checked %1 hours ago" },
+  "desktop.updates.checkedDays": { "one": "Checked %1 day ago", "other": "Checked %1 days ago" },
+  "desktop.updates.found": { "one": "%1 skill can be updated", "other": "%1 skills can be updated" },
+  "desktop.updates.none": "All checked skills are up to date",
+  "desktop.updates.newInSources": { "one": "%1 new skill in tracked sources", "other": "%1 new skills in tracked sources" },
+  "desktop.updates.errNpx": "Node.js is missing: npx was not found. Install Node.js 18 or newer, then check again.",
+  "desktop.updates.errTimeout": "The check took too long and was stopped. Try again later.",
+  "desktop.updates.errNetwork": "Could not reach the network (the npm registry or GitHub).",
+  "desktop.updates.errParse": "Loadglass could not read the skills CLI's answer; its output is below.",
+  "desktop.updates.output": "Output from the skills CLI",
+  "desktop.updates.failedSources": "Couldn't check: %1",
+  "desktop.updates.cancelled": "Check cancelled"
 }

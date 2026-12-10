@@ -151,6 +151,8 @@ pub struct InventoryApp {
     scroll_pending: f32,
     toast: Option<Toast>,
     overlay: Overlay,
+    /// The last update check (`manage skills check`), from the CLI's cache.
+    updates: Option<crate::updates::SkillUpdates>,
     /// Settings → Agents shown (ADR-021).
     agents: overlays::AgentsState,
     /// The first-run welcome, over everything else while open.
@@ -281,6 +283,8 @@ impl InventoryApp {
             zoom,
             scroll_pending: 0.0,
             toast: None,
+            // The cached result only; never a check on launch.
+            updates: crate::updates::load(),
             overlay: Overlay::None,
             agents: overlays::AgentsState::default(),
             welcome,
@@ -1046,6 +1050,83 @@ impl InventoryApp {
         }
     }
 
+    /// The last check found an update for this skill, and the skills CLI
+    /// can update it from here.
+    pub(super) fn has_update(&self, rec: &Record) -> bool {
+        self.updates.as_ref().is_some_and(|updates| {
+            manage::can_manage(rec)
+                && manage::manage_name(rec).is_some_and(|name| updates.names.contains(&name))
+        })
+    }
+
+    /// Skills in the inventory with an update (one per name).
+    fn update_count(&self) -> usize {
+        let (Some(inv), Some(_)) = (&self.inventory, &self.updates) else {
+            return 0;
+        };
+        inv.records
+            .iter()
+            .filter(|rec| self.has_update(rec))
+            .filter_map(manage::manage_name)
+            .collect::<BTreeSet<_>>()
+            .len()
+    }
+
+    /// Above the skills list after a check: "↑ 3 updates · Update all",
+    /// and when the check ran. Nothing when no skill has an update.
+    fn updates_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.filter.kind != Kind::Skill || self.inventory.is_none() {
+            return None;
+        }
+        let count = self.update_count();
+        let failed = self.updates.as_ref().and_then(|u| u.failed_line());
+        if count == 0 && failed.is_none() {
+            return None;
+        }
+        let th = self.theme;
+        let ago = self
+            .updates
+            .as_ref()
+            .and_then(|u| u.checked_ago(crate::updates::now_seconds()));
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(r(8.))
+                .px(th.space(12.))
+                .pb(r(6.))
+                .text_size(r(12.))
+                .when(count > 0, |d| {
+                    d.child(widgets::badge(
+                        &th,
+                        widgets::Tone::Update,
+                        tn("desktop.updates.count", count, &[]),
+                    ))
+                })
+                .when_some(failed, |d, failed| {
+                    d.child(widgets::badge(&th, widgets::Tone::Warn, failed))
+                })
+                .when(count > 0, |d| {
+                    d.child(
+                        div()
+                            .id("updates-all")
+                            .text_color(th.accent)
+                            .cursor_pointer()
+                            .hover(|s| s.underline())
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.start_manage(manage::update_all_request(), cx)
+                            }))
+                            .child(t("add.updateAll")),
+                    )
+                })
+                .child(div().flex_1())
+                .when_some(ago, |d, ago| {
+                    d.child(div().text_color(th.fg(0.5)).child(ago))
+                })
+                .into_any_element(),
+        )
+    }
+
     /// Step 1 of every manage action: the dry run.
     fn start_manage(&mut self, request: ManageRequest, cx: &mut Context<Self>) {
         let job = runner::plan(self.cli.clone(), request.args.clone());
@@ -1101,8 +1182,26 @@ impl InventoryApp {
                     Status::Done => ("desktop.resultDone", Tone::Good),
                     Status::Partial => ("desktop.resultPartial", Tone::Bad),
                     Status::Failed => ("desktop.resultFailed", Tone::Bad),
+                    Status::Cancelled if runner::is_check(&flow.request.args) => {
+                        ("desktop.updates.cancelled", Tone::Normal)
+                    }
                     Status::Cancelled => ("desktop.resultCancelled", Tone::Bad),
                 };
+                // The CLI caches each check and drops updated skills from
+                // that cache; this run's own result wins if the cache could
+                // not be written.
+                if let Some(check) = finish.check.clone() {
+                    self.updates = Some(check);
+                }
+                if let Some(cached) = crate::updates::load() {
+                    let newer = self
+                        .updates
+                        .as_ref()
+                        .is_none_or(|u| cached.checked_at >= u.checked_at);
+                    if newer {
+                        self.updates = Some(cached);
+                    }
+                }
                 // The tool may have changed something even when it failed.
                 self.rescan(cx);
                 self.show_toast(tf(key, &[&label]), tone, cx);
@@ -1814,6 +1913,7 @@ impl InventoryApp {
             Kind::Issue => widgets::Tone::Warn,
             _ => widgets::Tone::Muted,
         };
+        let update = !child && self.has_update(rec);
         // Identical copies are not news; only copies that differ get a badge.
         let copies = (rec.copy_count > 1 && rec.drift != "none")
             .then(|| tn("desktop.copies.row", rec.copy_count, &[]));
@@ -1940,6 +2040,13 @@ impl InventoryApp {
                                     })
                                     .when(!badge.is_empty(), |d| {
                                         d.child(widgets::badge(&th, badge_tone, badge))
+                                    })
+                                    .when(update, |d| {
+                                        d.child(widgets::badge(
+                                            &th,
+                                            widgets::Tone::Update,
+                                            t("manage.update"),
+                                        ))
                                     })
                                     .when_some(copies, |d, copies| {
                                         d.child(widgets::badge(&th, widgets::Tone::Warn, copies))
@@ -2355,7 +2462,10 @@ impl Render for InventoryApp {
                                 .border_color(th.border())
                                 .p(th.space(6.))
                         })
-                        .child(self.list(cx)),
+                        .flex()
+                        .flex_col()
+                        .children(self.updates_bar(cx))
+                        .child(div().flex_1().min_h_0().child(self.list(cx))),
                 )
                 .when(!th.cards, |d| {
                     d.child(div().w(px(1.)).h_full().bg(th.fg(0.12)))

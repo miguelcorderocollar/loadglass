@@ -658,7 +658,25 @@ Safety model:
 - `skills remove` checks the current scan first and refuses skills the skills
   CLI did not install, naming the owner and the `How:` guidance from `show`.
 - `skills check` exits 1 upstream when updates or local changes exist; that is
-  reported as a completed run, not a failure.
+  reported as a completed run, not a failure. It changes nothing, so `--yes`
+  skips the before/after scan (steps `plan`, `check-tool`, `run`, `parse`).
+  With `--json`, `result.check` is
+  `{checkedAt, updates: [{name}], newInSources: [{source, count, names}],
+  failedSources?, warnings?, raw}` (`raw` is the tool's output, ANSI stripped,
+  carriage-return redraws split into lines, and bounded). `failedSources`
+  names sources the tool could not check; `warnings` notes a total ("N
+  skill(s) can be updated") that disagrees with the names read, or names
+  that cannot reach an argv, which are left out. Stopping the check (Ctrl-C
+  or SIGINT) reports `status: "cancelled"` with "Check cancelled"; it only
+  reads, so nothing is left half done. When the output has no line we recognise (`↑ NAME has an update`,
+  `… can be updated`, `… up to date`), the run fails with "could not read the
+  skills CLI's check output" and `result.output` holds the raw text, rather
+  than reporting an empty list. A failed network fetch is named as a network
+  error. The last result is cached at
+  `$XDG_CACHE_HOME/loadglass/skill-updates.json` (`~/.cache/…`; inside
+  `--home` when given) so the surfaces can show it after a restart; nothing
+  checks in the background. A successful `skills update NAME --yes` (or
+  `skills update --yes`) removes NAME (or every skill) from that cache.
 - `link` creates exactly one symlink from the skill's folder into the target
   client's global skills directory (creating that directory if needed). It
   refuses when the target exists, never overwrites, and prints the undo:

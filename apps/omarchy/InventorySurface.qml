@@ -123,9 +123,20 @@ Item {
         iconForClient: list.clientIcon
       }
 
+      InventoryUpdates {
+        id: updatesBar
+        anchors.top: header.bottom
+        anchors.topMargin: visible ? Style.space(8) : 0
+        anchors.left: parent.left
+        anchors.right: parent.right
+        modelRoot: surface.modelRoot
+        foreground: surface.foreground
+        fontFamily: surface.fontFamily
+      }
+
       Item {
         id: body
-        anchors.top: header.bottom
+        anchors.top: updatesBar.bottom
         anchors.topMargin: Style.space(10)
         anchors.left: parent.left
         anchors.right: parent.right

@@ -16,6 +16,7 @@
 //! running it touches the network. User-provided values are validated before
 //! they can reach an argv.
 
+mod check;
 mod dedupe;
 mod link;
 mod plugin;

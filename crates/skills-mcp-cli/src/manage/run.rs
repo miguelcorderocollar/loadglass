@@ -2,7 +2,10 @@
 //!
 //! Steps, reported as `ProgressEvent`s with `--progress jsonl`: `plan`,
 //! `check-tool`, `run`, `rescan`, `diff`, then `done` or `failed`.
+//! `skills check` changes nothing, so it skips the scans: `plan`,
+//! `check-tool`, `run`, `parse`, then `done` or `failed`.
 
+use super::check::{self, CheckReport};
 use super::dedupe::{self, CopyOutcome};
 use super::{
     CommandPlan, Plan, Registry, build_plan, common_args, link, quote, shell_words, toggle,
@@ -25,6 +28,8 @@ use std::time::{Duration, Instant};
 
 const SCAN_TIMEOUT_MS: u64 = 30_000;
 const STDERR_TAIL: usize = 8;
+/// Tool stdout kept for parsing (`skills check`), at most.
+const CAPTURE_LIMIT: usize = 1024 * 1024;
 
 static CANCELLED: AtomicBool = AtomicBool::new(false);
 /// Serializes spinner frames with forwarded child output on the terminal.
@@ -72,6 +77,12 @@ struct RunResult {
     backup: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     undo: Option<String>,
+    /// `skills check`: the parsed result (also cached for the surfaces).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    check: Option<CheckReport>,
+    /// `skills check`: the tool's output when it could not be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    output: Option<String>,
 }
 
 fn needs_snapshot(action: &ManageAction) -> bool {
@@ -105,7 +116,11 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
     let registry = Registry::load(&common)?;
     // The before-scan resolves ownership and link sources, and is the
     // baseline for the post-run diff. Pure dry runs that need neither skip it.
-    let before = if options.yes || needs_snapshot(&args.action) {
+    let is_check = matches!(
+        args.action,
+        ManageAction::Skills(crate::args::ManageSkills::Check)
+    );
+    let before = if (options.yes && !is_check) || needs_snapshot(&args.action) {
         Some(progress.with_spinner("Scanning current inventory", || scan_quiet(&common))?)
     } else {
         None
@@ -134,6 +149,9 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
     if !options.json {
         print_plan(&plan, false, home.as_deref());
     }
+    if is_check {
+        return run_check(args, &registry, &plan, timeout_ms, progress);
+    }
     let before = before.expect("executed plans always scan first");
     if let Some(plan_dedupe) = &plan.dedupe {
         return run_dedupe(args, &common, &plan, plan_dedupe, &before, progress);
@@ -158,6 +176,8 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                     copies: Vec::new(),
                     backup: None,
                     undo: None,
+                    check: None,
+                    output: None,
                 }),
             })?;
         }
@@ -204,6 +224,7 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                     command,
                     Duration::from_millis(timeout_ms),
                     options.json,
+                    None,
                 )
             });
             match &result {
@@ -310,6 +331,14 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
 
     match run {
         Ok(code) => {
+            // An updated skill no longer has an update: keep the cached
+            // check (`skills check --yes`) true without checking again.
+            if let ManageAction::Skills(crate::args::ManageSkills::Update { name, .. }) =
+                &args.action
+            {
+                let cache = check::cache_path(&registry.home, registry.home_arg.is_some());
+                let _ = check::forget_updates(&cache, name.as_deref());
+            }
             // `run_child` only returns success or an informational exit code.
             let message = if code == Some(0) {
                 "completed".to_owned()
@@ -341,6 +370,8 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                         copies: Vec::new(),
                         backup: None,
                         undo: None,
+                        check: None,
+                        output: None,
                     }),
                 })?;
             } else {
@@ -376,6 +407,187 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
     }
 }
 
+/// `skills check --yes`: run the read-only check, read its output into a
+/// [`CheckReport`], and cache it. Nothing on disk changes except the cache,
+/// so there is no before/after scan.
+fn run_check(
+    args: &ManageArgs,
+    registry: &Registry,
+    plan: &Plan,
+    timeout_ms: u64,
+    progress: &Progress,
+) -> Result<Outcome, String> {
+    let json = args.options.json;
+    let command = plan
+        .command
+        .as_ref()
+        .ok_or_else(|| "internal error: `skills check` has no command".to_owned())?;
+    progress.emit("check-tool", "started", Some(&command.program));
+    let Some(program) = find_on_path(&command.program) else {
+        return check_failure(
+            json,
+            plan,
+            None,
+            "`npx` was not found on PATH; install Node.js 18+ (it provides npx), then check again"
+                .into(),
+            None,
+        );
+    };
+    progress.emit(
+        "check-tool",
+        "completed",
+        Some(&program.display().to_string()),
+    );
+    progress.emit(
+        "run",
+        "started",
+        Some(&shell_words(&command.program, &command.argv)),
+    );
+    let capture = Capture::default();
+    let result = progress.with_spinner("Checking for updates", || {
+        run_child(
+            &program,
+            command,
+            Duration::from_millis(timeout_ms),
+            json,
+            Some(&capture),
+        )
+    });
+    let stdout = Capture::take(&capture.stdout);
+    let stderr = Capture::take(&capture.stderr);
+    // Stdout is the report; stderr (npm's own errors) only when it is empty.
+    let shown = if stdout.trim().is_empty() {
+        &stderr
+    } else {
+        &stdout
+    };
+    let raw = check::bounded(check::strip_ansi(shown).trim());
+    let network = check::looks_like_network_error(&format!("{stdout}\n{stderr}"));
+    let network_error = |detail: &str| {
+        format!("network error: could not reach the npm registry or GitHub ({detail})")
+    };
+    let code = match result {
+        Ok(status) => {
+            progress.emit(
+                "run",
+                "completed",
+                Some(&format!("exit {}", status.code().unwrap_or(-1))),
+            );
+            status.code()
+        }
+        Err(error) => {
+            if CANCELLED.load(Ordering::Relaxed) {
+                // The check only reads, so a stop leaves nothing half done.
+                progress.emit("run", "cancelled", None);
+                return check_report(
+                    json,
+                    plan,
+                    "cancelled",
+                    error.code,
+                    "Check cancelled".into(),
+                    None,
+                );
+            }
+            progress.emit("run", "failed", Some(&error.message));
+            let message = if network {
+                network_error(&error.message)
+            } else if error.stderr_tail.is_empty() {
+                error.message
+            } else {
+                format!(
+                    "{}\nLast lines from the tool:\n  {}",
+                    error.message,
+                    error.stderr_tail.join("\n  ")
+                )
+            };
+            let output = (!raw.is_empty()).then_some(raw);
+            return check_failure(json, plan, error.code, message, output);
+        }
+    };
+
+    progress.emit("parse", "started", None);
+    let report = match check::parse(&stdout, inventory_core::now_rfc3339()) {
+        Ok(report) => report,
+        Err(reason) => {
+            let reason = if network {
+                network_error("the check printed no result")
+            } else {
+                reason
+            };
+            progress.emit("parse", "failed", Some(&reason));
+            if !json {
+                // The tool's output is already on screen; only the cache is missing.
+                eprintln!("Note: {reason}; the result was not cached.");
+                return Ok(Outcome::Done("completed".into()));
+            }
+            return check_failure(json, plan, code, reason, Some(raw));
+        }
+    };
+    let summary = report.summary();
+    progress.emit("parse", "completed", Some(&summary));
+    let cache = check::cache_path(&registry.home, registry.home_arg.is_some());
+    let message = match check::write_cache(&cache, &report) {
+        Ok(()) => summary,
+        Err(error) => format!("{summary} (not cached: {error})"),
+    };
+    if json {
+        print_json(&JsonReport {
+            dry_run: false,
+            plan,
+            result: Some(RunResult {
+                status: "done",
+                exit_code: code,
+                message: message.clone(),
+                diff: None,
+                copies: Vec::new(),
+                backup: None,
+                undo: None,
+                check: Some(report),
+                output: None,
+            }),
+        })?;
+    }
+    Ok(Outcome::Done(message))
+}
+
+fn check_failure(
+    json: bool,
+    plan: &Plan,
+    code: Option<i32>,
+    message: String,
+    output: Option<String>,
+) -> Result<Outcome, String> {
+    check_report(json, plan, "failed", code, message, output)
+}
+
+fn check_report(
+    json: bool,
+    plan: &Plan,
+    status: &'static str,
+    code: Option<i32>,
+    message: String,
+    output: Option<String>,
+) -> Result<Outcome, String> {
+    if json {
+        print_json(&JsonReport {
+            dry_run: false,
+            plan,
+            result: Some(RunResult {
+                status,
+                exit_code: code,
+                message: message.clone(),
+                diff: None,
+                copies: Vec::new(),
+                backup: None,
+                undo: None,
+                check: None,
+                output,
+            }),
+        })?;
+    }
+    Err(message)
+}
+
 fn report_failure(
     json: bool,
     plan: &Plan,
@@ -396,6 +608,8 @@ fn report_failure(
                 copies: Vec::new(),
                 backup: None,
                 undo: None,
+                check: None,
+                output: None,
             }),
         })?;
     } else if diff.as_ref().is_some_and(|d| !d.summary.is_empty()) {
@@ -529,6 +743,8 @@ fn run_dedupe(
                 copies,
                 backup: (!undoing && changed > 0).then_some(backup_text),
                 undo: undo.clone(),
+                check: None,
+                output: None,
             }),
         })?;
     } else {
@@ -849,6 +1065,19 @@ fn is_executable(path: &Path) -> bool {
     path.is_file()
 }
 
+/// The tool's output, kept for parsing (`skills check`).
+#[derive(Default)]
+struct Capture {
+    stdout: Arc<Mutex<String>>,
+    stderr: Arc<Mutex<String>>,
+}
+
+impl Capture {
+    fn take(buffer: &Mutex<String>) -> String {
+        buffer.lock().map(|b| b.clone()).unwrap_or_default()
+    }
+}
+
 struct RunError {
     message: String,
     code: Option<i32>,
@@ -862,6 +1091,7 @@ fn run_child(
     plan: &CommandPlan,
     timeout: Duration,
     json: bool,
+    capture: Option<&Capture>,
 ) -> Result<ExitStatus, RunError> {
     let mut command = Command::new(program);
     command
@@ -883,8 +1113,18 @@ fn run_child(
     })?;
     let tail = Arc::new(Mutex::new(VecDeque::new()));
     // With --json, stdout carries only our report; the tool's output goes to stderr.
-    let stdout = forward(child.stdout.take(), !json, None);
-    let stderr = forward(child.stderr.take(), false, Some(tail.clone()));
+    let stdout = forward(
+        child.stdout.take(),
+        !json,
+        None,
+        capture.map(|c| c.stdout.clone()),
+    );
+    let stderr = forward(
+        child.stderr.take(),
+        false,
+        Some(tail.clone()),
+        capture.map(|c| c.stderr.clone()),
+    );
     let deadline = Instant::now() + timeout;
     let outcome = loop {
         match child.try_wait() {
@@ -972,6 +1212,7 @@ fn forward<R: Read + Send + 'static>(
     stream: Option<R>,
     to_stdout: bool,
     tail: Option<Arc<Mutex<VecDeque<String>>>>,
+    capture: Option<Arc<Mutex<String>>>,
 ) -> thread::JoinHandle<()> {
     thread::spawn(move || {
         let Some(stream) = stream else { return };
@@ -989,6 +1230,15 @@ fn forward<R: Read + Send + 'static>(
                     let _ = writeln!(std::io::stdout(), "{text}");
                 } else {
                     let _ = writeln!(std::io::stderr(), "{text}");
+                }
+            }
+            if let Some(capture) = &capture {
+                if let Ok(mut capture) = capture.lock() {
+                    // Bounded: `check::bounded` cuts it again for the report.
+                    if capture.len() < CAPTURE_LIMIT {
+                        capture.push_str(&text);
+                        capture.push('\n');
+                    }
                 }
             }
             if let Some(tail) = &tail {
