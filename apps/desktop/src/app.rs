@@ -1890,10 +1890,10 @@ impl InventoryApp {
                             div()
                                 .w(r(12.))
                                 .flex_none()
-                                .text_size(r(15.))
-                                .line_height(r(18.))
+                                .pt(r(2.))
+                                .text_size(r(10.))
                                 .text_color(th.fg(0.55))
-                                .child(if open { "▾" } else { "▸" }),
+                                .child(if open { "▼" } else { "▶" }),
                         )
                     })
                     .child(
