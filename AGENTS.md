@@ -11,6 +11,11 @@
 - Every loading or network/scan state must show visible motion, such as an indeterminate spinner or progress indicator, alongside its status text; never leave a static “Loading…” or “Refreshing…” message without animation.
 - Multi-step operations must expose their current step, progress, successful/partial completion, and actionable errors; never hide command or network failures behind an empty result or an indefinite loading state.
 
+## Branches and releases
+
+- Follow "Branches and releases" in `CONTRIBUTING.md`: feature PRs merge into `main`; merging publishes nothing; a release is a version-bump PR followed by a `vX.Y.Z` tag, made only when the owner asks to release.
+- Add each issue and PR to the next version's milestone. Never push a release tag, or move one that already has a published release, without the owner's go-ahead.
+
 ## GitHub issue workflow
 
 - Use the issue templates in `.github/ISSUE_TEMPLATE/` and follow `CONTRIBUTING.md` for title prefixes, scope, acceptance criteria, provenance, and sanitized evidence.

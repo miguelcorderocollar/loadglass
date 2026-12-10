@@ -55,6 +55,34 @@ Before opening a pull request, summarize the changed surface(s), tests run,
 security/privacy impact, and any follow-up issue. Preserve unrelated working
 tree changes.
 
+## Branches and releases
+
+`main` is the only long-lived branch. Merging to `main` publishes nothing:
+`install.sh`, the website and the docs all point at the latest **release**,
+never at `main`, so finished features can wait there until the next version.
+
+1. **Features:** one branch and one pull request per feature, merged into
+   `main` when its checks pass. Put the issue and the PR in the next
+   version's milestone (for example `0.3.0`), which is the running list of
+   what that release will contain.
+2. **Release:** when the owner decides to ship, one pull request bumps the
+   version in `Cargo.toml`, `apps/desktop/Cargo.toml` and
+   `apps/omarchy/manifest.json` (plus both `Cargo.lock` files), with short
+   release notes in its description. After it merges, push the tag
+   `vX.Y.Z` on that commit. The Release workflow builds and publishes the
+   Linux CLI and TUI, the Omarchy plugin, and then attaches the macOS zip.
+   Close the milestone.
+3. **Versions:** a new feature bumps the minor version (0.2.0 → 0.3.0), and a
+   release that only contains fixes bumps the patch (0.2.0 → 0.2.1).
+4. **Urgent fix to the released version** while `main` holds unreleased
+   features: branch `release/X.Y.x` from the `vX.Y.Z` tag, fix there (and on
+   `main`), tag `vX.Y.Z+1` from that branch, then delete it.
+
+A pull request that changes the release tooling runs every release build as a
+dry run without publishing. GitHub's macOS runners can queue for a long time.
+If the Mac job is cancelled, re-run only `macos` and `publish-macos`, since the
+Linux release is already out.
+
 ## Adding a client
 
 Add client-owned source paths to `crates/inventory-core/src/registry.rs` and
