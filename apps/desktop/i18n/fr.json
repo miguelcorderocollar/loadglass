@@ -59,11 +59,13 @@
   "desktop.agent.own": "Depuis le dossier ou la configuration de %1",
   "desktop.remove.title": "Supprimer %1",
   "desktop.remove.lead": "Choisissez où le supprimer. Rien ne change avant que vous confirmiez le plan.",
+  "desktop.remove.linkedFirst": "%1 pointe vers ce dossier et le perdrait ; retirez d'abord ces liens",
   "desktop.remove.unlink": "Un lien : supprime seulement le lien, le dossier reste",
   "desktop.remove.skillsCli": "skills CLI : le supprime pour chaque agent qui lit ce dossier",
   "desktop.remove.mcp": "Le supprime de la configuration de %1",
   "desktop.remove.plugin": "La désinstallation propre à %1",
   "desktop.remove.cannot": "Impossible de supprimer ici : %1",
+  "desktop.remove.copy": "Déplace ce dossier vers une sauvegarde datée ; `loadglass manage undo-dedupe` le remet en place",
   "desktop.remove.noCommand": "Loadglass n’a pas de commande pour cela. Ouvrez son dossier pour le supprimer vous-même.",
   "desktop.remove.sameFolder": "Ces agents lisent le même dossier : la suppression vaut pour tous.",
   "desktop.remove.breaksLinks": "Casse aussi les liens de %1, qui pointent vers ce dossier.",
@@ -123,5 +125,11 @@
   "desktop.planIncomplete": "Trop volumineuse pour une comparaison complète",
   "desktop.planSkip": "Laisser tel quel",
   "desktop.planBackup": "Sauvegarde",
-  "desktop.planRestore": "Restaurer"
+  "desktop.planRestore": "Restaurer",
+  "detail.controlledIn": "Contrôlé dans",
+  "detail.copyInstruction": "Copier l’instruction",
+  "detail.forClient": "Pour %1",
+  "detail.pointsTo": "Pointe vers",
+  "detail.section.copies": {"one": "EMPLACEMENTS  ·  %1 COPIE DISTINCTE", "many": "EMPLACEMENTS  ·  %1 COPIES DISTINCTES", "other": "EMPLACEMENTS  ·  %1 COPIES DISTINCTES"},
+  "detail.section.linked": {"one": "EMPLACEMENT  ·  1 FICHIER, %1 LIEN", "many": "EMPLACEMENT  ·  1 FICHIER, %1 LIENS", "other": "EMPLACEMENT  ·  1 FICHIER, %1 LIENS"}
 }

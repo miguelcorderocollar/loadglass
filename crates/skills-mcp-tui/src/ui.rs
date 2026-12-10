@@ -1894,6 +1894,9 @@ fn owned_detail_lines(
     }
 
     lines.extend(source_lines(row, related, p, width));
+    if let Some(updated) = updated_value(&row.lock_updated, &row.lock_installed) {
+        lines.extend(field_lines("Updated", &updated, p.text(), p, width));
+    }
     if let Some((always, full)) = row.context {
         lines.extend(field_lines(
             "Context",
@@ -2114,6 +2117,26 @@ fn source_lines(row: &Row, related: &Related<'_>, p: Palette, width: usize) -> V
         }
     }
     lines
+}
+
+/// The `Updated` row from the skills lock: the `updatedAt` day, plus
+/// `installed …` when that was another day. `None` when the lock records
+/// neither (or something that is not an RFC 3339 date).
+fn updated_value(updated: &str, installed: &str) -> Option<String> {
+    let installed = lock_day(installed);
+    let updated = lock_day(updated).or(installed)?;
+    Some(match installed {
+        Some(day) if day != updated => format!("{updated} · installed {day}"),
+        _ => updated.to_owned(),
+    })
+}
+
+/// `2026-12-01T18:40:12.000Z` → `2026-12-01`, the day as the lock records it.
+fn lock_day(value: &str) -> Option<&str> {
+    let day = value.trim().get(..10)?;
+    let b = day.as_bytes();
+    let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+    (digits(0..4) && b[4] == b'-' && digits(5..7) && b[7] == b'-' && digits(8..10)).then_some(day)
 }
 
 /// `https://github.com/acme/skills.git` → `acme/skills`; other sources as

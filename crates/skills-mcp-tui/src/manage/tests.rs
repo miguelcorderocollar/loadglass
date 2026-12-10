@@ -547,3 +547,46 @@ fn readers_that_are_not_installed_get_no_entry() {
     );
     assert_eq!(toggle_request(&row, &snapshot, "crush"), None);
 }
+
+#[test]
+fn a_real_folder_no_tool_owns_can_be_removed_from_its_agent() {
+    // `deploy` is a real folder you placed; Claude Code links to it.
+    let linked = snapshot_with("user");
+    let row = deploy(&linked);
+    let removals = copy_removals(&row, &linked);
+    assert_eq!(removals.len(), 1);
+    assert_eq!(removals[0].0, "codex");
+    let refused = removals[0].1.clone().expect_err("a link points at it");
+    assert!(refused.contains("Claude Code"), "{refused}");
+    assert!(
+        !remove_places(&row, &linked)
+            .iter()
+            .any(|(choice, _)| choice.starts_with("copy:"))
+    );
+
+    // Without the link it is moved to a backup with `remove --from`.
+    let mut value = fixture::snapshot_json("complete");
+    value["scan"]["detectedClients"] = json!(["claude", "codex"]);
+    value["skills"].as_array_mut().expect("skills").remove(1);
+    let alone: InventorySnapshot = serde_json::from_value(value).expect("decodes");
+    let row = deploy(&alone);
+    let places = remove_places(&row, &alone);
+    assert!(
+        places
+            .iter()
+            .any(|(choice, label)| choice == "copy:codex" && label.contains("backup")),
+        "{places:?}"
+    );
+    assert_eq!(
+        remove_place_request(&row, &alone, "copy:codex").map(|r| r.args),
+        Some(strings(&[
+            "skills", "remove", "deploy", "--from", "codex", "--global"
+        ]))
+    );
+
+    // A copy a tool would put back is never offered.
+    let mut value = fixture::snapshot_json("complete");
+    value["skills"][0]["control"]["installedBy"] = json!("distro");
+    let distro: InventorySnapshot = serde_json::from_value(value).expect("decodes");
+    assert!(copy_removals(&deploy(&distro), &distro).is_empty());
+}

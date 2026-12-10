@@ -59,11 +59,13 @@
   "desktop.agent.own": "来自 %1 自己的文件夹或配置",
   "desktop.remove.title": "移除 %1",
   "desktop.remove.lead": "选择要从哪里移除。确认计划前不会有任何更改。",
+  "desktop.remove.linkedFirst": "%1 链接到此文件夹，会因此失去它；请先取消这些链接",
   "desktop.remove.unlink": "链接：只移除链接，文件夹保留",
   "desktop.remove.skillsCli": "skills CLI：为读取此文件夹的所有智能体移除",
   "desktop.remove.mcp": "从 %1 的配置中移除",
   "desktop.remove.plugin": "%1 自带的卸载",
   "desktop.remove.cannot": "无法在此移除：%1",
+  "desktop.remove.copy": "将此文件夹移到带日期的备份中；`loadglass manage undo-dedupe` 可将其恢复",
   "desktop.remove.noCommand": "Loadglass 没有对应的命令。请打开其文件夹自行删除。",
   "desktop.remove.sameFolder": "这些智能体读取同一个文件夹，因此会一并移除。",
   "desktop.remove.breaksLinks": "指向此文件夹的 %1 中的链接也会失效。",
@@ -123,5 +125,11 @@
   "desktop.planIncomplete": "太大，无法完整比较",
   "desktop.planSkip": "保持不变",
   "desktop.planBackup": "备份",
-  "desktop.planRestore": "恢复"
+  "desktop.planRestore": "恢复",
+  "detail.controlledIn": "控制位置",
+  "detail.copyInstruction": "复制说明",
+  "detail.forClient": "用于 %1",
+  "detail.pointsTo": "指向",
+  "detail.section.copies": {"other": "位置  ·  %1 个独立副本"},
+  "detail.section.linked": {"other": "位置  ·  1 个文件，%1 个链接"}
 }

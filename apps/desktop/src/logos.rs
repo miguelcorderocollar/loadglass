@@ -53,6 +53,9 @@ fn bytes_for(client: &str) -> Option<&'static [u8]> {
         "junie" => logo!("junie.svg"),
         "kilo-code" => logo!("kilo-code.svg"),
         "antigravity" => logo!("antigravity.svg"),
+        "crush" => logo!("crush.svg"),
+        "amp" => logo!("amp.svg"),
+        "roo-code" => logo!("roo-code.svg"),
         _ => return None,
     })
 }
@@ -77,6 +80,8 @@ fn white_ink(client: &str) -> bool {
             | "qwen-code"
             | "kilo-code"
             | "cline-cli"
+            | "amp"
+            | "roo-code"
     )
 }
 
@@ -164,6 +169,8 @@ mod tests {
             "qwen-code",
             "kilo-code",
             "cline-cli",
+            "amp",
+            "roo-code",
         ] {
             assert!(white_ink(client));
             let svg = String::from_utf8(ink(bytes_for(client).expect(client))).unwrap();
@@ -176,6 +183,11 @@ mod tests {
         assert_ne!(bytes_for("claude"), bytes_for("claude-desktop"));
         // Colored logos keep their own colors.
         assert!(!white_ink("claude") && !white_ink("vscode") && !white_ink("opencode"));
+        // Crush is pink on any theme; Amp and Roo Code are served.
+        assert!(!white_ink("crush"));
+        for client in ["crush", "amp", "roo-code"] {
+            assert!(source(client, false).is_some(), "{client} has no logo");
+        }
         assert!(matches!(
             source("codex", true),
             Some(ImageSource::Resource(Resource::Embedded(p))) if p.starts_with(INK_PREFIX)

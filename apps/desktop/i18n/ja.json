@@ -59,11 +59,13 @@
   "desktop.agent.own": "%1 自身のフォルダーまたは設定から",
   "desktop.remove.title": "%1 を削除",
   "desktop.remove.lead": "削除する場所を選んでください。プランを確認するまで何も変わりません。",
+  "desktop.remove.linkedFirst": "%1 がこのフォルダーにリンクしており、失われます。先にそのリンクを外してください",
   "desktop.remove.unlink": "リンク：リンクだけを削除し、フォルダーは残ります",
   "desktop.remove.skillsCli": "skills CLI：このフォルダーを読むすべてのエージェントから削除します",
   "desktop.remove.mcp": "%1 の設定から削除します",
   "desktop.remove.plugin": "%1 自身のアンインストール",
   "desktop.remove.cannot": "ここでは削除できません：%1",
+  "desktop.remove.copy": "このフォルダーを日付付きのバックアップに移動します。`loadglass manage undo-dedupe` で元に戻せます",
   "desktop.remove.noCommand": "Loadglass にはこれを削除するコマンドがありません。フォルダーを開いて自分で削除してください。",
   "desktop.remove.sameFolder": "これらのエージェントは同じフォルダーを読むため、すべてに適用されます。",
   "desktop.remove.breaksLinks": "このフォルダーを指す %1 のリンクも壊れます。",
@@ -123,5 +125,11 @@
   "desktop.planIncomplete": "大きすぎてすべては比較できません",
   "desktop.planSkip": "変更しない",
   "desktop.planBackup": "バックアップ",
-  "desktop.planRestore": "元に戻す"
+  "desktop.planRestore": "元に戻す",
+  "detail.controlledIn": "設定場所",
+  "detail.copyInstruction": "手順をコピー",
+  "detail.forClient": "%1 向け",
+  "detail.pointsTo": "リンク先",
+  "detail.section.copies": {"other": "場所  ·  別のコピー %1 件"},
+  "detail.section.linked": {"other": "場所  ·  1 ファイル、リンク %1 件"}
 }

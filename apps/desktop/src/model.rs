@@ -183,6 +183,10 @@ pub struct Record {
     /// `lockfileProvenance.lockScope` (`global`/`project`) and `.source`.
     pub lock_scope: String,
     pub lock_source: String,
+    /// `lockfileProvenance.updatedAt` / `.installedAt` (RFC 3339); empty
+    /// when the lock has none.
+    pub lock_updated: String,
+    pub lock_installed: String,
     /// Clients that read it through a shared root, over every occurrence.
     pub compatible: Vec<String>,
     /// Clients the record was placed for (may include absent ones).
@@ -249,6 +253,8 @@ impl Record {
             recovery: String::new(),
             lock_scope: String::new(),
             lock_source: String::new(),
+            lock_updated: String::new(),
+            lock_installed: String::new(),
             compatible: Vec::new(),
             clients: Vec::new(),
             readers: Vec::new(),
@@ -567,6 +573,8 @@ impl Inventory {
             if let Some(lock) = group.iter().find_map(|s| s.lockfile_provenance.as_ref()) {
                 record.lock_scope = lock.lock_scope.clone().unwrap_or_default();
                 record.lock_source = lock.source.clone().unwrap_or_default();
+                record.lock_updated = lock.updated_at.clone().unwrap_or_default();
+                record.lock_installed = lock.installed_at.clone().unwrap_or_default();
             }
             let compatible: BTreeSet<String> = group
                 .iter()
@@ -650,11 +658,15 @@ impl Inventory {
                 record.owner = Owner::Inactive;
             }
             record.client = plugin.client.clone();
-            record.clients = if plugin.compatible_clients.is_empty() {
-                vec![plugin.client.clone()]
-            } else {
-                plugin.compatible_clients.clone()
-            };
+            // The agent that loads it; the manifest's `compatibleClients`
+            // only says which formats it also fits (a quiet detail line).
+            record.clients = vec![plugin.client.clone()];
+            record.compatible = plugin
+                .compatible_clients
+                .iter()
+                .filter(|c| **c != plugin.client && !c.is_empty())
+                .cloned()
+                .collect();
             record.scope = plugin.scope.clone();
             record.status = plugin.status.clone();
             record.path = plugin.path.clone();
@@ -1087,9 +1099,78 @@ fn folder_label(segment: &str, name: &str) -> String {
     }
 }
 
+/// The inspector's `Updated` value from the skills lock: the `updatedAt`
+/// day in the language's date order, plus `installed …` when that was
+/// another day. `None` when the lock records neither date.
+pub fn updated_value(updated: &str, installed: &str) -> Option<String> {
+    let installed = lock_day(installed);
+    let updated = lock_day(updated).or(installed)?;
+    Some(match installed {
+        Some(day) if day != updated => tf(
+            "detail.updatedInstalled",
+            &[&local_date(updated), &local_date(day)],
+        ),
+        _ => local_date(updated),
+    })
+}
+
+/// `2026-12-01T18:40:12.000Z` → `(2026, 12, 01)`, the day as the lock
+/// records it.
+fn lock_day(value: &str) -> Option<(&str, &str, &str)> {
+    let day = value.trim().get(..10)?;
+    let b = day.as_bytes();
+    let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+    (digits(0..4) && b[4] == b'-' && digits(5..7) && b[7] == b'-' && digits(8..10))
+        .then(|| (&day[..4], &day[5..7], &day[8..10]))
+}
+
+fn local_date((year, month, day): (&str, &str, &str)) -> String {
+    tf("detail.dateFormat", &[year, month, day])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plugin_shows_the_agent_that_loads_it_not_its_formats() {
+        let mut value = crate::fixture::snapshot_json("complete");
+        value["plugins"][0]["compatibleClients"] =
+            serde_json::json!(["claude", "cursor", "vscode"]);
+        let snapshot: InventorySnapshot = serde_json::from_value(value).expect("decodes");
+        let inv = Inventory::from_snapshot(&snapshot);
+        let plugin = inv
+            .records
+            .iter()
+            .find(|r| r.kind == Kind::Plugin)
+            .expect("plugin");
+        assert_eq!(plugin.clients, ["claude"]);
+        assert_eq!(plugin.compatible, ["cursor", "vscode"]);
+    }
+
+    #[test]
+    fn updated_shows_the_lock_days_in_the_language_order() {
+        crate::i18n::set_language("en");
+        assert_eq!(
+            updated_value("2026-12-01T18:40:12.000Z", "2026-11-02T09:15:00Z").as_deref(),
+            Some("2026-12-01 · installed 2026-11-02")
+        );
+        assert_eq!(
+            updated_value("2026-12-01T18:40:12Z", "2026-12-01T09:00:00Z").as_deref(),
+            Some("2026-12-01")
+        );
+        assert_eq!(
+            updated_value("", "2026-11-02T09:15:00Z").as_deref(),
+            Some("2026-11-02")
+        );
+        assert_eq!(updated_value("", ""), None);
+        assert_eq!(updated_value("soon", ""), None);
+        // German puts the day first (the catalog's date order).
+        assert_eq!(
+            crate::i18n::Strings::new("de").t("detail.dateFormat"),
+            "%3.%2.%1"
+        );
+    }
 
     #[test]
     fn staging_folders_get_a_short_label() {
@@ -1135,6 +1216,8 @@ mod tests {
         assert_eq!(deploy.owner, Owner::Mine);
         assert_eq!(deploy.lock_scope, "global");
         assert_eq!(deploy.lock_source, "acme/skills");
+        assert_eq!(deploy.lock_updated, "2026-12-01T18:40:12.000Z");
+        assert_eq!(deploy.lock_installed, "2026-11-02T09:15:00.000Z");
         assert_eq!(deploy.compatible, ["claude", "codex"]);
         let ids: Vec<&str> = deploy.locations.iter().map(|l| l.id.as_str()).collect();
         assert_eq!(ids, ["skill:a1", "skill:a2"]);

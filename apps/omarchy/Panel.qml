@@ -824,7 +824,8 @@ Panel {
     return { how: record.how, file: root.shortPath(record.configPath), steps: null }
   }
 
-  // Where a record can be removed from, one row per place: { key, clients,
+  // Where a record can be removed from, one row per place (a real folder no
+  // tool owns gets a "copy:<client>" row, see copyRemovals): { key, clients,
   // where, method, args, runLabel, enabled, reason, covers, openFolder }.
   // `covers` names the rows a row already includes (the skills CLI removes
   // the copy every agent reads). A row with `openFolder` has no command:
@@ -858,6 +859,10 @@ Panel {
           args: action.args, runLabel: action.runLabel, covers: "" })
       }
     }
+    // A real folder no tool owns: `skills remove NAME --from CLIENT` moves
+    // it to a dated backup (every agent reading that folder loses it) that `undo-dedupe` restores. Refused (with the
+    // reason) while another agent links to it.
+    if (record.kind === "skill") places = places.concat(root.copyRemovals(record))
     // Where no command reaches, say why instead of offering a fake row:
     // the owner's reason (its plugin, Omarchy, the agent's own app), or no
     // command at all for a hand-placed copy, whose folder can be opened.
@@ -873,6 +878,40 @@ Panel {
       }
     }
     return places
+  }
+
+  function copyRemovals(record) {
+    var rows = []
+    var name = manageName(record)
+    if (name === "" || record.installer === "skills") return rows
+    var locations = record.locations || []
+    var folderOf = function(path) { return String(path || "").replace(/\/[^\/]*$/, "") }
+    var seen = {}
+    for (var i = 0; i < locations.length; i++) {
+      var copy = locations[i]
+      var from = String(copy.client || "")
+      if (copy.isSymlink || ["user", "unknown", ""].indexOf(copy.installedBy) < 0) continue
+      if (!/^[A-Za-z0-9._-]{1,100}$/.test(from) || seen[from + "|" + copy.scope]) continue
+      seen[from + "|" + copy.scope] = true
+      var real = folderOf(copy.canonicalPath || copy.path)
+      var linked = []
+      for (var j = 0; j < locations.length; j++) {
+        var other = locations[j]
+        if (other.isSymlink && folderOf(other.canonicalPath) === real && linked.indexOf(other.client) < 0)
+          linked.push(other.client)
+      }
+      var args = ["skills", "remove", name, "--from", from]
+      if (copy.scope === "global") args.push("--global")
+      rows.push({ key: "copy:" + from, clients: (from === "shared" || copy.path === record.path) && (record.readers || []).length > 0
+          ? (record.readers || []).slice() : [from],
+        where: root.shortPath(folderOf(copy.path)), method: translations.t("remove.methodCopy"),
+        args: args, runLabel: translations.t("manage.removeCopyRun").arg(name).arg(root.clientLabel(from)),
+        covers: "", enabled: linked.length === 0,
+        reason: linked.length === 0 ? "" : translations.t("remove.linkedFirst")
+          .arg(linked.map(function(client) { return root.clientLabel(client) }).join(", ")),
+        openFolder: false })
+    }
+    return rows
   }
 
   // The folder a skill's links point at: its first real (non-link) copy.

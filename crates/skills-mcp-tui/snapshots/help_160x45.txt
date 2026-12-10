@@ -14,10 +14,10 @@
                                         │ ← →  Tab     Switch kind: Skills, MCP, Plugins, Catalogs, Issues             │
     BUILT INTO CLIENTS                  │ 1 – 5        Jump to a kind                                                  │CX Codex
                                         │ o  I         Next / previous owner group (Yours, From plugins, Built-in…)    │  ✓ matches source
-   ● imagegen  ~/.codex/skills          │ Enter        Open the inspector (narrow terminals)                           │ · ~910 when used
-      imagegen summary                  │ p            Jump from a skill or MCP server to its plugin                   │deploy/SKILL.md
+   ● imagegen  ~/.codex/skills          │ Enter        Open the inspector (narrow terminals)                           │alled 2026-11-02
+      imagegen summary                  │ p            Jump from a skill or MCP server to its plugin                   │ · ~910 when used
                                         │ g            Other views: Overview, All, Sources, Clients, Workspaces        │deploy/SKILL.md
-                                        │                                                                              │
+                                        │                                                                              │deploy/SKILL.md
                                         │ FILTER                                                                       │
                                         │ /            Search names, descriptions, paths; Esc clears                   │
                                         │ c            Client facet: shows what that client actually loads             │

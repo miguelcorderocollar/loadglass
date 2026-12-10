@@ -14,10 +14,10 @@
                                                                                     │
     BUILT INTO CLIENTS                                                              │  Read by         CL Claude Code   CX Codex
                                                                                     │  Source          You · acme/skills  ✓ matches source
-   ● imagegen  ~/.codex/skills                                   2 copies ≠     CX  │  Context         ~42 tokens always · ~910 when used
-      imagegen summary                                                              │  Location        ~/.agents/skills/deploy/SKILL.md
+   ● imagegen  ~/.codex/skills                                   2 copies ≠     CX  │  Updated         2026-12-01 · installed 2026-11-02
+      imagegen summary                                                              │  Context         ~42 tokens always · ~910 when used
+                                                                                    │  Location        ~/.agents/skills/deploy/SKILL.md
                                                                                     │  Linked from     ~/.claude/skills/deploy/SKILL.md
-                                                                                    │
                                                                                     │
                                                                                     │
                                                                                     │

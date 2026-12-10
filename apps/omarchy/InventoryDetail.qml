@@ -68,6 +68,21 @@ Item {
   }
 
   // Who put it here, and from where: "You · skills CLI · owner/repo".
+  // "Updated 2026-12-01 · installed 2026-11-02" from the skills lock, in
+  // the language's date order; "" (no row) when the lock has no dates.
+  function lockDay(value) {
+    var match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || "").trim())
+    return match ? detail.strings.t("detail.dateFormat").arg(match[1]).arg(match[2]).arg(match[3]) : ""
+  }
+  function updatedLine(record) {
+    if (!record || record.kind !== "skill") return ""
+    var installed = detail.lockDay(record.lockInstalled)
+    var updated = detail.lockDay(record.lockUpdated) || installed
+    if (updated === "") return ""
+    return installed !== "" && installed !== updated
+      ? detail.strings.t("detail.updatedInstalled").arg(updated).arg(installed) : updated
+  }
+
   function sourceLine(record) {
     if (!record) return ""
     if (record.kind === "plugin" || record.kind === "marketplace")
@@ -665,12 +680,31 @@ Item {
                 }
               }
             }
+            // Formats the manifest also fits; not agents that load it.
+            Text {
+              readonly property var formats: detail.record && detail.record.formatClients ? detail.record.formatClients : []
+              width: parent.width
+              visible: formats.length > 0
+              textFormat: Text.PlainText
+              text: detail.strings.t("detail.formatAlsoWorks")
+                .arg(formats.map(function(client) { return detail.modelRoot.clientLabel(client) }).join(", "))
+              color: detail.foreground
+              opacity: 0.55
+              font.family: detail.fontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.WordWrap
+            }
           }
         }
 
         Field {
           label: detail.strings.t("detail.source")
           value: detail.kind === "diagnostic" ? "" : detail.sourceLine(detail.record)
+        }
+
+        Field {
+          label: detail.strings.t("detail.updated")
+          value: detail.updatedLine(detail.record)
         }
 
         // A plugin's skill or MCP server links back to its plugin.

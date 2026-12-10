@@ -23,7 +23,7 @@ for file in "$dir"/*.qml; do
 done
 
 # Translations: every catalog key the QML uses exists in i18n/en.json, and
-# every other catalog is a subset of en.json with the same %N placeholders
+# every other catalog has each used key and is a subset of en.json with the same %N placeholders
 # and the same plain/plural shape. A missing key shows the raw key on
 # screen; a dropped %1 silently loses a name or a count.
 if ! python3 -I - "$dir" <<'PY'
@@ -80,6 +80,11 @@ for path in sorted(glob.glob(os.path.join(directory, "i18n", "*.json"))):
     if not isinstance(catalog, dict):
         failures.append(f"{name}: not a JSON object")
         continue
+    # A key the QML uses must be translated everywhere, not left to fall
+    # back to English.
+    for source, key in sorted(used):
+        if key in english and key not in catalog:
+            failures.append(f"{name}: {key} (used in {source}) is missing")
     for key, value in catalog.items():
         if key not in english:
             failures.append(f"{name}: {key} is not in en.json")

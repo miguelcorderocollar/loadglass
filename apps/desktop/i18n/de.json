@@ -59,11 +59,13 @@
   "desktop.agent.own": "Aus dem eigenen Ordner oder der Konfiguration von %1",
   "desktop.remove.title": "%1 entfernen",
   "desktop.remove.lead": "Wähle, wo es entfernt werden soll. Nichts ändert sich, bevor du den Plan bestätigst.",
+  "desktop.remove.linkedFirst": "%1 verlinkt auf diesen Ordner und würde ihn verlieren; entferne diese Links zuerst",
   "desktop.remove.unlink": "Eine Verknüpfung: entfernt nur die Verknüpfung, der Ordner bleibt",
   "desktop.remove.skillsCli": "skills CLI: entfernt es für jeden Agenten, der diesen Ordner liest",
   "desktop.remove.mcp": "Entfernt es aus der Konfiguration von %1",
   "desktop.remove.plugin": "Die eigene Deinstallation von %1",
   "desktop.remove.cannot": "Hier nicht entfernbar: %1",
+  "desktop.remove.copy": "Verschiebt diesen Ordner in eine datierte Sicherung; `loadglass manage undo-dedupe` stellt ihn wieder her",
   "desktop.remove.noCommand": "Loadglass hat dafür keinen Befehl. Öffne den Ordner, um es selbst zu löschen.",
   "desktop.remove.sameFolder": "Diese Agenten lesen denselben Ordner, es betrifft also alle.",
   "desktop.remove.breaksLinks": "Bricht auch die Links in %1, die auf diesen Ordner zeigen.",
@@ -123,5 +125,11 @@
   "desktop.planIncomplete": "Zu groß für einen vollständigen Vergleich",
   "desktop.planSkip": "Unverändert lassen",
   "desktop.planBackup": "Backup",
-  "desktop.planRestore": "Wiederherstellen"
+  "desktop.planRestore": "Wiederherstellen",
+  "detail.controlledIn": "Gesteuert in",
+  "detail.copyInstruction": "Anleitung kopieren",
+  "detail.forClient": "Für %1",
+  "detail.pointsTo": "Verweist auf",
+  "detail.section.copies": {"one": "ORTE  ·  %1 SEPARATE KOPIE", "other": "ORTE  ·  %1 SEPARATE KOPIEN"},
+  "detail.section.linked": {"one": "ORT  ·  1 DATEI, %1 LINK", "other": "ORT  ·  1 DATEI, %1 LINKS"}
 }

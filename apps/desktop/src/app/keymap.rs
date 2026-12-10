@@ -173,10 +173,10 @@ pub const BINDINGS: &[Binding] = &[
         "e  Enter",
         C::OpenFolder,
         G::Browse,
-        "detail.openFolder",
+        "menu.openFolder",
     ),
     bind(&["E"], "E", C::OpenFile, G::Browse, "desktop.openFile"),
-    bind(&["y"], "y", C::CopyPath, G::Browse, "detail.copyPath"),
+    bind(&["y"], "y", C::CopyPath, G::Browse, "menu.copyPath"),
     bind(
         &["p"],
         "p",

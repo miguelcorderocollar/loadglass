@@ -151,7 +151,7 @@ pub fn items_for(
             _ => {
                 items.push(item(
                     A::OpenFolder,
-                    t("detail.openFolder"),
+                    t("menu.openFolder"),
                     1,
                     Some(Command::OpenFolder),
                 ));
@@ -167,7 +167,7 @@ pub fn items_for(
         }
         items.push(item(
             A::CopyPath,
-            t("detail.copyPath"),
+            t("menu.copyPath"),
             1,
             Some(Command::CopyPath),
         ));

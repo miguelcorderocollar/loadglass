@@ -59,11 +59,13 @@
   "desktop.agent.own": "Da pasta ou configuração do próprio %1",
   "desktop.remove.title": "Remover %1",
   "desktop.remove.lead": "Escolha de onde remover. Nada muda até você confirmar o plano.",
+  "desktop.remove.linkedFirst": "%1 aponta para esta pasta e a perderia; remova esses links primeiro",
   "desktop.remove.unlink": "Um link: remove só o link, a pasta fica",
   "desktop.remove.skillsCli": "skills CLI: remove para todo agente que lê esta pasta",
   "desktop.remove.mcp": "Remove da configuração do %1",
   "desktop.remove.plugin": "A desinstalação do próprio %1",
   "desktop.remove.cannot": "Não dá para remover aqui: %1",
+  "desktop.remove.copy": "Move esta pasta para um backup datado; `loadglass manage undo-dedupe` a restaura",
   "desktop.remove.noCommand": "O Loadglass não tem um comando para isso. Abra a pasta para apagar você mesmo.",
   "desktop.remove.sameFolder": "Esses agentes leem a mesma pasta, então vale para todos.",
   "desktop.remove.breaksLinks": "Também quebra os links em %1, que apontam para esta pasta.",
@@ -123,5 +125,11 @@
   "desktop.planIncomplete": "Grande demais para comparar por completo",
   "desktop.planSkip": "Deixar como está",
   "desktop.planBackup": "Backup",
-  "desktop.planRestore": "Restaurar"
+  "desktop.planRestore": "Restaurar",
+  "detail.controlledIn": "Controlado em",
+  "detail.copyInstruction": "Copiar instrução",
+  "detail.forClient": "Para %1",
+  "detail.pointsTo": "Aponta para",
+  "detail.section.copies": {"one": "LOCAIS  ·  %1 CÓPIA SEPARADA", "many": "LOCAIS  ·  %1 CÓPIAS SEPARADAS", "other": "LOCAIS  ·  %1 CÓPIAS SEPARADAS"},
+  "detail.section.linked": {"one": "LOCAL  ·  1 ARQUIVO, %1 LINK", "many": "LOCAL  ·  1 ARQUIVO, %1 LINKS", "other": "LOCAL  ·  1 ARQUIVO, %1 LINKS"}
 }
