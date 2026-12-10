@@ -87,7 +87,9 @@ if (installTabs) {
       if (focus) tabs[index].focus();
       if (updateHash) history.replaceState(null, "", `#${panels[index].id}`);
     };
-    const indexFromHash = () => panels.findIndex((p) => `#${p.id}` === location.hash);
+    // The macOS download now lives in the desktop tab; keep old #install-macos links working.
+    const hashAliases = { "#install-macos": "#install-desktop" };
+    const indexFromHash = () => panels.findIndex((p) => `#${p.id}` === (hashAliases[location.hash] || location.hash));
     const showSection = (smooth) => section.scrollIntoView({ behavior: smooth && !reduceMotion.matches ? "smooth" : "auto", block: "start" });
 
     const initial = indexFromHash();
