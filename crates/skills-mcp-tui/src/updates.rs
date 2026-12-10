@@ -29,6 +29,8 @@ pub struct SkillUpdates {
     pub names: BTreeSet<String>,
     /// Skills in tracked sources that are not installed yet.
     pub new_in_sources: usize,
+    /// Sources the skills CLI could not check; their skills may be stale.
+    pub failed_sources: Vec<String>,
 }
 
 impl SkillUpdates {
@@ -59,6 +61,16 @@ impl SkillUpdates {
                 .to_owned(),
             names,
             new_in_sources,
+            failed_sources: object
+                .get("failedSources")
+                .and_then(Value::as_array)
+                .map(|sources| {
+                    sources
+                        .iter()
+                        .filter_map(|source| source.as_str().map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default(),
         })
     }
 
@@ -88,7 +100,16 @@ impl SkillUpdates {
                 self.new_in_sources
             ));
         }
+        if let Some(failed) = self.failed_line() {
+            text.push_str(&format!(" · {failed}"));
+        }
         text
+    }
+
+    /// "Couldn't check: owner/repo, …", when a source failed.
+    pub fn failed_line(&self) -> Option<String> {
+        (!self.failed_sources.is_empty())
+            .then(|| format!("Couldn't check: {}", self.failed_sources.join(", ")))
     }
 }
 
@@ -153,6 +174,8 @@ pub struct CheckError {
     pub message: String,
     /// The tool's raw output when the CLI could not read it.
     pub output: String,
+    /// Stopped on request: not a failure (the check only reads).
+    pub cancelled: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -185,6 +208,7 @@ fn run_check(
     let error = |message: String| CheckError {
         message,
         output: String::new(),
+        cancelled: false,
     };
     let mut child = Command::new(cli)
         .args(["manage", "skills", "check", "--yes", "--json"])
@@ -250,7 +274,10 @@ fn run_check(
             let _ = child.wait();
             let _ = reader.join();
             let _ = lines.join();
-            return Err(error("Update check cancelled".into()));
+            return Err(CheckError {
+                cancelled: true,
+                ..error("Check cancelled".into())
+            });
         }
         match child.try_wait() {
             Ok(Some(status)) => break status,
@@ -288,7 +315,13 @@ pub fn read_report(
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    Err(CheckError { message, output })
+    let cancelled =
+        result.and_then(|r| r.get("status")).and_then(Value::as_str) == Some("cancelled");
+    Err(CheckError {
+        message,
+        output,
+        cancelled,
+    })
 }
 
 fn strip_ansi(text: &str) -> String {
@@ -337,6 +370,22 @@ mod tests {
 
         let refused = read_report("", Some(2), &["error: bad".into()]).expect_err("refused");
         assert_eq!(refused.message, "error: bad");
+        assert!(!refused.cancelled);
+
+        let stopped = r#"{"dryRun":false,"plan":{"action":"skills.check"},
+            "result":{"status":"cancelled","message":"Check cancelled"}}"#;
+        let stopped = read_report(stopped, Some(1), &[]).expect_err("stopped");
+        assert!(stopped.cancelled);
+        assert_eq!(stopped.message, "Check cancelled");
+
+        let partly = r#"{"result":{"status":"done","check":{"checkedAt":"t","updates":[],
+            "newInSources":[],"failedSources":["owner/two"],"raw":""}}}"#;
+        let partly = read_report(partly, Some(0), &[]).expect("parsed");
+        assert_eq!(partly.failed_sources, ["owner/two"]);
+        assert_eq!(
+            partly.summary(),
+            "All checked skills are up to date · Couldn't check: owner/two"
+        );
     }
 
     #[test]

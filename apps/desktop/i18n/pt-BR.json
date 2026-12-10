@@ -146,5 +146,7 @@
   "desktop.updates.errTimeout": "A verificação demorou demais e foi interrompida. Tente mais tarde.",
   "desktop.updates.errNetwork": "Não foi possível acessar a rede (registro do npm ou GitHub).",
   "desktop.updates.errParse": "O Loadglass não conseguiu ler a resposta da skills CLI; a saída está abaixo.",
-  "desktop.updates.output": "Saída da skills CLI"
+  "desktop.updates.output": "Saída da skills CLI",
+  "desktop.updates.failedSources": "Não foi possível verificar: %1",
+  "desktop.updates.cancelled": "Verificação cancelada"
 }

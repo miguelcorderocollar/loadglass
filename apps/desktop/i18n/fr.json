@@ -146,5 +146,7 @@
   "desktop.updates.errTimeout": "La vérification a pris trop de temps et a été arrêtée. Réessayez plus tard.",
   "desktop.updates.errNetwork": "Le réseau est injoignable (registre npm ou GitHub).",
   "desktop.updates.errParse": "Loadglass n’a pas pu lire la réponse de la skills CLI ; sa sortie est ci-dessous.",
-  "desktop.updates.output": "Sortie de la skills CLI"
+  "desktop.updates.output": "Sortie de la skills CLI",
+  "desktop.updates.failedSources": "Vérification impossible : %1",
+  "desktop.updates.cancelled": "Vérification annulée"
 }

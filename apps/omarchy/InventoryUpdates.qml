@@ -19,12 +19,18 @@ Item {
   readonly property string error: bar.modelRoot.skillUpdatesError
   readonly property int count: bar.modelRoot.skillUpdateCount
   readonly property string checked: bar.modelRoot.skillUpdatesChecked
+  // "Couldn't check: owner/repo", beside the result it qualifies.
+  readonly property string failed: bar.modelRoot.skillUpdatesFailedSources
+  readonly property bool cancelled: bar.modelRoot.skillCheckCancelled
   readonly property string mode: !bar.onSkills ? ""
     : bar.running ? "running"
     : bar.error !== "" ? "error"
     : bar.count > 0 ? "updates"
-    : bar.modelRoot.skillCheckDone ? "current"
+    : bar.modelRoot.skillCheckDone || bar.failed !== "" ? "current"
     : ""
+  function suffix(parts) {
+    return parts.filter(function(part) { return part !== "" }).map(function(part) { return " · " + part }).join("")
+  }
   readonly property color mutedColor: Qt.alpha(bar.foreground, 0.62)
 
   visible: bar.mode !== ""
@@ -55,10 +61,13 @@ Item {
       case "running": return bar.modelRoot.skillUpdatesSpinner + " " + bar.modelRoot.skillUpdatesProgress
       case "error": return "! " + bar.error
       case "updates":
-        return "↑ " + bar.strings.tn("updates.available", bar.count).arg(Commons.I18n.formatNumber(bar.count))
-          + (bar.checked !== "" ? " · " + bar.checked : "")
+        return (bar.cancelled ? bar.strings.t("updates.cancelled") + " · " : "")
+          + "↑ " + bar.strings.tn("updates.available", bar.count).arg(Commons.I18n.formatNumber(bar.count))
+          + bar.suffix([bar.failed, bar.checked])
       case "current":
-        return "✓ " + bar.strings.t("updates.none") + (bar.checked !== "" ? " · " + bar.checked : "")
+        // A stopped check is plain news, not an error.
+        if (bar.cancelled) return "■ " + bar.strings.t("updates.cancelled") + bar.suffix([bar.failed])
+        return "✓ " + bar.strings.t("updates.none") + bar.suffix([bar.failed, bar.checked])
       default: return ""
       }
     }

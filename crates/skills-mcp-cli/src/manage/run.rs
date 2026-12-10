@@ -476,6 +476,18 @@ fn run_check(
             status.code()
         }
         Err(error) => {
+            if CANCELLED.load(Ordering::Relaxed) {
+                // The check only reads, so a stop leaves nothing half done.
+                progress.emit("run", "cancelled", None);
+                return check_report(
+                    json,
+                    plan,
+                    "cancelled",
+                    error.code,
+                    "Check cancelled".into(),
+                    None,
+                );
+            }
             progress.emit("run", "failed", Some(&error.message));
             let message = if network {
                 network_error(&error.message)
@@ -545,12 +557,23 @@ fn check_failure(
     message: String,
     output: Option<String>,
 ) -> Result<Outcome, String> {
+    check_report(json, plan, "failed", code, message, output)
+}
+
+fn check_report(
+    json: bool,
+    plan: &Plan,
+    status: &'static str,
+    code: Option<i32>,
+    message: String,
+    output: Option<String>,
+) -> Result<Outcome, String> {
     if json {
         print_json(&JsonReport {
             dry_run: false,
             plan,
             result: Some(RunResult {
-                status: "failed",
+                status,
                 exit_code: code,
                 message: message.clone(),
                 diff: None,

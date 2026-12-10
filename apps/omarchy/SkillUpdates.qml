@@ -17,7 +17,11 @@ Item {
   property var names: ({})
   property string checkedAt: ""
   property int newInSources: 0
+  // Sources the skills CLI could not check; their skills may be stale.
+  property var failedSources: []
   property bool running: false
+  // The last check was stopped on request (not an error: it only reads).
+  property bool cancelled: false
   // "plan", "check-tool", "run", "parse" while the check runs.
   property string step: ""
   // The tool's latest line ("Checking skills from source: …").
@@ -41,9 +45,10 @@ Item {
   readonly property string spinner: spinnerFrames[spinnerIndex % spinnerFrames.length]
 
   readonly property string path: {
+    // A relative XDG_CACHE_HOME is ignored, as the CLI does.
     var cacheHome = String(Quickshell.env("XDG_CACHE_HOME") || "")
     var home = String(Quickshell.env("HOME") || "")
-    return (cacheHome !== "" ? cacheHome : home + "/.cache") + "/loadglass/skill-updates.json"
+    return (cacheHome.charAt(0) === "/" ? cacheHome : home + "/.cache") + "/loadglass/skill-updates.json"
   }
 
   Timer {
@@ -71,7 +76,15 @@ Item {
     return Math.max(0, Math.floor((Date.now() - at) / 60000))
   }
 
-  // { checkedAt, updates: [{ name }], newInSources: [{ count }] }
+  // No cache, or one that cannot be read: no known updates.
+  function clear() {
+    root.names = ({})
+    root.newInSources = 0
+    root.failedSources = []
+    root.checkedAt = ""
+  }
+
+  // { checkedAt, updates: [{ name }], newInSources: [{ count }], failedSources?: [source] }
   function apply(check) {
     if (!check || !Array.isArray(check.updates)) return false
     var next = {}
@@ -82,8 +95,12 @@ Item {
     var fresh = 0
     var sources = Array.isArray(check.newInSources) ? check.newInSources : []
     for (var j = 0; j < sources.length; j++) fresh += Number(sources[j] && sources[j].count) || 0
+    var failed = Array.isArray(check.failedSources) ? check.failedSources.filter(function(source) {
+      return typeof source === "string" && source !== ""
+    }) : []
     root.names = next
     root.newInSources = fresh
+    root.failedSources = failed
     root.checkedAt = String(check.checkedAt || "")
     return true
   }
@@ -97,6 +114,7 @@ Item {
     root.errorKey = ""
     root.errorDetail = ""
     root.errorOutput = ""
+    root.cancelled = false
     root.detail = ""
     root.step = "plan"
     root.running = true
@@ -120,12 +138,14 @@ Item {
       try {
         var text = cache.text()
         // The cache is a small file the CLI writes; refuse anything absurd.
-        if (text.length > 4 * 1024 * 1024) return
-        root.apply(JSON.parse(text))
+        if (text.length > 4 * 1024 * 1024 || !root.apply(JSON.parse(text))) root.clear()
       } catch (parseError) {
         // A broken cache reads as "never checked".
+        root.clear()
       }
     }
+    // Missing (never checked, or removed): no stale badges.
+    onLoadFailed: root.clear()
   }
 
   Process {
@@ -134,6 +154,21 @@ Item {
     property var lines: []
 
     stdout: StdioCollector { id: output }
+
+    // A command that never started (missing CLI) stops running without an
+    // exit; clear the spinner and say why instead of spinning forever.
+    onRunningChanged: {
+      if (running || !root.running) return
+      Qt.callLater(function() {
+        if (process.running || !root.running) return
+        root.running = false
+        root.step = ""
+        root.detail = ""
+        root.errorKey = "updates.errorStart"
+        root.errorDetail = root.cliExecutable
+        root.finished()
+      })
+    }
     stderr: SplitParser {
       onRead: function(line) {
         var text = String(line || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").trim()
@@ -163,6 +198,11 @@ Item {
       try { report = JSON.parse(String(output.text || "").trim()) } catch (parseError) { report = null }
       var result = report && report.result ? report.result : null
       if (result && result.check && root.apply(result.check)) {
+        root.finished()
+        return
+      }
+      if (result && result.status === "cancelled") {
+        root.cancelled = true
         root.finished()
         return
       }

@@ -1555,6 +1555,7 @@ fn update_check_marks_rows_status_and_inspector() {
         checked_at: "2026-12-10T10:00:00Z".into(),
         names: ["deploy".to_owned()].into_iter().collect(),
         new_in_sources: 0,
+        failed_sources: vec!["owner/two".into()],
     });
     assert!(app.has_update(&row));
     assert_eq!(app.update_count(), 1);
@@ -1566,10 +1567,24 @@ fn update_check_marks_rows_status_and_inspector() {
         .collect::<String>();
     assert!(status.contains("↑ 1 update"), "{status}");
     assert!(status.contains("update all"), "{status}");
+    assert!(status.contains("Couldn't check: owner/two"), "{status}");
+    // The hint is not a scan message.
+    assert!(!status.contains("showing previous"), "{status}");
     let lines = super::list_lines(&app, p, 120, false)
         .iter()
         .map(|l| super::plain(&l.line))
         .collect::<Vec<_>>()
         .join("\n");
     assert!(lines.contains("↑ update"), "{lines}");
+
+    // A failed source still shows when nothing needs an update.
+    if let Some(updates) = app.updates.as_mut() {
+        updates.names.clear();
+    }
+    let status = super::status_spans(&app, p, false)
+        .iter()
+        .map(|s| s.content.to_string())
+        .collect::<String>();
+    assert!(status.contains("No updates found"), "{status}");
+    assert!(status.contains("Couldn't check: owner/two"), "{status}");
 }

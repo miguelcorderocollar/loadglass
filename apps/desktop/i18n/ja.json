@@ -146,5 +146,7 @@
   "desktop.updates.errTimeout": "確認に時間がかかりすぎたため停止しました。後でもう一度お試しください。",
   "desktop.updates.errNetwork": "ネットワーク (npm レジストリまたは GitHub) に接続できませんでした。",
   "desktop.updates.errParse": "Loadglass は skills CLI の応答を読み取れませんでした。出力は下にあります。",
-  "desktop.updates.output": "skills CLI の出力"
+  "desktop.updates.output": "skills CLI の出力",
+  "desktop.updates.failedSources": "確認できませんでした: %1",
+  "desktop.updates.cancelled": "確認をキャンセルしました"
 }

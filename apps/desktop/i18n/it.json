@@ -146,5 +146,7 @@
   "desktop.updates.errTimeout": "Il controllo ha richiesto troppo tempo ed è stato interrotto. Riprova più tardi.",
   "desktop.updates.errNetwork": "Impossibile raggiungere la rete (registro npm o GitHub).",
   "desktop.updates.errParse": "Loadglass non ha potuto leggere la risposta della skills CLI; il suo output è qui sotto.",
-  "desktop.updates.output": "Output della skills CLI"
+  "desktop.updates.output": "Output della skills CLI",
+  "desktop.updates.failedSources": "Impossibile controllare: %1",
+  "desktop.updates.cancelled": "Controllo annullato"
 }

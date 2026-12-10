@@ -26,6 +26,10 @@ pub(crate) struct CheckReport {
     /// Sources the tool could not check (`✗ Failed to check skills from …`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) failed_sources: Vec<String>,
+    /// Things the parser noticed but could not reconcile, such as the
+    /// tool's own count disagreeing with the names read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) warnings: Vec<String>,
     /// The tool's output, ANSI stripped and bounded.
     pub(crate) raw: String,
 }
@@ -61,11 +65,15 @@ impl CheckReport {
                 self.failed_sources.join(", ")
             ));
         }
+        for warning in &self.warnings {
+            line.push_str(&format!("; warning: {warning}"));
+        }
         line
     }
 }
 
-/// Removes ANSI escape sequences (CSI, OSC) and carriage-return redraws.
+/// Removes ANSI escape sequences (CSI, OSC). A carriage return (a spinner
+/// redraw) becomes a line break, so the text after it is its own line.
 pub(crate) fn strip_ansi(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -98,7 +106,11 @@ pub(crate) fn strip_ansi(text: &str) -> String {
                     chars.next();
                 }
             },
-            '\r' => {}
+            '\r' => {
+                if chars.peek() != Some(&'\n') {
+                    out.push('\n');
+                }
+            }
             c if c.is_control() && c != '\n' && c != '\t' => {}
             c => out.push(c),
         }
@@ -132,6 +144,10 @@ pub(crate) fn parse(raw: &str, checked_at: String) -> Result<CheckReport, String
     };
     let mut understood = false;
     let mut current_source: Option<String> = None;
+    // The tool's own total (`3 skill(s) can be updated`) and names it
+    // listed that cannot reach an argv.
+    let mut expected: Option<usize> = None;
+    let mut rejected: Vec<String> = Vec::new();
     for line in text.lines() {
         let line = line.trim();
         if let Some(source) = line.strip_prefix("Checking skills from source:") {
@@ -142,12 +158,22 @@ pub(crate) fn parse(raw: &str, checked_at: String) -> Result<CheckReport, String
             };
             let name = name.trim();
             understood = true;
-            if is_name(name) && !report.updates.iter().any(|u| u.name == name) {
+            if !is_name(name) {
+                if !rejected.iter().any(|r| r == name) {
+                    rejected.push(name.chars().take(100).collect());
+                }
+            } else if !report.updates.iter().any(|u| u.name == name) {
                 report.updates.push(SkillUpdate {
                     name: name.to_owned(),
                 });
             }
         } else if line.contains("can be updated") || line.contains("up to date") {
+            if line.contains("can be updated") {
+                expected = line
+                    .split_whitespace()
+                    .next()
+                    .and_then(|count| count.parse().ok());
+            }
             // `3 skill(s) can be updated; …`, `✓ All global skills are up to
             // date`, `2 project skill(s) already up to date`.
             understood = true;
@@ -163,6 +189,22 @@ pub(crate) fn parse(raw: &str, checked_at: String) -> Result<CheckReport, String
             }
         } else if let Some(new) = parse_new_skills(line, current_source.as_deref()) {
             report.new_in_sources.push(new);
+        }
+    }
+    if !rejected.is_empty() {
+        report.warnings.push(format!(
+            "ignored {} update(s) with a name Loadglass cannot pass to the skills CLI: {}",
+            rejected.len(),
+            rejected.join(", ")
+        ));
+    }
+    if let Some(expected) = expected {
+        if expected != report.updates.len() {
+            report.warnings.push(format!(
+                "the skills CLI said {expected} skill(s) can be updated, but Loadglass read {}; \
+                 its output may have changed",
+                report.updates.len()
+            ));
         }
     }
     if understood {
@@ -391,11 +433,14 @@ Checking skills from source: shadcn/ui
   ✗ Failed to check skills from owner/two
 ↑ gamma has an update
 ↑ -bad has an update
-1 skill(s) can be updated; run npx skills update to install
+2 skill(s) can be updated; run npx skills update to install
 ";
         let report = parse(text, "t".into()).expect("parsed");
-        // Names that could not reach an argv are dropped.
+        // Names that could not reach an argv are dropped, with a warning.
         assert_eq!(names(&report), ["gamma"]);
+        assert_eq!(report.warnings.len(), 2, "{:?}", report.warnings);
+        assert!(report.warnings[0].contains("-bad"));
+        assert!(report.warnings[1].contains("said 2"));
         assert_eq!(report.new_in_sources[0].source, "owner/one");
         assert_eq!(report.new_in_sources[0].names, ["alpha", "beta"]);
         assert_eq!(report.failed_sources, ["owner/two"]);
@@ -408,10 +453,35 @@ Checking skills from source: shadcn/ui
             strip_ansi("\x1b[1mA\x1b[0m\r\n\x1b]8;;u\x07B\x1b]8;;\x1b\\"),
             "A\nB"
         );
+        assert_eq!(
+            strip_ansi("⠋ Checking\r↑ a has an update"),
+            "⠋ Checking\n↑ a has an update"
+        );
+
         let long = "é".repeat(MAX_RAW);
         let cut = bounded(&long);
         assert!(cut.len() < long.len());
         assert!(cut.ends_with("KiB)"));
+    }
+
+    #[test]
+    fn spinner_redraw_on_the_same_line_still_parses() {
+        let text = "Checking for skill updates…\n\x1b[2K⠋ Checking 3 skills\r\x1b[2K↑ alpha has an update\r⠙ Checking\r↑ beta has an update\n2 skill(s) can be updated; run npx skills update to install\n";
+        let report = parse(text, "t".into()).expect("parsed");
+        assert_eq!(names(&report), ["alpha", "beta"]);
+        assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    }
+
+    #[test]
+    fn a_count_that_disagrees_with_the_names_is_a_warning_not_a_drop() {
+        let text =
+            "↑ alpha has an update\n3 skill(s) can be updated; run npx skills update to install\n";
+        let report = parse(text, "t".into()).expect("parsed");
+        assert_eq!(names(&report), ["alpha"]);
+        assert_eq!(report.warnings.len(), 1);
+        assert!(report.warnings[0].contains("said 3"));
+        assert!(report.warnings[0].contains("read 1"));
+        assert!(report.summary().contains("warning:"));
     }
 
     #[test]

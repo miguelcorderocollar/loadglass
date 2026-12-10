@@ -1002,6 +1002,9 @@ impl App {
                 self.message = Some(updates.summary());
                 self.updates = Some(updates);
             }
+            Err(error) if error.cancelled => {
+                self.message = Some("Check cancelled".to_owned());
+            }
             Err(error) => {
                 let mut text = format!("Update check failed: {}", error.message);
                 if let Some(first) = error.output.lines().find(|l| !l.trim().is_empty()) {
@@ -1014,9 +1017,8 @@ impl App {
 
     /// The CLI's cache, after a manage run may have changed it.
     pub fn reload_updates(&mut self) {
-        if let Some(updates) = crate::updates::load() {
-            self.updates = Some(updates);
-        }
+        // A missing or unreadable cache means no known updates.
+        self.updates = crate::updates::load();
     }
 
     /// The last check found an update for this skill, and `u` can run it.

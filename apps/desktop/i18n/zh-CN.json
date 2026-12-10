@@ -146,5 +146,7 @@
   "desktop.updates.errTimeout": "检查耗时过长，已停止。请稍后再试。",
   "desktop.updates.errNetwork": "无法连接网络（npm 注册表或 GitHub）。",
   "desktop.updates.errParse": "Loadglass 无法读取 skills CLI 的回复；其输出如下。",
-  "desktop.updates.output": "skills CLI 的输出"
+  "desktop.updates.output": "skills CLI 的输出",
+  "desktop.updates.failedSources": "无法检查：%1",
+  "desktop.updates.cancelled": "已取消检查"
 }

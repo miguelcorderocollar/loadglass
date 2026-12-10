@@ -662,8 +662,13 @@ Safety model:
   skips the before/after scan (steps `plan`, `check-tool`, `run`, `parse`).
   With `--json`, `result.check` is
   `{checkedAt, updates: [{name}], newInSources: [{source, count, names}],
-  failedSources?, raw}` (`raw` is the tool's output, ANSI stripped and
-  bounded). When the output has no line we recognise (`↑ NAME has an update`,
+  failedSources?, warnings?, raw}` (`raw` is the tool's output, ANSI stripped,
+  carriage-return redraws split into lines, and bounded). `failedSources`
+  names sources the tool could not check; `warnings` notes a total ("N
+  skill(s) can be updated") that disagrees with the names read, or names
+  that cannot reach an argv, which are left out. Stopping the check (Ctrl-C
+  or SIGINT) reports `status: "cancelled"` with "Check cancelled"; it only
+  reads, so nothing is left half done. When the output has no line we recognise (`↑ NAME has an update`,
   `… can be updated`, `… up to date`), the run fails with "could not read the
   skills CLI's check output" and `result.output` holds the raw text, rather
   than reporting an empty list. A failed network fetch is named as a network

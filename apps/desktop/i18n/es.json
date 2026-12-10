@@ -146,5 +146,7 @@
   "desktop.updates.errTimeout": "La comprobación tardó demasiado y se detuvo. Inténtalo más tarde.",
   "desktop.updates.errNetwork": "No se pudo acceder a la red (el registro de npm o GitHub).",
   "desktop.updates.errParse": "Loadglass no pudo leer la respuesta de la skills CLI; su salida está abajo.",
-  "desktop.updates.output": "Salida de la skills CLI"
+  "desktop.updates.output": "Salida de la skills CLI",
+  "desktop.updates.failedSources": "No se pudo comprobar: %1",
+  "desktop.updates.cancelled": "Comprobación cancelada"
 }

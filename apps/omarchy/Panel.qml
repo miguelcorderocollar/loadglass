@@ -222,11 +222,20 @@ Panel {
   }
   // True after a check this session, so "All skills are up to date" shows once.
   property bool skillCheckDone: false
+  // One per skill name, as the desktop and TUI count them: copies of a
+  // skill in several places are one update.
   readonly property int skillUpdateCount: {
     var names = skillUpdates.names
     var revision = inventoryModel.recordsRevision
-    return root.records.filter(function(record) { return root.hasSkillUpdate(record) }).length
+    var seen = {}
+    root.records.forEach(function(record) {
+      if (root.hasSkillUpdate(record)) seen[root.manageName(record)] = true
+    })
+    return Object.keys(seen).length
   }
+  readonly property bool skillCheckCancelled: skillUpdates.cancelled
+  readonly property string skillUpdatesFailedSources: skillUpdates.failedSources.length > 0
+    ? translations.t("updates.failedSources").arg(skillUpdates.failedSources.join(", ")) : ""
   readonly property bool skillUpdatesRunning: skillUpdates.running
   readonly property string skillUpdatesSpinner: skillUpdates.spinner
   readonly property string skillUpdatesProgress: {
@@ -235,8 +244,8 @@ Panel {
       + (skillUpdates.detail !== "" ? " · " + skillUpdates.detail : "")
   }
   readonly property string skillUpdatesError: {
-    var cause = skillUpdates.errorKey === "updates.errorExit"
-      ? translations.t("updates.errorExit").arg(skillUpdates.errorDetail)
+    var cause = skillUpdates.errorKey === "updates.errorExit" || skillUpdates.errorKey === "updates.errorStart"
+      ? translations.t(skillUpdates.errorKey).arg(skillUpdates.errorDetail)
       : skillUpdates.errorKey !== "" ? translations.t(skillUpdates.errorKey)
       : skillUpdates.error
     if (cause === "") return ""

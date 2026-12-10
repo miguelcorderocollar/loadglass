@@ -146,5 +146,7 @@
   "desktop.updates.errTimeout": "Die Prüfung dauerte zu lange und wurde gestoppt. Versuche es später erneut.",
   "desktop.updates.errNetwork": "Das Netzwerk war nicht erreichbar (npm-Registry oder GitHub).",
   "desktop.updates.errParse": "Loadglass konnte die Antwort der skills CLI nicht lesen; ihre Ausgabe steht unten.",
-  "desktop.updates.output": "Ausgabe der skills CLI"
+  "desktop.updates.output": "Ausgabe der skills CLI",
+  "desktop.updates.failedSources": "Nicht geprüft: %1",
+  "desktop.updates.cancelled": "Prüfung abgebrochen"
 }

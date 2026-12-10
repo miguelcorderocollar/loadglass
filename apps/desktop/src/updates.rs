@@ -18,6 +18,8 @@ pub struct SkillUpdates {
     pub names: BTreeSet<String>,
     /// Skills in tracked sources that are not installed yet.
     pub new_in_sources: usize,
+    /// Sources the skills CLI could not check; their skills may be stale.
+    pub failed_sources: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -29,6 +31,8 @@ struct Report {
     updates: Vec<Update>,
     #[serde(default)]
     new_in_sources: Vec<NewInSource>,
+    #[serde(default)]
+    failed_sources: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -51,7 +55,19 @@ impl SkillUpdates {
             checked_at: report.checked_at,
             names: report.updates.into_iter().map(|u| u.name).collect(),
             new_in_sources: report.new_in_sources.iter().map(|s| s.count).sum(),
+            failed_sources: report.failed_sources,
         })
+    }
+
+    /// "Couldn't check: owner/repo, …", when a source failed.
+    pub fn failed_line(&self) -> Option<String> {
+        if self.failed_sources.is_empty() {
+            return None;
+        }
+        Some(crate::i18n::tf(
+            "desktop.updates.failedSources",
+            &[&self.failed_sources.join(", ")],
+        ))
     }
 
     /// "Checked 5 min ago", for `now` in seconds since the epoch.
@@ -113,9 +129,11 @@ mod tests {
             "updates": [{"name": "frontend-design"}, {"name": "shadcn"}],
             "newInSources": [{"source": "a/b", "count": 3, "names": ["x"]},
                              {"source": "c/d", "count": 19, "names": []}],
+            "failedSources": ["owner/two"],
             "raw": "…"
         });
         let updates = SkillUpdates::from_value(value).expect("parsed");
+        assert_eq!(updates.failed_sources, ["owner/two"]);
         assert!(updates.names.contains("shadcn"));
         assert_eq!(updates.names.len(), 2);
         assert_eq!(updates.new_in_sources, 22);

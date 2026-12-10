@@ -1658,10 +1658,13 @@ impl InventoryApp {
 
     fn finish_view(&self, label: &str, finish: &Finish, cx: &mut Context<Self>) -> AnyElement {
         let th = self.theme;
+        let is_check = label == manage::check_request().label;
         let (glyph, color, key) = match finish.status {
             Status::Done => ("✓", th.ok, "desktop.resultDone"),
             Status::Partial => ("◐", th.warning, "desktop.resultPartial"),
             Status::Failed => ("!", th.urgent, "desktop.resultFailed"),
+            // The check only reads: a stop is plain, not a warning.
+            Status::Cancelled if is_check => ("■", th.fg(0.7), "desktop.updates.cancelled"),
             Status::Cancelled => ("■", th.warning, "desktop.resultCancelled"),
         };
         let short = |p: &str| {
@@ -1692,6 +1695,9 @@ impl InventoryApp {
                 );
             }
             col = col.child(div().text_color(th.foreground).child(found));
+            if let Some(failed) = check.failed_line() {
+                col = col.child(div().text_color(th.warning).child(failed));
+            }
         }
         // A failed check: name the cause first.
         if finish.status == Status::Failed && finish.check.is_none() {
@@ -1699,7 +1705,8 @@ impl InventoryApp {
                 col = col.child(div().text_color(th.foreground).child(t(cause)));
             }
         }
-        if !finish.message.is_empty() && finish.check.is_none() {
+        let plain_cancel = is_check && finish.status == Status::Cancelled;
+        if !finish.message.is_empty() && finish.check.is_none() && !plain_cancel {
             let message = match finish.exit_code {
                 Some(code) if finish.status != Status::Done => {
                     format!("{} (exit {code})", short(&finish.message))

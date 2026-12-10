@@ -146,5 +146,7 @@
   "desktop.updates.errTimeout": "The check took too long and was stopped. Try again later.",
   "desktop.updates.errNetwork": "Could not reach the network (the npm registry or GitHub).",
   "desktop.updates.errParse": "Loadglass could not read the skills CLI's answer; its output is below.",
-  "desktop.updates.output": "Output from the skills CLI"
+  "desktop.updates.output": "Output from the skills CLI",
+  "desktop.updates.failedSources": "Couldn't check: %1",
+  "desktop.updates.cancelled": "Check cancelled"
 }

@@ -653,18 +653,26 @@ fn update_spans(app: &App, p: Palette, compact: bool) -> Vec<Span<'static>> {
         ];
     }
     let count = app.update_count();
-    if app.page != Page::Skills || count == 0 {
+    let failed = app.updates.as_ref().and_then(|u| u.failed_line());
+    if app.page != Page::Skills || (count == 0 && failed.is_none()) {
         return Vec::new();
     }
-    let mut spans = vec![
-        Span::styled(
+    let mut spans = Vec::new();
+    if count > 0 {
+        spans.push(Span::styled(
             format!("↑ {count} update{}", if count == 1 { "" } else { "s" }),
             p.accent().add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(" · ", p.muted()),
-    ];
-    spans.extend(keycap("A", p));
-    spans.push(Span::styled(" update all", p.muted()));
+        ));
+        spans.push(Span::styled(" · ", p.muted()));
+        spans.extend(keycap("A", p));
+        spans.push(Span::styled(" update all", p.muted()));
+    } else {
+        spans.push(Span::styled("✓ No updates found", p.muted()));
+    }
+    if let Some(failed) = failed {
+        spans.push(Span::styled(" · ", p.muted()));
+        spans.push(Span::styled(app.paths.text(&failed), p.warn()));
+    }
     let ago = app
         .updates
         .as_ref()

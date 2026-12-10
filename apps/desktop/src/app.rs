@@ -1079,7 +1079,8 @@ impl InventoryApp {
             return None;
         }
         let count = self.update_count();
-        if count == 0 {
+        let failed = self.updates.as_ref().and_then(|u| u.failed_line());
+        if count == 0 && failed.is_none() {
             return None;
         }
         let th = self.theme;
@@ -1095,22 +1096,29 @@ impl InventoryApp {
                 .px(th.space(12.))
                 .pb(r(6.))
                 .text_size(r(12.))
-                .child(widgets::badge(
-                    &th,
-                    widgets::Tone::Update,
-                    tn("desktop.updates.count", count, &[]),
-                ))
-                .child(
-                    div()
-                        .id("updates-all")
-                        .text_color(th.accent)
-                        .cursor_pointer()
-                        .hover(|s| s.underline())
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.start_manage(manage::update_all_request(), cx)
-                        }))
-                        .child(t("add.updateAll")),
-                )
+                .when(count > 0, |d| {
+                    d.child(widgets::badge(
+                        &th,
+                        widgets::Tone::Update,
+                        tn("desktop.updates.count", count, &[]),
+                    ))
+                })
+                .when_some(failed, |d, failed| {
+                    d.child(widgets::badge(&th, widgets::Tone::Warn, failed))
+                })
+                .when(count > 0, |d| {
+                    d.child(
+                        div()
+                            .id("updates-all")
+                            .text_color(th.accent)
+                            .cursor_pointer()
+                            .hover(|s| s.underline())
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.start_manage(manage::update_all_request(), cx)
+                            }))
+                            .child(t("add.updateAll")),
+                    )
+                })
                 .child(div().flex_1())
                 .when_some(ago, |d, ago| {
                     d.child(div().text_color(th.fg(0.5)).child(ago))
@@ -1174,6 +1182,9 @@ impl InventoryApp {
                     Status::Done => ("desktop.resultDone", Tone::Good),
                     Status::Partial => ("desktop.resultPartial", Tone::Bad),
                     Status::Failed => ("desktop.resultFailed", Tone::Bad),
+                    Status::Cancelled if runner::is_check(&flow.request.args) => {
+                        ("desktop.updates.cancelled", Tone::Normal)
+                    }
                     Status::Cancelled => ("desktop.resultCancelled", Tone::Bad),
                 };
                 // The CLI caches each check and drops updated skills from

@@ -270,7 +270,7 @@ pub fn classify(exit: Option<i32>, stdout: &str, tail: Vec<String>, cancelled: b
             output,
         },
         Some(result) => {
-            let status = if cancelled {
+            let status = if cancelled || result.status == "cancelled" {
                 Status::Cancelled
             } else if changed {
                 Status::Partial
@@ -538,7 +538,9 @@ pub fn execute(cli: String, args: Vec<String>) -> Job {
                 std::thread::spawn(move || {
                     for line in BufReader::new(s).lines().map_while(Result::ok) {
                         if let Some((step, status, message)) = parse_progress(&line) {
-                            if status == "failed" && message.contains("cancelled") {
+                            if status == "cancelled"
+                                || (status == "failed" && message.contains("cancelled"))
+                            {
                                 if let Ok(mut c) = cancelled.lock() {
                                     *c = true;
                                 }
@@ -706,6 +708,13 @@ mod tests {
 
         let f = classify(Some(1), failed, vec![], true);
         assert_eq!(f.status, Status::Cancelled);
+
+        // A stopped check says so in its own report.
+        let stopped = r#"{"dryRun":false,"plan":{"action":"a"},
+            "result":{"status":"cancelled","message":"Check cancelled"}}"#;
+        let f = classify(Some(1), stopped, vec![], false);
+        assert_eq!(f.status, Status::Cancelled);
+        assert_eq!(f.message, "Check cancelled");
 
         // No report at all: the CLI's last stderr line is the reason.
         let f = classify(
