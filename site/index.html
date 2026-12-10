@@ -81,7 +81,7 @@
           <div class="cta">
             <a class="btn btn-primary" href="#install">Install</a>
           </div>
-          <p class="promise"><a href="#install-omarchy">Omarchy plugin</a> · Linux <a href="#install-cli">CLI</a> + <a href="#install-tui">TUI</a> · <a href="#install-desktop">desktop app</a> (preview)</p>
+          <p class="promise"><a href="#install-omarchy">Omarchy plugin</a> · Linux <a href="#install-cli">CLI</a> + <a href="#install-tui">TUI</a> · macOS and Linux <a href="#install-desktop">desktop app</a></p>
         </div>
 
         <!-- A live HTML rendition of the plugin panel, with the demo machine's data. -->
@@ -280,19 +280,19 @@
           <article class="surface">
             <header><h3>CLI</h3><span class="badge badge-ok">Ready</span></header>
             <p><code>ls</code>, <code>show</code>, <code>doctor</code>, <code>diff</code> and the per-agent <code>--for</code> view, plus a versioned JSON snapshot for scripts.</p>
-            <p class="plat">Linux x86_64 and arm64 · macOS from source</p>
+            <p class="plat">Linux x86_64 and arm64 · bundled in the macOS app</p>
             <a class="surface-go" href="#install-cli">Install the CLI <span aria-hidden="true">→</span></a>
           </article>
           <article class="surface">
             <header><h3>TUI</h3><span class="badge badge-ok">Ready</span></header>
             <p>The panel in any terminal, keyboard-first, with the same tabs, filters and inspector. Works over SSH.</p>
-            <p class="plat">Linux · macOS from source</p>
+            <p class="plat">Linux x86_64 and arm64 · macOS from source</p>
             <a class="surface-go" href="#install-tui">Install the TUI <span aria-hidden="true">→</span></a>
           </article>
           <article class="surface">
-            <header><h3>Desktop app</h3><span class="badge badge-beta">Preview</span></header>
-            <p>A native GPUI window with the same views, for machines without Omarchy.</p>
-            <p class="plat">Linux from source · macOS and Windows planned</p>
+            <header><h3>Desktop app</h3><span class="badge badge-ok">Ready</span></header>
+            <p>A native window with the same views, for machines without Omarchy.</p>
+            <p class="plat">macOS download · Linux from source · Windows planned</p>
             <a class="surface-go" href="#install-desktop">Install the desktop app <span aria-hidden="true">→</span></a>
           </article>
         </div>
@@ -317,13 +317,12 @@
         <div class="itabs" data-install-tabs>
           <nav class="itab-list" aria-label="Install options">
             <a class="itab" href="#install-omarchy">Omarchy plugin</a>
-            <a class="itab" href="#install-desktop">Desktop app <small>Linux</small></a>
+            <a class="itab" href="#install-desktop">Desktop app</a>
             <a class="itab" href="#install-tui">TUI</a>
             <a class="itab" href="#install-cli">CLI</a>
-            <a class="itab" href="#install-macos">macOS app <small class="itab-soon">Soon</small></a>
           </nav>
-          <!-- PLACEHOLDER: elements with data-placeholder are swapped for the marketplace entry,
-               `omarchy plugin add`, and release download links when they exist. -->
+          <!-- PLACEHOLDER: elements with data-placeholder are swapped for the marketplace entry
+               and `omarchy plugin add` when they exist. -->
           <section class="ipanel" id="install-omarchy" aria-labelledby="install-omarchy-h">
             <header class="ipanel-head">
               <h3 id="install-omarchy-h">Omarchy plugin</h3><span class="badge badge-ok">Ready</span>
@@ -339,16 +338,16 @@
           </section>
           <section class="ipanel" id="install-desktop" aria-labelledby="install-desktop-h">
             <header class="ipanel-head">
-              <h3 id="install-desktop-h">Desktop app</h3><span class="badge badge-beta">Preview</span>
+              <h3 id="install-desktop-h">Desktop app</h3><span class="badge badge-ok">Ready</span>
             </header>
-            <p class="ipanel-desc">A native window with the same views, for Linux machines without Omarchy. Built from source for now; the script installs it with a <b>Loadglass Desktop</b> launcher entry.</p>
+            <p class="ipanel-desc">A native window with the same views, for machines without Omarchy. On a Mac, download the app: it bundles the CLI. On Linux, build it from source; the script adds a <b>Loadglass Desktop</b> launcher entry.</p>
+            <div class="cta ipanel-cta"><a class="btn btn-primary" href="https://github.com/miguelcorderocollar/loadglass/releases/download/v0.1.0/Loadglass-Desktop-macOS-universal-0.1.0.zip">Download for macOS</a><a class="btn btn-ghost" href="https://github.com/miguelcorderocollar/loadglass/tree/main/apps/desktop#install-for-your-user-linux">Desktop app guide</a></div>
+            <p class="ipanel-note">macOS 14+, Apple silicon or Intel. Move it to Applications. It isn't notarized yet: if macOS blocks it, open System Settings → Privacy &amp; Security and click Open Anyway.</p>
             <div class="cmd">
-              <button class="copy" type="button" data-copy="install-cmd-desktop" aria-label="Copy the desktop app install commands">Copy</button>
+              <button class="copy" type="button" data-copy="install-cmd-desktop" aria-label="Copy the Linux desktop app install commands">Copy</button>
 <pre id="install-cmd-desktop"><code><span class="ln">git clone <span class="url">https://github.com/miguelcorderocollar/loadglass</span></span><span class="ln">cd loadglass</span><span class="ln">sh apps/desktop/packaging/install-local.sh</span></code></pre>
             </div>
-            <p class="ipanel-note">Needs Rust and the Wayland, xkbcommon and Vulkan dev libraries. No sudo; remove with <code>--uninstall</code>.</p>
-            <div class="cta ipanel-cta"><a class="btn btn-primary" href="https://github.com/miguelcorderocollar/loadglass/tree/main/apps/desktop#install-for-your-user-linux">Desktop app guide</a></div>
-            <p class="soon-q"><span class="badge badge-soon">Coming soon</span> <span data-placeholder="desktop-release">Prebuilt downloads</span> · <a href="https://github.com/miguelcorderocollar/loadglass/releases">GitHub Releases</a></p>
+            <p class="ipanel-note">Linux: needs Rust and the Wayland, xkbcommon and Vulkan dev libraries. No sudo; remove with <code>--uninstall</code>.</p>
           </section>
           <section class="ipanel" id="install-tui" aria-labelledby="install-tui-h">
             <header class="ipanel-head">
@@ -361,7 +360,7 @@
             </div>
             <p class="ipanel-note">Linux x86_64 and arm64. No sudo; installs to <code>~/.local/bin</code>.</p>
             <div class="cta ipanel-cta"><a class="btn btn-primary" href="https://github.com/miguelcorderocollar/loadglass/blob/main/docs/install.md">Install guide</a></div>
-            <p class="soon-q"><span class="badge badge-soon">Coming soon</span> <span data-placeholder="tui-release">Release downloads</span> · <a href="https://github.com/miguelcorderocollar/loadglass/releases">GitHub Releases</a></p>
+            <p class="soon-q">Rather download by hand? <a href="https://github.com/miguelcorderocollar/loadglass/releases/latest">Linux tarballs and checksums on GitHub Releases</a></p>
           </section>
           <section class="ipanel" id="install-cli" aria-labelledby="install-cli-h">
             <header class="ipanel-head">
@@ -374,19 +373,7 @@
             </div>
             <p class="ipanel-note">Linux x86_64 and arm64. No sudo; remove with <code>sh install.sh --uninstall</code>.</p>
             <div class="cta ipanel-cta"><a class="btn btn-primary" href="https://github.com/miguelcorderocollar/loadglass/blob/main/docs/install.md">Install guide</a><a class="btn btn-ghost" href="https://github.com/miguelcorderocollar/loadglass#quick-start-cli">Quick start</a></div>
-            <p class="soon-q"><span class="badge badge-soon">Coming soon</span> <span data-placeholder="cli-release">Release downloads</span> · <a href="https://github.com/miguelcorderocollar/loadglass/releases">GitHub Releases</a></p>
-          </section>
-          <section class="ipanel" id="install-macos" aria-labelledby="install-macos-h">
-            <header class="ipanel-head">
-              <h3 id="install-macos-h">macOS app</h3><span class="badge badge-soon">Coming soon</span>
-            </header>
-            <p class="ipanel-desc">A native Mac app on the same scan. The download will be published on GitHub Releases; until then you can build it from source.</p>
-            <div class="cmd">
-              <button class="copy" type="button" data-copy="install-cmd-macos" aria-label="Copy the macOS build commands">Copy</button>
-<pre id="install-cmd-macos"><code><span class="ln">git clone <span class="url">https://github.com/miguelcorderocollar/loadglass</span></span><span class="ln">cd loadglass</span><span class="ln">./script/build_and_run.sh</span></code></pre>
-            </div>
-            <p class="ipanel-note">Needs Xcode and Rust.</p>
-            <div class="cta ipanel-cta"><a class="btn btn-primary" href="https://github.com/miguelcorderocollar/loadglass/releases" data-placeholder="macos-download">GitHub Releases</a></div>
+            <p class="soon-q">Rather download by hand? <a href="https://github.com/miguelcorderocollar/loadglass/releases/latest">Linux tarballs and checksums on GitHub Releases</a></p>
           </section>
         </div>
       </div>
