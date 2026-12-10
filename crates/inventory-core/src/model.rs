@@ -594,6 +594,28 @@ impl ScanOptions {
             progress: None,
         }
     }
+
+    /// The options every surface starts from: global locations, the chosen
+    /// `workspaces` (relative paths resolve against the context's cwd; none
+    /// means the git repository around it) and the default limits, with
+    /// `timeout_ms` as the time budget. The CLI, TUI, Omarchy plugin and
+    /// desktop app all build their scan from this, so the same home and
+    /// workspaces give the same inventory everywhere (#77).
+    pub fn standard(
+        context: HostContext,
+        workspaces: &[PathBuf],
+        include_system: bool,
+        timeout_ms: u64,
+    ) -> Self {
+        let mut options = Self::new(context);
+        options.workspaces = workspaces
+            .iter()
+            .map(|path| crate::util::absolutize(path, &options.context.cwd))
+            .collect();
+        options.include_system = include_system;
+        options.limits.timeout_ms = timeout_ms;
+        options
+    }
 }
 
 #[derive(Debug, Error)]
