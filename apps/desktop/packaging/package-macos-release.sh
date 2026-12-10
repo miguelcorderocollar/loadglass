@@ -52,7 +52,7 @@ lipo -create -output "$contents/Helpers/loadglass" \
     "$root/target/aarch64-apple-darwin/release/loadglass" \
     "$root/target/x86_64-apple-darwin/release/loadglass"
 chmod 755 "$contents/MacOS/loadglass-desktop" "$contents/Helpers/loadglass"
-install -m 644 "$root/apps/macos/Sources/SkillsMCPVisualizer/Resources/AppIcon.icns" \
+install -m 644 "$root/apps/desktop/packaging/AppIcon.icns" \
     "$contents/Resources/AppIcon.icns"
 cat > "$contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

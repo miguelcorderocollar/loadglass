@@ -33,7 +33,7 @@ contents="$stage/$name.app/Contents"
 mkdir -p "$contents/"{MacOS,Helpers,Resources}
 install -m 755 "$desktop/target/debug/loadglass-desktop" "$contents/MacOS/loadglass-desktop"
 install -m 755 "$root/target/release/loadglass" "$contents/Helpers/loadglass"
-install -m 644 "$root/apps/macos/Sources/SkillsMCPVisualizer/Resources/AppIcon.icns" \
+install -m 644 "$root/apps/desktop/packaging/AppIcon.icns" \
     "$contents/Resources/AppIcon.icns"
 cat > "$contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

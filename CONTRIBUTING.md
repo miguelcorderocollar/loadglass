@@ -10,7 +10,6 @@ boundary explicit.
 Use one of these prefixes at the start of the title:
 
 - `[CLI]` — shared Rust CLI, parser, resolver, progress events, diagnostics, or snapshot schema.
-- `[MACOS]` — native macOS app behavior or presentation.
 - `[OMARCHY]` — Omarchy/Quickshell plugin behavior or packaging.
 - `[TUI]` — terminal interface behavior.
 - `[DESKTOP]` — GPUI desktop app behavior or packaging.
@@ -49,7 +48,7 @@ out the CLI contract explicitly.
 Keep client-specific parsing and security policy in the shared CLI where
 possible. Surfaces should consume the snapshot and progress contracts rather
 than reimplementing discovery. Add fixtures and tests with behavior changes,
-run the relevant Swift and Rust checks, and keep generated output and local
+run the relevant checks, and keep generated output and local
 configuration out of commits.
 
 Before opening a pull request, summarize the changed surface(s), tests run,

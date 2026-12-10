@@ -1,5 +1,7 @@
 # Architecture
 
+> **Historical.** This document describes the original SwiftUI macOS design, which has been removed from the repository. The current architecture is the shared Rust CLI and snapshot contract consumed by each surface; see [monorepo.md](monorepo.md) and [cli.md](cli.md).
+
 ## Recommended platform shape
 
 - Native macOS SwiftUI application.

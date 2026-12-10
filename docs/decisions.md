@@ -110,9 +110,9 @@ Connection/capability observations are timestamped evidence and become stale. Th
 
 ## ADR-013: First review build uses dependency-free SwiftPM discovery
 
-Status: accepted for the review slice.
+Status: superseded. The SwiftUI app was removed from the repository; the Rust CLI, desktop (GPUI), TUI, and Omarchy plugin are the surfaces. Kept as history.
 
-The first executable is a native SwiftPM macOS app named `SkillsMCPVisualizer` with bundle identifier `com.skillsmcpvisualizer.app`, targeting macOS 14+. It uses Foundation, SwiftUI, Observation, and OSLog only. Swift 6 strict concurrency checking is enabled by the package toolchain.
+The first executable was a native SwiftPM macOS app named `SkillsMCPVisualizer` with bundle identifier `com.skillsmcpvisualizer.app`, targeting macOS 14+. It uses Foundation, SwiftUI, Observation, and OSLog only. Swift 6 strict concurrency checking is enabled by the package toolchain.
 
 The scanner reads known global and explicit-workspace locations for Codex, Claude Code, GitHub Copilot, VS Code, Cursor, and OpenCode. It recognizes `SKILL.md` frontmatter plus JSON, JSONC, and a deliberately limited TOML MCP subset. It does not execute commands or make network requests. The review build now includes representative parser fixtures, environment overrides, client-specific static precedence, adapter loadability diagnostics, and sanitized deterministic fingerprints; it still labels its role as inventory rather than authoritative runtime state.
 

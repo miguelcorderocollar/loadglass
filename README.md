@@ -110,7 +110,6 @@ item off shows its logo faded.*
 | CLI (`loadglass`) | Linux, macOS | Source of truth: `ls`, `show`, `doctor`, `diff`, `scan`, `query`, `manage` |
 | Omarchy plugin | [apps/omarchy](apps/omarchy) | Bar widget + app window for Omarchy 4.5+ |
 | Terminal UI (`loadglass-tui`) | [crates/skills-mcp-tui](crates/skills-mcp-tui) | Ratatui browser on the same snapshot |
-| macOS app | [apps/macos](apps/macos) | SwiftUI app on the shared CLI (parked) |
 | Desktop app | [apps/desktop](apps/desktop) | GPUI app: macOS download on [Releases](https://github.com/miguelcorderocollar/loadglass/releases/latest), Linux from source; Windows planned ([#68](https://github.com/miguelcorderocollar/loadglass/issues/68)) |
 | Raycast | [apps/raycast](apps/raycast) | Parked, not started |
 
@@ -197,7 +196,6 @@ cargo run -p loadglass-cli -- doctor
 ## Requirements
 
 - CLI and TUI: Rust 1.85+ (Linux or macOS)
-- Parked macOS app: macOS 14 or later and the Swift 6 toolchain
 
 ## Build and test
 
@@ -224,9 +222,6 @@ cargo run -p loadglass-tui -- --cli loadglass
 
 The Omarchy plugin lives in [apps/omarchy](apps/omarchy) and is
 validated with `omarchy plugin validate` plus `qmllint` on an Omarchy host.
-
-The parked macOS SwiftUI app builds separately; see
-[apps/macos/README.md](apps/macos/README.md).
 
 ## Project documentation
 
