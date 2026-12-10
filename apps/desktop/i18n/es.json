@@ -59,11 +59,13 @@
   "desktop.agent.own": "Desde la carpeta o configuración propia de %1",
   "desktop.remove.title": "Quitar %1",
   "desktop.remove.lead": "Elige de dónde quitarlo. Nada cambia hasta que confirmes el plan.",
+  "desktop.remove.linkedFirst": "%1 enlaza a esta carpeta y la perdería; quita esos enlaces primero",
   "desktop.remove.unlink": "Un enlace: solo quita el enlace, la carpeta se queda",
   "desktop.remove.skillsCli": "skills CLI: lo quita para todos los agentes que leen esta carpeta",
   "desktop.remove.mcp": "Lo quita de la configuración de %1",
   "desktop.remove.plugin": "La desinstalación propia de %1",
   "desktop.remove.cannot": "No se puede quitar aquí: %1",
+  "desktop.remove.copy": "Mueve esta carpeta a una copia de seguridad con fecha; `loadglass manage undo-dedupe` la restaura",
   "desktop.remove.noCommand": "Loadglass no tiene un comando para esto. Abre su carpeta para borrarlo tú mismo.",
   "desktop.remove.sameFolder": "Estos agentes leen la misma carpeta, así que afecta a todos.",
   "desktop.remove.breaksLinks": "También rompe los enlaces de %1, que apuntan a esta carpeta.",
@@ -123,5 +125,11 @@
   "desktop.planIncomplete": "Demasiado grande para compararla por completo",
   "desktop.planSkip": "Se deja igual",
   "desktop.planBackup": "Copia de seguridad",
-  "desktop.planRestore": "Restaurar"
+  "desktop.planRestore": "Restaurar",
+  "detail.controlledIn": "Se controla en",
+  "detail.copyInstruction": "Copiar instrucción",
+  "detail.forClient": "Para %1",
+  "detail.pointsTo": "Apunta a",
+  "detail.section.copies": {"one": "UBICACIONES  ·  %1 COPIA DISTINTA", "other": "UBICACIONES  ·  %1 COPIAS DISTINTAS"},
+  "detail.section.linked": {"one": "UBICACIÓN  ·  1 ARCHIVO, %1 ENLACE", "other": "UBICACIÓN  ·  1 ARCHIVO, %1 ENLACES"}
 }

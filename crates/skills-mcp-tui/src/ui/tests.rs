@@ -308,7 +308,8 @@ fn narrow_inspector_toggles_with_enter() {
     assert_snapshot("detail_80x24", &narrow);
     let text = screen(&narrow);
     assert!(text.contains("Enter back to the list"));
-    assert!(text.contains("Linked from"));
+    assert!(text.contains("Updated         2026-12-01 · installed 2026-11-02"));
+    assert!(text.contains("Location"));
     assert!(!text.contains("OWNERSHIP"), "no section headings");
 }
 
@@ -1470,4 +1471,22 @@ fn a_linked_only_skill_lists_unlink_once() {
         .map(|i| i.label.as_str())
         .collect::<Vec<_>>();
     assert_eq!(danger, ["Unlink from agent…"]);
+}
+
+#[test]
+fn updated_row_shows_lock_days() {
+    assert_eq!(
+        updated_value("2026-12-01T18:40:12.000Z", "2026-11-02T09:15:00Z").as_deref(),
+        Some("2026-12-01 · installed 2026-11-02")
+    );
+    assert_eq!(
+        updated_value("2026-12-01T18:40:12Z", "2026-12-01T09:00:00Z").as_deref(),
+        Some("2026-12-01")
+    );
+    assert_eq!(
+        updated_value("", "2026-11-02T09:15:00Z").as_deref(),
+        Some("2026-11-02")
+    );
+    assert_eq!(updated_value("", ""), None);
+    assert_eq!(updated_value("yesterday", ""), None);
 }

@@ -689,9 +689,79 @@ pub fn toggle_label(client: &str, off: bool) -> String {
     )
 }
 
+/// "Remove this copy": each real (not linked) copy of a skill that no tool
+/// owns, as `(from, request or refusal)`. `manage skills remove NAME --from
+/// CLIENT` moves the folder to the dated `dedupe` backup, which `manage
+/// undo-dedupe` restores. Copies a tool would re-create are left out.
+pub fn copy_removals(
+    row: &Row,
+    snapshot: &InventorySnapshot,
+) -> Vec<(String, Result<ManageRequest, String>)> {
+    if row.kind != "skill" || row.owner == "inactive" || can_manage(row) {
+        return Vec::new();
+    }
+    let Some(name) = manage_name(row) else {
+        return Vec::new();
+    };
+    let ids: BTreeSet<&str> = row
+        .locations
+        .iter()
+        .map(|location| location.id.as_str())
+        .chain(std::iter::once(row.id.as_str()))
+        .collect();
+    let copies: Vec<&SkillRecord> = snapshot
+        .skills
+        .iter()
+        .filter(|record| ids.contains(record.id.as_str()))
+        .collect();
+    let folder_of = |path: &str| Path::new(path).parent().map(Path::to_path_buf);
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for copy in &copies {
+        let owner = copy
+            .control
+            .as_ref()
+            .map_or("", |control| control.installed_by.as_str());
+        if copy.is_symlink
+            || !matches!(owner, "user" | "unknown" | "")
+            || !is_safe_name(&copy.primary_client)
+            || !seen.insert((copy.primary_client.clone(), copy.scope.clone()))
+        {
+            continue;
+        }
+        let real = folder_of(&copy.canonical_path);
+        let linked: BTreeSet<String> = copies
+            .iter()
+            .filter(|other| other.id != copy.id && other.is_symlink)
+            .filter(|other| folder_of(&other.canonical_path) == real)
+            .map(|other| client_label(&other.primary_client))
+            .collect();
+        let from = copy.primary_client.clone();
+        let request = if linked.is_empty() {
+            let mut args = argv(&["skills", "remove", &name, "--from", &from]);
+            if copy.scope == "global" {
+                args.push("--global".to_owned());
+            }
+            Ok(ManageRequest::new(
+                format!("remove {name} from {from}"),
+                args,
+            ))
+        } else {
+            Err(format!(
+                "Can't remove {}'s copy: {} link to it and would lose it; unlink those first",
+                client_label(&from),
+                linked.into_iter().collect::<Vec<_>>().join(", ")
+            ))
+        };
+        out.push((from, request));
+    }
+    out
+}
+
 /// `D` on a skill: every place it can be removed from, as (choice, label):
 /// `unlink:<client>` for a link you made, `skills` for a skills-CLI
-/// install (every agent reading its folder), then the reversible
+/// install (every agent reading its folder), `copy:<client>` for a real
+/// folder no tool owns (moved to a backup), then the reversible
 /// `off:<client>` alternative for each agent that loads it now.
 pub fn remove_places(row: &Row, snapshot: &InventorySnapshot) -> Vec<(String, String)> {
     if row.kind != "skill" {
@@ -709,6 +779,17 @@ pub fn remove_places(row: &Row, snapshot: &InventorySnapshot) -> Vec<(String, St
             "skills".to_owned(),
             "Remove for every agent (skills CLI)".to_owned(),
         ));
+    }
+    for (from, request) in copy_removals(row, snapshot) {
+        if request.is_ok() {
+            let whose = if from == "shared" {
+                "the shared".to_owned()
+            } else {
+                format!("{}'s", client_label(&from))
+            };
+            let label = format!("Remove {whose} copy (moved to a backup; undo-dedupe restores it)");
+            places.push((format!("copy:{from}"), label));
+        }
     }
     if places.is_empty() {
         return places;
@@ -732,6 +813,11 @@ pub fn remove_place_request(
         unlink_request(row, snapshot, client)
     } else if let Some(client) = choice.strip_prefix("off:") {
         toggle_request(row, snapshot, client)
+    } else if let Some(from) = choice.strip_prefix("copy:") {
+        copy_removals(row, snapshot)
+            .into_iter()
+            .find(|(client, _)| client == from)
+            .and_then(|(_, request)| request.ok())
     } else if choice == "skills" {
         request(row, ManageAction::Remove)
     } else {

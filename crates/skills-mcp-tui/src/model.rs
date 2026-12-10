@@ -392,6 +392,10 @@ pub struct Row {
     pub lock_hash: String,
     /// `global` or `project` lock of the `skills` CLI.
     pub lock_scope: String,
+    /// `updatedAt` / `installedAt` from the `skills` CLI lock (RFC 3339, as
+    /// recorded); empty when the lock has none.
+    pub lock_updated: String,
+    pub lock_installed: String,
     /// What a plugin brings, as in the CLI's `plugin_contents`: `7 skills`,
     /// `1 MCP server`, then declared parts (`LSP servers`, `commands`…).
     pub parts: Vec<String>,
@@ -596,6 +600,10 @@ fn skill_rows(skills: &[SkillRecord]) -> Vec<Row> {
                 lock_file: lock.map(|l| l.lockfile_path.clone()).unwrap_or_default(),
                 lock_hash: lock.and_then(|l| l.hash_status.clone()).unwrap_or_default(),
                 lock_scope: lock.and_then(|l| l.lock_scope.clone()).unwrap_or_default(),
+                lock_updated: lock.and_then(|l| l.updated_at.clone()).unwrap_or_default(),
+                lock_installed: lock
+                    .and_then(|l| l.installed_at.clone())
+                    .unwrap_or_default(),
                 version: primary.version.clone().unwrap_or_default(),
                 ..Row::default()
             })

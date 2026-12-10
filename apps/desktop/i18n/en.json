@@ -59,11 +59,13 @@
   "desktop.agent.own": "From %1's own folder or config",
   "desktop.remove.title": "Remove %1",
   "desktop.remove.lead": "Choose where to remove it from. Nothing changes until you confirm the plan.",
+  "desktop.remove.linkedFirst": "%1 link to this folder and would lose it; unlink those first",
   "desktop.remove.unlink": "A link: removes only the link, the folder stays",
   "desktop.remove.skillsCli": "skills CLI: removes it for every agent that reads this folder",
   "desktop.remove.mcp": "Removes it from %1's config",
   "desktop.remove.plugin": "%1's own uninstall",
   "desktop.remove.cannot": "Can't remove here: %1",
+  "desktop.remove.copy": "Moves this folder to a dated backup; `loadglass manage undo-dedupe` puts it back",
   "desktop.remove.noCommand": "Loadglass has no command for this one. Open its folder to delete it yourself.",
   "desktop.remove.sameFolder": "These agents read the same folder, so it goes for all of them.",
   "desktop.remove.breaksLinks": "Also breaks the links in %1, which point into this folder.",
@@ -123,5 +125,11 @@
   "desktop.planIncomplete": "Too large to compare completely",
   "desktop.planSkip": "Leave alone",
   "desktop.planBackup": "Backup",
-  "desktop.planRestore": "Restore"
+  "desktop.planRestore": "Restore",
+  "detail.controlledIn": "Controlled in",
+  "detail.copyInstruction": "Copy instruction",
+  "detail.forClient": "For %1",
+  "detail.pointsTo": "Points to",
+  "detail.section.copies": {"one": "LOCATIONS  ·  %1 SEPARATE COPY", "other": "LOCATIONS  ·  %1 SEPARATE COPIES"},
+  "detail.section.linked": {"one": "LOCATION  ·  1 FILE, %1 LINK", "other": "LOCATION  ·  1 FILE, %1 LINKS"}
 }

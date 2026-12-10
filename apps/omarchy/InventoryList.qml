@@ -42,6 +42,9 @@ Item {
     case "junie": return Qt.resolvedUrl("assets/clients/junie.svg")
     case "kilo-code": return Qt.resolvedUrl("assets/clients/kilo-code.svg")
     case "antigravity": return Qt.resolvedUrl("assets/clients/antigravity.svg")
+    case "crush": return Qt.resolvedUrl("assets/clients/crush.svg")
+    case "amp": return Qt.resolvedUrl("assets/clients/amp.svg")
+    case "roo-code": return Qt.resolvedUrl("assets/clients/roo-code.svg")
     }
     return ""
   }

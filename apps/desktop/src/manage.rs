@@ -460,6 +460,103 @@ pub fn unlink_request(
     ))
 }
 
+/// A real folder no tool owns, removable with `manage skills remove NAME
+/// --from CLIENT` (the CLI moves it to the dated `dedupe` backup).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CopyRemoval {
+    /// The `--from` client (`shared` for `~/.agents/skills`).
+    pub from: String,
+    /// The skill folder, absolute.
+    pub folder: String,
+    /// Installed agents that read this folder (all of them lose it).
+    pub readers: Vec<String>,
+    /// The request, or why it is refused (other agents link to it).
+    pub request: Result<ManageRequest, String>,
+}
+
+/// "Remove this copy": every real (not linked) copy of a skill that no
+/// tool owns, so nothing would re-create it. Copies the skills CLI, a
+/// plugin, the agent, a sync or the OS owns are left to their own rows.
+pub fn copy_removals(row: &Record, snapshot: &InventorySnapshot) -> Vec<CopyRemoval> {
+    if row.kind != Kind::Skill || row.owner == Owner::Inactive || can_manage(row) {
+        return Vec::new();
+    }
+    let Some(name) = manage_name(row) else {
+        return Vec::new();
+    };
+    let ids: BTreeSet<&str> = row
+        .locations
+        .iter()
+        .map(|location| location.id.as_str())
+        .chain(std::iter::once(row.id.as_str()))
+        .collect();
+    let copies: Vec<&SkillRecord> = snapshot
+        .skills
+        .iter()
+        .filter(|record| ids.contains(record.id.as_str()))
+        .collect();
+    let installed = installed_clients(snapshot);
+    let folder_of = |path: &str| {
+        Path::new(path)
+            .parent()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default()
+    };
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for copy in &copies {
+        let owner = copy
+            .control
+            .as_ref()
+            .map_or("", |control| control.installed_by.as_str());
+        if copy.is_symlink
+            || !matches!(owner, "user" | "unknown" | "")
+            || !is_safe_name(&copy.primary_client)
+            || !seen.insert((copy.primary_client.clone(), copy.scope.clone()))
+        {
+            continue;
+        }
+        let folder = folder_of(&copy.path);
+        let real = folder_of(&copy.canonical_path);
+        // Links into this folder would dangle: the CLI refuses, so say so.
+        let linked: BTreeSet<String> = copies
+            .iter()
+            .filter(|other| other.id != copy.id && other.is_symlink)
+            .filter(|other| folder_of(&other.canonical_path) == real)
+            .map(|other| client_label(&other.primary_client))
+            .collect();
+        let readers: Vec<String> = std::iter::once(&copy.primary_client)
+            .chain(&copy.compatible_clients)
+            .map(|client| normalized_client(client))
+            .filter(|client| installed.contains(client))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let request = if linked.is_empty() {
+            let mut args = argv(&["skills", "remove", &name, "--from", &copy.primary_client]);
+            if copy.scope == "global" {
+                args.push("--global".to_owned());
+            }
+            Ok(ManageRequest::new(
+                format!("remove {name} from {}", copy.primary_client),
+                args,
+            ))
+        } else {
+            Err(tf(
+                "desktop.remove.linkedFirst",
+                &[&linked.into_iter().collect::<Vec<_>>().join(", ")],
+            ))
+        };
+        out.push(CopyRemoval {
+            from: copy.primary_client.clone(),
+            folder,
+            readers,
+            request,
+        });
+    }
+    out
+}
+
 // ------------------------------------------------------------------ plugins
 
 /// `manage plugin` actions a plugin row offers, in button order (toggles

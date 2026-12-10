@@ -32,6 +32,10 @@ pub const LOGO_COLS: u16 = 2;
 /// `(file stem, SVG)` for every bundled logo.
 const ASSETS: &[(&str, &[u8])] = &[
     (
+        "amp",
+        include_bytes!("../../../apps/omarchy/assets/clients/amp.svg"),
+    ),
+    (
         "antigravity",
         include_bytes!("../../../apps/omarchy/assets/clients/antigravity.svg"),
     ),
@@ -50,6 +54,10 @@ const ASSETS: &[(&str, &[u8])] = &[
     (
         "copilot",
         include_bytes!("../../../apps/omarchy/assets/clients/copilot.svg"),
+    ),
+    (
+        "crush",
+        include_bytes!("../../../apps/omarchy/assets/clients/crush.svg"),
     ),
     (
         "cursor",
@@ -96,6 +104,10 @@ const ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../../../apps/omarchy/assets/clients/qwen.svg"),
     ),
     (
+        "roo-code",
+        include_bytes!("../../../apps/omarchy/assets/clients/roo-code.svg"),
+    ),
+    (
         "vscode",
         include_bytes!("../../../apps/omarchy/assets/clients/vscode.svg"),
     ),
@@ -139,6 +151,9 @@ pub fn logo_file(client: &str) -> Option<&'static str> {
         "junie" => Some("junie"),
         "kilo-code" => Some("kilo-code"),
         "antigravity" => Some("antigravity"),
+        "crush" => Some("crush"),
+        "amp" => Some("amp"),
+        "roo-code" | "roo" => Some("roo-code"),
         _ => None,
     };
     if exact.is_some() {
@@ -908,7 +923,10 @@ mod tests {
         assert_eq!(logo_file("grok-build"), Some("xai"));
         assert_eq!(logo_file("gemini-cli"), Some("gemini"));
         assert_eq!(logo_file("GitHub Copilot"), Some("copilot"));
-        assert_eq!(logo_file("amp"), None);
+        assert_eq!(logo_file("amp"), Some("amp"));
+        assert_eq!(logo_file("crush"), Some("crush"));
+        assert_eq!(logo_file("roo-code"), Some("roo-code"));
+        assert_eq!(logo_file("not-an-agent"), None);
         for (stem, _) in ASSETS {
             assert!(
                 logo_file(stem).is_some() || *stem == "microsoft-copilot",
@@ -952,7 +970,7 @@ mod tests {
             .position(|(s, _)| *s == "codex")
             .expect("codex");
         assert_eq!(id, image_id(index, false));
-        assert!(logos.span("amp", false).is_none());
+        assert!(logos.span("not-an-agent", false).is_none());
         let mut out = Vec::new();
         logos.upload(&mut out).expect("upload");
         let text = String::from_utf8(out).expect("ascii");

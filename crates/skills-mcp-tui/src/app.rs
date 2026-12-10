@@ -613,6 +613,11 @@ impl App {
         if row.kind == "skill" && action == ManageAction::Remove {
             if let Some(snapshot) = self.snapshot.as_ref() {
                 let places = manage::remove_places(&row, snapshot);
+                // A copy the CLI would refuse says why, in the picker or alone.
+                let refusals: Vec<String> = manage::copy_removals(&row, snapshot)
+                    .into_iter()
+                    .filter_map(|(_, request)| request.err())
+                    .collect();
                 let removals = places
                     .iter()
                     .filter(|(choice, _)| !choice.starts_with("off:"))
@@ -627,7 +632,9 @@ impl App {
                     self.picker = Some(Picker {
                         action: PickerAction::Remove,
                         title: format!("Remove {} from…", row.name),
-                        hint: "Unlinking leaves the folder; the skills CLI removes it for every agent reading it".into(),
+                        hint: refusals.first().cloned().unwrap_or_else(|| {
+                            "Unlinking leaves the folder; the skills CLI removes it for every agent reading it".into()
+                        }),
                         options,
                         labels,
                         selected,
@@ -640,6 +647,10 @@ impl App {
                         self.pending_manage = Some(request);
                         return;
                     }
+                }
+                if let Some(reason) = refusals.into_iter().next() {
+                    self.message = Some(reason);
+                    return;
                 }
             }
         }

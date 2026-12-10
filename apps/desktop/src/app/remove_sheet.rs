@@ -1,8 +1,9 @@
 //! Remove: choose where. One row per place the record lives (a link in one
 //! agent's folder, a skills-CLI install that every agent reading the folder
 //! shares, an MCP entry in one config, a plugin), each with the method that
-//! will be used. Places no command can change are listed, disabled, with
-//! the reason. The chosen place goes through the usual dry run → confirm.
+//! will be used. A real folder no tool owns is moved to a dated backup
+//! (`manage skills remove NAME --from CLIENT`). Places no command can
+//! change are listed, disabled, with the reason. The chosen place goes through the usual dry run → confirm.
 
 use super::{InventoryApp, Overlay, Tone, copy_root, r};
 use crate::i18n::{t, tf};
@@ -82,6 +83,26 @@ impl InventoryApp {
                         request: manage::request(rec, ManageAction::Remove),
                         breaks: unlinks.clone(),
                     });
+                } else if let copies @ [_, ..] = manage::copy_removals(rec, snapshot).as_slice() {
+                    // A real folder no tool owns: the CLI moves it to a
+                    // dated backup that `undo-dedupe` restores.
+                    for copy in copies {
+                        let (request, method) = match &copy.request {
+                            Ok(request) => (Some(request.clone()), t("desktop.remove.copy")),
+                            Err(reason) => (None, tf("desktop.remove.cannot", &[reason])),
+                        };
+                        places.push(Place {
+                            clients: if copy.readers.is_empty() {
+                                vec![copy.from.clone()]
+                            } else {
+                                copy.readers.clone()
+                            },
+                            location: short(&copy.folder),
+                            method,
+                            request,
+                            breaks: Vec::new(),
+                        });
+                    }
                 } else if !rest.is_empty() {
                     places.push(Place {
                         clients: rest,

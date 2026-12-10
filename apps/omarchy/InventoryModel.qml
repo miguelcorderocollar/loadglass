@@ -553,6 +553,9 @@ QtObject {
       lockSource: record.lockfileProvenance
         ? String(record.lockfileProvenance.sourceURL || record.lockfileProvenance.source || "") : "",
       lockScope: record.lockfileProvenance ? String(record.lockfileProvenance.lockScope || "") : "",
+      // RFC 3339 from the skills lock; "" when it records none.
+      lockUpdated: record.lockfileProvenance ? String(record.lockfileProvenance.updatedAt || "") : "",
+      lockInstalled: record.lockfileProvenance ? String(record.lockfileProvenance.installedAt || "") : "",
       clients: clients || (client ? [client] : []),
       canonicalPath: String(record.canonicalPath || ""),
       isSymlink: record.isSymlink === true,
@@ -572,7 +575,8 @@ QtObject {
       switches: ({}),
       offClients: [],
       locations: [],
-      locationsText: ""
+      locationsText: "",
+      formatClients: []
     })
   }
 
@@ -877,9 +881,12 @@ QtObject {
     for (var p = 0; p < (value.plugins || []).length; p++) {
       var plugin = value.plugins[p]
       addRecord(result, "plugin", plugin, plugin.name, plugin.client, plugin.scope,
-        plugin.status, plugin.origin, "", "", plugin.path, plugin.summary,
-        Array.isArray(plugin.compatibleClients) && plugin.compatibleClients.length > 0
-          ? plugin.compatibleClients : null)
+        plugin.status, plugin.origin, "", "", plugin.path, plugin.summary, null)
+      // Icons show the agent that loads it; the manifest's compatibleClients
+      // only name formats it also fits (a quiet line in the detail view).
+      result[result.length - 1].formatClients = (Array.isArray(plugin.compatibleClients)
+        ? plugin.compatibleClients : []).map(String).filter(function(client) {
+          return client !== "" && client !== String(plugin.client || "") })
       pluginIndex[String(plugin.id || "")] = result[result.length - 1]
     }
     for (var r = 0; r < result.length; r++) {

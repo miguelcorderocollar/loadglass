@@ -14,10 +14,10 @@
                                                                                     │
     BUILT INTO CLIENTS                                                              │  Read by         CL Claude Code   CX Codex
                                                         ╭──────────────────────────────────────────────╮ou · skills CLI · acme/skills  ✓ matches source
-   ● imagegen  ~/.codex/skills                          │ deploy                                       │42 tokens always · ~910 when used
-      imagegen summary                                  │ Actions                                      │/.agents/skills/deploy/SKILL.md
-                                                        │                                              │/.claude/skills/deploy/SKILL.md
-                                                        │ › Update                                   u │
+   ● imagegen  ~/.codex/skills                          │ deploy                                       │026-12-01 · installed 2026-11-02
+      imagegen summary                                  │ Actions                                      │42 tokens always · ~910 when used
+                                                        │                                              │/.agents/skills/deploy/SKILL.md
+                                                        │ › Update                                   u │/.claude/skills/deploy/SKILL.md
                                                         │   Add to agent…                            L │
                                                         │ ──────────────────────────────────────────── │
                                                         │   Open folder                              e │

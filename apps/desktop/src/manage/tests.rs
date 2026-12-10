@@ -546,3 +546,40 @@ fn mcp_toggles_add_file_only_when_the_agent_has_several_files() {
         ]))
     );
 }
+
+#[test]
+fn a_real_folder_no_tool_owns_can_be_removed_from_its_agent() {
+    crate::i18n::set_language("en");
+    // `deploy` is a real folder you placed; Claude Code links to it.
+    let linked = snapshot_with("user");
+    let removals = copy_removals(&deploy(&linked), &linked);
+    assert_eq!(removals.len(), 1);
+    assert_eq!(removals[0].from, "codex");
+    assert_eq!(removals[0].folder, format!("{HOME}/.agents/skills/deploy"));
+    let refused = removals[0]
+        .request
+        .clone()
+        .expect_err("a link points at it");
+    assert!(refused.contains("Claude Code"), "{refused}");
+
+    // Without the link it is moved to a backup with `remove --from`.
+    let mut value = fixture::snapshot_json("complete");
+    value["scan"]["detectedClients"] = json!(["claude", "codex"]);
+    value["skills"].as_array_mut().expect("skills").remove(1);
+    let alone: InventorySnapshot = serde_json::from_value(value).expect("decodes");
+    let removals = copy_removals(&deploy(&alone), &alone);
+    assert_eq!(
+        removals[0].request.clone().map(|r| r.args),
+        Ok(strings(&[
+            "skills", "remove", "deploy", "--from", "codex", "--global"
+        ]))
+    );
+    assert_eq!(removals[0].readers, strings(&["codex"]));
+    assert!(removals[0].request.as_ref().is_ok_and(|r| r.destructive()));
+
+    // A copy a tool would put back is never offered.
+    let mut value = fixture::snapshot_json("complete");
+    value["skills"][0]["control"]["installedBy"] = json!("distro");
+    let distro: InventorySnapshot = serde_json::from_value(value).expect("decodes");
+    assert!(copy_removals(&deploy(&distro), &distro).is_empty());
+}

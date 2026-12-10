@@ -501,6 +501,96 @@ mod tests {
         assert!(!ja.tn("count.skill", 1).is_empty());
     }
 
+    /// Every catalog key the desktop source names: the literal argument of
+    /// `t(`, `tf(` or `tn(`, plus the labels in `keymap.rs`.
+    fn keys_in_source() -> std::collections::BTreeSet<(String, String)> {
+        fn walk(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).expect("src dir").flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, files);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    files.push(path);
+                }
+            }
+        }
+        let is_key = |s: &str| {
+            let mut parts = s.split('.');
+            parts.next().is_some_and(|p| {
+                p.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+                    && p.chars().all(|c| c.is_ascii_alphanumeric())
+            }) && s.contains('.')
+                && parts.all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric()))
+        };
+        let mut files = Vec::new();
+        walk(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut files,
+        );
+        let mut keys = std::collections::BTreeSet::new();
+        for file in files {
+            let text = std::fs::read_to_string(&file).expect("source");
+            let name = file.display().to_string();
+            if name.ends_with("i18n.rs") {
+                continue; // its tests name made-up keys
+            }
+            let keymap = name.ends_with("keymap.rs");
+            let mut at = 0;
+            while let Some(found) = text[at..].find('"') {
+                let start = at + found + 1;
+                let Some(len) = text[start..].find('"') else {
+                    break;
+                };
+                let literal = &text[start..start + len];
+                at = start + len + 1;
+                let before = text[..start - 1].trim_end_matches('&');
+                let called = ["t(", "tf(", "tn("].iter().any(|call| {
+                    before.ends_with(call)
+                        && !before[..before.len() - call.len()]
+                            .bytes()
+                            .last()
+                            .is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_')
+                });
+                if (called || keymap) && is_key(literal) {
+                    keys.insert((literal.to_owned(), name.clone()));
+                }
+            }
+        }
+        keys
+    }
+
+    #[test]
+    fn every_key_the_source_uses_is_translated() {
+        let english = parse("en").expect("en");
+        let used = keys_in_source();
+        assert!(
+            used.iter().any(|(k, _)| k == "menu.openFolder"),
+            "scanner finds keys"
+        );
+        let layers: Vec<Layer> = LANGUAGES.iter().filter_map(|code| parse(code)).collect();
+        let mut missing = Vec::new();
+        for (key, file) in &used {
+            let file = file.rsplit("/src/").next().unwrap_or(file);
+            if DESKTOP_EN.iter().any(|(k, _)| k == key) {
+                continue;
+            }
+            if !english.strings.contains_key(key) {
+                missing.push(format!("{key} ({file}): no English string"));
+                continue;
+            }
+            for layer in &layers {
+                if !layer.strings.contains_key(key) {
+                    missing.push(format!("{key} ({file}): missing in {}", layer.code));
+                }
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "untranslated keys:\n{}",
+            missing.join("\n")
+        );
+    }
+
     #[test]
     fn fills_qt_placeholders() {
         assert_eq!(fill("%2 loads %1", &["3", "Codex"]), "Codex loads 3");

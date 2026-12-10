@@ -11,7 +11,7 @@ use crate::i18n::{t, tf, tn};
 use crate::manage::{self, AgentSwitch};
 use crate::model::{
     Kind, Record, agent_app_name, client_label, owner_sentence, plugin_parts, staging_root,
-    state_label,
+    state_label, updated_value,
 };
 use gpui::{
     AnyElement, ClickEvent, Context, Corner, Hsla, IntoElement, SharedString, anchored, deferred,
@@ -627,6 +627,17 @@ impl InventoryApp {
                     }
                     contents = contents.child(flow);
                 }
+                // Formats the manifest also fits; not agents that load it.
+                if !rec.compatible.is_empty() {
+                    let names: Vec<String> =
+                        rec.compatible.iter().map(|c| client_label(c)).collect();
+                    contents = contents.child(
+                        div()
+                            .text_size(r(12.))
+                            .text_color(th.fg(0.55))
+                            .child(tf("detail.formatAlsoWorks", &[&names.join(", ")])),
+                    );
+                }
                 rows = rows.child(self.field(&t("desktop.contents"), contents));
             }
             Kind::Issue if !rec.recovery.is_empty() => {
@@ -656,6 +667,11 @@ impl InventoryApp {
                 source = source.child(self.link_chip(plugin, "⧉", cx));
             }
             rows = rows.child(self.field(&t("detail.source"), source));
+        }
+
+        // Updated: the skills lock's day, plus the install day when it differs.
+        if let Some(updated) = updated_value(&rec.lock_updated, &rec.lock_installed) {
+            rows = rows.child(self.field(&t("detail.updated"), updated));
         }
 
         if let (Some(always), Some(full)) = (rec.always_on_tokens, rec.full_tokens) {
