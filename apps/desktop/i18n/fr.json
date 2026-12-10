@@ -132,5 +132,19 @@
   "detail.forClient": "Pour %1",
   "detail.pointsTo": "Pointe vers",
   "detail.section.copies": {"one": "EMPLACEMENTS  ·  %1 COPIE DISTINCTE", "many": "EMPLACEMENTS  ·  %1 COPIES DISTINCTES", "other": "EMPLACEMENTS  ·  %1 COPIES DISTINCTES"},
-  "detail.section.linked": {"one": "EMPLACEMENT  ·  1 FICHIER, %1 LIEN", "many": "EMPLACEMENT  ·  1 FICHIER, %1 LIENS", "other": "EMPLACEMENT  ·  1 FICHIER, %1 LIENS"}
+  "detail.section.linked": {"one": "EMPLACEMENT  ·  1 FICHIER, %1 LIEN", "many": "EMPLACEMENT  ·  1 FICHIER, %1 LIENS", "other": "EMPLACEMENT  ·  1 FICHIER, %1 LIENS"},
+  "desktop.step.parse": "Lecture du résultat",
+  "desktop.updates.count": { "one": "%1 mise à jour", "other": "%1 mises à jour" },
+  "desktop.updates.checkedNow": "Vérifié à l’instant",
+  "desktop.updates.checkedMinutes": { "one": "Vérifié il y a %1 min", "other": "Vérifié il y a %1 min" },
+  "desktop.updates.checkedHours": { "one": "Vérifié il y a %1 heure", "other": "Vérifié il y a %1 heures" },
+  "desktop.updates.checkedDays": { "one": "Vérifié il y a %1 jour", "other": "Vérifié il y a %1 jours" },
+  "desktop.updates.found": { "one": "%1 skill peut être mis à jour", "other": "%1 skills peuvent être mis à jour" },
+  "desktop.updates.none": "Tous les skills vérifiés sont à jour",
+  "desktop.updates.newInSources": { "one": "%1 nouveau skill dans les sources suivies", "other": "%1 nouveaux skills dans les sources suivies" },
+  "desktop.updates.errNpx": "Node.js est absent : npx est introuvable. Installez Node.js 18 ou plus récent, puis vérifiez à nouveau.",
+  "desktop.updates.errTimeout": "La vérification a pris trop de temps et a été arrêtée. Réessayez plus tard.",
+  "desktop.updates.errNetwork": "Le réseau est injoignable (registre npm ou GitHub).",
+  "desktop.updates.errParse": "Loadglass n’a pas pu lire la réponse de la skills CLI ; sa sortie est ci-dessous.",
+  "desktop.updates.output": "Sortie de la skills CLI"
 }

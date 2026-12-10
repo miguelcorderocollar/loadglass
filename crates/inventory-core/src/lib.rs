@@ -41,8 +41,9 @@ pub use visibility::{AGENTS, agent_label, hide_clients, is_known_agent};
 
 #[cfg(test)]
 pub(crate) use parser::{mcp_details, parse_mcp_config, parse_toml_mcps};
+pub use util::now_rfc3339;
 #[cfg(test)]
-pub(crate) use util::{now_rfc3339, stable_id};
+pub(crate) use util::stable_id;
 
 #[cfg(test)]
 mod tests {

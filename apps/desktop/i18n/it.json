@@ -132,5 +132,19 @@
   "detail.forClient": "Per %1",
   "detail.pointsTo": "Punta a",
   "detail.section.copies": {"one": "POSIZIONI  ·  %1 COPIA SEPARATA", "many": "POSIZIONI  ·  %1 COPIE SEPARATE", "other": "POSIZIONI  ·  %1 COPIE SEPARATE"},
-  "detail.section.linked": {"one": "POSIZIONE  ·  1 FILE, %1 COLLEGAMENTO", "many": "POSIZIONE  ·  1 FILE, %1 COLLEGAMENTI", "other": "POSIZIONE  ·  1 FILE, %1 COLLEGAMENTI"}
+  "detail.section.linked": {"one": "POSIZIONE  ·  1 FILE, %1 COLLEGAMENTO", "many": "POSIZIONE  ·  1 FILE, %1 COLLEGAMENTI", "other": "POSIZIONE  ·  1 FILE, %1 COLLEGAMENTI"},
+  "desktop.step.parse": "Lettura del risultato",
+  "desktop.updates.count": { "one": "%1 aggiornamento", "other": "%1 aggiornamenti" },
+  "desktop.updates.checkedNow": "Controllato ora",
+  "desktop.updates.checkedMinutes": { "one": "Controllato %1 min fa", "other": "Controllato %1 min fa" },
+  "desktop.updates.checkedHours": { "one": "Controllato %1 ora fa", "other": "Controllato %1 ore fa" },
+  "desktop.updates.checkedDays": { "one": "Controllato %1 giorno fa", "other": "Controllato %1 giorni fa" },
+  "desktop.updates.found": { "one": "%1 skill può essere aggiornata", "other": "%1 skill possono essere aggiornate" },
+  "desktop.updates.none": "Tutte le skill controllate sono aggiornate",
+  "desktop.updates.newInSources": { "one": "%1 nuova skill nelle fonti seguite", "other": "%1 nuove skill nelle fonti seguite" },
+  "desktop.updates.errNpx": "Manca Node.js: npx non trovato. Installa Node.js 18 o successivo, poi controlla di nuovo.",
+  "desktop.updates.errTimeout": "Il controllo ha richiesto troppo tempo ed è stato interrotto. Riprova più tardi.",
+  "desktop.updates.errNetwork": "Impossibile raggiungere la rete (registro npm o GitHub).",
+  "desktop.updates.errParse": "Loadglass non ha potuto leggere la risposta della skills CLI; il suo output è qui sotto.",
+  "desktop.updates.output": "Output della skills CLI"
 }

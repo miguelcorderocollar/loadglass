@@ -132,5 +132,19 @@
   "detail.forClient": "%1 向け",
   "detail.pointsTo": "リンク先",
   "detail.section.copies": {"other": "場所  ·  別のコピー %1 件"},
-  "detail.section.linked": {"other": "場所  ·  1 ファイル、リンク %1 件"}
+  "detail.section.linked": {"other": "場所  ·  1 ファイル、リンク %1 件"},
+  "desktop.step.parse": "結果を読み取り中",
+  "desktop.updates.count": { "other": "%1 件の更新" },
+  "desktop.updates.checkedNow": "たった今確認",
+  "desktop.updates.checkedMinutes": { "other": "%1 分前に確認" },
+  "desktop.updates.checkedHours": { "other": "%1 時間前に確認" },
+  "desktop.updates.checkedDays": { "other": "%1 日前に確認" },
+  "desktop.updates.found": { "other": "%1 件のスキルを更新できます" },
+  "desktop.updates.none": "確認したスキルはすべて最新です",
+  "desktop.updates.newInSources": { "other": "追跡中のソースに新しいスキルが %1 件" },
+  "desktop.updates.errNpx": "Node.js がありません: npx が見つかりません。Node.js 18 以降をインストールしてから、もう一度確認してください。",
+  "desktop.updates.errTimeout": "確認に時間がかかりすぎたため停止しました。後でもう一度お試しください。",
+  "desktop.updates.errNetwork": "ネットワーク (npm レジストリまたは GitHub) に接続できませんでした。",
+  "desktop.updates.errParse": "Loadglass は skills CLI の応答を読み取れませんでした。出力は下にあります。",
+  "desktop.updates.output": "skills CLI の出力"
 }

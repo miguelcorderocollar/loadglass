@@ -57,6 +57,8 @@ pub enum Tone {
     Warn,
     Bad,
     Muted,
+    /// An update is available: accent ↑.
+    Update,
 }
 
 /// A subtle pill: tinted fill, its glyph, then the text.
@@ -67,6 +69,7 @@ pub fn badge(th: &Theme, tone: Tone, text: impl Into<SharedString>) -> gpui::Div
         Tone::Warn => (th.warning, "⚠"),
         Tone::Bad => (th.urgent, "!"),
         Tone::Muted => (th.fg(0.55), ""),
+        Tone::Update => (th.accent, "↑"),
     };
     div()
         .flex()

@@ -132,5 +132,19 @@
   "detail.forClient": "Für %1",
   "detail.pointsTo": "Verweist auf",
   "detail.section.copies": {"one": "ORTE  ·  %1 SEPARATE KOPIE", "other": "ORTE  ·  %1 SEPARATE KOPIEN"},
-  "detail.section.linked": {"one": "ORT  ·  1 DATEI, %1 LINK", "other": "ORT  ·  1 DATEI, %1 LINKS"}
+  "detail.section.linked": {"one": "ORT  ·  1 DATEI, %1 LINK", "other": "ORT  ·  1 DATEI, %1 LINKS"},
+  "desktop.step.parse": "Ergebnis lesen",
+  "desktop.updates.count": { "one": "%1 Update", "other": "%1 Updates" },
+  "desktop.updates.checkedNow": "Gerade geprüft",
+  "desktop.updates.checkedMinutes": { "one": "Vor %1 Min. geprüft", "other": "Vor %1 Min. geprüft" },
+  "desktop.updates.checkedHours": { "one": "Vor %1 Stunde geprüft", "other": "Vor %1 Stunden geprüft" },
+  "desktop.updates.checkedDays": { "one": "Vor %1 Tag geprüft", "other": "Vor %1 Tagen geprüft" },
+  "desktop.updates.found": { "one": "%1 Skill kann aktualisiert werden", "other": "%1 Skills können aktualisiert werden" },
+  "desktop.updates.none": "Alle geprüften Skills sind aktuell",
+  "desktop.updates.newInSources": { "one": "%1 neuer Skill in verfolgten Quellen", "other": "%1 neue Skills in verfolgten Quellen" },
+  "desktop.updates.errNpx": "Node.js fehlt: npx wurde nicht gefunden. Installiere Node.js 18 oder neuer und prüfe dann erneut.",
+  "desktop.updates.errTimeout": "Die Prüfung dauerte zu lange und wurde gestoppt. Versuche es später erneut.",
+  "desktop.updates.errNetwork": "Das Netzwerk war nicht erreichbar (npm-Registry oder GitHub).",
+  "desktop.updates.errParse": "Loadglass konnte die Antwort der skills CLI nicht lesen; ihre Ausgabe steht unten.",
+  "desktop.updates.output": "Ausgabe der skills CLI"
 }

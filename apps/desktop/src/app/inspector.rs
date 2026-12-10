@@ -3,7 +3,9 @@
 //! (kind · scope · version) with a state badge, the description, the agents
 //! that read it (icons; faded = off or not installed; `+` adds it to another
 //! agent), then a few label/value rows that only appear when they have a
-//! value. See docs/design/ui-simplification.md.
+//! value. See docs/design/ui-simplification.md. One exception: when the
+//! last update check found an update, a small "↑ Update" sits beside the
+//! state badge (issue #106).
 
 use super::widgets::{self, Tone, badge, skeleton_bar};
 use super::{InventoryApp, Overlay, PickerAction, r};
@@ -526,6 +528,30 @@ impl InventoryApp {
                 .children(self.state_badge(rec))
                 .when(rec.has_secret_risk, |d| {
                     d.child(badge(&th, Tone::Warn, t("desktop.secretBadge")))
+                })
+                .when(self.has_update(rec), |d| {
+                    // The update the last check found: one click runs the
+                    // usual dry-run-first `manage skills update NAME`.
+                    d.child(
+                        badge(&th, Tone::Update, t("manage.update"))
+                            .id("inspector-update")
+                            .cursor_pointer()
+                            .border_1()
+                            .border_color(gpui::Hsla {
+                                a: 0.35,
+                                ..th.accent
+                            })
+                            .hover(|s| {
+                                s.bg(gpui::Hsla {
+                                    a: 0.24,
+                                    ..th.accent
+                                })
+                            })
+                            .tooltip(widgets::tip(t("manage.updateTooltip"), th))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.request_manage(crate::manage::ManageAction::Update, cx)
+                            })),
+                    )
                 }),
         );
 

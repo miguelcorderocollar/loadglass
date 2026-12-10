@@ -25,6 +25,12 @@ case "$FAKE_NPX_MODE" in
     exit 1 ;;
   slow)
     exec sleep 5 ;;
+  check)
+    printf 'Checking for skill updates\342\200\246\n\nChecking skills from source: owner/repo\n'
+    printf '  2 new skills available from owner/repo: alpha, beta\n'
+    printf '\033[38;5;145m\342\206\221 demo has an update\033[0m\n\n'
+    printf '1 skill(s) can be updated; run npx skills update to install\n'
+    exit 1 ;;
 esac
 "#;
 
@@ -190,9 +196,26 @@ fn json_reports_the_plan_result_and_diff() {
 fn failures_surface_the_exit_status_and_last_stderr_lines() {
     let sandbox = Sandbox::new("fail");
     let output = sandbox.run("fail", &["skills", "check", "--yes"]);
-    // `skills check` treats exit 1 as "updates available", not a failure.
+    // `skills check` treats exit 1 as "updates available", not a failure;
+    // output it cannot read is shown as is and not cached.
     assert!(output.status.success(), "{}", text(&output.stderr));
-    assert!(text(&output.stderr).contains("reported updates"));
+    assert!(text(&output.stderr).contains("not cached"));
+    let output = sandbox.run("fail", &["skills", "check", "--yes", "--json"]);
+    assert!(!output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("stdout is JSON");
+    assert_eq!(report["result"]["status"], "failed");
+    assert!(
+        report["result"]["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("could not read")),
+        "{report}"
+    );
+    assert!(
+        report["result"]["output"]
+            .as_str()
+            .is_some_and(|o| o.contains("repository not found")),
+        "{report}"
+    );
 
     let output = sandbox.run("fail", &["mcp", "remove", "demo", "--yes"]);
     assert!(!output.status.success());
@@ -203,6 +226,35 @@ fn failures_surface_the_exit_status_and_last_stderr_lines() {
         "{stderr}"
     );
     assert!(stderr.contains("\"phase\":\"failed\""), "{stderr}");
+}
+
+#[test]
+fn check_json_lists_updates_and_caches_them_without_scanning() {
+    let sandbox = Sandbox::new("check");
+    let output = sandbox.run("check", &["skills", "check", "--yes", "--json"]);
+    let stderr = text(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("stdout is JSON");
+    let check = &report["result"]["check"];
+    assert_eq!(report["result"]["status"], "done");
+    assert_eq!(check["updates"], serde_json::json!([{"name": "demo"}]));
+    assert_eq!(check["newInSources"][0]["source"], "owner/repo");
+    assert_eq!(check["newInSources"][0]["count"], 2);
+    assert!(
+        check["checkedAt"]
+            .as_str()
+            .is_some_and(|t| t.ends_with('Z'))
+    );
+    assert!(!check["raw"].as_str().unwrap_or("\u{1b}").contains('\u{1b}'));
+    assert!(stderr.contains("\"phase\":\"parse\""), "{stderr}");
+    assert!(!stderr.contains("\"phase\":\"rescan\""), "{stderr}");
+    // With --home, the cache stays inside that home.
+    let cache = sandbox
+        .root
+        .join("home/.cache/loadglass/skill-updates.json");
+    let cached: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&cache).expect("cache written")).expect("json");
+    assert_eq!(&cached, check);
 }
 
 #[test]
