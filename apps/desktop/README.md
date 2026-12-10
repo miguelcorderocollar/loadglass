@@ -58,8 +58,8 @@ open "dist/Loadglass Desktop.app"
 
 The local debug bundle includes the Loadglass icon and the CLI used for manage
 actions. It compiles Metal shaders at runtime and uses ad hoc signing. You can
-move the bundle into Applications. The GPUI and SwiftUI bundles share the
-macOS icon generated from [the porthole SVG](../../assets/icon.svg).
+move the bundle into Applications. The macOS icon (`packaging/AppIcon.icns`)
+is generated from [the porthole SVG](../../assets/icon.svg).
 
 ## Install for your user (Linux)
 

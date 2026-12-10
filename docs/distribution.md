@@ -30,7 +30,6 @@ is planned. Status as of 2026-12-07. Tracking issue: #70.
 | TUI `loadglass-tui` | ✅ Same tarball as the CLI | ✅ Same tarball | ⏳ Same Homebrew formula | ⏳ Same zip |
 | Omarchy plugin | ✅ Release tarball + `install.sh`; ⏳ `omarchy plugin add <mirror-repo>`; 🔜 Omarchy plugin marketplace | n/a | n/a | n/a |
 | Desktop app (GPUI, M5) | ⏳ AUR + AppImage/tarball with `.desktop` file | ⏳ AppImage / Flatpak | ⏳ Signed, notarized `.dmg` via Homebrew cask | ⏳ Signed `.msi` via winget |
-| macOS SwiftUI app | n/a | n/a | Parked (M4); `script/package_release.sh` builds a local bundle | n/a |
 | Raycast extension | n/a | n/a | Parked (M4, #14); Raycast Store | n/a |
 
 ✅ available · ⏳ planned · 🔜 waiting on an external channel

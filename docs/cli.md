@@ -860,15 +860,9 @@ values. URLs lose credentials and query values, command arguments are
 redacted when they look secret-bearing, and only environment/header/query key
 names are exported.
 
-The binary has no UI dependencies. The macOS app, Omarchy QML plugin, Raycast
+The binary has no UI dependencies. The desktop app, Omarchy QML plugin, Raycast
 extension, and future TUI should depend on the snapshot and progress contracts,
 not on one another or on client parser code.
-
-The macOS app bundles this binary under `Contents/Helpers` and uses one live
-`scan --format json --progress jsonl` process for inventory. Swift remains
-responsible for cache persistence, local filtering and indexes, marketplace
-network refresh, previews, and file watching until those capabilities have
-shared CLI contracts.
 
 ## Building release artifacts
 

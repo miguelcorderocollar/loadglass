@@ -6,7 +6,7 @@ labels: ""
 assignees: ""
 ---
 
-> Change `[SURFACE]` in the title to the most specific area prefix: `[MACOS]`, `[OMARCHY]`, `[TUI]`, or `[RAYCAST]`. Use `[CROSS-SURFACE]` when the shared CLI contract and multiple surfaces must change together.
+> Change `[SURFACE]` in the title to the most specific area prefix: `[OMARCHY]`, `[TUI]`, or `[RAYCAST]`. Use `[CROSS-SURFACE]` when the shared CLI contract and multiple surfaces must change together.
 
 ## Primary surface
 

@@ -1,5 +1,7 @@
 # Implementation roadmap
 
+> **Historical.** The phases below describe the original SwiftUI macOS app (`apps/macos/`, `script/build_and_run.sh`), which has been removed from the repository. The current plan is the M0–M5 roadmap below.
+
 The roadmap favors vertical slices that can be verified with fixtures and a running macOS app. Phase numbers describe dependency order, not calendar promises.
 
 ## Current roadmap: M0–M5 (agreed 2026-12-07)

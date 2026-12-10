@@ -6,7 +6,6 @@ under `apps/` or `crates/`, while root scripts keep common workflows stable.
 ## Boundaries
 
 ```text
-apps/macos/       macOS Swift package, sources, tests, and app-only assets
 apps/omarchy/     Omarchy Quattro QML plugin boundary
 apps/raycast/     Raycast TypeScript/React extension boundary
 packages/         generated/shared contracts only; no UI dependencies
@@ -28,9 +27,6 @@ filesystem/config -> inventory-core -> loadglass -> snapshot contract
 
 No frontend imports another frontend or parser implementation. The sanitized
 snapshot and progress-event schemas are the integration boundary.
-The macOS target also contains a small `SharedInventorySnapshotV3` Codable
-adapter and contract test, so Swift can consume the CLI payload without
-coupling the Rust core to SwiftPM.
 
 ## Rust module layout
 
@@ -87,7 +83,7 @@ PRs. Once the foundation is accepted, branch each real surface change from
 
 ## Release ownership
 
-- macOS app releases own `apps/macos/` and the root `script/` entrypoints.
+- Desktop releases own `apps/desktop/` and its `packaging/` scripts.
 - CLI releases own `crates/` and publish platform archives/checksums.
 - Raycast releases stage `apps/raycast/` as a standalone extension artifact.
 - Omarchy releases stage `apps/omarchy/` into an archive with `manifest.json` at
@@ -95,8 +91,7 @@ PRs. Once the foundation is accepted, branch each real surface change from
   dedicated mirror repository is allowed, but the runtime plugin never assumes
   it is inside this monorepo.
 - Shared changes are reviewed against `schemas/` and `fixtures/` first. CI runs
-  independent Swift and Rust jobs (Rust on Ubuntu and macOS) so one runtime
-  cannot mask another failure.
+  independent jobs per surface so one cannot mask another failure.
 
 This arrangement keeps the current app working while making the CLI a stable
 base for the Linux panel, Raycast command, and future terminal UI.
