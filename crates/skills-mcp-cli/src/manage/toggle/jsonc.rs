@@ -50,10 +50,11 @@ pub(crate) fn apply(text: &str, edit: &JsonEdit) -> Result<String, String> {
         };
         for depth in (1..=deepest).rev() {
             let prefix = &path[..depth];
-            let pointer: String = prefix
-                .iter()
-                .map(|k| format!("/{}", k.replace('~', "~0").replace('/', "~1")))
-                .collect();
+            let pointer: String = prefix.iter().fold(String::new(), |mut out, k| {
+                out.push('/');
+                out.push_str(&k.replace('~', "~0").replace('/', "~1"));
+                out
+            });
             let empty = match expected.pointer(&pointer) {
                 Some(Value::Object(map)) => map.is_empty(),
                 Some(Value::Array(items)) => items.is_empty(),

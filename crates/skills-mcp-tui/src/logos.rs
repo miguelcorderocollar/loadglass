@@ -210,9 +210,12 @@ const PLACEHOLDER: char = '\u{10EEEE}';
 /// Text of a logo's cells: one placeholder per column, each naming row 0
 /// and its column.
 pub fn placeholder_text() -> String {
-    (0..LOGO_COLS as usize)
-        .map(|col| format!("{PLACEHOLDER}{}{}", DIACRITICS[0], DIACRITICS[col]))
-        .collect()
+    (0..LOGO_COLS as usize).fold(String::new(), |mut out, col| {
+        out.push(PLACEHOLDER);
+        out.push(DIACRITICS[0]);
+        out.push(DIACRITICS[col]);
+        out
+    })
 }
 
 /// How client logos are drawn.
@@ -393,10 +396,9 @@ impl Sixels {
             Color::Rgb(..) => bg,
             _ => self.chip,
         };
-        if !self.cache.contains_key(&(logo, bg)) {
+        if let std::collections::hash_map::Entry::Vacant(slot) = self.cache.entry((logo, bg)) {
             let width = cw * u32::from(LOGO_COLS);
-            let data = encode_sixel(svg, width, ch, self.chip, bg, logo.dim)?;
-            self.cache.insert((logo, bg), data);
+            slot.insert(encode_sixel(svg, width, ch, self.chip, bg, logo.dim)?);
         }
         self.cache.get(&(logo, bg)).map(String::as_str)
     }
