@@ -197,6 +197,7 @@
   "keys.do.client": "Next agent filter",
   "keys.do.copy": "Copy the path",
   "keys.do.kind": "Next or previous type",
+  "keys.do.expandPlugin": "Open or close a plugin (Plugins tab)",
   "keys.do.menu": "Actions for the selected item",
   "keys.do.move": "Move through the list",
   "keys.do.moveDown": "Move down",

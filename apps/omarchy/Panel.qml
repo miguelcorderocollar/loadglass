@@ -230,6 +230,11 @@ Panel {
   readonly property var clientChoices: inventoryModel.clientChoices
   readonly property var scopeChoices: inventoryModel.scopeChoices
   readonly property var visibleRecords: inventoryModel.visibleRecords
+  // The listed records, without the contents shown under open plugins:
+  // what the footer counts.
+  readonly property var listedRecords: visibleRecords.filter(function(record) {
+    return (record.depth || 0) === 0
+  })
   readonly property int secondaryRecordCount: inventoryModel.secondaryRecordCount
   readonly property var selectedRecord: inventoryModel.selectedRecord
   readonly property var kindTabs: inventoryModel.kindTabs
@@ -250,6 +255,41 @@ Panel {
   function pluginParts(record) { return inventoryModel.pluginParts(record) }
   function pluginChildren(record) { return inventoryModel.pluginChildren(record) }
   function pluginOf(record) { return inventoryModel.pluginOf(record) }
+  function pluginExtras(record) { return inventoryModel.pluginExtras(record) }
+  function pluginOpens(record) { return inventoryModel.pluginOpens(record) }
+  function pluginIsOpen(record) { return !!record && !!inventoryModel.expandedPlugins[record.id] }
+
+  // Opens or closes the plugin on row `index` (open undefined: toggle);
+  // the plugin stays selected.
+  function setPluginOpen(index, open) {
+    var record = visibleRecords[index]
+    if (!root.pluginOpens(record)) return
+    var at = inventoryModel.setPluginOpen(record.id, open)
+    if (at >= 0) root.selectedIndex = at
+    root.touchBrowseState()
+  }
+
+  // → ← in the Plugins tab: → opens the selected plugin (or steps into
+  // it), ← closes it (or goes back up from its contents). True when used.
+  function pluginTreeKey(dx) {
+    if (root.effectiveKindFilter !== "plugin") return false
+    var record = root.selectedRecord
+    if (!record) return false
+    if ((record.depth || 0) > 0) {
+      if (dx < 0) {
+        for (var i = root.selectedIndex - 1; i >= 0; i--) {
+          if ((visibleRecords[i].depth || 0) === 0) { root.setPluginOpen(i, false); break }
+        }
+      }
+      return true
+    }
+    if (!root.pluginOpens(record)) return false
+    var open = root.pluginIsOpen(record)
+    if (dx > 0 && !open) root.setPluginOpen(root.selectedIndex, true)
+    else if (dx > 0) root.moveSelection(1)
+    else if (open) root.setPluginOpen(root.selectedIndex, false)
+    return true
+  }
 
   // Jump to another record (a plugin's skill, or a skill's plugin): switch to
   // its kind and owner tab, clear the search, and select it. Filters that
@@ -715,6 +755,9 @@ Panel {
   // the record appear (manage actions, link targets, paths); the menu, the
   // Remove sheet and the agent sheet only read these lists.
   property bool actionsMenuOpen: false
+  // Where a right-click on a list row opened the menu ({x, y} in the
+  // surface's body), or null when it hangs under the inspector's ⋯.
+  property var actionsMenuAt: null
   property bool removeSheetOpen: false
   // "" (closed), "link" (add to an agent), "toggle" (on/off per agent) or
   // "keep" (keep one copy, link the others to it).
@@ -732,6 +775,19 @@ Panel {
 
   function openActionsMenu() {
     if (!root.selectedRecord || root.menuItems(root.selectedRecord).length === 0) return
+    root.actionsMenuAt = null
+    root.actionsMenuOpen = true
+  }
+
+  // Right-click on row `index`: select it (the inspector follows), then
+  // open its menu at the pointer.
+  function openActionsMenuAt(index, x, y) {
+    if (root.removeSheetOpen || root.agentSheetMode !== "" || root.howSheetOpen || root.shortcutsOpen) return
+    root.agentPopover = ""
+    root.selectedIndex = index
+    root.touchBrowseState()
+    if (!root.selectedRecord || root.menuItems(root.selectedRecord).length === 0) return
+    root.actionsMenuAt = { x: x, y: y }
     root.actionsMenuOpen = true
   }
 
@@ -1053,8 +1109,8 @@ Panel {
       ? completed.toLocaleTimeString(Qt.locale(Commons.I18n.formatLocale), Locale.ShortFormat) : ""
     var partial = snapshot.scan && snapshot.scan.status === "partial"
     var parts = [time !== "" ? translations.t("footer.scannedAt").arg(time) : translations.t("footer.scanned"),
-      translations.tn("footer.shown", visibleRecords.length).arg(Commons.I18n.formatNumber(visibleRecords.length))]
-    var context = contextSummary(visibleRecords)
+      translations.tn("footer.shown", listedRecords.length).arg(Commons.I18n.formatNumber(listedRecords.length))]
+    var context = contextSummary(listedRecords)
     if (context !== "") parts.push(context)
     if (partial) parts.push(translations.t("footer.partial"))
     return parts.join(" · ")
@@ -1157,6 +1213,10 @@ Panel {
 
   // Enter (and Space): act on the selected row, like any Omarchy panel.
   function activateSelected() {
+    if (root.effectiveKindFilter === "plugin" && root.pluginOpens(root.selectedRecord)) {
+      root.setPluginOpen(root.selectedIndex)
+      return
+    }
     if (root.selectedRecord && String(root.selectedRecord.path || "") !== "") root.openSelectedPath()
   }
 

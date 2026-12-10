@@ -197,6 +197,7 @@
   "keys.do.client": "Nächster Agentenfilter",
   "keys.do.copy": "Pfad kopieren",
   "keys.do.kind": "Nächster oder vorheriger Typ",
+  "keys.do.expandPlugin": "Plugin auf- oder zuklappen (Plugins)",
   "keys.do.menu": "Aktionen für den ausgewählten Eintrag",
   "keys.do.move": "In der Liste bewegen",
   "keys.do.moveDown": "Nach unten",

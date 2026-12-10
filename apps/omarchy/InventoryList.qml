@@ -17,6 +17,9 @@ Item {
 
   readonly property color mutedColor: Qt.rgba(foreground.r, foreground.g, foreground.b, 0.55)
 
+  // A right-click on row `index`, in scene coordinates.
+  signal menuRequested(int index, real sceneX, real sceneY)
+
   function clientIcon(client) {
     switch (normalizedClient(client)) {
     case "copilot": return Qt.resolvedUrl("assets/clients/copilot.svg")
@@ -241,16 +244,40 @@ Item {
       required property var modelData
       required property int index
       readonly property bool selected: index === inventoryList.modelRoot.selectedIndex
-      readonly property var identities: inventoryList.clientIdentities(modelData)
+      // What an open plugin brings: indented, no agent marks (the plugin
+      // row shows them once).
+      readonly property bool child: (modelData.depth || 0) > 0
+      readonly property bool opens: inventoryList.modelRoot.effectiveKindFilter === "plugin"
+        && inventoryList.modelRoot.pluginOpens(modelData)
+      readonly property bool open: opens && inventoryList.modelRoot.pluginIsOpen(modelData)
+      // Under the last row of an open plugin: what has no row of its own
+      // (agents, commands, hooks).
+      readonly property string extras: {
+        var rows = inventoryList.modelRoot.visibleRecords
+        var next = rows[index + 1]
+        var last = !next || (next.depth || 0) === 0
+        if (!last || !(child || open)) return ""
+        var plugin = modelData
+        if (child) {
+          for (var i = index - 1; i >= 0; i--)
+            if ((rows[i].depth || 0) === 0) { plugin = rows[i]; break }
+        }
+        return inventoryList.modelRoot.pluginExtras(plugin).join(" · ")
+      }
+      readonly property real indent: child ? Style.space(22) : 0
+      readonly property var identities: child ? [] : inventoryList.clientIdentities(modelData)
       readonly property var badgeList: inventoryList.badges(modelData)
       readonly property bool faded: modelData.state === "inactive"
         || ["shadowed", "inactive"].indexOf(inventoryList.modelRoot.effectiveOf(modelData).status) >= 0
 
       width: recordList.width - (recordList.ScrollBar.vertical.visible ? Style.space(8) : 0)
-      height: column.implicitHeight + Style.space(12)
+      height: column.implicitHeight + Style.space(12) + (extrasText.visible ? extrasText.height + Style.space(4) : 0)
 
       Rectangle {
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: column.implicitHeight + Style.space(12)
         radius: Style.cornerRadius
         // The kit's state fills follow the theme's selection and hover tokens.
         color: row.selected ? Style.selectedFillFor(inventoryList.foreground, Commons.Color.accent, Commons.Color.urgent)
@@ -262,17 +289,29 @@ Item {
         visible: row.selected
         anchors.left: parent.left
         anchors.top: parent.top
-        anchors.bottom: parent.bottom
         anchors.topMargin: Style.space(6)
-        anchors.bottomMargin: Style.space(6)
+        height: column.implicitHeight
         width: Math.max(2, Style.space(2))
         radius: width / 2
         color: Commons.Color.accent
       }
 
+      Text {
+        id: chevron
+        visible: row.opens
+        x: Style.space(8)
+        anchors.verticalCenter: stateDot.verticalCenter
+        textFormat: Text.PlainText
+        text: row.open ? "▾" : "▸"
+        color: inventoryList.foreground
+        opacity: 0.55
+        font.family: inventoryList.fontFamily
+        font.pixelSize: Style.font.body
+      }
+
       Rectangle {
         id: stateDot
-        x: Style.space(12)
+        x: (row.opens ? Style.space(24) : Style.space(12)) + row.indent
         y: Style.space(6) + nameText.height / 2 - height / 2
         width: Style.space(7)
         height: width
@@ -305,7 +344,9 @@ Item {
         Text {
           width: parent.width
           textFormat: Text.PlainText
-          text: inventoryList.subtitle(row.modelData)
+          text: row.child
+            ? inventoryList.modelRoot.kindLabel(row.modelData.kind) + " · " + inventoryList.subtitle(row.modelData)
+            : inventoryList.subtitle(row.modelData)
           color: inventoryList.foreground
           opacity: 0.55
           font.family: inventoryList.fontFamily
@@ -377,15 +418,42 @@ Item {
         }
       }
 
+      Text {
+        id: extrasText
+        visible: row.extras !== ""
+        x: Style.space(12) + Style.space(22) + Style.space(17)
+        y: column.implicitHeight + Style.space(12)
+        width: row.width - x - Style.space(10)
+        textFormat: Text.PlainText
+        text: row.extras
+        color: inventoryList.foreground
+        opacity: 0.5
+        font.family: inventoryList.fontFamily
+        font.pixelSize: Style.font.caption
+        elide: Text.ElideRight
+      }
+
       MouseArea {
         id: rowMouse
         anchors.fill: parent
         hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
-        onClicked: {
-          inventoryList.modelRoot.selectedIndex = row.index
-          inventoryList.modelRoot.touchBrowseState()
-          if (inventoryList.keyCatcher) inventoryList.keyCatcher.forceActiveFocus()
+        onClicked: function(mouse) {
+          // Opening a plugin rebuilds the rows and destroys this delegate:
+          // keep what is needed afterwards first.
+          var list = inventoryList
+          var catcher = list.keyCatcher
+          if (catcher) catcher.forceActiveFocus()
+          if (mouse.button === Qt.RightButton) {
+            var at = rowMouse.mapToItem(null, mouse.x, mouse.y)
+            list.menuRequested(row.index, at.x, at.y)
+          } else if (row.opens) {
+            list.modelRoot.setPluginOpen(row.index)
+          } else {
+            list.modelRoot.selectedIndex = row.index
+            list.modelRoot.touchBrowseState()
+          }
         }
       }
 
