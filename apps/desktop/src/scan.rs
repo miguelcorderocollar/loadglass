@@ -3,8 +3,9 @@
 //! shared, lock-protected state that the UI polls while it animates.
 
 use inventory_core::{HostContext, InventorySnapshot, ProgressEvent, ScanError, ScanOptions};
+use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 /// The CLI's default `--timeout` for `scan`.
@@ -23,6 +24,32 @@ pub struct Progress {
 pub enum Outcome {
     Done(Box<InventorySnapshot>, Duration),
     Failed(String),
+}
+
+/// `--home` and `--workspace`, the same overrides `loadglass scan` takes, so
+/// the app can show the demo machine the CLI and TUI show (#77).
+#[derive(Clone, Debug, Default)]
+pub struct Target {
+    pub home: Option<PathBuf>,
+    pub workspaces: Vec<PathBuf>,
+}
+
+static TARGET: OnceLock<Target> = OnceLock::new();
+
+pub fn set_target(target: Target) {
+    let _ = TARGET.set(target);
+}
+
+/// The options the app scans with: the core's shared builder, the same one
+/// `loadglass scan --include-system` uses.
+pub fn options(target: &Target) -> Result<ScanOptions, ScanError> {
+    let context = HostContext::from_env_with_home(target.home.as_deref())?;
+    Ok(ScanOptions::standard(
+        context,
+        &target.workspaces,
+        true,
+        TIMEOUT.as_millis() as u64,
+    ))
 }
 
 pub struct ScanJob {
@@ -63,10 +90,8 @@ fn run(
     progress: Arc<Mutex<Progress>>,
     cancel: Arc<AtomicBool>,
 ) -> Result<InventorySnapshot, String> {
-    let context = HostContext::from_env().map_err(|e| describe(&e))?;
-    let mut options = ScanOptions::new(context);
-    options.include_system = true;
-    options.limits.timeout_ms = TIMEOUT.as_millis() as u64;
+    let target = TARGET.get().cloned().unwrap_or_default();
+    let mut options = options(&target).map_err(|e| describe(&e))?;
     options.cancellation = cancel;
     // Dev aid for checking the progress UI: slows each source by N ms.
     let slow = crate::env_compat(
@@ -123,5 +148,25 @@ fn describe(error: &ScanError) -> String {
             )
         }
         ScanError::Cancelled => "The scan was cancelled.".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uses_the_shared_builder_with_the_cli_defaults() {
+        let target = Target {
+            home: Some("/h".into()),
+            workspaces: vec!["/w".into()],
+        };
+        let ours = options(&target).unwrap();
+        let context = HostContext::from_env_with_home(Some(std::path::Path::new("/h"))).unwrap();
+        let shared = ScanOptions::standard(context, &[PathBuf::from("/w")], true, 30_000);
+        assert_eq!(ours.context.home, shared.context.home);
+        assert_eq!(ours.workspaces, shared.workspaces);
+        assert!(ours.include_system && ours.include_global);
+        assert_eq!(ours.limits.timeout_ms, 30_000);
     }
 }

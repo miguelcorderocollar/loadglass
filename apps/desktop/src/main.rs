@@ -49,6 +49,8 @@ loadglass-desktop [options]
                                            on macOS, or loadglass on PATH)
   --settings                               same as --open settings
   --show-hidden                            ignore hidden agents (Settings > Agents shown)
+  --home PATH                              scan this home instead of $HOME (like `loadglass scan --home`)
+  --workspace PATH                         include this project; repeatable (like `loadglass scan --workspace`)
   --welcome                                show the first-run welcome (again)
   --welcome-step N                         open the welcome on step N (1-3), for captures
   --no-welcome                             do not show the welcome at launch
@@ -117,6 +119,7 @@ fn parse_args() -> Result<Options, String> {
         process_start: Instant::now(),
     };
     let mut args = std::env::args().skip(1);
+    let mut target = scan::Target::default();
     let value = |flag: &str, args: &mut std::iter::Skip<std::env::Args>| {
         args.next().ok_or_else(|| format!("{flag} needs a value"))
     };
@@ -167,6 +170,10 @@ fn parse_args() -> Result<Options, String> {
             "--prefill" => options.prefill = Some(value("--prefill", &mut args)?),
             "--cli" => options.cli = value("--cli", &mut args)?,
             "--timing" => options.timing = true,
+            "--home" => target.home = Some(value("--home", &mut args)?.into()),
+            "--workspace" => target
+                .workspaces
+                .push(value("--workspace", &mut args)?.into()),
             "--show-hidden" => SHOW_HIDDEN.store(true, std::sync::atomic::Ordering::Relaxed),
             "-h" | "--help" => {
                 println!("{HELP}");
@@ -175,6 +182,7 @@ fn parse_args() -> Result<Options, String> {
             other => return Err(format!("unknown argument {other}")),
         }
     }
+    scan::set_target(target);
     if env_compat("LOADGLASS_DESKTOP_TIMING", "SKILLS_MCP_DESKTOP_TIMING").is_some() {
         options.timing = true;
     }

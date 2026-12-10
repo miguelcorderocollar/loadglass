@@ -46,12 +46,12 @@ pub(crate) fn build_options(
     limits: ScanLimits,
 ) -> Result<ScanOptions, String> {
     let context = build_context(common)?;
-    let mut options = ScanOptions::new(context);
-    options.workspaces = common
-        .workspaces
-        .iter()
-        .map(|p| absolutize(p, &options.context.cwd))
-        .collect();
+    let mut options = ScanOptions::standard(
+        context,
+        &common.workspaces,
+        common.include_system,
+        timeout_ms,
+    );
     options.skill_roots = common
         .skill_roots
         .iter()
@@ -59,7 +59,6 @@ pub(crate) fn build_options(
         .collect();
     options.workspace_clients = parse_workspace_clients(common, &options.context.cwd)?;
     options.include_global = !common.no_global;
-    options.include_system = common.include_system;
     options.limits = ScanLimits {
         timeout_ms,
         ..limits
