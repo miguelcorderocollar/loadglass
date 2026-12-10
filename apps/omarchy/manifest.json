@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "miguelcorderocollar.loadglass",
   "name": "Loadglass",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "author": "Miguel Cordero Collar",
   "license": "Apache-2.0",
   "description": "Inventory of agent skills, MCP servers, plugins, catalogs, and config issues across AI clients, with opt-in install, link, and remove actions that show the exact command first.",
