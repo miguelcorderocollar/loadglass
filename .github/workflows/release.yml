@@ -90,6 +90,14 @@ jobs:
           merge-multiple: true
       - name: Verify checksums
         run: cd dist && sha256sum -c ./*.sha256
+      - name: Add a version-free copy of the macOS zip
+        # The site links releases/latest/download/<this name>, so its download
+        # button follows every release without an edit.
+        run: |
+          cd dist
+          src=$(ls Loadglass-Desktop-macOS-universal-*.zip)
+          cp "$src" Loadglass-Desktop-macOS-universal.zip
+          sha256sum Loadglass-Desktop-macOS-universal.zip > Loadglass-Desktop-macOS-universal.zip.sha256
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
         with:
