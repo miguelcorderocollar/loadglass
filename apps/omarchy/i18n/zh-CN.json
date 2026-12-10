@@ -197,6 +197,7 @@
   "keys.do.client": "下一个代理筛选",
   "keys.do.copy": "复制路径",
   "keys.do.kind": "下一个或上一个类型",
+  "keys.do.expandPlugin": "展开或收起插件（插件）",
   "keys.do.menu": "所选项目的操作",
   "keys.do.move": "在列表中移动",
   "keys.do.moveDown": "向下",

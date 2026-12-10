@@ -197,6 +197,7 @@
   "keys.do.client": "Siguiente filtro de agente",
   "keys.do.copy": "Copiar la ruta",
   "keys.do.kind": "Tipo siguiente o anterior",
+  "keys.do.expandPlugin": "Abrir o cerrar un plugin (Plugins)",
   "keys.do.menu": "Acciones del elemento seleccionado",
   "keys.do.move": "Moverse por la lista",
   "keys.do.moveDown": "Bajar",

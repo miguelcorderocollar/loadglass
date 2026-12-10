@@ -657,7 +657,7 @@ fn status_spans(app: &App, p: Palette, compact: bool) -> Vec<Span<'static>> {
             spans.push(Span::styled(" · showing previous · ", p.muted()));
         }
         let time = scan_time(&snapshot.scan.completed_at, app.utc_offset);
-        let shown = app.visible_rows.len();
+        let shown = app.listed_rows().len();
         let mut text = if time.is_empty() {
             "Scanned".to_owned()
         } else {
@@ -1118,11 +1118,20 @@ fn list_lines(app: &App, p: Palette, width: usize, roomy: bool) -> Vec<ListLine>
             badges
         })
         .collect::<Vec<_>>();
+    // A plugin's contents load with it: its row shows the agents once.
     let marks = app
         .visible_rows
         .iter()
-        .map(client_marks)
+        .map(|row| {
+            if row.depth > 0 {
+                Vec::new()
+            } else {
+                client_marks(row)
+            }
+        })
         .collect::<Vec<_>>();
+    // Plugins that open get a chevron; their contents are indented.
+    let tree = app.page == Page::Plugins;
     let column = |pick: fn(&Badges) -> &Option<(String, Tone)>| {
         badges
             .iter()
@@ -1162,6 +1171,13 @@ fn list_lines(app: &App, p: Palette, width: usize, roomy: bool) -> Vec<ListLine>
             }
         }
         let selected = index == app.selected;
+        let lead = match (tree, row.depth > 0) {
+            (false, _) => "",
+            (true, true) => "    ",
+            (true, false) if !app.plugin_opens(row) => "  ",
+            (true, false) if app.expanded_plugins.contains(&row.id) => "▾ ",
+            (true, false) => "▸ ",
+        };
         lines.push(ListLine {
             line: row_line(
                 row,
@@ -1173,6 +1189,7 @@ fn list_lines(app: &App, p: Palette, width: usize, roomy: bool) -> Vec<ListLine>
                     copy_root: drifted(row).then(|| app.paths.copy_root(&row.path)),
                     badge_widths,
                     marks_width,
+                    lead,
                 },
                 selected,
                 logos,
@@ -1180,17 +1197,51 @@ fn list_lines(app: &App, p: Palette, width: usize, roomy: bool) -> Vec<ListLine>
             ),
             row: Some(index),
         });
-        let subtitle = subtitle(row, &app.paths);
+        let subtitle = if row.depth > 0 {
+            format!("{} · {}", kind_label(&row.kind), subtitle(row, &app.paths))
+        } else {
+            subtitle(row, &app.paths)
+        };
+        let indent = lead.chars().count();
         lines.push(ListLine {
             line: Line::from(Span::styled(
                 format!(
-                    "   {}",
-                    truncate(&subtitle, width.saturating_sub(marks_width + 6))
+                    "   {}{}",
+                    " ".repeat(indent),
+                    truncate(&subtitle, width.saturating_sub(marks_width + 6 + indent))
                 ),
                 p.muted(),
             )),
             row: Some(index),
         });
+        // Under an open plugin's last row: what has no row of its own.
+        let next = app.visible_rows.get(index + 1);
+        let group_end = next.is_none_or(|next| next.depth == 0)
+            && (row.depth > 0 || (tree && app.expanded_plugins.contains(&row.id)));
+        let plugin = if row.depth > 0 {
+            (0..index)
+                .rev()
+                .find(|&i| app.visible_rows[i].depth == 0)
+                .map(|i| &app.visible_rows[i])
+        } else {
+            Some(row)
+        };
+        let extras = plugin
+            .filter(|_| group_end)
+            .map(crate::model::plugin_extras)
+            .unwrap_or_default();
+        if !extras.is_empty() {
+            lines.push(ListLine {
+                line: Line::from(Span::styled(
+                    format!(
+                        "       {}",
+                        truncate(&extras.join(" · "), width.saturating_sub(8))
+                    ),
+                    p.muted(),
+                )),
+                row: Some(index),
+            });
+        }
         if roomy {
             lines.push(ListLine {
                 line: Line::from(""),
@@ -1208,6 +1259,9 @@ struct RowLayout {
     /// Widths of the state, warning, and copies columns (0 = no column).
     badge_widths: [usize; 3],
     marks_width: usize,
+    /// Before the state mark: a plugin's chevron, or the indent of what
+    /// an open plugin brings.
+    lead: &'static str,
 }
 
 /// The first line of a record: state mark and name, then right-aligned
@@ -1256,10 +1310,12 @@ fn row_line(
         right.extend(chip_spans(marks, &badges.off, logos, p));
     }
     let right_width = width_of(&right);
-    let name_room = layout.width.saturating_sub(right_width + 4);
+    let lead = layout.lead.chars().count();
+    let name_room = layout.width.saturating_sub(right_width + 4 + lead);
     let name = truncate(name, name_room);
-    let mut used = 2 + name.chars().count();
+    let mut used = 2 + lead + name.chars().count();
     let mut spans = vec![
+        Span::styled(layout.lead, p.muted()),
         Span::styled(format!("{mark} "), mark_style),
         Span::styled(name, name_style),
     ];
@@ -2539,7 +2595,7 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
             ("↑ ↓  j k", "Move; PgUp PgDn by ten, Home End to the ends"),
             (
                 "← →  Tab",
-                "Switch kind: Skills, MCP, Plugins, Catalogs, Issues",
+                "Switch kind; on Plugins, → ← open or close a plugin",
             ),
             ("1 – 5", "Jump to a kind"),
             (

@@ -154,7 +154,9 @@ the TUI test mirrors the CLI test case for case.
 Plugins are containers (ADR-019); the kind tabs stay primary. A plugin row
 summarizes what it brings like the CLI's `ls plugins`: `7 skills · 1 MCP
 server · LSP servers · commands` (zero counts are left out), then its
-marketplace and description. Its inspector adds `Contents`: that summary and
+marketplace and description. `→` opens a plugin (also `Enter` or a click
+beside the inspector) to list its skills and MCP servers indented under it,
+and `←` closes it again. Its inspector adds `Contents`: that summary and
 each skill and MCP server it contains with its state. A skill or MCP server
 that came with a plugin shows `Source  Plugin <plugin>`, and `p` (or `Go to
 plugin` in the `.` menu) jumps

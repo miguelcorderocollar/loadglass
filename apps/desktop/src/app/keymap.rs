@@ -177,6 +177,7 @@ pub const BINDINGS: &[Binding] = &[
     ),
     bind(&["E"], "E", C::OpenFile, G::Browse, "desktop.openFile"),
     bind(&["y"], "y", C::CopyPath, G::Browse, "menu.copyPath"),
+    listed("→  ←  Enter", G::Browse, "desktop.key.expandPlugin"),
     bind(
         &["p"],
         "p",

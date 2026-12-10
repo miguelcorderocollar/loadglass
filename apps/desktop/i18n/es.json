@@ -20,6 +20,7 @@
   "desktop.key.nextOwner": "Siguiente grupo de propietario",
   "desktop.key.prevOwner": "Grupo de propietario anterior",
   "desktop.key.plugin": "Ir a su plugin",
+  "desktop.key.expandPlugin": "Abrir o cerrar un plugin",
   "desktop.key.search": "Buscar",
   "desktop.key.clear": "Quitar el filtro de agente y la búsqueda",
   "desktop.key.clearSearch": "Borrar la búsqueda",

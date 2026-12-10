@@ -93,7 +93,7 @@ Item {
 
     onMoveRequested: function(dx, dy) {
       if (dy !== 0) modelRoot.moveSelection(dy)
-      else if (dx !== 0) modelRoot.cycleKind(dx)
+      else if (dx !== 0 && !modelRoot.pluginTreeKey(dx)) modelRoot.cycleKind(dx)
     }
     // Enter (and Space) act on the selected row: open its file, like e.
     onActivateRequested: modelRoot.activateSelected()
@@ -142,6 +142,10 @@ Item {
           foreground: surface.foreground
           fontFamily: surface.fontFamily
           keyCatcher: surface.keyCatcher
+          onMenuRequested: function(index, sceneX, sceneY) {
+            var at = body.mapFromItem(null, sceneX, sceneY)
+            surface.modelRoot.openActionsMenuAt(index, at.x, at.y)
+          }
         }
 
         Rectangle {
@@ -166,6 +170,26 @@ Item {
           background: surface.background
           fontFamily: surface.fontFamily
           iconForClient: list.clientIcon
+          keyCatcher: surface.keyCatcher
+        }
+
+        // The same ⋯ menu, opened by a right-click on a row, at the pointer
+        // (kept inside the body).
+        ActionsMenu {
+          id: pointerMenu
+          z: 40
+          atPointer: true
+          readonly property var at: surface.modelRoot.actionsMenuAt
+          x: at ? Math.max(0, Math.min(at.x, body.width - width)) : 0
+          y: at ? (at.y + height <= body.height ? at.y : Math.max(0, at.y - height)) : 0
+          modelRoot: surface.modelRoot
+          items: {
+            surface.modelRoot.recordsRevision
+            return surface.modelRoot.selectedRecord ? surface.modelRoot.menuItems(surface.modelRoot.selectedRecord) : []
+          }
+          foreground: surface.foreground
+          background: surface.background
+          fontFamily: surface.fontFamily
           keyCatcher: surface.keyCatcher
         }
       }

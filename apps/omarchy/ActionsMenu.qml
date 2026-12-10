@@ -17,7 +17,11 @@ FocusScope {
   required property string fontFamily
   property Item keyCatcher: null
 
+  // false: the inspector's menu under ⋯; true: the one a right-click on
+  // a list row opens at the pointer. One of the two is open at a time.
+  property bool atPointer: false
   readonly property bool open: modelRoot.actionsMenuOpen
+    && (modelRoot.actionsMenuAt !== null && modelRoot.actionsMenuAt !== undefined) === atPointer
   property int currentIndex: 0
 
   visible: open

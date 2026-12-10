@@ -31,6 +31,9 @@ QtObject {
   // browse state from older versions is migrated instead of discarded.
   property string evidenceModeOverride: ""
   property int selectedIndex: 0
+  // Plugins whose contents show under them in the Plugins tab, by id. Kept
+  // while the shell runs; never saved.
+  property var expandedPlugins: ({})
 
   readonly property var supportedKindFilters: ["skill", "mcp", "plugin", "marketplace", "diagnostic"]
   readonly property var kindTabs: [
@@ -1022,7 +1025,65 @@ QtObject {
       if (left.section !== right.section) return left.section.localeCompare(right.section)
       return left.name.toLowerCase().localeCompare(right.name.toLowerCase())
     })
-    return visible
+    return kind === "plugin" ? withPluginContents(visible) : visible
+  }
+
+  // Plugin rows followed, when open, by what they bring (depth 1). The
+  // contents are copies, so a skill's own row elsewhere keeps its section.
+  function withPluginContents(rows) {
+    var result = []
+    for (var i = 0; i < rows.length; i++) {
+      var plugin = rows[i]
+      plugin.depth = 0
+      result.push(plugin)
+      if (!root.expandedPlugins[plugin.id]) continue
+      var children = root.pluginChildren(plugin)
+      for (var c = 0; c < children.length; c++) {
+        var child = Object.assign({}, children[c])
+        child.depth = 1
+        child.section = plugin.section
+        child.parentPluginId = plugin.id
+        result.push(child)
+      }
+    }
+    return result
+  }
+
+  // What a plugin brings that has no row of its own: commands, agents,
+  // hooks, and skills or MCP servers it declares but the scan did not find.
+  function pluginExtras(record) {
+    if (!record || record.kind !== "plugin") return []
+    var extras = []
+    var capabilities = record.capabilities || []
+    for (var i = 0; i < capabilities.length; i++) {
+      var capability = String(capabilities[i])
+      var listed = capability === "Skills" ? record.childSkills > 0
+        : capability === "MCP servers" ? record.childMcps > 0 : false
+      if (!listed && extras.indexOf(capability) < 0) extras.push(capability)
+    }
+    return extras
+  }
+
+  // True when a plugin has something to show when opened.
+  function pluginOpens(record) {
+    return !!record && record.kind === "plugin" && (record.depth || 0) === 0
+      && (record.childSkills + record.childMcps > 0 || root.pluginExtras(record).length > 0)
+  }
+
+  // Opens or closes a plugin (open: true, false, or undefined to toggle).
+  // Returns the row index of the plugin afterwards, or -1.
+  function setPluginOpen(id, open) {
+    var next = Object.assign({}, root.expandedPlugins)
+    var value = open === undefined ? !next[id] : !!open
+    if (value) next[id] = true
+    else delete next[id]
+    root.expandedPlugins = next
+    rebuildVisibleRecords()
+    for (var i = 0; i < root.visibleRecords.length; i++) {
+      var row = root.visibleRecords[i]
+      if ((row.depth || 0) === 0 && row.id === id) return i
+    }
+    return -1
   }
 
   function facetValues(facet) {

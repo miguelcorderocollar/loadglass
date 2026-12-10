@@ -458,6 +458,26 @@ pub fn plugin_parts(record: &Record) -> Vec<String> {
     parts
 }
 
+/// What a plugin brings that has no row of its own: commands, agents,
+/// hooks, and skills or MCP servers it declares but the scan did not find.
+pub fn plugin_extras(record: &Record) -> Vec<String> {
+    let mut extras = Vec::new();
+    if record.kind != Kind::Plugin {
+        return extras;
+    }
+    for capability in &record.capabilities {
+        let listed = match capability.as_str() {
+            "Skills" => record.child_skills > 0,
+            "MCP servers" => record.child_mcps > 0,
+            _ => false,
+        };
+        if !listed && !extras.contains(capability) {
+            extras.push(capability.clone());
+        }
+    }
+    extras
+}
+
 /// The folder of a path that a client created as a temporary copy during
 /// an atomic install (`name.staging-3a87a491-…`, also `.tmp-`, `.bak-`,
 /// `.old-`). Same rule as the CLI's `doctor` (`human.rs::staging_root`).
@@ -922,6 +942,7 @@ impl Inventory {
                     index,
                     section,
                     rank: record.owner.rank(),
+                    depth: 0,
                 }
             })
             .collect();
@@ -966,9 +987,53 @@ impl Inventory {
         parts.join(" · ")
     }
 
-    /// Sum of always-loaded tokens over the given rows.
+    /// The skills and MCP servers a plugin brings, skills first.
+    pub fn plugin_children(&self, plugin: &Record) -> Vec<usize> {
+        if plugin.kind != Kind::Plugin || plugin.id.is_empty() {
+            return Vec::new();
+        }
+        let mut children: Vec<usize> = (0..self.records.len())
+            .filter(|&i| {
+                let c = &self.records[i];
+                c.plugin_id == plugin.id && matches!(c.kind, Kind::Skill | Kind::Mcp)
+            })
+            .collect();
+        children.sort_by(|&a, &b| {
+            let (a, b) = (&self.records[a], &self.records[b]);
+            (a.kind != Kind::Skill)
+                .cmp(&(b.kind != Kind::Skill))
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+        children
+    }
+
+    /// Plugin rows followed, when expanded, by their contents (depth 1).
+    /// Other rows pass through unchanged.
+    pub fn with_plugin_contents(&self, rows: Vec<Row>, expanded: &BTreeSet<String>) -> Vec<Row> {
+        let mut out = Vec::with_capacity(rows.len());
+        for row in rows {
+            let record = &self.records[row.index];
+            let open = record.kind == Kind::Plugin && expanded.contains(&record.id);
+            let section = row.section.clone();
+            let rank = row.rank;
+            out.push(row);
+            if open {
+                out.extend(self.plugin_children(record).into_iter().map(|index| Row {
+                    index,
+                    section: section.clone(),
+                    rank,
+                    depth: 1,
+                }));
+            }
+        }
+        out
+    }
+
+    /// Sum of always-loaded tokens over the given rows (top level only:
+    /// a plugin's contents are counted where they are listed themselves).
     pub fn always_on_tokens(&self, rows: &[Row]) -> u64 {
         rows.iter()
+            .filter(|r| r.depth == 0)
             .filter_map(|r| self.records[r.index].always_on_tokens)
             .sum()
     }
@@ -1019,6 +1084,8 @@ pub struct Row {
     pub index: usize,
     pub section: String,
     rank: usize,
+    /// 0 for a listed record; 1 for what an expanded plugin brings.
+    pub depth: u8,
 }
 
 /// Records of one kind that share a name get a short label that tells them
@@ -1228,6 +1295,35 @@ mod tests {
             .expect("plugin");
         assert_eq!(plugin.child_mcps, 1);
         assert_eq!(inv.status, "partial");
+    }
+
+    #[test]
+    fn expanded_plugins_list_their_contents_once_under_them() {
+        let inv = Inventory::from_snapshot(&crate::fixture::snapshot("partial"));
+        let filter = Filter {
+            kind: Kind::Plugin,
+            owner: Owner::All,
+            ..Default::default()
+        };
+        let rows = inv.visible(&filter);
+        let plugins = rows.len();
+        let plugin = inv.records[rows[0].index].clone();
+        assert_eq!(
+            inv.with_plugin_contents(rows.clone(), &BTreeSet::new())
+                .len(),
+            plugins
+        );
+        let expanded = [plugin.id.clone()].into_iter().collect();
+        let grouped = inv.with_plugin_contents(rows, &expanded);
+        let children: Vec<&Row> = grouped.iter().filter(|r| r.depth == 1).collect();
+        assert_eq!(children.len(), plugin.child_skills + plugin.child_mcps);
+        assert!(!children.is_empty());
+        assert_eq!(grouped.iter().filter(|r| r.depth == 0).count(), plugins);
+        for child in children {
+            assert_eq!(inv.records[child.index].plugin_id, plugin.id);
+        }
+        // Contents found by the scan are rows, not extras.
+        assert!(!plugin_extras(&plugin).iter().any(|c| c == "MCP servers"));
     }
 
     #[test]

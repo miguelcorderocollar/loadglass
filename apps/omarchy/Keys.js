@@ -19,6 +19,7 @@ var bindings = [
   { id: "moveUp", group: "browse", keys: "k", label: "", describe: "keys.do.moveUp", typed: ["k"] },
   { id: "search", group: "browse", keys: "/", label: "hint.search", describe: "keys.do.search", typed: ["/"] },
   { id: "kind", group: "browse", keys: "←→", label: "hint.kind", describe: "keys.do.kind", typed: ["f", "F"], legend: "←  →  Tab  f" },
+  { id: "expand", group: "browse", keys: "→←", label: "", describe: "keys.do.expandPlugin", typed: [], legend: "→  ←  ↵" },
   { id: "owner", group: "filter", keys: "o", label: "hint.owner", describe: "keys.do.owner", typed: ["o", "O", "i", "I"], legend: "o  i" },
   { id: "client", group: "filter", keys: "c", label: "", describe: "keys.do.client", typed: ["c"] },
   { id: "scope", group: "filter", keys: "s", label: "", describe: "keys.do.scope", typed: ["s"] },

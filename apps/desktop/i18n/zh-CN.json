@@ -20,6 +20,7 @@
   "desktop.key.nextOwner": "下一所有者分组",
   "desktop.key.prevOwner": "上一所有者分组",
   "desktop.key.plugin": "跳到所属插件",
+  "desktop.key.expandPlugin": "展开或收起插件",
   "desktop.key.search": "搜索",
   "desktop.key.clear": "清除智能体筛选和搜索",
   "desktop.key.clearSearch": "清除搜索",

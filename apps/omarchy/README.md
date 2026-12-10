@@ -127,7 +127,7 @@ Identical copies and links are not flagged in the row. Plugin and built-in
 views are sectioned by plugin and client.
 
 The inspector shows information; actions live in one **⋯ menu** at its top
-right (also `.`). It reads top to bottom: the name, a `Skill · Global · v1.4`
+right (also `.`, or right-click a list row to open it at the pointer). It reads top to bottom: the name, a `Skill · Global · v1.4`
 line with a state badge, a `⚠ Secret in config` badge when a literal secret
 is present (the value is never shown), the description (two lines, then
 More), the agents that read it as icons, faded where it is off (with an
@@ -177,7 +177,8 @@ direct argument and never evaluate it as shell code.
 **Keys.** One table (`Keys.js`) drives the key handler, the footer row and
 the shortcuts list (`?`), so they cannot drift: `↑↓`/`j k` move, `Enter` (or
 `Space`, `e`) opens the selected record's folder, `.` opens the ⋯ menu,
-`←→`/`f`/`Tab` switch type, `o`/`i` switch owner, `c`/`s` cycle agent and
+`←→`/`f`/`Tab` switch type (on Plugins, `→`/`←`, `Enter` or a click open
+and close a plugin, listing its skills and MCP servers under it), `o`/`i` switch owner, `c`/`s` cycle agent and
 scope filters, `x` (or `Delete`) clears them and the search (the type and owner tabs stay),
 `/` search, `,` settings, `y` copy, `t` open the record in the terminal UI
 (`loadglass-tui --kind … --owner … --select <id>`, found next to `cliPath` or

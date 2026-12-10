@@ -333,10 +333,10 @@ Item {
           width: Style.space(30)
           height: Style.space(26)
           radius: Style.cornerRadius
-          color: detail.modelRoot.actionsMenuOpen ? Qt.alpha(Commons.Color.accent, 0.18)
+          color: detail.modelRoot.actionsMenuOpen && !detail.modelRoot.actionsMenuAt ? Qt.alpha(Commons.Color.accent, 0.18)
             : menuMouse.containsMouse ? Qt.alpha(detail.foreground, 0.08) : "transparent"
           border.width: 1
-          border.color: detail.modelRoot.actionsMenuOpen ? Commons.Color.accent : Qt.alpha(detail.foreground, 0.18)
+          border.color: detail.modelRoot.actionsMenuOpen && !detail.modelRoot.actionsMenuAt ? Commons.Color.accent : Qt.alpha(detail.foreground, 0.18)
           Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
 
           Text {

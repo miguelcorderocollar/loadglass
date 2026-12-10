@@ -197,6 +197,7 @@
   "keys.do.client": "次のエージェントフィルター",
   "keys.do.copy": "パスをコピー",
   "keys.do.kind": "次または前の種類",
+  "keys.do.expandPlugin": "プラグインを開く/閉じる（プラグイン）",
   "keys.do.menu": "選択した項目の操作",
   "keys.do.move": "リスト内を移動",
   "keys.do.moveDown": "下へ",
