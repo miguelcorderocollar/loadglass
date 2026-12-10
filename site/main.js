@@ -172,6 +172,7 @@ function initPanel(panel, demo) {
     "gemini-cli": "gemini", windsurf: "windsurf", zed: "zed", junie: "junie", "factory-droid": "factory",
     "cline-cli": "cline", "kiro-cli": "kiro", "qwen-code": "qwen", pi: "pi", antigravity: "antigravity", "kilo-code": "kilo-code",
     "claude-desktop": "claude-desktop", cowork: "microsoft-copilot", "grok-build": "xai", "grok-bot": "grok",
+    amp: "amp", crush: "crush", "roo-code": "roo-code",
   };
   const ownerRank = (id) => { const i = OWNERS.findIndex((o) => o.id === id); return i < 0 ? OWNERS.length : i; };
   const ownerTab = (id) => OWNERS.find((o) => o.id === id) || OWNERS[OWNERS.length - 1];
@@ -201,6 +202,12 @@ function initPanel(panel, demo) {
     }
   };
 
+  // Off for one agent: the control lists it in disabledFor, or (older
+  // snapshots) the whole record is disabled (InventoryModel.qml offFor).
+  const offFor = (control, client) => (Array.isArray(control?.disabledFor)
+    ? control.disabledFor.map(normalizedClient).includes(client)
+    : control?.state === "disabled");
+
   const makeRecord = (kind, raw, fields) => {
     const c = raw.control || {};
     const owner = ownerOf(raw);
@@ -220,6 +227,7 @@ function initPanel(panel, demo) {
       alwaysOnTokens: raw.contextCost ? Number(raw.contextCost.alwaysOnTokens || 0) : -1,
       fullTokens: raw.contextCost ? Number(raw.contextCost.fullTokens || 0) : -1,
       locations: [], duplicateKind: "", childSkills: 0, childMcps: 0, disambiguator: "", section: "",
+      control: c, offClients: null,
       ...fields,
     };
   };
@@ -238,9 +246,13 @@ function initPanel(panel, demo) {
     for (const next of occ.slice(1)) if (ownerRank(ownerOf(next)) < ownerRank(ownerOf(primary))) primary = next;
     const clients = [...new Set(occ.map((o) => o.primaryClient).filter(Boolean))].sort();
     const readers = new Set();
+    const loaded = new Set();
+    const off = new Set();
     occ.forEach((o) => [o.primaryClient, ...(o.compatibleClients || [])].forEach((c) => {
       const n = normalizedClient(c);
-      if (n && detected[n]) readers.add(n);
+      if (!n || !detected[n]) return;
+      readers.add(n);
+      (offFor(o.control, n) ? off : loaded).add(n);
     }));
     const unique = [...new Map(occ.map((o) => [o.path, { path: o.path, canonicalPath: o.canonicalPath || o.path, isSymlink: o.isSymlink === true }])).values()]
       .sort((a, b) => a.path.localeCompare(b.path));
@@ -249,6 +261,7 @@ function initPanel(panel, demo) {
       clients,
       readers: [...readers].sort((a, b) => clientLabel(a).localeCompare(clientLabel(b))),
       locations: unique,
+      offClients: [...off].filter((c) => !loaded.has(c)),
     });
     if (unique.length > 1) record.duplicateKind = new Set(unique.map((u) => u.canonicalPath)).size === 1 ? "symlink" : "copy";
     records.push(record);
@@ -356,13 +369,6 @@ function initPanel(panel, demo) {
       default: return "Unknown";
     }
   };
-  const disableSentence = (r) => ({
-    yes: "Yes", "via-plugin": "Only by disabling its plugin", "per-client": "Per client", no: "No",
-  })[r.canDisable] || "Unknown: this client does not record an on/off switch";
-  const removeSentence = (r) => ({
-    yes: "Yes", "via-plugin": "Only by uninstalling its plugin",
-    "via-owner": r.installer === "omarchy" ? "Comes back when Omarchy updates" : "Comes back when its owner updates",
-  })[r.canRemove] || "No";
   const stateLabel = (s) => ({ active: "Active", disabled: "Disabled", inactive: "Inactive", installed: "Installed" })[s] || "";
   const copyRoot = (path) => { const i = path.lastIndexOf("/skills/"); return i > 0 ? path.slice(0, i + 7) : path; };
   const subtitle = (r) => {
@@ -378,7 +384,7 @@ function initPanel(panel, demo) {
     if (r.drift !== "none" && r.copyCount > 1) return lead + copyRoot(r.path) + (text ? ` — ${text}` : "");
     return lead + (text || r.path);
   };
-  const badge = (r) => (r.state === "disabled" ? "disabled" : r.state === "inactive" && state.owner !== "inactive" ? "inactive" : "");
+  const badge = (r) => (shownState(r) === "disabled" ? "disabled" : r.state === "inactive" && state.owner !== "inactive" ? "inactive" : "");
   const copies = (r) => {
     const n = Math.max(r.copyCount, r.locations.length || 1);
     return n < 2 ? "" : `×${n}${r.copyCount > 1 && r.drift !== "none" ? " ≠" : ""}`;
@@ -388,13 +394,21 @@ function initPanel(panel, demo) {
     const listed = r.readers.length ? r.readers : r.clients.length ? r.clients : [r.client];
     return [...new Set(listed.map(normalizedClient).filter((c) => c && detected[c]))];
   };
+  const offOf = (r) => r.offClients || identities(r).filter((c) => offFor(r.control, c));
+  // Off for some agents but loaded by others reads as on, with those logos faded.
+  const shownState = (r) => {
+    if (r.state !== "disabled") return r.state;
+    const off = offOf(r);
+    return off.length && identities(r).some((c) => !off.includes(c)) ? "active" : r.state;
+  };
   const tokenCount = (n) => (n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(n));
   const metaLine = (r) => {
     const parts = [{ skill: "Skill", mcp: "MCP server", plugin: "Plugin" }[r.kind]];
-    if (r.version) parts.push(`v${r.version}`);
-    if (r.scope && r.scope !== "global") parts.push(r.workspace ? `workspace ${r.workspace}` : r.scope);
     if (r.kind === "mcp" && r.transport) parts.push(r.transport);
-    return parts.join("  ·  ");
+    if (r.kind === "plugin" && r.client) parts.push(clientLabel(r.client));
+    if (r.scope) parts.push(r.workspace ? `Workspace ${r.workspace}` : r.scope === "global" ? "Global" : r.scope);
+    if (r.version) parts.push(`v${r.version}`);
+    return parts.join(" · ");
   };
 
   // ── DOM helpers (text only; nothing from the data goes through innerHTML) ──
@@ -419,14 +433,19 @@ function initPanel(panel, demo) {
     node.append(text.slice(at));
     return node;
   };
-  const logo = (client) => {
+  const logo = (client, off = false, size = 13) => {
     const icon = ICONS[client];
-    if (!icon) return el("span", "lg-txt", clientLabel(client).slice(0, 2));
-    const img = el("img");
+    if (!icon) {
+      const txt = el("span", `lg-txt${off ? " is-off" : ""}`, clientLabel(client).slice(0, 2));
+      txt.title = clientLabel(client) + (off ? " · off" : "");
+      return txt;
+    }
+    const img = el("img", off ? "is-off" : null);
     img.src = `assets/clients/${icon}.svg`;
     img.alt = "";
-    img.width = 13;
-    img.height = 13;
+    img.title = clientLabel(client) + (off ? " · off" : "");
+    img.width = size;
+    img.height = size;
     return img;
   };
 
@@ -557,7 +576,7 @@ function initPanel(panel, demo) {
       row.id = `${uid}-opt-${i}`;
       row.setAttribute("role", "option");
       row.dataset.index = i;
-      const dot = el("span", `st ${r.state === "disabled" || r.state === "inactive" ? "off" : "on"}`);
+      const dot = el("span", `st ${shownState(r) === "disabled" || r.state === "inactive" ? "off" : "on"}`);
       const nm = el("span", "nm");
       nm.append(marked("span", "nm-name", r.name, state.query), marked("small", null, subtitle(r), state.query));
       const lg = el("span", "lg");
@@ -567,7 +586,8 @@ function initPanel(panel, demo) {
       const c = copies(r);
       if (c) lg.append(el("em", c.endsWith("≠") ? "warn" : null, c));
       const ids = identities(r);
-      ids.slice(0, 3).forEach((id) => lg.append(logo(id)));
+      const offIds = offOf(r);
+      ids.slice(0, 3).forEach((id) => lg.append(logo(id, offIds.includes(id))));
       if (ids.length > 3) lg.append(el("b", null, `+${ids.length - 3}`));
       row.append(dot, nm, lg);
       items.push(row);
@@ -631,7 +651,6 @@ function initPanel(panel, demo) {
   }
 
   // ── Inspector (InventoryDetail.qml) ──
-  const section = (title) => el("p", "in-h", title);
   const fields = (pairs) => {
     const dl = el("dl");
     pairs.filter(([, v]) => v).forEach(([k, v, cls]) => {
@@ -649,78 +668,131 @@ function initPanel(panel, demo) {
     return b;
   };
 
+  // Who put it here, and from where: "You, with the skills CLI · owner/repo".
+  const sourceLine = (r) => (r.kind === "plugin"
+    ? [r.marketplaceName, r.lockSource]
+    : [ownerSentence(r), r.lockSource.replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "")]
+  ).filter(Boolean).join(" · ");
+
+  // The ⋯ menu: what the app offers for this record. Here it only explains;
+  // in the apps each entry opens a dry-run plan first.
+  const menuItems = (r) => {
+    const change = [];
+    if (r.kind === "skill" && r.installedBy === "skills-cli") change.push("Update");
+    if (r.kind === "skill") change.push("Add to agent…");
+    if (r.canDisable !== "no") change.push("Turn on or off for an agent…");
+    if (r.kind === "skill" && r.copyCount > 1) change.push("Keep this copy…");
+    const open = r.kind === "mcp" ? ["Open config file", "Copy command or URL"] : ["Open folder", "Copy path"];
+    if (pluginOf(r)) open.push("Show its plugin");
+    const danger = r.canRemove === "yes" ? ["Remove…"] : [];
+    return [change, open, danger].filter((g) => g.length);
+  };
+  let menu = null;
+  const closeMenu = (refocus = false) => {
+    if (!menu) return;
+    const button = menu.previousElementSibling;
+    menu.remove();
+    menu = null;
+    button?.setAttribute("aria-expanded", "false");
+    if (refocus) button?.focus();
+  };
+  const openMenu = (r, button) => {
+    closeMenu();
+    menu = el("div", "in-menu");
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Actions");
+    menuItems(r).forEach((group, i) => {
+      if (i) menu.append(el("hr"));
+      group.forEach((label) => {
+        const item = el("button", `in-menu-item${label === "Remove…" ? " is-danger" : ""}`, label);
+        item.type = "button";
+        item.setAttribute("role", "menuitem");
+        item.tabIndex = -1;
+        item.addEventListener("click", () => closeMenu(true));
+        menu.append(item);
+      });
+    });
+    menu.append(el("p", "in-menu-note", "In the app, each action shows its dry-run plan first."));
+    button.after(menu);
+    button.setAttribute("aria-expanded", "true");
+    menu.querySelector("button")?.focus();
+  };
+  document.addEventListener("pointerdown", (event) => {
+    if (menu && !event.target.closest?.(".in-menu, .in-more")) closeMenu();
+  });
+
   function fillInspector(r) {
+    closeMenu();
     if (!r) { inspector.replaceChildren(el("p", "mut", "Select a record to see who installed it and how to turn it off.")); return; }
-    const out = [el("p", "in-title", r.name)];
+    const top = el("div", "in-top");
+    const more = el("button", "in-more", "⋯");
+    more.type = "button";
+    more.title = "Actions (.)";
+    more.setAttribute("aria-label", "Actions");
+    more.setAttribute("aria-haspopup", "menu");
+    more.setAttribute("aria-expanded", "false");
+    more.addEventListener("click", () => (menu ? closeMenu() : openMenu(r, more)));
+    top.append(el("p", "in-title", r.name), more);
+    const out = [top];
     const meta = el("p", "in-meta");
-    const pill = el("span", `pill${r.state === "disabled" || r.state === "inactive" ? " is-off" : ""}`, stateLabel(r.state));
-    meta.append(pill, " ", el("span", "mut", metaLine(r)));
+    const shown = shownState(r);
+    const pill = el("span", `pill${shown === "disabled" || shown === "inactive" ? " is-off" : ""}`, stateLabel(shown));
+    meta.append(el("span", "mut", metaLine(r)), " ", pill);
     out.push(meta);
     if (r.kind !== "mcp" && r.summary) out.push(el("p", "in-desc", r.summary.replace(/\s+/g, " ").trim()));
 
-    out.push(section("Ownership"));
-    out.push(fields([["Installed by", ownerSentence(r)], ["Can disable", disableSentence(r)], ["Can remove", removeSentence(r)]]));
-    if (r.how) {
-      const card = el("div", "in-how");
-      const label = el("span", "in-how-h");
-      label.append(el("b", null, "To disable"), r.configPath ? `  ·  ${r.configPath}` : "");
-      card.append(label, el("span", null, r.how));
-      out.push(card);
-    } else if (r.configPath) out.push(fields([["Controlled in", r.configPath]]));
-    const parent = pluginOf(r);
-    if (parent) {
-      const row = el("p", "in-part");
-      row.append(el("span", "mut", "Part of "), chip(parent));
-      out.push(row);
-    }
-
-    if (r.kind === "mcp") {
-      out.push(section("Connection"));
-      out.push(fields([["Transport", r.transport], ["Endpoint", r.endpoint], ["Env keys", r.environmentKeys.join(", ")],
-        ["Warning", r.hasSecretRisk ? "A literal secret is written in this config (value hidden). Move it to an environment variable." : "", "warn"]]));
-    }
-
-    out.push(section("Clients"));
+    // Agents: logos only, faded where it is off; + adds it to another agent.
     const installed = r.readers.length ? r.readers : identities(r);
     const absent = [...new Set(r.clients.map(normalizedClient).filter((c) => c && !detected[c]))];
-    const readBy = el("span", "in-clients");
-    installed.forEach((c) => { const s = el("span", "in-client"); s.append(logo(c), clientLabel(c)); readBy.append(s); });
-    absent.forEach((c) => readBy.append(el("span", "in-client is-absent", `${clientLabel(c)} · not installed`)));
-    out.push(fields([
-      ["Read by", installed.length + absent.length ? readBy : ""],
-      ["Via", r.client === "shared" ? "the shared ~/.agents folder" : ""],
-      ["Context", r.kind === "skill" && r.alwaysOnTokens >= 0 ? `~${tokenCount(r.alwaysOnTokens)} tokens always loaded · ~${tokenCount(r.fullTokens)} when used` : ""],
-      ["Source", r.lockSource],
-      ["Copies", r.copyCount > 1 ? `${r.copyCount - 1} separate file${r.copyCount === 2 ? " shares" : "s share"} this name — ${
-        r.drift === "version" ? "declared versions differ" : r.drift === "content" ? "their contents differ" : "identical"}` : "",
-      r.drift !== "none" ? "warn" : ""],
-      ["Marketplace", r.marketplaceName],
-    ]));
-
-    if (r.kind === "plugin") {
-      out.push(section("Contents"));
-      const parts = pluginParts(r);
-      const children = pluginChildren(r);
-      out.push(el("p", "in-desc", parts.length ? (children.length ? `${parts.join(" · ")}. Disabling the plugin turns all of these off.` : parts.join(" · "))
-        : "No skills, MCP servers, or other parts were found in this plugin."));
-      if (children.length) { const flow = el("p", "in-flow"); children.forEach((c) => flow.append(chip(c))); out.push(flow); }
+    const off = offOf(r);
+    if (installed.length + absent.length) {
+      const agents = el("p", "in-agents");
+      installed.forEach((c) => agents.append(logo(c, off.includes(c), 18)));
+      absent.forEach((c) => { const a = logo(c, true, 18); a.title = `${clientLabel(c)} · not installed`; agents.append(a); });
+      if (r.kind === "skill") {
+        const add = el("span", "in-add", "+");
+        add.title = "Add to agent…";
+        agents.append(add);
+      }
+      out.push(agents);
+      const offInstalled = installed.filter((c) => off.includes(c));
+      if (offInstalled.length && offInstalled.length < installed.length) {
+        out.push(el("p", "in-off", `Off in ${offInstalled.map(clientLabel).join(", ")}`));
+      }
     }
 
+    const parts = r.kind === "plugin" ? pluginParts(r) : [];
+    const copiesBadge = r.kind === "skill" && r.copyCount > 1
+      ? el("span", `in-badge${r.drift !== "none" ? " warn" : ""}`,
+        `${r.drift !== "none" ? "⚠ " : ""}${r.copyCount} copies ${r.drift !== "none" ? "differ" : "(same)"}`)
+      : "";
+    const parent = pluginOf(r);
+    let location = "";
     if (r.path) {
       const locs = r.locations.length ? r.locations.slice() : [{ path: r.path, isSymlink: r.isSymlink }];
       const linked = locs.length > 1 && r.duplicateKind !== "copy";
       locs.sort((a, b) => (a.isSymlink ? 1 : 0) - (b.isSymlink ? 1 : 0));
-      out.push(section(locs.length > 1 ? (r.duplicateKind === "copy"
-        ? `Locations · ${locs.length} separate cop${locs.length === 1 ? "y" : "ies"}`
-        : `Location · 1 file, ${locs.length - 1} link${locs.length === 2 ? "" : "s"}`) : "Location"));
-      const paths = el("ul", "in-paths");
+      location = el("ul", "in-paths");
       locs.forEach((l) => {
         const li = marked("li", l.isSymlink && linked ? "is-link" : null, (l.isSymlink && linked ? "↳ " : "") + l.path, state.query);
         if (l.isSymlink) li.append(el("span", "mut", " link"));
-        paths.append(li);
+        location.append(li);
       });
-      out.push(paths);
-      if (r.canonicalPath && r.canonicalPath !== r.path && r.locations.length <= 1) out.push(fields([["Points to", r.canonicalPath]]));
+    }
+    out.push(fields([
+      ["Endpoint", r.kind === "mcp" ? r.endpoint : ""],
+      ["Env keys", r.environmentKeys.join(", ")],
+      ["Warning", r.hasSecretRisk ? "A literal secret is written in this config (value hidden). Move it to an environment variable." : "", "warn"],
+      ["Contents", r.kind === "plugin" ? (parts.length ? parts.join(" · ") : "Nothing found in this plugin") : ""],
+      ["Source", sourceLine(r)],
+      ["Part of", parent ? chip(parent) : ""],
+      ["Context", r.kind === "skill" && r.alwaysOnTokens >= 0 ? `~${tokenCount(r.alwaysOnTokens)} tokens always loaded · ~${tokenCount(r.fullTokens)} when used` : ""],
+      ["Copies", copiesBadge],
+      ["Location", location],
+    ]));
+    if (r.kind === "plugin") {
+      const children = pluginChildren(r);
+      if (children.length) { const flow = el("p", "in-flow"); children.forEach((c) => flow.append(chip(c))); out.push(flow); }
     }
     inspector.replaceChildren(...out.filter(Boolean));
     inspector.scrollTop = 0;
@@ -818,6 +890,17 @@ function initPanel(panel, demo) {
   // Keys work only while focus is inside the panel; the page keeps its own.
   panel.addEventListener("keydown", (event) => {
     if (event.target === search || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    // Inside the open ⋯ menu: arrows move between entries, Esc and Tab close it.
+    if (menu && event.target.closest?.(".in-menu")) {
+      const items = [...menu.querySelectorAll("button")];
+      const at = items.indexOf(event.target);
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        items[(at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
+      } else if (event.key === "Escape") { event.preventDefault(); closeMenu(true); }
+      else if (event.key === "Tab") closeMenu();
+      return;
+    }
     const onButton = event.target.closest?.("button");
     let handled = true;
     switch (event.key) {
@@ -831,8 +914,10 @@ function initPanel(panel, demo) {
       case "o": case "O": cycleOwner(); break;
       case "x": case "X": clearFilters(); break;
       case "p": case "P": reveal(pluginOf(current.visible[state.selected])); break;
+      case ".": { const more = inspector.querySelector(".in-more"); if (more) openMenu(current.visible[state.selected], more); break; }
       case "Escape":
-        if (state.query || state.owner !== "all") clearFilters();
+        if (menu) closeMenu(true);
+        else if (state.query || state.owner !== "all") clearFilters();
         else handled = false;
         break;
       default: handled = false;

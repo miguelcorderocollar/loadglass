@@ -35,7 +35,7 @@ out=$root/site/demo-data.js
         elif . == $ws then "acme-web"
         else . end;
       def ctl: (.control // null) | if . == null then null
-        else {installedBy, installer, state, canDisable, canRemove, how, configPath, pluginId}
+        else {installedBy, installer, state, canDisable, canRemove, how, configPath, pluginId, disabledFor}
           | with_entries(select(.value != null)) end;
       {
         scan: { status: .scan.status, completedAt: .scan.completedAt, home: "~",
