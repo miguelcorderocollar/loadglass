@@ -502,7 +502,9 @@ mod tests {
     }
 
     /// Every catalog key the desktop source names: the literal argument of
-    /// `t(`, `tf(` or `tn(`, plus the labels in `keymap.rs`.
+    /// `t(`, `tf(` or `tn(`, the labels in `keymap.rs`, and any other
+    /// key-shaped literal in a catalog namespace (`detail.`, `menu.`, …), so
+    /// a key kept in a table or tuple before it reaches `t()` is checked too.
     fn keys_in_source() -> std::collections::BTreeSet<(String, String)> {
         fn walk(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
             for entry in std::fs::read_dir(dir).expect("src dir").flatten() {
@@ -521,6 +523,21 @@ mod tests {
                     && p.chars().all(|c| c.is_ascii_alphanumeric())
             }) && s.contains('.')
                 && parts.all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric()))
+        };
+        // Namespaces the catalogs use; a literal in one of them is a key.
+        let english = parse("en").expect("en");
+        let namespaces: std::collections::BTreeSet<&str> = english
+            .strings
+            .keys()
+            .map(String::as_str)
+            .chain(DESKTOP_EN.iter().map(|(k, _)| *k))
+            .filter_map(|k| k.split('.').next())
+            .collect();
+        // File names such as `desktop.toml` share a namespace word.
+        let file_name = |s: &str| {
+            s.rsplit('.').next().is_some_and(|ext| {
+                ["toml", "json", "svg", "png", "md", "desktop", "rs"].contains(&ext)
+            })
         };
         let mut files = Vec::new();
         walk(
@@ -551,7 +568,12 @@ mod tests {
                             .last()
                             .is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_')
                 });
-                if (called || keymap) && is_key(literal) {
+                let namespaced = literal
+                    .split('.')
+                    .next()
+                    .is_some_and(|ns| namespaces.contains(ns))
+                    && !file_name(literal);
+                if (called || keymap || namespaced) && is_key(literal) {
                     keys.insert((literal.to_owned(), name.clone()));
                 }
             }

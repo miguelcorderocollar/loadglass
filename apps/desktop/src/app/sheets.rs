@@ -154,10 +154,11 @@ impl InventoryApp {
             );
         }
         if copies {
-            let (key, color) = match rec.drift.as_str() {
-                "none" => ("detail.copiesIdentical", th.fg(0.6)),
-                "version" => ("detail.copiesVersion", th.warning),
-                _ => ("detail.copiesContent", th.warning),
+            // Same strings as the plugin's inspector (shared catalogs).
+            let (key, color) = if rec.drift == "none" {
+                ("detail.copiesSame", th.fg(0.6))
+            } else {
+                ("detail.copiesDiffer", th.warning)
             };
             col = col.child(
                 div()
