@@ -1,12 +1,25 @@
 name: Release
 
-# Builds the Linux CLI tarballs and the Omarchy plugin tarball, each with a
-# .sha256 file, and attaches them to the GitHub Release for the pushed tag.
-# install.sh downloads exactly these asset names. Linux builds run on
-# Ubuntu 22.04 so the binaries need glibc 2.35, not the newest runner's.
+# Builds the Linux CLI tarballs, the macOS desktop app zip and the Omarchy
+# plugin tarball, each with a .sha256 file, and attaches them to the GitHub
+# Release for the pushed tag. install.sh downloads exactly these asset names.
+# Linux builds run on Ubuntu 22.04 so the binaries need glibc 2.35, not the
+# newest runner's. A pull request that changes the release tooling runs every
+# build as a dry run and publishes nothing.
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - apps/desktop/packaging/**
+      - tools/package_*.sh
+      - tools/release_version.sh
+
+env:
+  # The tag; empty on a dry run, where tools/release_version.sh falls back to
+  # the plugin manifest's version.
+  VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
 
 permissions:
   contents: write
@@ -30,7 +43,7 @@ jobs:
           toolchain: 1.85.0
           targets: ${{ matrix.target }}
       - name: Package CLI
-        run: sh tools/package_cli_release.sh "${GITHUB_REF_NAME#v}" "${{ matrix.target }}"
+        run: sh tools/package_cli_release.sh "$(sh tools/release_version.sh)" "${{ matrix.target }}"
       - uses: actions/upload-artifact@v4
         with:
           name: cli-${{ matrix.target }}
@@ -43,16 +56,32 @@ jobs:
       - name: Check manifest version matches tag
         run: |
           manifest=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' apps/omarchy/manifest.json | head -n 1)
-          test "$manifest" = "${GITHUB_REF_NAME#v}" || { echo "manifest.json version $manifest != tag $GITHUB_REF_NAME"; exit 1; }
+          version=$(sh tools/release_version.sh)
+          test "$manifest" = "$version" || { echo "manifest.json version $manifest != release $version"; exit 1; }
       - name: Package plugin
-        run: sh tools/package_omarchy_plugin.sh "${GITHUB_REF_NAME#v}"
+        run: sh tools/package_omarchy_plugin.sh "$(sh tools/release_version.sh)"
       - uses: actions/upload-artifact@v4
         with:
           name: plugin
           path: dist/*.tar.gz*
 
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Package Loadglass Desktop (universal)
+        run: bash apps/desktop/packaging/package-macos-release.sh "$(sh tools/release_version.sh)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.zip*
+
   publish:
-    needs: [cli, plugin]
+    needs: [cli, plugin, macos]
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -64,7 +93,9 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: dist/*.tar.gz
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
