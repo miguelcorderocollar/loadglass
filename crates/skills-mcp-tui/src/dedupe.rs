@@ -24,7 +24,7 @@ pub fn request(row: &Row, snapshot: &InventorySnapshot) -> Option<ManageRequest>
     let path = keep_path(row, snapshot)?;
     let name = manage_name(row)?;
     Some(ManageRequest {
-        label: format!("keep this one: link the other copies of {name} to it"),
+        label: format!("Keep this one: link the other copies of {name} to it"),
         args: vec!["dedupe".into(), name, "--keep".into(), path],
     })
 }

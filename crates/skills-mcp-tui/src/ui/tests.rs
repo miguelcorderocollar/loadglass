@@ -630,6 +630,7 @@ fn inspector(app: &App) -> String {
         children: app.plugin_children(row),
         logos: None,
         readers: app.reader_states(row),
+        update: app.has_update(row),
     };
     text_of(&detail_lines(
         row,
@@ -881,10 +882,10 @@ fn manage_keys_explain_when_the_row_offers_nothing() {
         "{:?}",
         app.message
     );
-    app.request_global(crate::manage::check_request());
+    app.request_global(crate::manage::update_all_request());
     assert_eq!(
         app.pending_manage.take().map(|request| request.args),
-        Some(["skills", "check"].map(String::from).to_vec())
+        Some(["skills", "update", "--global"].map(String::from).to_vec())
     );
 }
 
@@ -1183,6 +1184,7 @@ fn read_by_spans(app: &App, p: Palette) -> Vec<Span<'static>> {
         children: app.plugin_children(row),
         logos: None,
         readers: app.reader_states(row),
+        update: app.has_update(row),
     };
     detail_lines(row, &app.paths, None, &related, p, 80)
         .into_iter()
@@ -1316,7 +1318,7 @@ fn t_offers_one_entry_per_switchable_reader() {
     assert!(app.picker.is_none());
     assert_eq!(
         app.pending_manage.take().map(|request| request.label),
-        Some("turn off deploy for Codex".into())
+        Some("Turn off deploy for Codex".into())
     );
 }
 
@@ -1527,4 +1529,47 @@ fn plugins_open_to_show_their_contents_once() {
     app.expanded_plugins.insert("plugin:github".into());
     app.set_page(Page::Skills);
     assert!(app.visible_rows.iter().all(|r| r.depth == 0));
+}
+
+/// After a check: the ↑ badge on the row, the status-line hint, and the
+/// inspector's "Update available · u".
+#[test]
+fn update_check_marks_rows_status_and_inspector() {
+    let mut app = app_from(fixture::snapshot_json("complete"), Launch::default());
+    select(&mut app, Page::Skills, "deploy");
+    // As if the skills CLI had installed it, so `u` applies.
+    for rows in [&mut app.records, &mut app.all_rows, &mut app.visible_rows] {
+        for row in rows.iter_mut().filter(|row| row.name == "deploy") {
+            if let Some(control) = row.control.as_mut() {
+                control.installer = Some("skills".into());
+            }
+        }
+    }
+    let row = app.selected_row().expect("deploy").clone();
+    assert!(
+        crate::manage::can_manage(&row),
+        "fixture deploy is skills-CLI owned"
+    );
+    assert!(!app.has_update(&row));
+    app.updates = Some(crate::updates::SkillUpdates {
+        checked_at: "2026-12-10T10:00:00Z".into(),
+        names: ["deploy".to_owned()].into_iter().collect(),
+        new_in_sources: 0,
+    });
+    assert!(app.has_update(&row));
+    assert_eq!(app.update_count(), 1);
+    assert!(inspector(&app).contains("Update available"));
+    let p = Palette::ansi();
+    let status = super::status_spans(&app, p, false)
+        .iter()
+        .map(|s| s.content.to_string())
+        .collect::<String>();
+    assert!(status.contains("↑ 1 update"), "{status}");
+    assert!(status.contains("update all"), "{status}");
+    let lines = super::list_lines(&app, p, 120, false)
+        .iter()
+        .map(|l| super::plain(&l.line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(lines.contains("↑ update"), "{lines}");
 }

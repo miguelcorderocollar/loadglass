@@ -184,7 +184,6 @@ fn free_text_is_validated_before_argv() {
 
 #[test]
 fn global_requests_build_exact_argv() {
-    assert_eq!(check_request().args, strings(&["skills", "check"]));
     assert_eq!(
         update_all_request().args,
         strings(&["skills", "update", "--global"])
@@ -417,7 +416,7 @@ fn toggle_entries_follow_toggle_for_and_disabled_for() {
         on.args,
         strings(&["skills", "enable", "deploy", "--client", "claude"])
     );
-    assert_eq!(on.label, "turn on deploy for Claude Code");
+    assert_eq!(on.label, "Turn on deploy for Claude Code");
     let off = toggle_request(&row, &snapshot, "codex").expect("codex entry");
     assert_eq!(
         off.args,
@@ -515,7 +514,7 @@ fn mcp_toggles_add_file_only_when_the_client_has_several() {
             "mcp", "enable", "docs", "--client", "codex", "--file", project
         ])
     );
-    assert_eq!(request.label, "turn on MCP docs for Codex");
+    assert_eq!(request.label, "Turn on MCP docs for Codex");
     // Another client than the server's own is never offered.
     assert_eq!(
         toggle_request(&mcp_row(&two, "mcp:d2"), &two, "claude"),

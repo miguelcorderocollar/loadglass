@@ -214,6 +214,59 @@ Panel {
   // Keep the list's "installed" marks current after a rescan.
   onSnapshotChanged: if (root.settingsSheetOpen) hiddenAgents.load()
 
+  // Skill update hints: the cached check on load, a fresh one on request.
+  SkillUpdates {
+    id: skillUpdates
+    cliExecutable: String(root.scanner && root.scanner.cliExecutable || "loadglass")
+    onFinished: root.skillCheckDone = true
+  }
+  // True after a check this session, so "All skills are up to date" shows once.
+  property bool skillCheckDone: false
+  readonly property int skillUpdateCount: {
+    var names = skillUpdates.names
+    var revision = inventoryModel.recordsRevision
+    return root.records.filter(function(record) { return root.hasSkillUpdate(record) }).length
+  }
+  readonly property bool skillUpdatesRunning: skillUpdates.running
+  readonly property string skillUpdatesSpinner: skillUpdates.spinner
+  readonly property string skillUpdatesProgress: {
+    var step = translations.t("updates.step").arg(skillUpdates.stepNumber).arg(skillUpdates.steps.length)
+    return translations.t("updates.checking") + " · " + step
+      + (skillUpdates.detail !== "" ? " · " + skillUpdates.detail : "")
+  }
+  readonly property string skillUpdatesError: {
+    var cause = skillUpdates.errorKey === "updates.errorExit"
+      ? translations.t("updates.errorExit").arg(skillUpdates.errorDetail)
+      : skillUpdates.errorKey !== "" ? translations.t(skillUpdates.errorKey)
+      : skillUpdates.error
+    if (cause === "") return ""
+    var text = translations.t("updates.failed").arg(cause)
+    return skillUpdates.errorOutput !== "" ? text + " · " + skillUpdates.errorOutput : text
+  }
+  readonly property string skillUpdatesChecked: {
+    var minutes = skillUpdates.minutesAgo()
+    if (minutes < 0) return ""
+    if (minutes < 1) return translations.t("updates.checkedNow")
+    if (minutes < 60) return translations.tn("updates.checkedMinutes", minutes).arg(Commons.I18n.formatNumber(minutes))
+    var hours = Math.floor(minutes / 60)
+    if (hours < 24) return translations.tn("updates.checkedHours", hours).arg(Commons.I18n.formatNumber(hours))
+    var days = Math.floor(hours / 24)
+    return translations.tn("updates.checkedDays", days).arg(Commons.I18n.formatNumber(days))
+  }
+  function hasSkillUpdate(record) {
+    if (!record || record.kind !== "skill" || (record.depth || 0) !== 0) return false
+    if (record.installer !== "skills" || record.owner === "inactive") return false
+    var name = root.manageName(record)
+    return name !== "" && skillUpdates.has(name)
+  }
+  // The record's own dry-run-first update, as in the ⋯ menu.
+  function updateSkill(record) {
+    var actions = root.manageActions(record)
+    for (var i = 0; i < actions.length; i++)
+      if (actions[i].args[1] === "update") { root.runManage(actions[i].args, actions[i].runLabel); return }
+  }
+  function cancelSkillCheck() { skillUpdates.cancel() }
+
   PathActions {
     id: pathActions
     selectedRecord: root.selectedRecord
@@ -221,7 +274,12 @@ Panel {
     cliExecutable: String(root.scanner && root.scanner.cliExecutable || "loadglass")
     // A manage run may have added, removed, or updated skills. A declined
     // run changed nothing, so it needs no rescan.
-    onManageFinished: if (pathActions.manageResult !== "declined") root.refresh()
+    onManageFinished: {
+      if (pathActions.manageResult === "declined") return
+      // An update prunes the CLI's cache; read it again with the rescan.
+      skillUpdates.reload()
+      root.refresh()
+    }
   }
 
   readonly property int recordsRevision: inventoryModel.recordsRevision
@@ -1086,7 +1144,9 @@ Panel {
     return ""
   }
 
-  function checkSkillUpdates() { root.runManage(["skills", "check"], translations.t("manage.checkRun")) }
+  // Read-only, so it runs in the background with its steps in the panel
+  // instead of a terminal; the click is the opt-in to the network.
+  function checkSkillUpdates() { root.skillCheckDone = false; skillUpdates.check() }
   function updateAllSkills() { root.runManage(["skills", "update", "--global"], translations.t("manage.updateAllRun")) }
 
   function openAddSheet(mode) {

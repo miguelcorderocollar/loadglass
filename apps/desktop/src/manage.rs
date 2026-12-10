@@ -267,10 +267,11 @@ pub fn request(row: &Record, action: ManageAction) -> Option<ManageRequest> {
     if row.lock_scope == "global" {
         args.push("--global".to_owned());
     }
-    Some(ManageRequest::new(
-        format!("{} {name}", action.verb()),
-        args,
-    ))
+    let key = match action {
+        ManageAction::Update => "manage.updateRun",
+        ManageAction::Remove => "manage.removeRun",
+    };
+    Some(ManageRequest::new(tf(key, &[&name]), args))
 }
 
 fn installed_by(row: &Record) -> &str {
@@ -328,7 +329,10 @@ pub fn mcp_remove_request(row: &Record, cwd: &str) -> Result<ManageRequest, Stri
         }
     }
     Ok(ManageRequest::new(
-        format!("remove MCP {} from {}", row.name, row.client),
+        tf(
+            "manage.removeCopyRun",
+            &[&row.name, &agent_app_name(&row.client)],
+        ),
         args,
     ))
 }
@@ -401,7 +405,10 @@ pub fn link_request(row: &Record, snapshot: &InventorySnapshot, to: &str) -> Opt
         args.push("--from".into());
         args.push(row.client.clone());
     }
-    Some(ManageRequest::new(format!("link {name} to {to}"), args))
+    Some(ManageRequest::new(
+        tf("manage.linkRun", &[&name, &agent_app_name(to)]),
+        args,
+    ))
 }
 
 /// `U`: clients whose global skills directory holds this skill as a link
@@ -455,7 +462,7 @@ pub fn unlink_request(
     }
     let name = manage_name(row)?;
     Some(ManageRequest::new(
-        format!("unlink {name} from {from}"),
+        tf("manage.unlinkRun", &[&name, &agent_app_name(from)]),
         argv(&["unlink", &name, "--from", from]),
     ))
 }
@@ -538,7 +545,10 @@ pub fn copy_removals(row: &Record, snapshot: &InventorySnapshot) -> Vec<CopyRemo
                 args.push("--global".to_owned());
             }
             Ok(ManageRequest::new(
-                format!("remove {name} from {}", copy.primary_client),
+                tf(
+                    "manage.removeCopyRun",
+                    &[&name, &agent_app_name(&copy.primary_client)],
+                ),
                 args,
             ))
         } else {
@@ -580,10 +590,13 @@ pub fn plugin_actions(row: &Record) -> Vec<&'static str> {
 pub fn plugin_request(row: &Record, verb: &str) -> Option<ManageRequest> {
     let verb = plugin_actions(row).into_iter().find(|v| *v == verb)?;
     Some(ManageRequest::new(
-        format!(
-            "{verb} plugin {} in {}",
-            row.name,
-            client_label(&row.client)
+        tf(
+            match verb {
+                "disable" => "manage.disableRun",
+                "enable" => "manage.enableRun",
+                _ => "manage.removeRun",
+            },
+            &[&row.name],
         ),
         argv(&["plugin", verb, &row.name, "--client", &row.client]),
     ))
@@ -853,7 +866,14 @@ pub fn toggle_request(
         }
     }
     Some(ManageRequest::new(
-        format!("{verb} {name} for {}", client_label(client)),
+        tf(
+            if verb == "disable" {
+                "manage.switchOffRun"
+            } else {
+                "manage.switchOnRun"
+            },
+            &[&name, &agent_app_name(client)],
+        ),
         args,
     ))
 }
@@ -902,7 +922,7 @@ pub fn install_skill_request(
     let mut args = argv(&["skills", "add", &source, "--global"]);
     push_agents(&mut args, clients)?;
     Ok(ManageRequest::new(
-        format!("install skills from {source}"),
+        tf("manage.installRun", &[&source]),
         args,
     ))
 }
@@ -921,18 +941,19 @@ pub fn add_mcp_request(
     }
     args.push("--global".into());
     push_agents(&mut args, clients)?;
-    Ok(ManageRequest::new(format!("add MCP server {target}"), args))
+    let shown = if name.is_empty() { &target } else { name };
+    Ok(ManageRequest::new(tf("manage.addMcpRun", &[shown]), args))
 }
 
 /// `K`: read-only `skills check`.
 pub fn check_request() -> ManageRequest {
-    ManageRequest::new("check skills for updates", argv(&["skills", "check"]))
+    ManageRequest::new(t("manage.checkRun"), argv(&["skills", "check"]))
 }
 
 /// `A`: `skills update --global`.
 pub fn update_all_request() -> ManageRequest {
     ManageRequest::new(
-        "update all global skills",
+        t("manage.updateAllRun"),
         argv(&["skills", "update", "--global"]),
     )
 }

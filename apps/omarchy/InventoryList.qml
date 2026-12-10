@@ -177,6 +177,9 @@ Item {
     if (!record) return []
     var strings = inventoryList.modelRoot.strings
     var result = []
+    // A newer version upstream, from the last update check.
+    if (inventoryList.modelRoot.hasSkillUpdate(record))
+      result.push({ text: strings.t("updates.badge"), tone: "accent", glyph: "↑" })
     var code = inventoryList.badge(record)
     if (code !== "") {
       var tone = code === "error" ? "danger" : code === "warning" ? "warn" : "muted"

@@ -406,6 +406,33 @@ Item {
         }
       }
 
+      // A newer version upstream, from the last update check, with the
+      // same dry-run-first update as the ⋯ menu.
+      Row {
+        visible: detail.modelRoot.hasSkillUpdate(detail.record)
+        spacing: Style.space(6)
+
+        Badge {
+          anchors.verticalCenter: parent.verticalCenter
+          text: detail.strings.t("updates.detail")
+          tone: "accent"
+          glyph: "↑"
+          foreground: detail.foreground
+          fontFamily: detail.fontFamily
+        }
+        Button {
+          anchors.verticalCenter: parent.verticalCenter
+          text: detail.strings.t("manage.update")
+          bordered: true
+          enabled: !detail.modelRoot.manageRunning
+          foreground: detail.foreground
+          fontFamily: detail.fontFamily
+          fontSize: Style.font.caption
+          tooltipText: detail.strings.t("manage.asksFirst").arg(detail.strings.t("manage.update"))
+          onClicked: detail.modelRoot.updateSkill(detail.record)
+        }
+      }
+
       // Warnings sit under the title, only when they apply.
       Badge {
         visible: !!detail.record && detail.record.hasSecretRisk
