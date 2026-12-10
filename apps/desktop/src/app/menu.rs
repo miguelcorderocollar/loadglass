@@ -10,8 +10,8 @@ use crate::i18n::t;
 use crate::manage::{self, ManageAction};
 use crate::model::{Kind, Record};
 use gpui::{
-    AnyElement, ClickEvent, Context, Corner, Hsla, KeyDownEvent, SharedString, Window, anchored,
-    deferred, div, point, prelude::*, px,
+    AnyElement, ClickEvent, Context, Corner, Hsla, KeyDownEvent, Pixels, Point, SharedString,
+    Window, anchored, deferred, div, point, prelude::*, px,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +46,9 @@ pub struct Menu {
     pub record_id: String,
     pub items: Vec<MenuItem>,
     pub selected: usize,
+    /// Where a right-click on a list row opened it (window coordinates);
+    /// `None` when it hangs below the inspector's `⋯`.
+    pub at: Option<Point<Pixels>>,
 }
 
 fn item(action: MenuAction, label: String, group: u8, command: Option<Command>) -> MenuItem {
@@ -223,8 +226,59 @@ impl InventoryApp {
             record_id: rec.id.clone(),
             items,
             selected: 0,
+            at: None,
         });
         cx.notify();
+    }
+
+    /// A right-click on list row `position`: selects it (so the inspector
+    /// matches) and opens its actions menu at the pointer.
+    pub(super) fn open_menu_at(
+        &mut self,
+        position: usize,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !matches!(
+            self.overlay,
+            Overlay::None | Overlay::Actions(_) | Overlay::Agent(_)
+        ) {
+            return;
+        }
+        window.focus(&self.focus);
+        self.select(position, cx);
+        self.overlay = Overlay::None;
+        let Some(rec) = self.selected_record().cloned() else {
+            return;
+        };
+        let items = self.menu_items(&rec);
+        if !items.is_empty() {
+            self.overlay = Overlay::Actions(Menu {
+                record_id: rec.id.clone(),
+                items,
+                selected: 0,
+                at: Some(at),
+            });
+        }
+        cx.notify();
+    }
+
+    /// The menu opened by a right-click, drawn at the pointer.
+    pub(super) fn pointer_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let Overlay::Actions(Menu { at: Some(at), .. }) = &self.overlay else {
+            return None;
+        };
+        Some(
+            deferred(
+                anchored()
+                    .position(*at)
+                    .snap_to_window_with_margin(px(8.))
+                    .child(self.menu_panel(cx)),
+            )
+            .with_priority(2)
+            .into_any_element(),
+        )
     }
 
     pub(super) fn run_menu_action(
@@ -296,7 +350,8 @@ impl InventoryApp {
     /// The `⋯` button and, while open, its menu hanging below it.
     pub(super) fn menu_button(&self, rec: &Record, cx: &mut Context<Self>) -> AnyElement {
         let th = self.theme;
-        let open = matches!(&self.overlay, Overlay::Actions(m) if m.record_id == rec.id);
+        let open =
+            matches!(&self.overlay, Overlay::Actions(m) if m.record_id == rec.id && m.at.is_none());
         let mut button = div()
             .id("actions")
             .flex()

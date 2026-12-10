@@ -36,7 +36,7 @@ use gpui::{
 use inventory_core::InventorySnapshot;
 use keymap::Command;
 use overlays::{Flow, Form, FormKind, Overlay, Picker, PickerAction};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -163,6 +163,8 @@ pub struct InventoryApp {
     /// A popover closed by a press outside it: its key and where. The
     /// click that follows on its own trigger must not reopen it.
     dismissed: Option<(String, gpui::Point<gpui::Pixels>)>,
+    /// Plugins whose contents are shown under them (this session only).
+    expanded_plugins: BTreeSet<String>,
     /// The record whose long description is expanded.
     more_description: Option<String>,
     /// The MCP server whose env keys are expanded.
@@ -285,6 +287,7 @@ impl InventoryApp {
             sheet_scroll: (None, gpui::ScrollHandle::new()),
             sheet_cursor: 0,
             dismissed: None,
+            expanded_plugins: BTreeSet::new(),
             more_description: None,
             more_env: None,
             effective: None,
@@ -428,7 +431,14 @@ impl InventoryApp {
         self.rows = self
             .inventory
             .as_ref()
-            .map(|inv| inv.visible(&self.filter))
+            .map(|inv| {
+                let rows = inv.visible(&self.filter);
+                if self.filter.kind == Kind::Plugin {
+                    inv.with_plugin_contents(rows, &self.expanded_plugins)
+                } else {
+                    rows
+                }
+            })
             .unwrap_or_default();
         let found = keep.and_then(|id| {
             let inv = self.inventory.as_ref()?;
@@ -530,6 +540,99 @@ impl InventoryApp {
         self.selected = index.min(self.rows.len() - 1);
         self.list_state.scroll_to_reveal_item(self.selected);
         cx.notify();
+    }
+
+    /// Shows or hides what the plugin at `position` brings; `open: None`
+    /// toggles. The plugin stays selected.
+    fn set_plugin_open(&mut self, position: usize, open: Option<bool>, cx: &mut Context<Self>) {
+        let Some(rec) = self.rows.get(position).and_then(|row| {
+            let rec = &self.inventory.as_ref()?.records[row.index];
+            (row.depth == 0 && rec.kind == Kind::Plugin).then_some(rec)
+        }) else {
+            return;
+        };
+        let id = rec.id.clone();
+        let open = open.unwrap_or(!self.expanded_plugins.contains(&id));
+        if open {
+            self.expanded_plugins.insert(id);
+        } else {
+            self.expanded_plugins.remove(&id);
+        }
+        self.selected = position;
+        self.refresh_rows_at(position);
+        cx.notify();
+    }
+
+    /// Rebuilds the rows, keeping the row at `position` selected (by
+    /// position: a plugin and its contents can share a name).
+    fn refresh_rows_at(&mut self, position: usize) {
+        let keep = self
+            .inventory
+            .as_ref()
+            .zip(self.rows.get(position))
+            .map(|(inv, row)| inv.records[row.index].id.clone());
+        self.refresh_rows(None);
+        if let (Some(inv), Some(id)) = (&self.inventory, keep) {
+            if let Some(found) = self
+                .rows
+                .iter()
+                .position(|r| r.depth == 0 && inv.records[r.index].id == id)
+            {
+                self.selected = found;
+                self.list_state.scroll_to_reveal_item(found);
+            }
+        }
+    }
+
+    /// The plugin row above a plugin's content row.
+    fn parent_row(&self, position: usize) -> Option<usize> {
+        if self.rows.get(position)?.depth == 0 {
+            return None;
+        }
+        (0..position).rev().find(|&i| self.rows[i].depth == 0)
+    }
+
+    /// → ← and Enter in the Plugins tab: open and close plugins like a
+    /// tree. True when handled.
+    fn plugin_tree_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        if self.filter.kind != Kind::Plugin {
+            return false;
+        }
+        let Some(row) = self.rows.get(self.selected) else {
+            return false;
+        };
+        let child = row.depth > 0;
+        let open = !child
+            && self
+                .inventory
+                .as_ref()
+                .is_some_and(|inv| self.expanded_plugins.contains(&inv.records[row.index].id));
+        match key {
+            "right" if !child && !open => self.set_plugin_open(self.selected, Some(true), cx),
+            "right" if !child => {
+                if self
+                    .rows
+                    .get(self.selected + 1)
+                    .is_some_and(|r| r.depth > 0)
+                {
+                    self.select(self.selected + 1, cx);
+                }
+            }
+            "right" => {}
+            "left" if child => {
+                if let Some(parent) = self.parent_row(self.selected) {
+                    self.set_plugin_open(parent, Some(false), cx);
+                }
+            }
+            "left" => {
+                if open {
+                    self.set_plugin_open(self.selected, Some(false), cx);
+                }
+            }
+            "enter" if !child => self.set_plugin_open(self.selected, None, cx),
+            _ => return false,
+        }
+        true
     }
 
     fn cycle_kind(&mut self, step: isize, cx: &mut Context<Self>) {
@@ -1115,6 +1218,10 @@ impl InventoryApp {
             "tab" if mods.shift => "shift-tab",
             other => other,
         };
+        if self.plugin_tree_key(name, cx) {
+            cx.notify();
+            return;
+        }
         let Some(command) = keymap::command_for(name) else {
             return;
         };
@@ -1626,6 +1733,39 @@ impl InventoryApp {
         };
         let rec = &inv.records[row.index];
         let selected = position == self.selected;
+        let child = row.depth > 0;
+        // A plugin in the Plugins tab opens to show what it brings.
+        let plugin_row = !child
+            && rec.kind == Kind::Plugin
+            && self.filter.kind == Kind::Plugin
+            && (rec.child_skills + rec.child_mcps > 0
+                || !crate::model::plugin_extras(rec).is_empty());
+        let open = plugin_row && self.expanded_plugins.contains(&rec.id);
+        // Under the group's last row: what has no row of its own
+        // (commands, agents, hooks).
+        let group_end = if child {
+            self.rows
+                .get(position + 1)
+                .is_none_or(|next| next.depth == 0)
+        } else {
+            open && self
+                .rows
+                .get(position + 1)
+                .is_none_or(|next| next.depth == 0)
+        };
+        let extras = group_end
+            .then(|| {
+                let plugin = if child {
+                    let parent = self.parent_row(position)?;
+                    &inv.records[self.rows[parent].index]
+                } else {
+                    rec
+                };
+                let extras = crate::model::plugin_extras(plugin);
+                (!extras.is_empty()).then(|| extras.join(" · "))
+            })
+            .flatten();
+        let indent = if child { 34. } else { 0. };
         let header = (!row.section.is_empty() && row.section != last_section).then(|| {
             div()
                 .pt(r(if position == 0 { 6. } else { 18. }))
@@ -1684,7 +1824,13 @@ impl InventoryApp {
             .as_deref()
             .map(|snapshot| manage::off_clients(rec, snapshot))
             .unwrap_or_default();
-        for client in inv.identities(rec).iter().take(6) {
+        // A plugin's contents load with it: its row shows the agents once.
+        let identities = if child {
+            Vec::new()
+        } else {
+            inv.identities(rec)
+        };
+        for client in identities.iter().take(6) {
             let is_off = off.iter().any(|c| c == client);
             logos = logos.child(self.agent_icon(
                 SharedString::from(format!("row-{position}-{client}")),
@@ -1722,11 +1868,34 @@ impl InventoryApp {
                     .hover(|s| s.bg(th.fg(0.04)))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
-                        this.select(position, cx);
-                        if event.click_count() >= 2 {
-                            this.open_path(false, cx);
+                        if plugin_row {
+                            this.set_plugin_open(position, None, cx);
+                        } else {
+                            this.select(position, cx);
+                            if event.click_count() >= 2 {
+                                this.open_path(false, cx);
+                            }
                         }
                     }))
+                    .on_mouse_down(
+                        gpui::MouseButton::Right,
+                        cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                            this.open_menu_at(position, event.position, window, cx);
+                            cx.stop_propagation();
+                        }),
+                    )
+                    .when(child, |d| d.pl(th.space(12.) + r(indent)))
+                    .when(plugin_row, |d| {
+                        d.child(
+                            div()
+                                .w(r(12.))
+                                .flex_none()
+                                .text_size(r(15.))
+                                .line_height(r(18.))
+                                .text_color(th.fg(0.55))
+                                .child(if open { "▾" } else { "▸" }),
+                        )
+                    })
                     .child(
                         div()
                             .pt(r(1.))
@@ -1785,10 +1954,34 @@ impl InventoryApp {
                                     .text_ellipsis()
                                     .text_size(r(12.))
                                     .text_color(th.fg(0.55))
-                                    .child(Self::row_subtitle(inv, rec)),
+                                    .child(if child {
+                                        format!(
+                                            "{} · {}",
+                                            rec.kind.label(),
+                                            Self::row_subtitle(inv, rec)
+                                        )
+                                    } else {
+                                        Self::row_subtitle(inv, rec)
+                                    }),
                             ),
                     ),
             )
+            .when_some(extras, |d, extras| {
+                d.child(
+                    div()
+                        .w_full()
+                        .pl(th.space(12.) + r(54.))
+                        .pr(th.space(12.))
+                        .pt(r(2.))
+                        .pb(r(6.))
+                        .overflow_hidden()
+                        .line_clamp(1)
+                        .text_ellipsis()
+                        .text_size(r(12.))
+                        .text_color(th.fg(0.5))
+                        .child(extras),
+                )
+            })
             .into_any_element()
     }
 
@@ -1974,7 +2167,11 @@ impl InventoryApp {
         } else if let Some(inv) = &self.inventory {
             let mut parts = vec![
                 tf("footer.scannedAt", &[&self.scanned_at]),
-                tn("footer.shown", self.rows.len(), &[]),
+                tn(
+                    "footer.shown",
+                    self.rows.iter().filter(|r| r.depth == 0).count(),
+                    &[],
+                ),
             ];
             let tokens = inv.always_on_tokens(&self.rows);
             if tokens > 0 {
@@ -2193,6 +2390,7 @@ impl Render for InventoryApp {
                     .child(div().flex_none().child(self.footer())),
             )
             .children(overlay)
+            .children(self.pointer_menu(cx))
             .children(welcome)
             .child(self.zoom_wheel(cx))
     }

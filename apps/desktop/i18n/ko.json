@@ -20,6 +20,7 @@
   "desktop.key.nextOwner": "다음 소유자 그룹",
   "desktop.key.prevOwner": "이전 소유자 그룹",
   "desktop.key.plugin": "플러그인으로 이동",
+  "desktop.key.expandPlugin": "플러그인 펼치기/접기",
   "desktop.key.search": "검색",
   "desktop.key.clear": "에이전트 필터와 검색 지우기",
   "desktop.key.clearSearch": "검색 지우기",

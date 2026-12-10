@@ -20,6 +20,7 @@
   "desktop.key.nextOwner": "次の所有者グループ",
   "desktop.key.prevOwner": "前の所有者グループ",
   "desktop.key.plugin": "プラグインへ移動",
+  "desktop.key.expandPlugin": "プラグインを開く/閉じる",
   "desktop.key.search": "検索",
   "desktop.key.clear": "エージェント絞り込みと検索を解除",
   "desktop.key.clearSearch": "検索を解除",
