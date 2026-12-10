@@ -677,7 +677,8 @@ impl<'a> Editor<'a> {
         let comma_end = if has_comma { after + 1 } else { entry.end };
         let line_end = self.trivia_to_line_end(comma_end);
 
-        if on_own_line && let Some(line_end) = line_end {
+        // A `let` chain would need Rust 1.88; the workspace supports 1.85.
+        if let Some(line_end) = line_end.filter(|_| on_own_line) {
             // Remove whole lines, from the entry's line start through its line end.
             let start = self.line_start(entry.start);
             let end = if self.text[line_end..].starts_with("\r\n") {
