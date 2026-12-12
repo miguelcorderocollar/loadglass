@@ -576,6 +576,11 @@ mod tests {
             "timed out",
             "network error",
             "could not read",
+            // clap's errors from a CLI that predates `loadglass update`.
+            "unrecognized subcommand",
+            "unexpected argument",
+            // A shell command to paste, not prose.
+            "curl -fsSL https://raw.githubusercontent.com/miguelcorderocollar/loadglass/main/install.sh -o install.sh && sh install.sh",
             // The native language name, never translated.
             "Português (Brasil)",
             // Capability ids from the snapshot, not display text.
