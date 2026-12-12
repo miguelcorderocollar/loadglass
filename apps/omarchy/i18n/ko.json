@@ -59,7 +59,7 @@
   "badge.shadowed": "가려짐",
   "badge.warning": "경고",
 
-  "bar.tooltip": "Loadglass",
+  "bar.tooltip": "Loadglass: 스킬, MCP 서버, 플러그인",
   "bar.tooltipError": "Loadglass: %1",
   "bar.tooltipScanning": "스킬, MCP 서버, 플러그인을 스캔하는 중…",
 

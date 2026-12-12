@@ -777,11 +777,11 @@ impl InventoryApp {
             .collect();
         roots.dedup();
         for root in roots {
-            let client = client_label(if rec.client.is_empty() {
-                "the client"
+            let client = if rec.client.is_empty() {
+                t("desktop.stagingClient")
             } else {
-                &rec.client
-            });
+                client_label(&rec.client)
+            };
             rows = rows.child(
                 self.field(
                     &t("desktop.note"),

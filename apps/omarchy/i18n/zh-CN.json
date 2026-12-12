@@ -59,7 +59,7 @@
   "badge.shadowed": "被覆盖",
   "badge.warning": "警告",
 
-  "bar.tooltip": "Loadglass",
+  "bar.tooltip": "Loadglass：技能、MCP 服务器和插件",
   "bar.tooltipError": "Loadglass：%1",
   "bar.tooltipScanning": "正在扫描技能、MCP 服务器和插件…",
 

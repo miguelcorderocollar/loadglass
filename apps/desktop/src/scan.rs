@@ -2,6 +2,7 @@
 //! `skills-mcp scan --include-system` does, and reports progress through a
 //! shared, lock-protected state that the UI polls while it animates.
 
+use crate::i18n::{t, tf};
 use inventory_core::{HostContext, InventorySnapshot, ProgressEvent, ScanError, ScanOptions};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -143,16 +144,12 @@ fn run(
 /// An actionable sentence for each failure the core can report.
 fn describe(error: &ScanError) -> String {
     match error {
-        ScanError::NoHome => {
-            "Could not find your home folder. Set HOME and start the app again.".into()
-        }
-        ScanError::Io { path, source } => {
-            format!(
-                "Could not read {}: {source}. Check its permissions.",
-                path.display()
-            )
-        }
-        ScanError::Cancelled => "The scan was cancelled.".into(),
+        ScanError::NoHome => t("desktop.scan.noHome"),
+        ScanError::Io { path, source } => tf(
+            "desktop.scan.unreadable",
+            &[&path.display().to_string(), &source.to_string()],
+        ),
+        ScanError::Cancelled => t("desktop.scan.cancelled"),
     }
 }
 

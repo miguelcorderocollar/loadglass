@@ -95,18 +95,30 @@ pub fn is_safe_name(value: &str) -> bool {
 
 /// Empty, option-like, whitespace, or control characters are refused for
 /// every free-text value.
+/// The translated label of a validated field; `kind` is one of the
+/// English ids the callers pass (`Client`, `Name`, `Source`, `Target`).
+fn field(kind: &str) -> String {
+    match kind {
+        "Client" => t("desktop.validate.client"),
+        "Name" => t("desktop.validate.name"),
+        "Source" => t("desktop.validate.source"),
+        "Target" => t("desktop.validate.target"),
+        other => other.to_owned(),
+    }
+}
+
 fn reject_unsafe(kind: &str, value: &str) -> Result<(), String> {
     if value.is_empty() {
-        return Err(format!("{kind} is empty"));
+        return Err(tf("desktop.validate.empty", &[&field(kind)]));
     }
     if value.starts_with('-') {
-        return Err(format!("{kind} must not start with `-`"));
+        return Err(tf("desktop.validate.dash", &[&field(kind)]));
     }
     if value.chars().any(char::is_control) {
-        return Err(format!("{kind} contains control characters"));
+        return Err(tf("desktop.validate.control", &[&field(kind)]));
     }
     if value.chars().any(char::is_whitespace) {
-        return Err(format!("{kind} must not contain spaces"));
+        return Err(tf("desktop.validate.spaces", &[&field(kind)]));
     }
     Ok(())
 }
@@ -117,24 +129,20 @@ pub fn validate_name(kind: &str, value: &str) -> Result<String, String> {
     if is_safe_name(value) && value != "." && value != ".." {
         Ok(value.to_owned())
     } else {
-        Err(format!(
-            "{kind} may use only letters, digits, `.`, `_` and `-` (up to 100)"
-        ))
+        Err(tf("desktop.validate.nameChars", &[&field(kind)]))
     }
 }
 
 fn validate_https(rest: &str) -> Result<(), String> {
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
     if authority.is_empty() {
-        return Err("the https URL has no host".into());
+        return Err(t("desktop.validate.noHost"));
     }
     if authority.contains('@') {
-        return Err("URLs with credentials are refused; add them in the client instead".into());
+        return Err(t("desktop.validate.credentials"));
     }
     if rest.contains('?') || rest.contains('#') {
-        return Err(
-            "URLs with a query string or fragment are refused (they often carry tokens)".into(),
-        );
+        return Err(t("desktop.validate.query"));
     }
     Ok(())
 }
@@ -148,11 +156,11 @@ pub fn validate_source(value: &str, home: &str) -> Result<String, String> {
         return Ok(value.to_owned());
     }
     if value.contains("://") {
-        return Err("Source must be owner/repo, an https URL, or a local path".into());
+        return Err(t("desktop.validate.sourceShape"));
     }
     if let Some(rest) = value.strip_prefix("~/") {
         if home.is_empty() {
-            return Err("cannot expand `~`: HOME is not set".into());
+            return Err(t("desktop.validate.homeUnset"));
         }
         return Ok(format!("{}/{rest}", home.trim_end_matches('/')));
     }
@@ -173,7 +181,7 @@ pub fn validate_source(value: &str, home: &str) -> Result<String, String> {
     if Path::new(value).exists() {
         return Ok(value.to_owned());
     }
-    Err("Source must be owner/repo, an https URL, or a local path".into())
+    Err(t("desktop.validate.sourceShape"))
 }
 
 /// MCP target: an https URL or an npm package (`@scope/name@version`).
@@ -183,7 +191,7 @@ pub fn validate_mcp_target(value: &str) -> Result<String, String> {
         validate_https(rest)?;
         return Ok(value.to_owned());
     }
-    let invalid = || "Target must be an https URL or an npm package name".to_owned();
+    let invalid = || t("desktop.validate.targetShape");
     if value.contains("://") {
         return Err(invalid());
     }
@@ -273,25 +281,16 @@ pub fn can_remove_mcp(row: &Record) -> bool {
 /// current directory's config).
 pub fn mcp_remove_request(row: &Record, cwd: &str) -> Result<ManageRequest, String> {
     if row.kind != Kind::Mcp {
-        return Err("Not an MCP server".into());
+        return Err(t("desktop.mcp.notMcp"));
     }
     if installed_by(row) != "user" {
-        return Err(
-            "Only MCP servers you added can be removed here; plugin, built-in, and system ones cannot"
-                .into(),
-        );
+        return Err(t("desktop.mcp.onlyUser"));
     }
     if !is_safe_name(&row.name) {
-        return Err(format!(
-            "`{}` is not a name add-mcp can remove; edit the config yourself",
-            row.name
-        ));
+        return Err(tf("desktop.mcp.badName", &[&row.name]));
     }
     if !Tool::AddMcp.supports(None, &row.client) {
-        return Err(format!(
-            "add-mcp cannot edit {}'s config; remove `{}` there yourself",
-            row.client, row.name
-        ));
+        return Err(tf("desktop.mcp.unsupported", &[&row.client, &row.name]));
     }
     let mut args = argv(&["mcp", "remove", &row.name, "--agent", &row.client]);
     if row.scope == "global" {
@@ -300,10 +299,7 @@ pub fn mcp_remove_request(row: &Record, cwd: &str) -> Result<ManageRequest, Stri
         let inside =
             !cwd.is_empty() && Path::new(&row.path).starts_with(Path::new(cwd)) && cwd != "/";
         if !inside {
-            return Err(format!(
-                "`{}` is in another project; start the app in that project to remove it",
-                row.name
-            ));
+            return Err(tf("desktop.mcp.otherProject", &[&row.name]));
         }
     }
     Ok(ManageRequest::new(
