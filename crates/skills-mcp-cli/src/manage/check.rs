@@ -267,13 +267,19 @@ pub(crate) fn parse(raw: &str, checked_at: String) -> Result<CheckReport, String
             understood = true;
         } else if line.starts_with("No global skills") {
             understood = true;
-        } else if let Some(source) = line
-            .strip_prefix("✗ Failed to check skills from ")
-            .or_else(|| line.strip_prefix("✗ Failed to check for deleted skills from "))
-        {
+        } else if let Some(source) = line.strip_prefix("✗ Failed to check skills from ") {
             let source = source.split(':').next().unwrap_or(source).trim().to_owned();
             if !source.is_empty() && !report.failed_sources.contains(&source) {
                 report.failed_sources.push(source);
+            }
+        } else if let Some(source) = line.strip_prefix("✗ Failed to check for deleted skills from ")
+        {
+            // The source itself was checked; only its deleted-skills pass
+            // failed, so it is a warning, not an unchecked source.
+            let source = source.split(':').next().unwrap_or(source).trim();
+            let warning = format!("could not check {source} for deleted skills");
+            if !source.is_empty() && !report.warnings.contains(&warning) {
+                report.warnings.push(warning);
             }
         } else if let Some(new) = parse_new_skills(line, current_source.as_deref()) {
             report.new_in_sources.push(new);
@@ -447,6 +453,78 @@ pub(crate) fn write_cache(path: &Path, report: &CheckReport) -> Result<(), Strin
     let temp = path.with_extension("json.tmp");
     std::fs::write(&temp, text).map_err(|e| format!("could not write {}: {e}", temp.display()))?;
     std::fs::rename(&temp, path).map_err(|e| format!("could not write {}: {e}", path.display()))
+}
+
+/// The skills CLI's global lock file: `$XDG_STATE_HOME/skills/.skill-lock.json`,
+/// else `~/.agents/.skill-lock.json` (the same rule as the tool).
+pub(crate) fn lock_path(home: &Path) -> PathBuf {
+    match std::env::var_os("XDG_STATE_HOME").filter(|p| !p.is_empty()) {
+        Some(state) => PathBuf::from(state).join("skills/.skill-lock.json"),
+        None => home.join(".agents/.skill-lock.json"),
+    }
+}
+
+/// Skill name to the source it was installed from, read from the lock file
+/// (`skills.<name>.source`). Unreadable or odd files give an empty map.
+pub(crate) fn lock_sources(path: &Path) -> std::collections::HashMap<String, String> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Default::default();
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return Default::default();
+    };
+    value
+        .get("skills")
+        .and_then(serde_json::Value::as_object)
+        .map(|skills| {
+            skills
+                .iter()
+                .filter_map(|(name, entry)| {
+                    Some((name.clone(), entry.get("source")?.as_str()?.to_owned()))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A partial result knows nothing about the sources that failed this time,
+/// so what the previous check found for them is kept (with a warning)
+/// rather than dropped: updates by the lock's source of each skill, and
+/// new-in-source entries by their own source.
+pub(crate) fn merge_previous(
+    report: &mut CheckReport,
+    previous: &CheckReport,
+    sources: &std::collections::HashMap<String, String>,
+) {
+    let failed = |source: &str| report.failed_sources.iter().any(|f| f == source);
+    let kept_updates: Vec<SkillUpdate> = previous
+        .updates
+        .iter()
+        .filter(|u| !report.updates.iter().any(|now| now.name == u.name))
+        .filter(|u| sources.get(&u.name).is_some_and(|source| failed(source)))
+        .cloned()
+        .collect();
+    let kept_new: Vec<NewInSource> = previous
+        .new_in_sources
+        .iter()
+        .filter(|n| failed(&n.source))
+        .filter(|n| {
+            !report
+                .new_in_sources
+                .iter()
+                .any(|now| now.source == n.source)
+        })
+        .cloned()
+        .collect();
+    if kept_updates.is_empty() && kept_new.is_empty() {
+        return;
+    }
+    let count = kept_updates.len() + kept_new.len();
+    report.updates.extend(kept_updates);
+    report.new_in_sources.extend(kept_new);
+    report.warnings.push(format!(
+        "kept {count} earlier result(s) for sources that could not be checked this time"
+    ));
 }
 
 /// After `skills update [NAME]` succeeded: drop NAME (or, with no name,
@@ -737,6 +815,93 @@ Checking skills from source: shadcn/ui
                     .all(|c| c.is_ascii_lowercase() || c == '-')
             );
         }
+    }
+
+    #[test]
+    fn a_deleted_skills_failure_is_a_warning_not_a_failed_source() {
+        // Source A only failed its deleted-skills pass; B failed outright.
+        let text = "Fetching 2 sources…\n\
+            Checking skills from source: a/one\n  ✗ Failed to check for deleted skills from a/one: boom\n\
+            Checking skills from source: b/two\n  ✗ Failed to check skills from b/two\n\
+            ✓ All global skills are up to date\n";
+        let report = parse(text, "t".into()).expect("parsed");
+        assert_eq!(report.failed_sources, ["b/two"]);
+        assert_eq!(
+            report.warnings,
+            ["could not check a/one for deleted skills"]
+        );
+        // One of two sources failed: partial, not sources-failed.
+        assert_eq!(report.coverage(), Coverage::Partial);
+    }
+
+    #[test]
+    fn a_partial_result_keeps_what_failed_sources_had_before() {
+        let previous = CheckReport {
+            updates: vec![
+                SkillUpdate {
+                    name: "from-down".into(),
+                },
+                SkillUpdate {
+                    name: "from-up".into(),
+                },
+                SkillUpdate {
+                    name: "gone".into(),
+                },
+            ],
+            new_in_sources: vec![
+                NewInSource {
+                    source: "down/repo".into(),
+                    count: 2,
+                    names: vec!["x".into()],
+                },
+                NewInSource {
+                    source: "up/repo".into(),
+                    count: 1,
+                    names: vec![],
+                },
+            ],
+            ..CheckReport::default()
+        };
+        let sources: std::collections::HashMap<String, String> = [
+            ("from-down", "down/repo"),
+            ("from-up", "up/repo"),
+            ("gone", "other/repo"),
+        ]
+        .into_iter()
+        .map(|(n, s)| (n.to_owned(), s.to_owned()))
+        .collect();
+        let mut report = parse(
+            "Fetching 2 sources…\n  ✗ Failed to check skills from down/repo\n↑ fresh has an update\n1 skill(s) can be updated\n",
+            "t".into(),
+        )
+        .expect("parsed");
+        merge_previous(&mut report, &previous, &sources);
+        // Only what belonged to the failed source is carried over.
+        assert_eq!(names(&report), ["fresh", "from-down"]);
+        assert_eq!(report.new_in_sources.len(), 1);
+        assert_eq!(report.new_in_sources[0].source, "down/repo");
+        assert!(report.warnings.iter().any(|w| w.contains("kept 2 earlier")));
+        // Nothing to carry over: nothing changes.
+        let mut clean = parse("✓ All global skills are up to date\n", "t".into()).expect("parsed");
+        merge_previous(&mut clean, &previous, &sources);
+        assert!(clean.updates.is_empty() && clean.warnings.is_empty());
+    }
+
+    #[test]
+    fn reads_sources_from_the_lock_file() {
+        let dir = std::env::temp_dir().join(format!("lg-lock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let path = dir.join("lock.json");
+        std::fs::write(
+            &path,
+            r#"{"version":3,"skills":{"a":{"source":"o/r"},"b":{"x":1}}}"#,
+        )
+        .expect("write");
+        let map = lock_sources(&path);
+        assert_eq!(map.get("a").map(String::as_str), Some("o/r"));
+        assert!(!map.contains_key("b"));
+        assert!(lock_sources(&dir.join("missing.json")).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

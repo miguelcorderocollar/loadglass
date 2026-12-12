@@ -455,11 +455,14 @@ pub(crate) fn build_plan(
     let s = |v: &str| v.to_owned();
     match action {
         ManageAction::Skills(ManageSkills::Check) => {
-            let mut command = npx(Tool::Skills, vec![s("check")]);
+            // Without `--global` skills@1 checks the project in the current
+            // directory when it has a `skills-lock.json` ("No project skills
+            // to update"), so the check always names the global scope.
+            let mut command = npx(Tool::Skills, vec![s("check"), s("--global")]);
             command.informational_exit_codes = vec![1];
             Ok(delegated(
                 "skills.check",
-                "Check skills installed by the skills CLI for upstream updates; nothing is changed."
+                "Check the global skills installed by the skills CLI for upstream updates; nothing is changed."
                     .into(),
                 command,
             ))

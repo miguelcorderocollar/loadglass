@@ -563,7 +563,7 @@ operation and per-agent on/off switches. See ADR-018, ADR-022 and ADR-023 in
 `docs/decisions.md`.
 
 ```sh
-loadglass manage skills check                      # npx skills check
+loadglass manage skills check                      # npx skills check --global
 loadglass manage skills update [NAME] [--global]   # npx skills update
 loadglass manage skills add owner/repo --skill web --agent claude --global
 loadglass manage skills remove web --global        # only skills-CLI-owned skills
@@ -664,20 +664,31 @@ Safety model:
   `{checkedAt, updates: [{name}], newInSources: [{source, count, names}],
   failedSources?, sourceCount?, warnings?, raw}` (`raw` is the tool's output,
   ANSI stripped, carriage-return redraws split into lines, and bounded).
-  `failedSources` names sources the tool could not check, and `sourceCount`
-  is how many it fetched; `warnings` notes a total ("N skill(s) can be
+  `failedSources` names sources the tool could not check (a failed
+  "deleted skills" pass for an otherwise checked source is only a warning),
+  and `sourceCount` is how many it fetched; `warnings` notes a total ("N skill(s) can be
   updated") that disagrees with the names read, or names that cannot reach an
   argv, which are left out. Stopping the check (Ctrl-C or SIGINT) reports
   `status: "cancelled"` with "Check cancelled"; it only reads, so nothing is
   left half done.
+- The check always runs `npx skills check --global`. Without it skills@1
+  checks the *project* in the current directory when that has a
+  `skills-lock.json` ("No project skills to update"), which would be shown as
+  global. The cache is therefore the global check, and only a successful
+  `skills update --global` (or `update NAME --global`) prunes it; pass
+  `--global` for global skills (the surfaces do).
 - A check ends in one of three states, in human and `--json` mode alike:
   - `done`: every source was checked.
   - `partial` (exit 0): some sources failed (`failedSources`); the rest is in
     `result.check`, cached, and the human run prints "Partial result: …".
+    What the previous cached check found for the failed sources (updates, by
+    the global lock's source for each skill, and new-in-source entries) is
+    kept, with a warning, rather than dropped.
   - `failed` (exit 1): nothing could be checked. `result.errorCode` is a
     stable word the surfaces translate, `result.message` is the English
     detail (home folder as `~`), and `result.output` holds the tool's output
-    from both streams (stdout, then stderr without npm's upgrade notices).
+    from both streams (stdout, then stderr without npm's upgrade notices),
+    with the home folder shown as `~` like the message.
     The codes are `npx-missing` (no `npx` on PATH), `timeout`, `network`
     (npm or the tool could not reach the registry or GitHub: `ENOTFOUND`,
     `EAI_AGAIN`, `EADDRNOTAVAIL` in an offline sandbox, `ECONNREFUSED`,

@@ -39,6 +39,17 @@ case "$FAKE_NPX_MODE" in
     printf 'Checking skills from source: owner/two\n  \342\234\227 Failed to check skills from owner/two\n'
     printf '\342\234\223 All global skills are up to date\n'
     exit 0 ;;
+  partial-quiet)
+    printf 'Checking for skill updates\342\200\246\n\nFetching 2 sources\342\200\246\n'
+    printf 'Checking skills from source: owner/repo\n  \342\234\227 Failed to check skills from owner/repo\n'
+    printf '\342\234\223 All global skills are up to date\n'
+    exit 0 ;;
+  deleted)
+    printf 'Checking for skill updates\342\200\246\n\nFetching 2 sources\342\200\246\n'
+    printf 'Checking skills from source: owner/one\n  \342\234\227 Failed to check for deleted skills from owner/one: boom\n'
+    printf 'Checking skills from source: owner/two\n  \342\234\227 Failed to check skills from owner/two\n'
+    printf '\342\234\223 All global skills are up to date\n'
+    exit 0 ;;
   partial)
     printf 'Checking for skill updates\342\200\246\n\nFetching 3 sources\342\200\246\n'
     printf 'Checking skills from source: owner/one\n  \342\234\227 Failed to check skills from owner/one\n'
@@ -314,6 +325,12 @@ fn an_invalid_lock_fails_in_both_modes_and_shows_the_tools_own_error() {
     assert!(output.contains("Checking for skill updates"), "{output}");
     assert!(output.contains("SKILLS_INVALID_GLOBAL_LOCK"), "{output}");
     assert!(!output.contains("npm notice"), "{output}");
+    // The output is redacted like the message.
+    assert!(!output.contains(&home), "{output}");
+    assert!(
+        output.contains("~/.local/state/skills/.skill-lock.json"),
+        "{output}"
+    );
 
     // Human mode exits 1 with the same sentence (it used to print a Note and
     // exit 0).
@@ -323,6 +340,91 @@ fn an_invalid_lock_fails_in_both_modes_and_shows_the_tools_own_error() {
     assert!(stderr.contains("SKILLS_INVALID_GLOBAL_LOCK"), "{stderr}");
     assert!(!stderr.contains("not cached"), "{stderr}");
     assert!(!cache_file(&sandbox).exists());
+}
+
+#[test]
+fn the_check_always_asks_for_the_global_scope() {
+    // skills@1 without --global checks the project in the current directory
+    // ("No project skills to update") when it has a skills-lock.json.
+    let sandbox = Sandbox::new("global-flag");
+    let (_, ok, _) = check_json(&sandbox, "check");
+    assert!(ok);
+    let args = logged(&sandbox.log());
+    assert_eq!(&args[..3], ["--yes", "skills@1", "check"], "{args:?}");
+    assert_eq!(args[3], "--global", "{args:?}");
+}
+
+#[test]
+fn only_a_global_update_prunes_the_global_check_cache() {
+    let sandbox = Sandbox::new("prune");
+    let (_, ok, _) = check_json(&sandbox, "check");
+    assert!(ok);
+    let cached = || -> serde_json::Value {
+        serde_json::from_str(&fs::read_to_string(cache_file(&sandbox)).unwrap()).unwrap()
+    };
+    // Without --global the tool may have updated a project, not the cache's skills.
+    let run = sandbox.run("ok", &["skills", "update", "--yes"]);
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    assert_eq!(cached()["updates"], serde_json::json!([{"name": "demo"}]));
+    let run = sandbox.run("ok", &["skills", "update", "--global", "--yes"]);
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    assert_eq!(cached()["updates"], serde_json::json!([]));
+}
+
+#[test]
+fn a_deleted_skills_failure_does_not_count_as_an_unchecked_source() {
+    let sandbox = Sandbox::new("deleted");
+    let (report, ok, _) = check_json(&sandbox, "deleted");
+    // Source one was checked (only its deleted-skills pass failed); two
+    // failed: partial, not sources-failed.
+    assert!(ok, "{report}");
+    let result = &report["result"];
+    assert_eq!(result["status"], "partial");
+    assert_eq!(
+        result["check"]["failedSources"],
+        serde_json::json!(["owner/two"])
+    );
+    assert_eq!(
+        result["check"]["warnings"],
+        serde_json::json!(["could not check owner/one for deleted skills"])
+    );
+}
+
+#[test]
+fn a_partial_result_keeps_what_the_failed_source_had_before() {
+    let sandbox = Sandbox::new("partial-merge");
+    // The lock says `demo` comes from owner/repo (as the fake tool's
+    // first check reports it).
+    let lock = sandbox
+        .root
+        .join("home/.local/state/skills/.skill-lock.json");
+    fs::create_dir_all(lock.parent().unwrap()).unwrap();
+    fs::write(
+        &lock,
+        r#"{"version":3,"skills":{"demo":{"source":"owner/repo"}}}"#,
+    )
+    .unwrap();
+    let (good, ok, _) = check_json(&sandbox, "check");
+    assert!(ok, "{good}");
+    // Now owner/repo fails and nothing else has an update.
+    let (report, ok, _) = check_json(&sandbox, "partial-quiet");
+    assert!(ok, "{report}");
+    let result = &report["result"];
+    assert_eq!(result["status"], "partial");
+    assert_eq!(
+        result["check"]["updates"],
+        serde_json::json!([{"name": "demo"}])
+    );
+    assert_eq!(result["check"]["newInSources"][0]["source"], "owner/repo");
+    assert!(
+        result["check"]["warnings"][0]
+            .as_str()
+            .is_some_and(|w| w.contains("kept 2 earlier")),
+        "{result}"
+    );
+    let cached: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(cache_file(&sandbox)).unwrap()).unwrap();
+    assert_eq!(cached["updates"], serde_json::json!([{"name": "demo"}]));
 }
 
 #[test]

@@ -340,7 +340,8 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
         Ok(code) => {
             // An updated skill no longer has an update: keep the cached
             // check (`skills check --yes`) true without checking again.
-            if let ManageAction::Skills(crate::args::ManageSkills::Update { name, .. }) =
+            // The cache is the global check, so only a global update prunes it.
+            if let ManageAction::Skills(crate::args::ManageSkills::Update { name, global: true }) =
                 &args.action
             {
                 let cache = check::cache_path(&registry.home, registry.home_arg.is_some());
@@ -451,7 +452,17 @@ fn run_check(
                 },
             );
         }
-        check_report(json, plan, CheckEnd { message, ..end })
+        // The tool's output names the home folder too (its lock path).
+        let output = end.output.as_deref().map(|o| tilde(o, Some(&home)));
+        check_report(
+            json,
+            plan,
+            CheckEnd {
+                message,
+                output,
+                ..end
+            },
+        )
     };
     progress.emit("check-tool", "started", Some(&command.program));
     let Some(program) = find_on_path(&command.program) else {
@@ -553,8 +564,20 @@ fn run_check(
             });
         }
     };
-    let summary = report.summary();
+    let mut report = report;
     let coverage = report.coverage();
+    if coverage == check::Coverage::Partial {
+        // The sources that failed now say nothing new: keep what the last
+        // check found for them instead of dropping it.
+        if let Some(previous) = std::fs::read_to_string(&cache)
+            .ok()
+            .and_then(|text| serde_json::from_str::<CheckReport>(&text).ok())
+        {
+            let sources = check::lock_sources(&check::lock_path(&registry.home));
+            check::merge_previous(&mut report, &previous, &sources);
+        }
+    }
+    let summary = report.summary();
     if coverage == check::Coverage::None {
         // Every source failed: nothing was checked, so this is not a result
         // (and not a cache entry).
