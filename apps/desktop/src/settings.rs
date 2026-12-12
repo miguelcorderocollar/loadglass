@@ -212,8 +212,10 @@ impl Settings {
     }
 
     pub fn save(&self) -> Result<PathBuf, String> {
-        let path = path().ok_or_else(|| "HOME and XDG_CONFIG_HOME are not set".to_owned())?;
-        let dir = path.parent().ok_or("no parent folder")?;
+        let path = path().ok_or_else(|| crate::i18n::t("desktop.settingsNoHome"))?;
+        let dir = path
+            .parent()
+            .ok_or_else(|| crate::i18n::t("desktop.settingsNoParent"))?;
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let temp = dir.join(".desktop.toml.tmp");
         std::fs::write(&temp, self.to_toml()).map_err(|e| format!("{}: {e}", temp.display()))?;

@@ -59,7 +59,7 @@
   "badge.shadowed": "ocultado",
   "badge.warning": "aviso",
 
-  "bar.tooltip": "Loadglass",
+  "bar.tooltip": "Loadglass: skills, servidores MCP e plugins",
   "bar.tooltipError": "Loadglass: %1",
   "bar.tooltipScanning": "Escaneando skills, servidores MCP e plugins…",
 

@@ -211,9 +211,9 @@ struct Report {
 /// The plan from a dry run's stdout.
 pub fn parse_plan(stdout: &str) -> Result<Plan, String> {
     let report: Report = serde_json::from_str(stdout.trim())
-        .map_err(|e| format!("unreadable plan from the CLI: {e}"))?;
+        .map_err(|e| crate::i18n::tf("desktop.planUnreadable", &[&e.to_string()]))?;
     if !report.dry_run {
-        return Err("the CLI did not answer with a dry run".into());
+        return Err(crate::i18n::t("desktop.planNotDry"));
     }
     Ok(report.plan)
 }
@@ -347,9 +347,7 @@ impl Job {
         self.phase
             .lock()
             .map(|p| p.clone())
-            .unwrap_or(Phase::PlanFailed(
-                "internal error: lost the job state".into(),
-            ))
+            .unwrap_or_else(|_| Phase::PlanFailed(crate::i18n::t("desktop.jobLost")))
     }
 
     /// SIGINT to the CLI process this job started (only that PID).
@@ -392,7 +390,7 @@ fn start_error(cli: &str, error: &std::io::Error) -> String {
     if error.kind() == std::io::ErrorKind::NotFound {
         crate::i18n::t("desktop.cliMissing")
     } else {
-        format!("could not start {cli}: {error}")
+        crate::i18n::tf("desktop.cliStartFailed", &[cli, &error.to_string()])
     }
 }
 
@@ -448,9 +446,9 @@ pub fn plan(cli: String, args: Vec<String>) -> Job {
             let out = stdout.and_then(|h| h.join().ok()).unwrap_or_default();
             let err = stderr.and_then(|h| h.join().ok()).unwrap_or_default();
             let result = match status {
-                None => Err(format!(
-                    "The dry run did not answer within {} s and was stopped.",
-                    DRY_RUN_TIMEOUT.as_secs()
+                None => Err(crate::i18n::tf(
+                    "desktop.dryRunTimeout",
+                    &[&DRY_RUN_TIMEOUT.as_secs().to_string()],
                 )),
                 Some(status) if status.success() => parse_plan(&out),
                 Some(status) => Err(refusal(status.code(), &err)),

@@ -5,7 +5,8 @@
 //! keyed by CLDR category and pick their form by the layer's language
 //! (`Plural.js`, the subset these catalogs need).
 //!
-//! Strings only the desktop app uses live in [`DESKTOP_EN`] (English only).
+//! Strings only the desktop app uses live in `apps/desktop/i18n/*.json`,
+//! one catalog per language, merged over the plugin's.
 //! Placeholders are Qt-style `%1`, `%2`, filled by [`fill`].
 
 use serde_json::{Map, Value};
@@ -68,122 +69,6 @@ const DESKTOP_CATALOGS: [(&str, &str); 9] = [
 /// Language codes with a catalog, for the Settings sheet.
 pub const LANGUAGES: [&str; 9] = ["en", "de", "es", "fr", "it", "ja", "ko", "pt-BR", "zh-CN"];
 
-/// Desktop-only strings (not in the plugin's catalogs), English only.
-/// Newer desktop strings live in [`DESKTOP_CATALOGS`] instead.
-const DESKTOP_EN: &[(&str, &str)] = &[
-    ("desktop.zoom", "Zoom %1%"),
-    ("desktop.zoomLabel", "Zoom"),
-    ("desktop.zoomReset", "Reset"),
-    ("desktop.language", "Language"),
-    ("desktop.languageAuto", "System"),
-    ("desktop.ownerDefault", "Owner group"),
-    (
-        "desktop.settingsKeys",
-        "Esc or , closes · t / T next or previous theme · Ctrl+= / Ctrl+- / Ctrl+0 zoom",
-    ),
-    (
-        "desktop.settingsNoPath",
-        "Not saved: set HOME or XDG_CONFIG_HOME to keep settings.",
-    ),
-    ("desktop.planning", "Preparing the plan"),
-    (
-        "desktop.planningDetail",
-        "Asking loadglass what it would run (dry run, nothing changes)…",
-    ),
-    ("desktop.planTitle", "Review before running"),
-    ("desktop.planDryRun", "Dry run: nothing was executed."),
-    ("desktop.planAction", "Action"),
-    ("desktop.planCommand", "Command"),
-    ("desktop.planLink", "Link"),
-    ("desktop.planRemoveLink", "Remove link"),
-    ("desktop.planUndo", "Undo"),
-    ("desktop.planWhy", "Why"),
-    ("desktop.planNetwork", "Network"),
-    (
-        "desktop.planNetworkYes",
-        "yes, only when run: npx downloads the tool from the npm registry, and the tool may contact GitHub or its own registry",
-    ),
-    ("desktop.planNetworkNo", "no"),
-    ("desktop.planNote", "Note"),
-    (
-        "desktop.planCreatesParent",
-        "creates the missing skills directory first",
-    ),
-    ("desktop.planRefused", "The plan was refused"),
-    ("desktop.run", "Run it"),
-    ("desktop.cancel", "Cancel"),
-    ("desktop.close", "Close"),
-    ("desktop.stop", "Stop"),
-    ("desktop.running", "Running %1"),
-    ("desktop.step", "Step %1 of %2 · %3"),
-    ("desktop.step.plan", "Checking the plan and scanning"),
-    ("desktop.step.check-tool", "Finding the tool"),
-    ("desktop.step.run", "Running the command"),
-    ("desktop.step.rescan", "Rescanning"),
-    ("desktop.step.diff", "Comparing before and after"),
-    ("desktop.step.done", "Done"),
-    ("desktop.step.failed", "Failed"),
-    ("desktop.resultDone", "%1 finished"),
-    (
-        "desktop.resultPartial",
-        "%1 failed, but some records changed",
-    ),
-    ("desktop.resultFailed", "%1 did not complete"),
-    (
-        "desktop.resultCancelled",
-        "%1 was stopped; it may have made partial changes",
-    ),
-    (
-        "desktop.diffSummary",
-        "+%1 added · −%2 removed · ~%3 changed",
-    ),
-    ("desktop.lastLines", "Last lines from the tool"),
-    (
-        "desktop.cliMissing",
-        "loadglass was not found. Install it with install.sh, put it on PATH, or start the app with --cli PATH.",
-    ),
-    (
-        "desktop.cliFailed",
-        "loadglass exited %1 without a readable answer. Update it, or run the command in a terminal to see why.",
-    ),
-    ("desktop.pickLink", "Link %1 to…"),
-    ("desktop.pickUnlink", "Unlink %1 from…"),
-    (
-        "desktop.pickHint",
-        "↑↓ choose · Enter review the plan · Esc cancel",
-    ),
-    (
-        "desktop.noLinkTargets",
-        "Every installed client already reads this skill",
-    ),
-    (
-        "desktop.noUnlink",
-        "This skill has no link you made in a client's skills folder",
-    ),
-    (
-        "desktop.cannotManage",
-        "Only skills the skills CLI installed can be updated or removed here",
-    ),
-    (
-        "desktop.formHint",
-        "Tab next field · Space toggles a client · Enter review the plan · Esc cancel",
-    ),
-    ("desktop.reviewPlan", "Review the plan"),
-    ("desktop.openFile", "Open file"),
-    ("desktop.openedFile", "Opened the file"),
-    ("desktop.note", "Note"),
-    (
-        "desktop.staging",
-        "%1 left a staging folder behind: %2. Nothing loads it on purpose; quit %1 and delete the folder to tidy up.",
-    ),
-    ("desktop.loadsFor", "For %1"),
-    (
-        "desktop.resolvedFor",
-        "%2 loads %1 of these; dimmed rows are disabled, shadowed, or not loaded by it",
-    ),
-    ("desktop.clientLabel", "Client"),
-];
-
 #[derive(Debug)]
 struct Layer {
     code: String,
@@ -243,10 +128,7 @@ impl Strings {
                 _ => {}
             }
         }
-        DESKTOP_EN
-            .iter()
-            .find(|(k, _)| *k == key)
-            .map_or_else(|| key.to_owned(), |(_, v)| (*v).to_owned())
+        key.to_owned()
     }
 
     /// The plural form for `count`, by the rules of the layer that has it.
@@ -530,7 +412,6 @@ mod tests {
             .strings
             .keys()
             .map(String::as_str)
-            .chain(DESKTOP_EN.iter().map(|(k, _)| *k))
             .filter_map(|k| k.split('.').next())
             .collect();
         // File names such as `desktop.toml` share a namespace word.
@@ -593,9 +474,6 @@ mod tests {
         let mut missing = Vec::new();
         for (key, file) in &used {
             let file = file.rsplit("/src/").next().unwrap_or(file);
-            if DESKTOP_EN.iter().any(|(k, _)| k == key) {
-                continue;
-            }
             if !english.strings.contains_key(key) {
                 missing.push(format!("{key} ({file}): no English string"));
                 continue;
@@ -610,6 +488,184 @@ mod tests {
             missing.is_empty(),
             "untranslated keys:\n{}",
             missing.join("\n")
+        );
+    }
+
+    fn desktop_layers() -> Vec<(&'static str, Map<String, Value>)> {
+        DESKTOP_CATALOGS
+            .iter()
+            .map(|(code, raw)| match serde_json::from_str::<Value>(raw) {
+                Ok(Value::Object(map)) => (*code, map),
+                _ => panic!("{code}: desktop catalog is not an object"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn no_english_only_table_remains() {
+        // Every desktop string lives in the nine catalogs; `t()` has no
+        // English fallback table left to hide an untranslated key in.
+        let source = include_str!("i18n.rs");
+        let table = ["DESKTOP", "_EN"].concat();
+        assert!(!source.contains(&table), "{table} is back");
+        assert_eq!(
+            Strings::new("de").t("desktop.no.such.key"),
+            "desktop.no.such.key"
+        );
+        for key in [
+            "desktop.planTitle",
+            "desktop.step.rescan",
+            "desktop.resultDone",
+        ] {
+            for code in LANGUAGES {
+                let value = Strings::new(code).t(key);
+                assert_ne!(value, key, "{code} lacks {key}");
+            }
+        }
+    }
+
+    #[test]
+    fn desktop_translations_are_real_and_keep_placeholders() {
+        let layers = desktop_layers();
+        let english = &layers[0].1;
+        let slots = |text: &str| {
+            let mut found: Vec<String> = text
+                .match_indices('%')
+                .filter_map(|(at, _)| {
+                    let digit = text[at + 1..].chars().next()?;
+                    digit.is_ascii_digit().then(|| format!("%{digit}"))
+                })
+                .collect();
+            found.sort();
+            found
+        };
+        let mut problems = Vec::new();
+        for (code, map) in layers.iter().skip(1) {
+            for (key, value) in map {
+                let Some(Value::String(translated)) = Some(value) else {
+                    continue;
+                };
+                let Some(Value::String(original)) = english.get(key) else {
+                    continue;
+                };
+                if slots(translated) != slots(original) {
+                    problems.push(format!("{code} {key}: placeholders differ from English"));
+                }
+                // Short labels can be identical (`Zoom`, `Client`, `Link`);
+                // a whole sentence left in English is a missed translation.
+                if translated == original && original.split_whitespace().count() >= 3 {
+                    problems.push(format!("{code} {key}: still English"));
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
+    /// The flows the desktop shows errors from (scan, dry run, validation,
+    /// effective reasons, settings) must not hold an English sentence of
+    /// their own: it goes through `t()` and the catalogs. Log lines and
+    /// matchers for the CLI's own English are listed here on purpose.
+    #[test]
+    fn no_english_sentences_in_ui_code() {
+        const ALLOWED: &[&str] = &[
+            "h  ←  Shift+Tab",
+            "Ctrl+=  Ctrl+−  Ctrl+0",
+            "$ loadglass manage {}",
+            // Matchers for the CLI's own (English) messages.
+            "`npx` was not found",
+            "timed out",
+            "network error",
+            "could not read",
+            // The native language name, never translated.
+            "Português (Brasil)",
+            // Capability ids from the snapshot, not display text.
+            "MCP servers",
+            // Written into the settings file, not shown.
+            "# Loadglass desktop settings. Edited by the app; safe to delete.\\n{}",
+            // Font family names.
+            "IBM Plex Sans",
+            "JetBrainsMono Nerd Font",
+            "JetBrains Mono",
+            "SF Mono",
+            "Cascadia Mono",
+            "DejaVu Sans Mono",
+            "Liberation Mono",
+        ];
+        let mut files = Vec::new();
+        fn walk(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).expect("src dir").flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, files);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    files.push(path);
+                }
+            }
+        }
+        walk(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut files,
+        );
+        let mut found = Vec::new();
+        for file in files {
+            let name = file.display().to_string();
+            // This file and `tests.rs` name English in tests; `main.rs` is
+            // the command line (stderr), `fixture.rs` is demo data.
+            if ["i18n.rs", "main.rs", "fixture.rs", "/tests.rs"]
+                .iter()
+                .any(|skip| name.ends_with(skip))
+            {
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).expect("source");
+            let code = text
+                .find("#[cfg(test)]\nmod tests {")
+                .map_or(text.as_str(), |end| &text[..end]);
+            for (number, line) in code.lines().enumerate() {
+                let trimmed = line.trim_start();
+                if trimmed.starts_with("//") || line.contains(".expect(") {
+                    continue;
+                }
+                let mut parts = line.split('"');
+                parts.next();
+                // Odd segments of a `"`-split are the literals.
+                for literal in parts.step_by(2) {
+                    let bare: String = {
+                        let mut depth = 0;
+                        literal
+                            .chars()
+                            .filter(|c| match c {
+                                '{' => {
+                                    depth += 1;
+                                    false
+                                }
+                                '}' => {
+                                    depth -= 1;
+                                    false
+                                }
+                                _ => depth == 0,
+                            })
+                            .collect()
+                    };
+                    let words = bare
+                        .split(|c: char| !c.is_ascii_alphabetic())
+                        .filter(|w| w.len() >= 2)
+                        .count();
+                    if literal.contains(' ')
+                        && words >= 2
+                        && !literal.starts_with("[timing]")
+                        && !ALLOWED.contains(&literal)
+                    {
+                        let file = name.rsplit("/src/").next().unwrap_or(&name);
+                        found.push(format!("{file}:{}: {literal}", number + 1));
+                    }
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "English text in the UI code; put it in apps/desktop/i18n/*.json and call t():\n{}",
+            found.join("\n")
         );
     }
 

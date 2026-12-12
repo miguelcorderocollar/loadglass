@@ -12,6 +12,7 @@
 //! 3. A disabled candidate does not load. The first enabled candidate is
 //!    `effective`; the remaining ones are `shadowed` by it.
 
+use crate::i18n::{t, tf};
 use inventory_core::{ControlRecord, McpRecord, SkillRecord};
 use std::collections::BTreeMap;
 
@@ -20,18 +21,14 @@ use std::collections::BTreeMap;
 pub struct Effective {
     /// `effective`, `disabled`, `shadowed`, or `inactive`.
     pub status: &'static str,
-    /// Same wording as the CLI (`effective · workspace overrides global`, …).
+    /// Translated reason (`Loaded · workspace overrides global`, …).
     pub reason: String,
 }
 
 impl Effective {
     /// Inspector sentence: "Loaded · …", "Shadowed by …", "Disabled: …".
     pub fn sentence(&self) -> String {
-        let reason = self.reason.strip_prefix("effective").map_or_else(
-            || self.reason.clone(),
-            |rest| format!("{}{rest}", crate::i18n::t("detail.loaded")),
-        );
-        let mut chars = reason.chars();
+        let mut chars = self.reason.chars();
         chars.next().map_or_else(String::new, |first| {
             first.to_uppercase().collect::<String>() + chars.as_str()
         })
@@ -128,41 +125,41 @@ pub fn resolve(
                 .filter(|control| control.plugin_id.is_some())
                 .and_then(|control| control.installer.as_deref());
             let (status, reason) = match state(candidate) {
-                "inactive" => (
-                    "inactive",
-                    "not loaded: stale cache or plugin not installed".to_owned(),
-                ),
+                "inactive" => ("inactive", t("desktop.effective.inactive")),
                 "disabled" => {
                     let place = candidate
                         .control
                         .and_then(|control| control.config_path.as_deref())
                         .map(short);
                     let reason = match (plugin, place) {
-                        (Some(plugin), _) => format!("disabled: plugin {plugin} is turned off"),
-                        (None, Some(place)) => format!("disabled in {place}"),
-                        (None, None) => "disabled".to_owned(),
+                        (Some(plugin), _) => tf("desktop.effective.disabledPlugin", &[plugin]),
+                        (None, Some(place)) => tf("desktop.effective.disabledIn", &[&place]),
+                        (None, None) => t("desktop.effective.disabled"),
                     };
                     ("disabled", reason)
                 }
                 _ if is_winner => {
-                    let mut reason = String::from("effective");
+                    let mut parts = vec![t("detail.loaded")];
                     if candidate.scope == "workspace" && group.len() > 1 {
-                        reason.push_str(" · workspace overrides global");
+                        parts.push(t("desktop.effective.overridesGlobal"));
                     }
                     if !candidate.native {
-                        reason.push_str(" · from the shared ~/.agents root");
+                        parts.push(t("desktop.effective.sharedRoot"));
                     }
                     if let Some(plugin) = plugin {
-                        reason.push_str(&format!(" · via plugin {plugin}"));
+                        parts.push(tf("desktop.effective.viaPlugin", &[plugin]));
                     }
+                    let reason = parts.join(" · ");
                     ("effective", reason)
                 }
                 _ => {
                     let (scope, path) = winner_place.unwrap_or_default();
-                    (
-                        "shadowed",
-                        format!("shadowed by the {scope} copy at {}", short(path)),
-                    )
+                    let key = if scope == "workspace" {
+                        "desktop.effective.shadowedWorkspace"
+                    } else {
+                        "desktop.effective.shadowedGlobal"
+                    };
+                    ("shadowed", tf(key, &[&short(path)]))
                 }
             };
             result.insert(candidate.id.to_owned(), Effective { status, reason });
@@ -269,7 +266,7 @@ mod tests {
         let rows = resolve(&skills, &[], "claude", &short);
         assert_eq!(
             status(&rows, "w-review"),
-            ("effective", "effective · workspace overrides global")
+            ("effective", "Loaded · workspace overrides global")
         );
         assert_eq!(
             status(&rows, "g-review"),
@@ -288,7 +285,7 @@ mod tests {
         );
         assert_eq!(
             status(&rows, "s-only"),
-            ("effective", "effective · from the shared ~/.agents root")
+            ("effective", "Loaded · from the shared ~/.agents root")
         );
         assert_eq!(
             status(&rows, "p-fig"),
