@@ -584,8 +584,12 @@ fn client_marks_are_stable_and_terminal_safe() {
     assert_eq!(client_mark("shared"), "SH");
     assert_eq!(client_mark("gemini-cli"), "GC");
     assert_eq!(client_mark("grok-bot"), "GB");
-    assert_eq!(client_mark("grok-build"), "GR");
+    assert_eq!(client_mark("grok-build"), "GT");
     assert_eq!(client_mark("windsurf"), "WI");
+    // Marks that used to collide.
+    assert_eq!(client_mark("cline-cli"), "CN");
+    assert_eq!(client_mark("kiro-cli"), "KI");
+    assert_eq!(client_mark("kilo-code"), "KL");
 }
 
 #[test]
@@ -787,7 +791,7 @@ fn install_overlay_renders_fields_clients_and_errors() {
         "acme/skills█",
         "[x] Claude Code",
         "[x] Codex",
-        "[x] Cursor",
+        "[x] Grok Build (Cursor)",
         "Enter shows the plan · Esc cancels",
         "Enter show plan",
     ] {
@@ -795,7 +799,7 @@ fn install_overlay_renders_fields_clients_and_errors() {
     }
     let narrow = render(&app, NARROW);
     assert_snapshot("install_80x24", &narrow);
-    assert!(screen(&narrow).contains("[x] Cursor"));
+    assert!(screen(&narrow).contains("[x] Grok Build (Cursor)"));
 
     // A refused value stays in the form with the reason.
     let form = app.form.as_mut().expect("form");
@@ -845,7 +849,7 @@ fn link_picker_lists_only_installed_clients_that_do_not_read_the_skill() {
     let text = screen(&render(&app, WIDE));
     assert!(text.contains("Link deploy to client"), "{text}");
     assert!(
-        text.contains("› Cursor") && text.contains("  cursor"),
+        text.contains("› Grok Build (Cursor)") && text.contains("  cursor"),
         "{text}"
     );
     app.confirm_picker();
@@ -1220,7 +1224,7 @@ fn read_by_marks_readers_turned_off_without_moving_them() {
         text(&spans),
         field_text(
             "Read by",
-            "CL Claude Code   CX Codex   CU Cursor / Grok Build"
+            "CL Claude Code   CX Codex   CU Grok Build (Cursor)"
         )
     );
     let claude = name_style(&spans, "Claude Code");
@@ -1232,7 +1236,7 @@ fn read_by_marks_readers_turned_off_without_moving_them() {
     );
     // Switchable and on, and unsupported, render exactly as before.
     assert_eq!(name_style(&spans, "Codex"), p.text());
-    assert_eq!(name_style(&spans, "Cursor / Grok Build"), p.text());
+    assert_eq!(name_style(&spans, "Grok Build (Cursor)"), p.text());
     assert_eq!(name_style(&unchanged, "Claude Code"), p.text());
     // The actions menu offers it only where a switch exists.
     let offers = |app: &mut App| {
@@ -1247,7 +1251,7 @@ fn read_by_marks_readers_turned_off_without_moving_them() {
     let plain_spans = read_by_spans(&app, Palette::plain());
     assert_eq!(
         plain(&Line::from(plain_spans.clone())),
-        field_text("Read by", "Claude Code, Codex, Cursor / Grok Build")
+        field_text("Read by", "Claude Code, Codex, Grok Build (Cursor)")
     );
     assert!(
         name_style(&plain_spans, "Claude Code")

@@ -7,7 +7,9 @@
 
 use crate::args::{DoctorArgs, LsArgs, LsKind, ShowArgs};
 use crate::commands::{read_snapshot, scan_for_cli};
-use inventory_core::{ControlRecord, InventorySnapshot, McpRecord, PluginRecord, SkillRecord};
+use inventory_core::{
+    ControlRecord, InventorySnapshot, McpRecord, OWNER_GROUPS, PluginRecord, SkillRecord,
+};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{IsTerminal, Write};
@@ -28,30 +30,39 @@ macro_rules! out {
 }
 pub(crate) use out;
 
-/// Owner groups in display order. Shared by `ls`, `show`, and `--json`.
-pub(crate) const GROUPS: [(&str, &str); 6] = [
-    ("mine", "Installed by you"),
-    ("plugin", "From plugins"),
-    ("harness", "Built into clients"),
-    ("distro", "From your distro"),
-    ("unknown", "Unknown origin"),
-    ("inactive", "Inactive (stale caches, not enabled)"),
-];
+/// Owner groups in display order (`inventory_core::OWNER_GROUPS`, see
+/// docs/vocabulary.md). Shared by `ls`, `show`, and `--json`.
+pub(crate) const GROUPS: [(&str, &str); 7] = {
+    let g = OWNER_GROUPS;
+    [
+        (g[0].id, g[0].title),
+        (g[1].id, g[1].title),
+        (g[2].id, g[2].title),
+        (g[3].id, g[3].title),
+        (g[4].id, g[4].title),
+        (g[5].id, g[5].title),
+        (g[6].id, g[6].title),
+    ]
+};
 
+/// The owner group the scan wrote (`control.group`), or the same rule for
+/// older snapshots.
 pub(crate) fn group_of(control: Option<&ControlRecord>) -> &'static str {
     let Some(control) = control else {
         return "unknown";
     };
-    if control.state == "inactive" {
-        return "inactive";
-    }
-    match control.installed_by.as_str() {
-        "user" | "skills-cli" | "sync" => "mine",
-        "plugin" => "plugin",
-        "harness" => "harness",
-        "distro" => "distro",
-        _ => "unknown",
-    }
+    let group = control.owner_group();
+    OWNER_GROUPS
+        .iter()
+        .find(|known| known.id == group)
+        .map_or("unknown", |known| known.id)
+}
+
+fn group_title(id: &str) -> &'static str {
+    OWNER_GROUPS
+        .iter()
+        .find(|group| group.id == id)
+        .map_or("", |group| group.title)
 }
 
 pub(crate) struct Style {
@@ -96,12 +107,31 @@ pub(crate) fn width() -> usize {
 }
 
 pub(crate) fn truncate(text: &str, max: usize) -> String {
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = crate::util::clean_text(text)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     if text.chars().count() <= max {
         return text;
     }
     let cut: String = text.chars().take(max.saturating_sub(1)).collect();
     format!("{}…", cut.trim_end())
+}
+
+/// Fit a path into `max` columns by cutting the middle, so the start (which
+/// root it is under) and the end (which file) both stay readable.
+pub(crate) fn truncate_path(path: &str, max: usize) -> String {
+    let path = crate::util::clean_text(path);
+    let len = path.chars().count();
+    if len <= max {
+        return path;
+    }
+    let max = max.max(5);
+    let head = (max - 1) / 3;
+    let tail = max - 1 - head;
+    let start: String = path.chars().take(head).collect();
+    let end: String = path.chars().skip(len - tail).collect();
+    format!("{start}…{end}")
 }
 
 pub(crate) fn pad(text: &str, width: usize) -> String {
@@ -127,12 +157,21 @@ fn load(
     controls: &crate::args::ScanControls,
     progress: crate::args::ProgressFormat,
     explicit: &[&str],
+    for_terminal: bool,
 ) -> Result<InventorySnapshot, String> {
+    crate::validate::or_exit(crate::validate::common(common));
+    let explicit_ids: Vec<String> = explicit.iter().map(|id| (*id).to_owned()).collect();
+    crate::validate::or_exit(crate::validate::check_clients("--for", &explicit_ids));
     let mut snapshot = match input {
         Some(path) => read_snapshot(path)?,
         None => scan_for_cli(common, controls, progress)?,
     };
     crate::config::apply_visibility(&mut snapshot, common, explicit);
+    // Text views print snapshot strings, which may come from a hand-edited
+    // file; JSON output is escaped by the serializer and stays exact.
+    if for_terminal {
+        snapshot = crate::util::clean_snapshot(snapshot);
+    }
     Ok(snapshot)
 }
 
@@ -204,23 +243,33 @@ fn rank(group: &str) -> usize {
 }
 
 pub(crate) fn run_ls(args: LsArgs) -> Result<(), String> {
-    let explicit: Vec<&str> = args.for_client.as_deref().into_iter().collect();
+    crate::validate::or_exit(crate::validate::check_choice(
+        "--owner",
+        &args.owner,
+        &crate::validate::OWNERS,
+    ));
+    // Validation ignores case, so matching must too.
+    let for_client = args.for_client.as_deref().map(str::to_ascii_lowercase);
+    let explicit: Vec<&str> = for_client.as_deref().into_iter().collect();
     let snapshot = load(
         args.input.as_deref(),
         &args.common,
         &args.controls,
         args.progress,
         &explicit,
+        !args.json,
     )?;
     let style = Style::detect();
-    if let Some(client) = args.for_client.as_deref() {
+    if let Some(client) = for_client.as_deref() {
         ls_effective(&snapshot, &args, &style, client)?;
         if !args.json {
             hidden_footer(&snapshot, &style);
         }
+        partial_hint(&snapshot);
         return Ok(());
     }
-    let wanted: BTreeSet<&str> = args.owner.iter().map(|owner| owner.as_str()).collect();
+    let owners: Vec<String> = args.owner.iter().map(|o| o.to_ascii_lowercase()).collect();
+    let wanted: BTreeSet<&str> = owners.iter().map(String::as_str).collect();
     let keep = |group: &str| {
         (args.all || group != "inactive")
             && (wanted.is_empty()
@@ -235,7 +284,20 @@ pub(crate) fn run_ls(args: LsArgs) -> Result<(), String> {
     if !args.json {
         hidden_footer(&snapshot, &style);
     }
+    partial_hint(&snapshot);
     Ok(())
+}
+
+/// `ls` still lists what it found when the scan was partial, so it exits 0;
+/// stderr says that the list may be incomplete and where to look.
+fn partial_hint(snapshot: &InventorySnapshot) {
+    if snapshot.scan.status == "partial" {
+        let count = snapshot.diagnostics.len();
+        eprintln!(
+            "partial scan: {}, run `loadglass doctor`",
+            plural(count, "problem")
+        );
+    }
 }
 
 /// One line saying which installed agents are hidden (ADR-021) and how to
@@ -395,7 +457,7 @@ fn always_on_total(rows: &[effective::EffectiveRow], client: &str) -> String {
 
 /// The home the scan used, for `~` shortening: `--home`, else the one the
 /// snapshot recorded (matters for `--input`), else `$HOME`.
-fn scan_home(common: &crate::args::CommonArgs, snapshot: &InventorySnapshot) -> String {
+pub(crate) fn scan_home(common: &crate::args::CommonArgs, snapshot: &InventorySnapshot) -> String {
     common
         .home
         .as_ref()
@@ -643,11 +705,8 @@ fn ls_plugins(
         return Ok(());
     }
     let children = plugin_child_counts(snapshot);
-    for (id, title) in [
-        ("mine", "Installed by you"),
-        ("harness", "Built into clients"),
-        ("inactive", "Inactive (stale caches, not enabled)"),
-    ] {
+    for id in ["mine", "harness", "inactive"] {
+        let title = group_title(id);
         let members: Vec<_> = records
             .iter()
             .filter(|plugin| plugin_group(plugin) == id)
@@ -758,8 +817,11 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
         &args.controls,
         args.progress,
         &[],
+        !args.json,
     )?;
     let style = Style::detect();
+    let home = scan_home(&args.common, &snapshot);
+    let tilde = |path: &str| short_path(path, &home, &snapshot.scan.workspaces);
     let needle = args.name.to_lowercase();
     let exact = |name: &str, id: &str| name.to_lowercase() == needle || id == args.name;
     let fuzzy = |name: &str| name.to_lowercase().contains(&needle);
@@ -796,25 +858,50 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
             mcps: Vec<&'a McpRecord>,
             plugins: Vec<&'a PluginRecord>,
         }
-        return print_json(&Shown {
+        #[derive(Serialize)]
+        struct NotFound<'a> {
+            code: &'static str,
+            message: String,
+            query: &'a str,
+        }
+        #[derive(Serialize)]
+        struct ShownError<'a> {
+            error: NotFound<'a>,
+            #[serde(flatten)]
+            shown: Shown<'a>,
+        }
+        let nothing = skill_hits.is_empty() && mcp_hits.is_empty() && plugin_hits.is_empty();
+        let shown = Shown {
             skills: skill_hits
                 .iter()
                 .flat_map(|g| g.records.iter().copied())
                 .collect(),
             mcps: mcp_hits,
             plugins: plugin_hits,
-        });
+        };
+        if !nothing {
+            return print_json(&shown);
+        }
+        // Same outcome as the text view: an error object on stdout (the
+        // empty arrays keep the shape stable) and a non-zero exit.
+        let message = not_found_message(&args.name);
+        print_json(&ShownError {
+            error: NotFound {
+                code: "not-found",
+                message: message.clone(),
+                query: &args.name,
+            },
+            shown,
+        })?;
+        return Err(message);
     }
     if skill_hits.is_empty() && mcp_hits.is_empty() && plugin_hits.is_empty() {
-        return Err(format!(
-            "nothing named `{}` (add --all to include inactive records)",
-            args.name
-        ));
+        return Err(not_found_message(&args.name));
     }
     for group in skill_hits {
         out!("{} {}", style.bold(group.name), style.dim("skill"));
         out!("  {}", truncate(group.summary, width().saturating_sub(2)));
-        print_control(&style, group.control);
+        print_control(&style, group.control, &tilde);
         let first = group.records[0];
         field(&style, "Clients", &client_label(&group.clients));
         if let Some(cost) = &first.context_cost {
@@ -870,7 +957,7 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
                 (None, None) => {}
             }
         }
-        field(&style, "File", &first.canonical_path);
+        field(&style, "File", &tilde(&first.canonical_path));
         let manage = (group.group != "inactive")
             .then(|| crate::manage::suggestion(group.name, &group.records))
             .flatten();
@@ -880,7 +967,7 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
         if group.mounts.len() > 1 || first.canonical_path != first.path {
             out!("  {}", style.dim("Reachable through:"));
             for mount in &group.mounts {
-                out!("    {mount}");
+                out!("    {}", tilde(mount));
             }
         }
         if let Some(copies) = first.group.as_ref().filter(|g| g.copy_count > 1) {
@@ -901,21 +988,21 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
             };
             out!("  {}", style.dim(&format!("Other copies ({verdict}):")));
             for other in others {
-                out!("    {other}");
+                out!("    {}", tilde(other));
             }
         }
         out!();
     }
     for mcp in mcp_hits {
         out!("{} {}", style.bold(&mcp.name), style.dim("MCP server"));
-        print_control(&style, mcp.control.as_ref());
+        print_control(&style, mcp.control.as_ref(), &tilde);
         field(&style, "Client", &mcp.client);
         field(&style, "Transport", &mcp.transport);
         field(&style, "Endpoint", &mcp.endpoint);
         if !mcp.environment_keys.is_empty() {
             field(&style, "Env keys", &mcp.environment_keys.join(", "));
         }
-        field(&style, "Config", &mcp.path);
+        field(&style, "Config", &tilde(&mcp.path));
         if mcp.has_secret_risk {
             out!(
                 "  {}",
@@ -929,7 +1016,7 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
         if let Some(summary) = &plugin.summary {
             out!("  {}", truncate(summary, width().saturating_sub(2)));
         }
-        print_control(&style, plugin.control.as_ref());
+        print_control(&style, plugin.control.as_ref(), &tilde);
         field(&style, "Client", &plugin.client);
         if let Some(version) = &plugin.version {
             field(&style, "Version", version);
@@ -968,7 +1055,7 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
         if !mcps.is_empty() {
             field(&style, "  MCP", &truncate(&mcps.join(", "), room));
         }
-        field(&style, "Path", &plugin.path);
+        field(&style, "Path", &tilde(&plugin.path));
         if let Some(line) = crate::manage::plugin_suggestion(plugin) {
             field(&style, "Manage", &line);
         }
@@ -977,21 +1064,32 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
     Ok(())
 }
 
+fn not_found_message(name: &str) -> String {
+    format!(
+        "nothing named `{}` (add --all to include inactive records)",
+        crate::util::clean_text(name)
+    )
+}
+
 fn field(style: &Style, label: &str, value: &str) {
     out!("  {} {value}", style.dim(&pad(&format!("{label}:"), 13)));
 }
 
-fn print_control(style: &Style, control: Option<&ControlRecord>) {
+fn print_control(style: &Style, control: Option<&ControlRecord>, tilde: &dyn Fn(&str) -> String) {
     let Some(control) = control else {
         return;
     };
     let owner = match control.installed_by.as_str() {
-        "user" => "you".to_owned(),
+        "user" => match control.linked_from.as_deref() {
+            Some(from) => format!("you, linked from {from}"),
+            None => "you".to_owned(),
+        },
         "skills-cli" => "you, via the skills CLI".to_owned(),
         "sync" => format!(
-            "your account sync ({})",
-            control.installer.as_deref().unwrap_or("cloud")
+            "your Claude account ({})",
+            control.installer.as_deref().unwrap_or("claude.ai")
         ),
+        "unknown" => "unknown: no lock entry, link, or plugin records who put it here".to_owned(),
         "plugin" => format!("the {} plugin", control.installer.as_deref().unwrap_or("?")),
         "harness" => format!(
             "{} (built in)",
@@ -1032,7 +1130,7 @@ fn print_control(style: &Style, control: Option<&ControlRecord>) {
         field(style, "How", how);
     }
     if let Some(path) = &control.config_path {
-        field(style, "Controlled in", path);
+        field(style, "Controlled in", &tilde(path));
     }
 }
 
@@ -1043,6 +1141,7 @@ pub(crate) fn run_doctor(args: DoctorArgs) -> Result<(), String> {
         &args.controls,
         args.progress,
         &[],
+        !args.json,
     )?;
     let style = Style::detect();
     let home = scan_home(&args.common, &snapshot);
@@ -1052,12 +1151,23 @@ pub(crate) fn run_doctor(args: DoctorArgs) -> Result<(), String> {
 
     let mut findings: Vec<(String, String, Option<String>)> = Vec::new();
     for diagnostic in &snapshot.diagnostics {
-        match diagnostic.severity.as_str() {
-            "error" => errors += 1,
-            _ => warnings += 1,
-        }
+        // Informational findings (a stale lock entry) are notes, not warnings.
+        let severity = if inventory_core::is_informational_diagnostic(&diagnostic.code) {
+            "info"
+        } else {
+            match diagnostic.severity.as_str() {
+                "error" => {
+                    errors += 1;
+                    "error"
+                }
+                _ => {
+                    warnings += 1;
+                    "warning"
+                }
+            }
+        };
         findings.push((
-            diagnostic.severity.clone(),
+            severity.to_owned(),
             format!("{} — {}", diagnostic.message, tilde(&diagnostic.path)),
             diagnostic.recovery.clone(),
         ));
@@ -1336,6 +1446,8 @@ mod tests {
     fn groups_follow_owner_and_state() {
         let control = |by: &str, state: &str| ControlRecord {
             installed_by: by.into(),
+            group: None,
+            linked_from: None,
             installer: None,
             state: state.into(),
             enabled: None,
@@ -1350,7 +1462,11 @@ mod tests {
         };
         assert_eq!(group_of(Some(&control("user", "active"))), "mine");
         assert_eq!(group_of(Some(&control("skills-cli", "disabled"))), "mine");
-        assert_eq!(group_of(Some(&control("sync", "active"))), "mine");
+        assert_eq!(group_of(Some(&control("sync", "active"))), "account");
+        assert_eq!(group_of(Some(&control("unknown", "active"))), "unknown");
+        let mut stale = control("user", "active");
+        stale.group = Some("inactive".into());
+        assert_eq!(group_of(Some(&stale)), "inactive", "control.group wins");
         assert_eq!(group_of(Some(&control("plugin", "active"))), "plugin");
         assert_eq!(group_of(Some(&control("plugin", "inactive"))), "inactive");
         assert_eq!(group_of(Some(&control("harness", "active"))), "harness");
@@ -1385,6 +1501,20 @@ mod tests {
             always_on_total(&rows[..1], "codex"),
             "Always-on context for codex: ~30 tokens across 1 skill (estimate)"
         );
+    }
+
+    #[test]
+    fn truncate_path_cuts_the_middle_and_keeps_both_ends() {
+        let path = "~/.claude/skills/a-rather-long-skill-folder-name/SKILL.md";
+        assert_eq!(truncate_path(path, 80), path);
+        let cut = truncate_path(path, 30);
+        assert_eq!(cut.chars().count(), 30);
+        assert!(
+            cut.starts_with("~/.claude") && cut.ends_with("/SKILL.md"),
+            "{cut}"
+        );
+        assert!(cut.contains('…'));
+        assert_eq!(truncate_path("/a/\u{1b}[31mb", 40), "/a/[31mb");
     }
 
     #[test]

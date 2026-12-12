@@ -45,52 +45,6 @@ pub(crate) const ADD_MCP_PACKAGE: &str = "add-mcp@2";
 /// Environment set on every delegated command.
 pub(crate) const CHILD_ENV: [(&str, &str); 2] = [("DISABLE_TELEMETRY", "1"), ("DO_NOT_TRACK", "1")];
 
-/// Registry client id → `npx skills --agent` id (skills 1.10.1 docs/agents.md).
-const SKILLS_AGENTS: &[(&str, &str)] = &[
-    ("amp", "amp"),
-    ("antigravity", "antigravity"),
-    ("claude", "claude-code"),
-    ("cline-cli", "cline"),
-    ("codex", "codex"),
-    ("copilot", "github-copilot"),
-    ("crush", "crush"),
-    ("cursor", "cursor"),
-    ("factory-droid", "droid"),
-    ("gemini-cli", "gemini-cli"),
-    ("grok-build", "grok"),
-    ("junie", "junie"),
-    ("kilo-code", "kilo"),
-    ("kiro-cli", "kiro-cli"),
-    ("opencode", "opencode"),
-    ("pi", "pi"),
-    ("qwen-code", "qwen-code"),
-    ("roo-code", "roo"),
-    ("windsurf", "windsurf"),
-    ("zed", "zed"),
-];
-
-/// Registry client id → `npx add-mcp --agent` id (add-mcp 2.6.1 `list-agents`).
-const ADD_MCP_AGENTS: &[(&str, &str)] = &[
-    ("antigravity", "antigravity"),
-    ("claude", "claude-code"),
-    ("claude-desktop", "claude-desktop"),
-    ("cline-cli", "cline-cli"),
-    ("codex", "codex"),
-    ("copilot", "github-copilot-cli"),
-    ("cursor", "cursor"),
-    ("factory-droid", "factory-droid"),
-    ("gemini-cli", "gemini-cli"),
-    ("grok-build", "grok-build"),
-    ("junie", "junie"),
-    ("kilo-code", "kilo-code"),
-    ("kiro-cli", "kiro-cli"),
-    ("opencode", "opencode"),
-    ("pi", "pi"),
-    ("vscode", "vscode"),
-    ("windsurf", "windsurf"),
-    ("zed", "zed"),
-];
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Tool {
     Skills,
@@ -110,11 +64,21 @@ impl Tool {
             Tool::AddMcp => "add-mcp",
         }
     }
-    fn agents(self) -> &'static [(&'static str, &'static str)] {
+    /// Registry client id → this tool's `--agent` id, from the shared agent
+    /// catalog (`inventory_core::AGENTS`).
+    fn agent(self, client: &str) -> Option<&'static str> {
+        let agent = inventory_core::agent_info(client)?;
         match self {
-            Tool::Skills => SKILLS_AGENTS,
-            Tool::AddMcp => ADD_MCP_AGENTS,
+            Tool::Skills => agent.skills_agent,
+            Tool::AddMcp => agent.add_mcp_agent,
         }
+    }
+    fn supported(self) -> Vec<&'static str> {
+        inventory_core::AGENTS
+            .iter()
+            .filter(|agent| self.agent(agent.id).is_some())
+            .map(|agent| agent.id)
+            .collect()
     }
 }
 
@@ -251,18 +215,14 @@ impl Registry {
     /// Validate a registry client id and translate it for `tool`.
     pub(crate) fn agent_for(&self, client: &str, tool: Tool) -> Result<&'static str, String> {
         let client = validate_client(self, client)?;
-        tool.agents()
-            .iter()
-            .find(|(ours, _)| *ours == client)
-            .map(|(_, theirs)| *theirs)
-            .ok_or_else(|| {
-                let supported: Vec<_> = tool.agents().iter().map(|(ours, _)| *ours).collect();
-                format!(
-                    "client `{client}` has no {} agent; supported: {}",
-                    tool.label(),
-                    supported.join(", ")
-                )
-            })
+        tool.agent(client).ok_or_else(|| {
+            let supported = tool.supported();
+            format!(
+                "client `{client}` has no {} agent; supported: {}",
+                tool.label(),
+                supported.join(", ")
+            )
+        })
     }
 }
 

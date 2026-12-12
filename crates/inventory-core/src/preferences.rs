@@ -14,15 +14,39 @@ use std::path::{Path, PathBuf};
 
 const HIDDEN_KEY: &str = "hidden_clients";
 
+/// The home folder `--home` scoped this process to, if any.
+static SCOPED_HOME: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Read and write the preference under `home` (`--home`) for the rest of
+/// this process, so a sandbox scan never applies or changes the real
+/// hidden-agents preference. `LOADGLASS_CONFIG` still wins: it names the
+/// file explicitly. The first call wins.
+pub fn scope_preferences_to_home(home: &Path) {
+    // Relative to where we started, like the scan's own `--home`.
+    let home = match std::env::current_dir() {
+        Ok(cwd) if home.is_relative() => cwd.join(home),
+        _ => home.to_path_buf(),
+    };
+    let _ = SCOPED_HOME.set(home);
+}
+
 /// Where the config lives. `LOADGLASS_CONFIG` wins, then `XDG_CONFIG_HOME`,
-/// then `~/.config`.
+/// then `~/.config`. Under [`scope_preferences_to_home`], `XDG_CONFIG_HOME`
+/// counts only when it is inside that home.
 pub fn preferences_path() -> Result<PathBuf, String> {
     if let Some(path) = std::env::var_os("LOADGLASS_CONFIG").filter(|v| !v.is_empty()) {
         return Ok(PathBuf::from(path));
     }
-    let base = std::env::var_os("XDG_CONFIG_HOME")
+    let xdg = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
+        .filter(|p| p.is_absolute());
+    if let Some(home) = SCOPED_HOME.get() {
+        let base = xdg
+            .filter(|path| path.starts_with(home))
+            .unwrap_or_else(|| home.join(".config"));
+        return Ok(base.join("loadglass").join("config.toml"));
+    }
+    let base = xdg
         .or_else(|| {
             std::env::var_os("HOME")
                 .filter(|v| !v.is_empty())

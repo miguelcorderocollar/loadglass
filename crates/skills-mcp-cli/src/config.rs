@@ -22,6 +22,7 @@ pub(crate) fn apply_visibility(
     if common.show_hidden {
         return;
     }
+    scope_preferences(common);
     let keep: Vec<&str> = common
         .client
         .iter()
@@ -36,6 +37,7 @@ pub(crate) fn hidden_for(common: &CommonArgs) -> BTreeSet<String> {
     if common.show_hidden {
         return BTreeSet::new();
     }
+    scope_preferences(common);
     let mut hidden = match load_hidden_clients() {
         Ok((_, hidden)) => hidden,
         Err(message) => {
@@ -47,6 +49,14 @@ pub(crate) fn hidden_for(common: &CommonArgs) -> BTreeSet<String> {
         hidden.remove(&client.to_ascii_lowercase());
     }
     hidden
+}
+
+/// With `--home`, the hidden-agents preference lives under that home too.
+fn scope_preferences(common: &CommonArgs) {
+    if let Some(home) = common.home.as_deref() {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        inventory_core::scope_preferences_to_home(&crate::util::absolutize(home, &cwd));
+    }
 }
 
 #[derive(Serialize)]
@@ -77,6 +87,7 @@ pub(crate) fn run_agents(args: AgentsArgs) -> Result<(), String> {
 }
 
 fn list(args: AgentsListArgs) -> Result<(), String> {
+    scope_preferences(&args.common);
     let (path, hidden) = load_hidden_clients()?;
     // Detection comes from a complete (unhidden) snapshot: hidden agents
     // are in `hiddenClients`, the rest in `detectedClients`.
@@ -93,11 +104,11 @@ fn list(args: AgentsListArgs) -> Result<(), String> {
         .collect();
     let mut rows: Vec<AgentRow> = AGENTS
         .iter()
-        .map(|(id, name)| AgentRow {
-            id,
-            name,
-            detected: detected.contains(id),
-            hidden: hidden.contains(*id),
+        .map(|agent| AgentRow {
+            id: agent.id,
+            name: agent.label,
+            detected: detected.contains(agent.id),
+            hidden: hidden.contains(agent.id),
         })
         .collect();
     rows.sort_by(|a, b| {

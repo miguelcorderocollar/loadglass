@@ -3076,36 +3076,16 @@ fn kind_glyph(kind: &str) -> &'static str {
 }
 
 /// Stable two-letter client monograms: terminals cannot rely on inline image
-/// protocols, and letters survive SSH, tmux, and `NO_COLOR`.
+/// protocols, and letters survive SSH, tmux, and `NO_COLOR`. Agents use the
+/// fixed, unique marks of the shared agent list; anything else gets the
+/// initials of its label.
 fn client_mark(client: &str) -> String {
-    let value = client.to_ascii_lowercase();
-    let known = if value == "shared" || value == "shared / neutral" {
-        "SH"
-    } else if value == "claude-desktop" {
-        // Before the `claude` substring so Claude Desktop is not Claude Code.
-        "CD"
-    } else if value.contains("codex") {
-        "CX"
-    } else if value.contains("claude") {
-        "CL"
-    } else if value.contains("cursor") {
-        "CU"
-    } else if value == "grok-bot" {
-        // Both Grok labels start "Grok B…"; keep their marks apart.
-        "GB"
-    } else if value == "grok-build" {
-        "GR"
-    } else if value.contains("copilot") {
-        "CP"
-    } else if value.contains("opencode") {
-        "OC"
-    } else if value.contains("vscode") || value.contains("visual studio code") {
-        "VS"
-    } else {
-        ""
-    };
-    if !known.is_empty() {
-        return known.to_owned();
+    let value = client.trim().to_ascii_lowercase();
+    if value == "shared" || value == "shared / neutral" {
+        return "SH".into();
+    }
+    if let Some(agent) = inventory_core::agent_for_name(&value) {
+        return agent.mark.into();
     }
     // Initials of the human label: "Gemini CLI" → GC, "Windsurf" → WI.
     let label = client_label(client);

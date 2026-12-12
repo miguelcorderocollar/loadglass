@@ -61,7 +61,7 @@ pub(crate) struct LsArgs {
     pub(crate) common: CommonArgs,
     #[command(flatten)]
     pub(crate) controls: ScanControls,
-    /// Only show these owner groups: mine, plugins, harness, distro, unknown, inactive.
+    /// Only show these owner groups: mine, account, plugins, harness, distro, unknown, inactive.
     #[arg(long, value_name = "GROUP", value_delimiter = ',')]
     pub(crate) owner: Vec<String>,
     /// Include inactive records (stale plugin caches, plugins not enabled).

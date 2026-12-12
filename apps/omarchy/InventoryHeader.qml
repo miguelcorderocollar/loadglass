@@ -316,8 +316,8 @@ Column {
         delegate: TabChip {
           required property var modelData
           readonly property int ownerCount: header.modelRoot.ownerCounts[modelData.id] || 0
-          // "Other" only exists when something has an unknown owner.
-          visible: modelData.id !== "unknown" || ownerCount > 0
+          // "Account" and "Other" only exist when something is in them.
+          visible: (modelData.id !== "unknown" && modelData.id !== "account") || ownerCount > 0
           label: modelData.label
           count: ownerCount
           selected: header.modelRoot.effectiveEvidenceMode === modelData.id

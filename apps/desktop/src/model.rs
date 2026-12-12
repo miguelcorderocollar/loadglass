@@ -79,6 +79,7 @@ impl Kind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Owner {
     Mine,
+    Account,
     Plugin,
     Harness,
     Distro,
@@ -90,8 +91,9 @@ pub enum Owner {
 impl Owner {
     /// Owner tabs in display order. `Unknown` ("Other") only shows when it
     /// has records.
-    pub const TABS: [Owner; 7] = [
+    pub const TABS: [Owner; 8] = [
         Owner::Mine,
+        Owner::Account,
         Owner::Plugin,
         Owner::Harness,
         Owner::Distro,
@@ -104,6 +106,7 @@ impl Owner {
     pub fn id(self) -> &'static str {
         match self {
             Owner::Mine => "mine",
+            Owner::Account => "account",
             Owner::Plugin => "plugin",
             Owner::Harness => "harness",
             Owner::Distro => "distro",
@@ -116,6 +119,7 @@ impl Owner {
     pub fn parse(value: &str) -> Option<Self> {
         Some(match value.trim().to_lowercase().as_str() {
             "yours" | "mine" => Owner::Mine,
+            "account" => Owner::Account,
             "plugins" | "plugin" => Owner::Plugin,
             "builtin" | "built-in" | "harness" => Owner::Harness,
             "distro" => Owner::Distro,
@@ -161,6 +165,8 @@ pub struct Record {
     pub status: String,
     pub owner: Owner,
     pub installed_by: String,
+    /// `control.linkedFrom`: the folder a symlinked skill points into.
+    pub linked_from: String,
     pub installer: String,
     pub state: String,
     pub can_disable: String,
@@ -223,6 +229,9 @@ impl Record {
             status: String::new(),
             owner,
             installed_by: control.map(|c| c.installed_by.clone()).unwrap_or_default(),
+            linked_from: control
+                .and_then(|c| c.linked_from.clone())
+                .unwrap_or_default(),
             installer: control
                 .and_then(|c| c.installer.clone())
                 .unwrap_or_default(),
@@ -311,71 +320,26 @@ fn owner_of(kind: Kind, control: &ControlRecord) -> Owner {
     if !kind.has_owner() {
         return Owner::All;
     }
-    if control.state == "inactive" {
-        return Owner::Inactive;
-    }
-    match control.installed_by.as_str() {
-        "user" | "skills-cli" | "sync" => Owner::Mine,
-        "plugin" => Owner::Plugin,
-        "harness" => Owner::Harness,
-        "distro" => Owner::Distro,
-        _ => Owner::Unknown,
-    }
+    // The scan's `control.group` (derived the same way for older snapshots).
+    Owner::parse(control.owner_group())
+        .filter(|owner| *owner != Owner::All)
+        .unwrap_or(Owner::Unknown)
 }
 
-/// The client id a raw client string maps to (`""` when it is not a client).
+/// The client id a raw client string maps to (`""` when it is not a client),
+/// from the shared agent list (`inventory_core::AGENTS`).
 pub fn normalized_client(client: &str) -> String {
-    let value = client.trim().to_lowercase();
-    if value != "shared" && value != "omarchy" && client_label(&value) != value && !value.is_empty()
-    {
-        return value;
-    }
-    for (needle, id) in [
-        ("cowork", "cowork"),
-        ("copilot", "copilot"),
-        ("claude", "claude"),
-        ("codex", "codex"),
-        ("cursor", "cursor"),
-        ("opencode", "opencode"),
-        ("vscode", "vscode"),
-    ] {
-        if value.contains(needle) {
-            return id.into();
-        }
-    }
-    String::new()
+    inventory_core::agent_for_name(client)
+        .map(|agent| agent.id.to_owned())
+        .unwrap_or_default()
 }
 
+/// Display name of a client, from the shared agent list.
 pub fn client_label(value: &str) -> String {
     match value.to_lowercase().as_str() {
-        "shared" | "omarchy" => return t("client.shared"),
-        "copilot" => "GitHub Copilot",
-        "claude" => "Claude Code",
-        "codex" => "Codex",
-        "cursor" => "Cursor / Grok Build",
-        "opencode" => "OpenCode",
-        "vscode" => "VS Code",
-        "cowork" => "Cowork",
-        "claude-desktop" => "Claude Desktop",
-        "gemini-cli" => "Gemini CLI",
-        "pi" => "Pi",
-        "windsurf" => "Windsurf",
-        "grok-build" => "Grok Build CLI",
-        "grok-bot" => "Grok Bot",
-        "kiro-cli" => "Kiro CLI",
-        "zed" => "Zed",
-        "cline-cli" => "Cline",
-        "factory-droid" => "Factory Droid",
-        "qwen-code" => "Qwen Code",
-        "crush" => "Crush",
-        "amp" => "Amp",
-        "junie" => "Junie",
-        "kilo-code" => "Kilo Code",
-        "antigravity" => "Antigravity",
-        "roo-code" => "Roo Code",
-        _ => return value.to_string(),
+        "shared" | "omarchy" => t("client.shared"),
+        id => inventory_core::agent_info(id).map_or_else(|| value.to_string(), |a| a.label.into()),
     }
-    .to_string()
 }
 
 pub fn state_label(state: &str) -> String {
@@ -388,7 +352,13 @@ pub fn state_label(state: &str) -> String {
 pub fn owner_sentence(record: &Record) -> String {
     let installer = record.installer.as_str();
     match record.installed_by.as_str() {
+        "user" if !record.linked_from.is_empty() => {
+            tf("owner.by.userLinked", &[&record.linked_from])
+        }
         "user" => t("owner.by.user"),
+        "skills-cli" if !record.lock_source.is_empty() => {
+            tf("owner.by.skillsCliFrom", &[&record.lock_source])
+        }
         "skills-cli" => t("owner.by.skillsCli"),
         "sync" if installer.is_empty() => t("owner.by.syncAccount"),
         "sync" => tf("owner.by.syncFrom", &[installer]),
@@ -406,12 +376,13 @@ pub fn owner_sentence(record: &Record) -> String {
     }
 }
 
-/// The app a person opens to change a plugin by hand. Cursor's client label
-/// also names Grok Build (it reads `~/.cursor`), but only Cursor's own
-/// Settings can remove a Cursor plugin.
+/// The app a person opens to change a plugin by hand (plugin contexts only;
+/// links, MCP servers, and toggles name the client). `~/.cursor/plugins`
+/// is shared by the Grok Build desktop app (formerly Cursor) and Grok Bot,
+/// and the disk does not record which installed a plugin.
 pub fn agent_app_name(client: &str) -> String {
     if client == "cursor" {
-        "Cursor".into()
+        inventory_core::agent_name("cursor").into()
     } else {
         client_label(client)
     }
@@ -1373,6 +1344,7 @@ mod tests {
         assert_eq!(normalized_client("claude-desktop"), "claude-desktop");
         assert_eq!(normalized_client("Claude Code"), "claude");
         assert_eq!(normalized_client("shared"), "");
-        assert_eq!(client_label("cursor"), "Cursor / Grok Build");
+        assert_eq!(client_label("cursor"), "Grok Build (Cursor)");
+        assert_eq!(agent_app_name("cursor"), "Grok Build or Grok Bot");
     }
 }

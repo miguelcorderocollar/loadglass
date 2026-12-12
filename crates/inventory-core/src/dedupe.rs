@@ -252,6 +252,8 @@ mod tests {
         .unwrap();
         record.control = Some(ControlRecord {
             installed_by: by.into(),
+            group: None,
+            linked_from: None,
             installer: None,
             state: "active".into(),
             enabled: None,

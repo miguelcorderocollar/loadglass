@@ -1,6 +1,8 @@
 //! Read-only traversal and record construction.
 
 use crate::discovery::discover_sources;
+use crate::frontmatter::parse_frontmatter;
+use crate::model::LockedSkill;
 use crate::model::{
     ContextCostRecord, Diagnostic, IdentityRecord, InventorySnapshot, MarketplaceRecord, McpRecord,
     PRODUCER_NAME, PluginRecord, Producer, ProgressEvent, SCHEMA_VERSION, ScanError, ScanMetadata,
@@ -9,8 +11,7 @@ use crate::model::{
 };
 use crate::parser::{
     McpDetails, McpIssue, compatible_clients, compatible_clients_for, first_content_line,
-    mcp_details, parse_frontmatter, parse_mcp_config, sanitize_source, sanitize_text, sanitize_url,
-    strip_jsonc,
+    mcp_details, parse_mcp_config, sanitize_source, sanitize_text, sanitize_url, strip_jsonc,
 };
 use crate::util::{
     absolutize, add_diag, emit, emit_cancelled, env_path, mark_source_status, now_rfc3339,
@@ -22,6 +23,24 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
+
+/// Diagnostic codes that report something found rather than something the
+/// scan could not read (a lock entry whose folder is gone, malformed
+/// SKILL.md frontmatter on a skill that was still listed). They stay in the
+/// snapshot's `diagnostics` (their severity is still `warning`, the schema's
+/// lowest), but they never make a scan `partial`, and `doctor` lists them as
+/// notes.
+const INFORMATIONAL_CODES: &[&str] = &[
+    "skills.lock.entry.not_installed",
+    // The skill was read and listed; only some fields fell back.
+    "skill-frontmatter-invalid",
+];
+
+/// Whether `code` is informational: shown, but not a reason to call the scan
+/// partial.
+pub fn is_informational_diagnostic(code: &str) -> bool {
+    INFORMATIONAL_CODES.contains(&code)
+}
 
 /// Scan all selected sources without ever executing a discovered command or
 /// contacting a discovered endpoint.
@@ -46,6 +65,7 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
         mcps: Vec::new(),
         plugins: Vec::new(),
         marketplaces: Vec::new(),
+        lock_entries: Vec::new(),
     };
     let specs = discover_sources(&options);
     emit(
@@ -107,11 +127,16 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
             SourceKind::Marketplace => scan_marketplace_source(&mut walk, spec),
         }
     }
+    report_missing_locked_skills(&mut walk);
     crate::control::apply(&mut walk);
     crate::groups::apply(&mut walk.skills);
     crate::dedupe::mark_keepable(&mut walk.skills, &workspace_paths);
     sort_snapshot(&mut walk);
-    let status = if !walk.diagnostics.is_empty() {
+    let status = if walk
+        .diagnostics
+        .iter()
+        .any(|diagnostic| !is_informational_diagnostic(&diagnostic.code))
+    {
         "partial"
     } else {
         "complete"
@@ -128,6 +153,7 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
     );
     let detected_clients = detect_clients(&walk);
     crate::control::settle_shared_state(&mut walk.skills, &detected_clients);
+    crate::control::assign_groups(&mut walk);
     let client_skill_dirs = detected_clients
         .iter()
         .filter_map(|client| {
@@ -155,6 +181,7 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
             detected_clients,
             client_skill_dirs,
             hidden_clients: Vec::new(),
+            clients: crate::agents::client_catalog(),
         },
         sources: walk.sources,
         skills: walk.skills,
@@ -286,34 +313,52 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
                 continue;
             }
         };
-        if metadata.len() > walk.options.limits.max_file_bytes {
+        // A SKILL.md over the limit is still on disk and an agent still loads
+        // it, so it stays in the listing, named after its folder.
+        let too_large = metadata.len() > walk.options.limits.max_file_bytes;
+        let text = if too_large {
             add_diag(
                 walk,
                 "warning",
                 "file-too-large",
                 &spec.client,
                 &path,
-                "SKILL.md exceeds the configured size limit".into(),
+                "SKILL.md is too large to read (over the configured size limit); it is listed by folder name without its contents".into(),
                 Some("Increase --max-file-bytes only for trusted input"),
             );
-            continue;
-        }
-        let text = match fs::read_to_string(&path) {
-            Ok(v) => v,
-            Err(e) => {
-                add_diag(
-                    walk,
-                    "warning",
-                    "skill-inaccessible",
-                    &spec.client,
-                    &path,
-                    e.to_string(),
-                    Some("Check file encoding and permissions"),
-                );
-                continue;
+            None
+        } else {
+            match fs::read_to_string(&path) {
+                Ok(v) => Some(v),
+                Err(e) => {
+                    add_diag(
+                        walk,
+                        "warning",
+                        "skill-inaccessible",
+                        &spec.client,
+                        &path,
+                        e.to_string(),
+                        Some("Check file encoding and permissions"),
+                    );
+                    continue;
+                }
             }
         };
-        let parsed = parse_frontmatter(&text);
+        let frontmatter = text.as_deref().map(parse_frontmatter).unwrap_or_default();
+        if let Some(problem) = &frontmatter.problem {
+            add_diag(
+                walk,
+                "warning",
+                "skill-frontmatter-invalid",
+                &spec.client,
+                &path,
+                format!(
+                    "SKILL.md frontmatter is malformed ({problem}); fields that could not be read fall back to the folder name or first line"
+                ),
+                Some("Fix the YAML between the two `---` lines"),
+            );
+        }
+        let parsed = &frontmatter.values;
         let canonical = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
         let origin = skill_origin(&walk.options, spec, &path, &canonical);
         let name_value = parsed
@@ -327,22 +372,27 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
                     .unwrap_or("Unnamed skill")
                     .to_owned()
             });
-        let summary = parsed
-            .get("description")
-            .cloned()
-            .unwrap_or_else(|| first_content_line(&text));
+        let summary = match (&text, parsed.get("description")) {
+            (None, _) => "Too large to read: SKILL.md is over the size limit".to_owned(),
+            (_, Some(description)) => description.clone(),
+            (Some(text), None) => first_content_line(frontmatter.body(text)),
+        };
         let version = parsed.get("version").cloned();
         // Estimated from the text already read; no extra file access.
-        let context_cost = ContextCostRecord::estimate(&name_value, &summary, &text);
+        let context_cost = text
+            .as_deref()
+            .map(|text| ContextCostRecord::estimate(&name_value, &summary, text));
         let compatible = compatible_clients_for(&spec.client, &spec.scope, is_plugin_path(&path));
         let fingerprint = stable_id(
             "skill-fingerprint",
             &format!("{}|{}|{}", canonical.display(), name_value, summary),
         );
-        let content_fingerprint = stable_id(
-            "skill-content-fingerprint",
-            &format!("{}|{}", walk.skill_fingerprint_salt, text),
-        );
+        let content_fingerprint = text.as_deref().map(|text| {
+            stable_id(
+                "skill-content-fingerprint",
+                &format!("{}|{}", walk.skill_fingerprint_salt, text),
+            )
+        });
         walk.skills.push(SkillRecord {
             id: stable_id(
                 "skill",
@@ -362,7 +412,7 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
             origin,
             source_precedence: spec.precedence,
             fingerprint,
-            content_fingerprint: Some(content_fingerprint),
+            content_fingerprint,
             identity: Some(IdentityRecord {
                 native_client: (spec.client != "shared").then(|| spec.client.clone()),
                 discovered_by: vec![spec.client.clone()],
@@ -380,7 +430,7 @@ fn scan_skill_source(walk: &mut WalkContext, spec: &SourceSpec) {
             ),
             control: None,
             group: None,
-            context_cost: Some(context_cost),
+            context_cost,
         });
     }
 }
@@ -475,6 +525,54 @@ impl SkillLocks {
             .as_ref()
             .is_some_and(|root| canonical.starts_with(root));
         (under_root || self.global_copy.contains(key)).then(|| entry.clone())
+    }
+}
+
+/// A lock file that names a skill no scanned folder holds. The scan cannot
+/// tell whether the folder was removed by hand or lives where it did not
+/// look, so this is a pointer, not a verdict.
+fn report_missing_locked_skills(walk: &mut WalkContext) {
+    if should_stop(walk) {
+        return;
+    }
+    let installed: HashSet<String> = walk
+        .skills
+        .iter()
+        .flat_map(|skill| {
+            let folder = Path::new(&skill.path)
+                .parent()
+                .and_then(Path::file_name)
+                .and_then(|name| name.to_str())
+                .map(str::to_ascii_lowercase);
+            [Some(skill.name.to_ascii_lowercase()), folder]
+        })
+        .flatten()
+        .collect();
+    let mut seen = HashSet::new();
+    for entry in std::mem::take(&mut walk.lock_entries) {
+        if installed.contains(&entry.name.to_ascii_lowercase())
+            || !seen.insert((entry.lockfile.clone(), entry.name.clone()))
+        {
+            continue;
+        }
+        let name = sanitize_text(&entry.name);
+        walk.diagnostics.push(Diagnostic {
+            id: stable_id(
+                "diagnostic",
+                &format!(
+                    "skills.lock.entry.not_installed|{}|{name}",
+                    entry.lockfile.display()
+                ),
+            ),
+            severity: "warning".into(),
+            code: "skills.lock.entry.not_installed".into(),
+            client: Some(entry.client),
+            message: format!(
+                "The lock file lists `{name}` but it is not installed in any scanned skill folder"
+            ),
+            path: entry.lockfile.display().to_string(),
+            recovery: Some("Reinstall the skill, or remove its entry from the lock file".into()),
+        });
     }
 }
 
@@ -634,6 +732,11 @@ fn read_skill_lock(
         } else {
             None
         };
+        walk.lock_entries.push(LockedSkill {
+            name: name.clone(),
+            lockfile: lockfile.to_path_buf(),
+            client: spec.client.clone(),
+        });
         entries
             .entry(name.clone())
             .or_insert_with(|| SkillLockProvenanceRecord {
@@ -852,15 +955,22 @@ fn scan_mcp_source(walk: &mut WalkContext, spec: &SourceSpec) {
             identity: Some(IdentityRecord {
                 native_client: (spec.client != "shared").then(|| spec.client.clone()),
                 discovered_by: vec![spec.client.clone()],
-                compatible_clients: if spec.client == "shared" {
-                    compatible_clients("shared")
-                } else {
-                    vec![spec.client.clone()]
-                },
+                compatible_clients: mcp_readers(&spec.client),
                 runtime_availability: "unobserved".into(),
             }),
             control: None,
         });
+    }
+}
+
+/// Clients that load an MCP server from `client`'s config. The Grok Build
+/// TUI reads `~/.cursor/mcp.json` and a project's `.cursor/mcp.json`
+/// (docs.grok.com, MCP and settings reference).
+fn mcp_readers(client: &str) -> Vec<String> {
+    match client {
+        "shared" => compatible_clients("shared"),
+        "cursor" => vec!["cursor".into(), "grok-build".into()],
+        _ => vec![client.to_owned()],
     }
 }
 
@@ -1864,6 +1974,23 @@ mod compat_tests {
             compatible_clients_for("claude", "workspace", false),
             "cline-cli"
         ));
+        // The Grok Build TUI (docs.grok.com, Agents window → Skills; settings
+        // reference → compatibility scanners): `~/.agents/skills`, and
+        // Cursor's and Claude's skill folders only in a project.
+        let grok = |primary: &str, scope: &str, plugin: bool| {
+            has(compatible_clients_for(primary, scope, plugin), "grok-build")
+        };
+        assert!(grok("shared", "global", false));
+        assert!(!grok("shared", "workspace", false));
+        assert!(grok("cursor", "workspace", false));
+        assert!(!grok("cursor", "global", false));
+        assert!(grok("claude", "workspace", false));
+        assert!(!grok("claude", "global", false));
+        assert!(!grok("claude", "workspace", true));
+        assert!(!grok("codex", "global", false));
+        assert!(!grok("codex", "workspace", false));
+        assert_eq!(mcp_readers("cursor"), ["cursor", "grok-build"]);
+        assert_eq!(mcp_readers("claude"), ["claude"]);
         assert!(is_plugin_path(Path::new(
             "/h/.claude/plugins/cache/m/p/1/skills/x/SKILL.md"
         )));

@@ -624,8 +624,14 @@ fn plugin_plans_refuse_with_steps_where_no_command_exists() {
     let plan = |args: &[&str]| build_plan(&action(args), &registry, Some(&snapshot), &root);
 
     let error = plan(&["plugin", "remove", "figma"]).unwrap_err();
-    assert!(error.contains("Cursor has no command"), "{error}");
-    assert!(error.contains("1. Open Cursor"), "{error}");
+    assert!(
+        error.contains("Grok Build or Grok Bot has no command"),
+        "{error}"
+    );
+    assert!(
+        error.contains("1. Open Grok Build (formerly Cursor)"),
+        "{error}"
+    );
     assert!(
         plan(&["plugin", "disable", "figma"])
             .unwrap_err()
@@ -671,7 +677,7 @@ fn plugin_show_line_names_the_command_or_the_agent() {
     );
     assert_eq!(
         plugin::suggestion(&snapshot.plugins[1]).as_deref(),
-        Some("only in Cursor (no command exists); see How")
+        Some("only in Grok Build or Grok Bot (no command exists); see How")
     );
     assert_eq!(plugin::suggestion(&snapshot.plugins[3]), None);
 }

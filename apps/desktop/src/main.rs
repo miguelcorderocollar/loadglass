@@ -32,7 +32,7 @@ const HELP: &str = "\
 loadglass-desktop [options]
 
   --kind skill|mcp|plugin|catalog|issue    kind tab to open on
-  --owner yours|plugins|builtin|distro|other|inactive|all
+  --owner yours|account|plugins|builtin|distro|other|inactive|all
                                            owner tab to open on
   --client ID                              filter to one client (e.g. codex)
   --search TEXT                            start with this search

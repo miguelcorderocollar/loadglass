@@ -98,6 +98,7 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.cline/data/settings/cline_mcp_settings.json",
           "enabled": false,
+          "group": "mine",
           "installedBy": "user",
           "state": "disabled"
         },
@@ -132,6 +133,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.cline/data/settings/cline_mcp_settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -168,6 +170,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.cline/data/settings/cline_mcp_settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -202,6 +205,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.cline/data/settings/cline_mcp_settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -238,6 +242,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.cline/data/settings/cline_mcp_settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -272,6 +277,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.cline/data/settings/cline_mcp_settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -349,6 +355,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -395,6 +402,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -442,6 +450,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },

@@ -8,7 +8,7 @@
 
 use crate::args::DiffArgs;
 use crate::commands::{read_snapshot, scan_for_cli};
-use crate::human::{Style, out, pad, plural, truncate, width};
+use crate::human::{Style, out, pad, plural, short_path, truncate, truncate_path, width};
 use crate::util::atomic_write;
 use inventory_core::InventorySnapshot;
 use serde::Serialize;
@@ -423,6 +423,7 @@ pub(crate) fn run_diff(args: DiffArgs) -> Result<(), String> {
     if old_path == Path::new("-") && new_path.as_deref() == Some(Path::new("-")) {
         return Err("only one snapshot can be read from stdin (`-`)".to_owned());
     }
+    crate::validate::or_exit(crate::validate::common(&args.common));
     let mut old = read_snapshot(&old_path).map_err(|e| snapshot_error("old", &e))?;
     let (mut new, new_label) = match new_path.as_deref() {
         Some(path) => (
@@ -438,12 +439,25 @@ pub(crate) fn run_diff(args: DiffArgs) -> Result<(), String> {
     // shows up as added or removed records.
     crate::config::apply_visibility(&mut old, &args.common, &[]);
     crate::config::apply_visibility(&mut new, &args.common, &[]);
+    // The terminal view prints snapshot strings, and a baseline file can
+    // hold anything; the JSON view escapes them and stays exact.
+    if !args.json {
+        old = crate::util::clean_snapshot(old);
+        new = crate::util::clean_snapshot(new);
+    }
+    let home = new
+        .scan
+        .home
+        .clone()
+        .or_else(|| old.scan.home.clone())
+        .or_else(|| std::env::var("HOME").ok())
+        .unwrap_or_default();
     let diff = diff_snapshots(&old, &old_label, &new, &new_label)?;
     if args.json {
         let text = serde_json::to_string_pretty(&diff).map_err(|e| e.to_string())?;
         out!("{text}");
     } else {
-        for line in render(&diff, &Style::detect(), width()) {
+        for line in render_in_home(&diff, &Style::detect(), width(), &home) {
             out!("{line}");
         }
     }
@@ -467,7 +481,19 @@ const NAME_WIDTH: usize = 28;
 const CLIENT_WIDTH: usize = 9;
 const SCOPE_WIDTH: usize = 10;
 
+/// Render with paths shortened against `$HOME`.
 pub(crate) fn render(diff: &SnapshotDiff, style: &Style, columns: usize) -> Vec<String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    render_in_home(diff, style, columns, &home)
+}
+
+/// `home` shortens paths to `~`; long paths keep their start and their end.
+pub(crate) fn render_in_home(
+    diff: &SnapshotDiff,
+    style: &Style,
+    columns: usize,
+    home: &str,
+) -> Vec<String> {
     let mut lines = vec![style.dim(&format!(
         "{} ({}) → {} ({})",
         diff.old.source,
@@ -503,6 +529,7 @@ pub(crate) fn render(diff: &SnapshotDiff, style: &Style, columns: usize) -> Vec<
                 &style.paint(color, mark),
                 record,
                 columns,
+                home,
             ));
         }
     }
@@ -526,15 +553,16 @@ pub(crate) fn render(diff: &SnapshotDiff, style: &Style, columns: usize) -> Vec<
                 &style.warn("~"),
                 &record.record,
                 columns,
+                home,
             ));
             let value_width = columns.saturating_sub(6 + field_width + 5).max(16) / 2;
             for field in &record.fields {
                 lines.push(format!(
                     "      {}  {} {} {}",
                     pad(&field.field, field_width),
-                    style.error(&truncate(&display_value(&field.old), value_width)),
+                    style.error(&fit_value(&field.old, value_width, home)),
                     style.dim("→"),
-                    style.paint("32", &truncate(&display_value(&field.new), value_width)),
+                    style.paint("32", &fit_value(&field.new, value_width, home)),
                 ));
             }
         }
@@ -562,7 +590,10 @@ pub(crate) fn render(diff: &SnapshotDiff, style: &Style, columns: usize) -> Vec<
                     "  {} {}  {}",
                     style.paint(color, mark),
                     pad(&head, 24),
-                    style.dim(&truncate(&diagnostic.path, room))
+                    style.dim(&truncate_path(
+                        &short_path(&diagnostic.path, home, &[]),
+                        room
+                    ))
                 ));
             }
         }
@@ -572,11 +603,17 @@ pub(crate) fn render(diff: &SnapshotDiff, style: &Style, columns: usize) -> Vec<
     lines
 }
 
-fn record_line(style: &Style, mark: &str, record: &RecordRef, columns: usize) -> String {
+fn record_line(
+    style: &Style,
+    mark: &str,
+    record: &RecordRef,
+    columns: usize,
+    home: &str,
+) -> String {
     let used = 4 + KIND_WIDTH + NAME_WIDTH + CLIENT_WIDTH + SCOPE_WIDTH + 4;
     let room = columns.saturating_sub(used);
     let path = if room >= 12 {
-        style.dim(&truncate(&record.path, room))
+        style.dim(&truncate_path(&short_path(&record.path, home, &[]), room))
     } else {
         String::new()
     };
@@ -612,6 +649,17 @@ fn or_unknown(value: &str) -> &str {
         "unknown time"
     } else {
         value
+    }
+}
+
+/// A changed value fitted to `width`: an absolute path is shortened to `~`
+/// and cut in the middle, anything else is cut at the end.
+fn fit_value(value: &Value, width: usize, home: &str) -> String {
+    match value {
+        Value::String(text) if text.starts_with('/') && !text.contains(' ') => {
+            truncate_path(&short_path(text, home, &[]), width)
+        }
+        other => truncate(&display_value(other), width),
     }
 }
 
@@ -737,7 +785,7 @@ mod tests {
         let diff = diff_snapshots(&old, "a", &new, "b").unwrap();
         assert!(diff.summary.is_empty(), "{diff:?}");
         assert!(diff.warnings.is_empty());
-        let text = render(&diff, &Style { color: false }, 100).join("\n");
+        let text = render_in_home(&diff, &Style { color: false }, 100, "/home/u").join("\n");
         assert!(text.ends_with("No changes."), "{text}");
     }
 
@@ -780,7 +828,7 @@ mod tests {
     fn human_output_groups_sections_with_counts_and_summary() {
         let (old, new) = pair();
         let diff = diff_snapshots(&old, "old.json", &new, "new.json").unwrap();
-        let text = render(&diff, &Style { color: false }, 100).join("\n");
+        let text = render_in_home(&diff, &Style { color: false }, 100, "/home/u").join("\n");
         assert!(!text.contains('\x1b'), "no colour without a terminal");
         assert!(text.contains("Added (1)"));
         assert!(text.contains("Removed (1)"));

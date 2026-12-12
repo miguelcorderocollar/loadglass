@@ -658,20 +658,19 @@ impl InventoryApp {
         self.set_owner(tabs[((i + step).rem_euclid(n)) as usize], cx);
     }
 
+    /// Owner tabs; "Account" and "Other" only when something is in them.
     fn owner_tabs(&self) -> Vec<Owner> {
-        let unknown = self
-            .inventory
-            .as_ref()
-            .map(|inv| {
+        let has = |owner: Owner| {
+            self.inventory.as_ref().is_some_and(|inv| {
                 inv.records
                     .iter()
-                    .any(|r| r.kind == self.filter.kind && r.owner == Owner::Unknown)
+                    .any(|r| r.kind == self.filter.kind && r.owner == owner)
             })
-            .unwrap_or(false);
+        };
         Owner::TABS
             .iter()
             .copied()
-            .filter(|o| *o != Owner::Unknown || unknown)
+            .filter(|o| !matches!(o, Owner::Unknown | Owner::Account) || has(*o))
             .collect()
     }
 
@@ -892,8 +891,8 @@ impl InventoryApp {
 
     fn open_form(&mut self, kind: FormKind, cx: &mut Context<Self>) {
         let supported = match kind {
-            FormKind::InstallSkill => manage::SKILLS_CLIENTS,
-            FormKind::AddMcp => manage::ADD_MCP_CLIENTS,
+            FormKind::InstallSkill => manage::Tool::Skills,
+            FormKind::AddMcp => manage::Tool::AddMcp,
         };
         let clients = manage::client_choices(self.snapshot.as_deref(), supported);
         let colors = input_colors(&self.theme);

@@ -2,16 +2,18 @@
 
 One set of terms for the CLI human output (`ls`, `show`, `doctor`), the TUI,
 and the Omarchy plugin. The source of truth for values is the `control` object
-in the v3 snapshot (see [cli.md](cli.md#ownership-and-control)); surfaces only
+in the v3 snapshot (its `group` field is the owner group below; agent names,
+marks, and logos come from `scan.clients`) (see [cli.md](cli.md#ownership-and-control)); surfaces only
 change presentation. When a term changes, update every surface and this table.
 
 | Area | Term (id) | Label (TUI / plugin tab) | Title / sentence | Meaning |
 | --- | --- | --- | --- | --- |
-| Owner group | `mine` | Yours | Installed by you | `installedBy` is `user`, `skills-cli`, or `sync` |
+| Owner group | `mine` | Yours | Installed by you | `installedBy` is `user` or `skills-cli` |
+| Owner group | `account` | Account | From your Claude account | `installedBy: sync`: synced from claude.ai (`~/.claude/skills/synced`) |
 | Owner group | `plugin` | From plugins | From plugins | Comes with a plugin (`installedBy: plugin`) |
 | Owner group | `harness` | Built-in | Built into clients | Ships with a client, such as Codex `.system` skills |
 | Owner group | `distro` | Distro | From your distro | Installed by the OS distribution, such as Omarchy |
-| Owner group | `unknown` | Other | Unknown origin | Any other or missing `installedBy` |
+| Owner group | `unknown` | Other | Unknown origin | `installedBy: unknown` (no lock entry, link, or plugin says who put it there; see the attribution rule in [cli.md](cli.md#who-put-it-there-attribution-rule)) or missing |
 | Owner group | `inactive` | Inactive | Inactive: not loaded by any client | `state: inactive`, whatever the installer |
 | Owner group | `all` | All | (owner titles as section headers) | Every owner except Inactive |
 | State | `active` | Active (`●`) | — | Loaded by its client |
@@ -20,7 +22,7 @@ change presentation. When a term changes, update every surface and this table.
 | State | `installed` | Installed | — | Present; the client states no enabled flag |
 | Can disable | `yes` / `via-plugin` / `per-client` / `no` / `unknown` | — | Yes / Only by disabling its plugin / Per client / No / Not known for this client | |
 | Can remove | `yes` / `via-plugin` / `via-owner` / `no` | — | Yes / Only by uninstalling its plugin / Comes back when its owner (Omarchy) updates / No | |
-| Inspector | `installedBy` + `installer` | Installed by | You · You, with the skills CLI · Synced from … · The … plugin · …, built in · Omarchy | |
+| Inspector | `installedBy` + `installer` | Installed by | You · You, linked from ~/… · You, with the skills CLI (source) · Synced from … · The … plugin · …, built in · Omarchy · Unknown | |
 | Inspector | `how` | How | The exact instruction, verbatim | |
 | Inspector | `configPath` | Controlled in | Path, home shortened to `~` | |
 | Inspector | locations | LOCATION / LOCATIONS · N LINKS TO ONE FILE / COPIES | Symlinks marked `link`; "Points to" the shared target | |
@@ -39,7 +41,7 @@ change presentation. When a term changes, update every surface and this table.
 The CLI `ls` uses the titles as group headings; the TUI and plugin use the
 labels as tabs and the titles as section headers on the All tab. A single
 section gets no header. Tab counts follow the client, scope, and search
-filters, and tabs with nothing in them stay in place, dimmed. On the
+filters, and tabs with nothing in them stay in place, dimmed, except Account and Other, which appear only when something is in them. On the
 From plugins, Built-in, and Inactive tabs, sections are "*plugin* plugin · *client*"
 or the client name.
 

@@ -77,6 +77,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.gemini/settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active",
           "toggleFor": [
@@ -116,6 +117,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.gemini/settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active",
           "toggleFor": [
@@ -155,6 +157,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.gemini/settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active",
           "toggleFor": [
@@ -194,6 +197,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.gemini/settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active",
           "toggleFor": [
@@ -232,6 +236,7 @@
           "canDisable": "via-plugin",
           "canRemove": "via-plugin",
           "enabled": true,
+          "group": "plugin",
           "how": "Comes with the gemini-demo plugin; disable or uninstall that plugin",
           "installedBy": "plugin",
           "installer": "gemini-demo",
@@ -275,6 +280,7 @@
             "gemini-cli"
           ],
           "enabled": false,
+          "group": "mine",
           "how": "Remove \"gemini-excluded\" from mcp.excluded in settings.json",
           "installedBy": "user",
           "state": "disabled",
@@ -321,6 +327,7 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "enabled": true,
+          "group": "mine",
           "how": "Run `gemini extensions disable gemini-demo`; `gemini extensions uninstall gemini-demo` removes it",
           "installedBy": "user",
           "manageActions": [
@@ -389,6 +396,7 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.gemini/settings.json",
+          "group": "mine",
           "how": "Add \"gemini-cli-global\" to skills.disabled in settings.json",
           "installedBy": "user",
           "state": "active",

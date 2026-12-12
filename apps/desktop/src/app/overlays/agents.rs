@@ -84,7 +84,7 @@ impl InventoryApp {
         // shown again: an agent that is not installed has nothing to hide.
         let mut agents: Vec<(&str, &str)> = inventory_core::AGENTS
             .iter()
-            .map(|(id, name)| (*id, *name))
+            .map(|agent| (agent.id, agent.label))
             .filter(|(id, _)| {
                 installed.iter().any(|c| c == id)
                     || hidden.iter().any(|c| c == id)

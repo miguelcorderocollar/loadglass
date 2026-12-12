@@ -301,6 +301,13 @@ fn unlink_is_offered_only_for_links_you_made_in_a_client_folder() {
     );
     assert_eq!(unlink_request(&row, &user, "codex"), None);
 
+    // A link of unknown origin can be unlinked too, as in the CLI.
+    let unknown = snapshot_with("unknown");
+    assert_eq!(
+        unlink_sources(&deploy(&unknown), &unknown),
+        strings(&["claude"])
+    );
+
     // A real folder (not a symlink) is never offered.
     let mut value = fixture::snapshot_json("complete");
     value["scan"]["clientSkillDirs"] = json!({"claude": format!("{HOME}/.claude/skills")});
@@ -314,19 +321,19 @@ fn unlink_is_offered_only_for_links_you_made_in_a_client_folder() {
 fn client_choices_are_installed_and_supported() {
     let snapshot = snapshot_with("distro");
     assert_eq!(
-        client_choices(Some(&snapshot), SKILLS_CLIENTS),
+        client_choices(Some(&snapshot), Tool::Skills),
         strings(&["claude", "codex", "cursor", "opencode"])
     );
-    assert!(client_choices(None, SKILLS_CLIENTS).is_empty());
+    assert!(client_choices(None, Tool::Skills).is_empty());
     let mut value = fixture::snapshot_json("complete");
     value["scan"]["detectedClients"] = json!(["claude-desktop", "crush"]);
     let other: InventorySnapshot = serde_json::from_value(value).expect("decodes");
     assert_eq!(
-        client_choices(Some(&other), ADD_MCP_CLIENTS),
+        client_choices(Some(&other), Tool::AddMcp),
         strings(&["claude-desktop"])
     );
     assert_eq!(
-        client_choices(Some(&other), SKILLS_CLIENTS),
+        client_choices(Some(&other), Tool::Skills),
         strings(&["crush"])
     );
 }
@@ -383,7 +390,7 @@ fn unsupported_plugins_get_steps_not_buttons() {
     assert_eq!(steps.steps.len(), 3);
     assert!(steps.steps[1].contains("figma"), "{:?}", steps.steps);
     assert!(steps.hide_how);
-    assert!(steps.title.contains("Cursor") && !steps.title.contains("Grok"));
+    assert!(steps.title.contains("Grok Build or Grok Bot"));
 
     // Codex removes with a command but toggles only in /plugins.
     let codex = plugin("codex", "linear", &["remove"]);
@@ -629,7 +636,7 @@ fn titles_are_capitalized_and_translated() {
     assert_eq!(english[0], "Update pdf-tools");
     assert_eq!(english[2], "Check skills for updates");
     assert_eq!(english[5], "Add MCP server demo");
-    assert_eq!(english[6], "Remove github from Cursor");
+    assert_eq!(english[6], "Remove github from Grok Build (Cursor)");
     assert_eq!(english.len(), 9, "{english:?}");
     for title in &english {
         assert!(

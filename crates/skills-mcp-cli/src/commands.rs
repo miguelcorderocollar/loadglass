@@ -36,6 +36,9 @@ pub(crate) fn build_context(common: &CommonArgs) -> Result<HostContext, String> 
     let cwd = std::env::current_dir()
         .map_err(|error| format!("could not determine current directory: {error}"))?;
     let home = common.home.as_deref().map(|path| absolutize(path, &cwd));
+    if let Some(home) = home.as_deref() {
+        inventory_core::scope_preferences_to_home(home);
+    }
     HostContext::from_env_with_home(home.as_deref()).map_err(|e| e.to_string())
 }
 
@@ -45,6 +48,7 @@ pub(crate) fn build_options(
     progress: ProgressFormat,
     limits: ScanLimits,
 ) -> Result<ScanOptions, String> {
+    crate::validate::or_exit(crate::validate::common(common));
     let context = build_context(common)?;
     let mut options = ScanOptions::standard(
         context,
@@ -79,6 +83,7 @@ pub(crate) fn build_options(
 }
 
 pub(crate) fn run_sources(args: SourcesArgs) -> Result<(), String> {
+    crate::validate::or_exit(crate::validate::common(&args.common));
     let context = build_context(&args.common)?;
     let mut options = ScanOptions::new(context);
     options.workspaces = args
@@ -184,6 +189,8 @@ fn parse_workspace_clients(
                 "invalid --workspace-client {value:?}; provide at least one client"
             ));
         }
+        let ids: Vec<String> = clients.iter().cloned().collect();
+        crate::validate::or_exit(crate::validate::check_clients("--workspace-client", &ids));
         filters
             .entry(absolutize(Path::new(path), cwd))
             .or_insert_with(BTreeSet::new)
@@ -258,6 +265,7 @@ pub(crate) fn scan_for_cli(
 }
 
 pub(crate) fn run_query(args: QueryArgs) -> Result<(), String> {
+    crate::validate::or_exit(crate::validate::query(&args));
     let mut snapshot = if let Some(path) = args.input.as_deref() {
         read_snapshot(path)?
     } else {
@@ -267,7 +275,16 @@ pub(crate) fn run_query(args: QueryArgs) -> Result<(), String> {
     filter_snapshot(&mut snapshot, &args);
     match args.format {
         QueryOutputFormat::Json => write_json(&snapshot, args.output.as_deref())?,
-        QueryOutputFormat::Table => write_query_table(&snapshot, args.output.as_deref())?,
+        QueryOutputFormat::Table => {
+            let snapshot = crate::util::clean_snapshot(snapshot.clone());
+            let home = snapshot
+                .scan
+                .home
+                .clone()
+                .or_else(|| std::env::var("HOME").ok())
+                .unwrap_or_default();
+            write_query_table(&snapshot, &home, args.output.as_deref())?
+        }
     }
     if snapshot.scan.status == "partial" {
         std::process::exit(EXIT_PARTIAL);
@@ -285,14 +302,31 @@ pub(crate) fn read_snapshot(path: &Path) -> Result<InventorySnapshot, String> {
         data = fs::read(path)
             .map_err(|e| format!("could not read snapshot {}: {e}", path.display()))?;
     }
-    let snapshot: InventorySnapshot =
+    let value: serde_json::Value =
         serde_json::from_slice(&data).map_err(|e| format!("invalid inventory snapshot: {e}"))?;
-    if snapshot.schema_version != SCHEMA_VERSION {
-        return Err(format!(
-            "unsupported snapshot schema {}; expected {}",
-            snapshot.schema_version, SCHEMA_VERSION
-        ));
+    // Judge the version before the shape: a newer or older schema reads as a
+    // pile of unrelated "missing field" errors otherwise.
+    match value.get("schemaVersion") {
+        Some(version) if version.as_u64() == Some(u64::from(SCHEMA_VERSION)) => {}
+        Some(version) => {
+            let found = version.to_string();
+            let hint = if version
+                .as_u64()
+                .is_some_and(|v| v > u64::from(SCHEMA_VERSION))
+            {
+                "it was written by a newer Loadglass; update this one"
+            } else {
+                "re-create it with `loadglass scan`"
+            };
+            return Err(format!(
+                "unsupported snapshot schema {}; this Loadglass reads schema {SCHEMA_VERSION} ({hint})",
+                crate::util::clean_text(&found)
+            ));
+        }
+        None => return Err("invalid inventory snapshot: missing field `schemaVersion`".into()),
     }
+    let snapshot: InventorySnapshot =
+        serde_json::from_value(value).map_err(|e| format!("invalid inventory snapshot: {e}"))?;
     if snapshot.producer.name != PRODUCER_NAME {
         return Err(format!(
             "unsupported snapshot producer {}; expected {}",

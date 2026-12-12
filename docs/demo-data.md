@@ -83,7 +83,7 @@ lists 17 MCP entries for 13 servers.
   name: the `xai-org` GitHub org calls itself "SpaceXAI" (for example,
   [xai-org/grok-build](https://github.com/xai-org/grok-build) is "SpaceXAI's
   coding agent harness"). xAI publishes no standalone skills repo. Its
-  agent-facing pieces are the Grok Build CLI, the
+  agent-facing pieces are the Grok Build TUI, the
   [xai-org/plugin-marketplace](https://github.com/xai-org/plugin-marketplace)
   for Grok Build, and the Claude Code plugin
   [xai-org/grok-build-plugin-cc](https://github.com/xai-org/grok-build-plugin-cc).

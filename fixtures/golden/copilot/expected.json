@@ -84,6 +84,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.copilot/mcp-config.json",
+          "group": "mine",
           "how": "Remove or comment out \"copilot-http\" in mcp-config.json",
           "installedBy": "user",
           "state": "active"
@@ -121,6 +122,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.copilot/mcp-config.json",
+          "group": "mine",
           "how": "Remove or comment out \"copilot-local\" in mcp-config.json",
           "installedBy": "user",
           "state": "active"
@@ -158,6 +160,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.copilot/mcp-config.json",
+          "group": "mine",
           "how": "Remove or comment out \"copilot-sse\" in mcp-config.json",
           "installedBy": "user",
           "state": "active"
@@ -195,6 +198,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.github/mcp.json",
+          "group": "mine",
           "how": "Remove or comment out \"copilot-workspace\" in mcp.json",
           "installedBy": "user",
           "state": "active"
@@ -236,6 +240,7 @@
         "control": {
           "canDisable": "yes",
           "canRemove": "yes",
+          "group": "mine",
           "how": "Run `copilot plugin disable copilot-demo@fixture-market`; `copilot plugin uninstall copilot-demo@fixture-market` removes it",
           "installedBy": "user",
           "manageActions": [
@@ -305,6 +310,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -353,6 +359,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
