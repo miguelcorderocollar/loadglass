@@ -1136,12 +1136,23 @@ pub(crate) fn run_doctor(args: DoctorArgs) -> Result<(), String> {
 
     let mut findings: Vec<(String, String, Option<String>)> = Vec::new();
     for diagnostic in &snapshot.diagnostics {
-        match diagnostic.severity.as_str() {
-            "error" => errors += 1,
-            _ => warnings += 1,
-        }
+        // Informational findings (a stale lock entry) are notes, not warnings.
+        let severity = if inventory_core::is_informational_diagnostic(&diagnostic.code) {
+            "info"
+        } else {
+            match diagnostic.severity.as_str() {
+                "error" => {
+                    errors += 1;
+                    "error"
+                }
+                _ => {
+                    warnings += 1;
+                    "warning"
+                }
+            }
+        };
         findings.push((
-            diagnostic.severity.clone(),
+            severity.to_owned(),
             format!("{} — {}", diagnostic.message, tilde(&diagnostic.path)),
             diagnostic.recovery.clone(),
         ));

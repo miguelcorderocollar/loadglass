@@ -38,7 +38,7 @@ pub use preferences::{
     apply_hidden_preference, load_hidden_clients, preferences_path, save_hidden_clients,
     set_clients_hidden, show_all_clients,
 };
-pub use scanner::scan;
+pub use scanner::{is_informational_diagnostic, scan};
 pub use visibility::{AGENTS, agent_label, hide_clients, is_known_agent};
 
 #[cfg(test)]

@@ -430,7 +430,10 @@ client enablement,
 provides a small machine-readable event stream; `--progress off` is quiet.
 
 The process exits 0 for a complete snapshot, 3 when recoverable diagnostics
-make the snapshot partial, and 4 when cancelled or timed out. A cancelled scan
+make the snapshot partial, and 4 when cancelled or timed out. "Partial"
+means the scan could not read something. Informational diagnostics, currently
+only `skills.lock.entry.not_installed`, are listed in `diagnostics` (severity
+`warning`) but never make a snapshot partial; `doctor` shows them as notes. A cancelled scan
 never replaces an existing output file.
 
 ### Exit codes
@@ -534,8 +537,9 @@ carry `lockfileProvenance` and `control.installedBy = "skills-cli"`:
   install; `doctor` reports a note), or `unknown`.
 - Malformed locks produce a `skills.lock.invalid` diagnostic; the skills are
   still listed. A lock entry whose skill is not installed in any scanned
-  folder produces a `skills.lock.entry.not_installed` warning
-  (``The lock file lists `name` but it is not installed``). No network is used — "update available" is M3 work.
+  folder produces an informational `skills.lock.entry.not_installed`
+  diagnostic (``The lock file lists `name` but it is not installed``). It does
+  not make the scan partial or change any exit code. No network is used — "update available" is M3 work.
 
 Human views (`ls`, `show`, `doctor`, `diff`, and `query --format table`)
 print home-relative paths as `~/…`, and strip control characters, escape

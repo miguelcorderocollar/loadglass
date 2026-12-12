@@ -262,7 +262,11 @@ fn lock_entries_without_an_installed_folder_get_a_diagnostic() {
         ".agents/.skill-lock.json",
         r#"{"version":3,"skills":{"present":{"source":"a/b","sourceType":"github"},"ghost":{"source":"a/b","sourceType":"github"}}}"#,
     );
-    let snapshot = sandbox.scan(&[]);
+    let scan = sandbox.run(&["scan", "--progress", "off"]);
+    // Informational: the scan read everything, so it is complete and exits 0.
+    assert_eq!(scan.status.code(), Some(0), "{}", text(&scan.stderr));
+    let snapshot: Value = serde_json::from_slice(&scan.stdout).unwrap();
+    assert_eq!(snapshot["scan"]["status"], "complete");
     let notes: Vec<&str> = snapshot["diagnostics"]
         .as_array()
         .unwrap()
@@ -272,6 +276,53 @@ fn lock_entries_without_an_installed_folder_get_a_diagnostic() {
         .collect();
     assert_eq!(notes.len(), 1, "{notes:?}");
     assert!(notes[0].contains("`ghost`") && notes[0].contains("not installed"));
+    // `query` and `ls` agree: no partial exit, no partial hint.
+    let query = sandbox.run(&["query", "--progress", "off"]);
+    assert_eq!(query.status.code(), Some(0));
+    let ls = sandbox.run(&["ls", "--progress", "off"]);
+    assert!(!text(&ls.stderr).contains("partial scan"));
+    // `doctor` still shows it, as a note, and does not fail.
+    let doctor = sandbox.run(&["doctor", "--progress", "off"]);
+    assert_eq!(doctor.status.code(), Some(0));
+    let report = text(&doctor.stdout);
+    assert!(
+        report.contains("lists `ghost` but it is not installed"),
+        "{report}"
+    );
+    assert!(report.contains("0 errors, 0 warnings, 1 note"), "{report}");
+}
+
+#[test]
+fn effective_view_shortens_every_path_it_prints() {
+    let sandbox = Sandbox::new("effective-paths");
+    let skill = "---\nname: dup\ndescription: d\n---\n";
+    sandbox.skill("dup", skill);
+    sandbox.write(".agents/skills/dup/SKILL.md", skill);
+    sandbox.write(
+        ".claude/settings.json",
+        r#"{"skillOverrides":{"dup":"off"}}"#,
+    );
+    let project = sandbox.root.join("proj");
+    fs::create_dir_all(project.join(".claude/skills/dup")).unwrap();
+    fs::write(project.join(".claude/skills/dup/SKILL.md"), skill).unwrap();
+    let root = sandbox.root.display().to_string();
+    for client in ["claude", "codex"] {
+        for kind in ["skills", "mcps"] {
+            let output = sandbox.run(&[
+                "ls",
+                kind,
+                "--for",
+                client,
+                "--all",
+                "--workspace",
+                project.to_str().unwrap(),
+                "--progress",
+                "off",
+            ]);
+            let stdout = text(&output.stdout);
+            assert!(!stdout.contains(&root), "{client} {kind}: {stdout}");
+        }
+    }
 }
 
 #[test]

@@ -24,6 +24,19 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
+/// Diagnostic codes that report something found rather than something the
+/// scan could not read (a lock entry whose folder is gone). They stay in the
+/// snapshot's `diagnostics` (their severity is still `warning`, the schema's
+/// lowest), but they never make a scan `partial`, and `doctor` lists them as
+/// notes.
+const INFORMATIONAL_CODES: &[&str] = &["skills.lock.entry.not_installed"];
+
+/// Whether `code` is informational: shown, but not a reason to call the scan
+/// partial.
+pub fn is_informational_diagnostic(code: &str) -> bool {
+    INFORMATIONAL_CODES.contains(&code)
+}
+
 /// Scan all selected sources without ever executing a discovered command or
 /// contacting a discovered endpoint.
 pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
@@ -114,7 +127,11 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
     crate::groups::apply(&mut walk.skills);
     crate::dedupe::mark_keepable(&mut walk.skills, &workspace_paths);
     sort_snapshot(&mut walk);
-    let status = if !walk.diagnostics.is_empty() {
+    let status = if walk
+        .diagnostics
+        .iter()
+        .any(|diagnostic| !is_informational_diagnostic(&diagnostic.code))
+    {
         "partial"
     } else {
         "complete"
