@@ -539,6 +539,38 @@ Item {
         }
 
 
+        GroupTitle { text: sheet.strings.t("settings.group.updates") }
+
+        // New-version check: saved by the CLI in ~/.config/loadglass/config.toml,
+        // shared with the desktop app and the TUI. Off unless turned on here.
+        ChoiceRow {
+          readonly property var check: sheet.modelRoot.versionCheck
+          readonly property bool locked: check.unsupported || check.disabledReason === "environment"
+            || check.disabledReason === "packager"
+          title: ""
+          hint: {
+            var c = check
+            if (c.running) return c.spinner + " " + sheet.strings.t("version.checking")
+            if (c.unsupported) return sheet.strings.t("version.unsupported")
+            if (c.errorKey !== "") return "! " + sheet.strings.t(c.errorKey).arg(c.errorDetail)
+            if (c.disabledReason === "environment") return sheet.strings.t("version.offEnv")
+            if (c.disabledReason === "packager") return sheet.strings.t("version.offPackager").arg(c.explanation)
+            if (!c.enabled) return sheet.strings.t("settings.versionCheckHint")
+            if (c.status === "available") return sheet.strings.t("version.available").arg(c.latestVersion)
+            if (c.status === "skipped") return sheet.strings.t("version.skipped").arg(c.latestVersion)
+            if (c.status === "upToDate") return sheet.strings.t("version.upToDate").arg(c.currentVersion)
+            if (c.status === "error") return sheet.strings.t("version.couldNotCheck")
+            return sheet.strings.t("settings.versionCheckHint")
+          }
+          toggle: true
+          options: [{ value: true, label: sheet.strings.t("settings.versionCheck") }]
+          current: check.enabled
+          onPicked: function() {
+            if (check.running || locked) return
+            check.setEnabled(!check.enabled)
+          }
+        }
+
         GroupTitle { text: sheet.strings.t("settings.group.keyboard") }
 
         ChoiceRow {

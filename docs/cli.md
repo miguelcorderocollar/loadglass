@@ -22,6 +22,8 @@ loadglass show <name>        # owner, state, how to disable/remove, every path
 loadglass doctor             # diagnostics, literal secrets, drifted copies, stale caches, leftover staging folders
 loadglass manage ...         # opt-in, dry-run-first management (see Manage)
 loadglass agents             # every agent, installed first; hide the ones you do not use
+loadglass version            # CLI version and the snapshot schema it writes (--json)
+loadglass update             # new-version notice: off until you turn it on (see below)
 ```
 
 `ls` groups records as **Installed by you** (you, the `skills` CLI, or account
@@ -1012,6 +1014,91 @@ Upstream gaps: `add-mcp` 2.6.1 does not update servers; re-run `mcp add` to
 replace one. `skills` has no per-agent `update`. Agents the upstream tools do
 not support (for example `cowork`, or `vscode` for skills) are refused with
 the supported list.
+
+## New versions (opt-in)
+
+```sh
+loadglass update --enable-check   # turn on the daily check (saved for every surface)
+loadglass update --check          # check now if the last check is a day old, else the cached answer
+loadglass update                  # the saved state, offline
+loadglass update --skip 0.3.0     # never mention 0.3.0 again (--unskip forgets it)
+loadglass update --disable-check
+loadglass version --json          # {"version": "0.3.0", "schemaVersion": 3}
+```
+
+The check is **off by default** and only tells you; it never downloads a
+release, replaces a file, or runs anything (signed self-update is a later
+phase of #103). When on, `update --check` makes one HTTPS request for the
+static release asset
+`https://github.com/miguelcorderocollar/loadglass/releases/latest/download/loadglass-latest.json`
+(not the rate-limited REST API), at most once a day, with a 5 s timeout, a
+64 KiB size cap, and the User-Agent `loadglass/<version>` and nothing else.
+The outcome is cached in `$XDG_CACHE_HOME/loadglass/update.json`
+(`~/.cache/…`; inside `--home` when given), which is what the surfaces
+read. A failed check (no network, a 404 before a release has a manifest, a
+timeout, a bad or oversized manifest) is cached as "couldn't check" with a
+stable `errorCode` (`network`, `timeout`, `http`, `tooLarge`, `malformed`,
+`unsupported`), exits 0, and is retried a day later. Turning the check on
+clears that cache, so the first check runs at once.
+
+A version is offered only when it is newer than the running one (semver;
+never a downgrade, the same version, or a prerelease) and the release
+manifest lists an asset for this platform (`linux-x86_64`, `linux-aarch64`,
+or `macos-universal`), so Mac users hear about a release only once its zip
+is attached. Links are only ever this repository's GitHub pages.
+
+The preference lives in the shared `config.toml` beside the hidden agents:
+
+```toml
+[update]
+check = true
+skip_version = "0.3.0"
+```
+
+Off switches, strongest first: a build made with
+`LOADGLASS_UPDATE_EXPLANATION="Updated by <package manager>"` set at compile
+time (for packagers; the text is shown instead and `--enable-check` is
+refused), the environment variable `LOADGLASS_NO_UPDATE_CHECK=1`, and the
+preference. `LOADGLASS_UPDATE_MANIFEST_URL` points the check at another
+manifest (HTTPS, or plain HTTP to a loopback test server).
+
+The report (`--json`) names how this copy was installed and the one command
+or link that updates it: `installScript` (the `install.sh` command, with
+`--prefix` when it is not `~/.local`), `pacman` (from `pacman -Qo` on the
+binary, read-only; `sudo pacman -Syu`, or the AUR helper for an AUR
+package), `homebrew` (`brew upgrade loadglass`), `source` (a binary in a
+cargo `target/` folder: `git pull` and rebuild), `macosApp` (the bundled CLI:
+a download link), or `unknown`. When the CLI did not come from `install.sh`
+but the Omarchy plugin is a git clone, `install.pluginCommand` is
+`omarchy plugin update miguelcorderocollar.loadglass`.
+
+```json
+{
+  "currentVersion": "0.2.0", "schemaVersion": 3, "enabled": true,
+  "status": "available", "checkedNow": true, "checkedAt": "2026-12-12T10:00:00Z",
+  "latestVersion": "0.3.0",
+  "notesUrl": "https://github.com/miguelcorderocollar/loadglass/releases/tag/v0.3.0",
+  "platform": "linux-x86_64",
+  "install": {"method": "installScript", "command": "curl -fsSL … -o install.sh && sh install.sh"},
+  "configPath": "…/config.toml", "cachePath": "…/update.json"
+}
+```
+
+`status` is `disabled` (with `disabledReason`: `preference`, `environment`,
+or `packager`, plus `explanation`), `never`, `upToDate`, `available`,
+`skipped`, or `error` (with `errorCode` and `error`). The desktop app and the
+Omarchy plugin call `update --check --json` and show one quiet line ("Loadglass
+0.3.0 is available · What's new · Copy command · Skip this version"), with the
+toggle under Settings › Updates; the TUI shows a footer hint from the cache.
+None of them sends a desktop notification.
+
+`schemaVersion` (also in `version --json` and every snapshot) lets a surface
+tell a CLI from another release apart from a broken one: the plugin and the
+desktop app then say which side is too old and how to update it, even with
+the check off.
+
+The release workflow writes the manifest with `tools/release_manifest.py`:
+`{version, tag, notesUrl, schemaVersion, assets: [{platform, name, sha256}]}`.
 
 ## Surface call contract
 

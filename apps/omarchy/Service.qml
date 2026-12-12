@@ -28,6 +28,8 @@ Item {
   readonly property string lastError: errorKey === "" ? ""
     : errorKey === "cli" ? errorDetail
     : errorKey === "scan.errorExit" || errorKey === "scan.errorStart" ? strings.t(errorKey).arg(errorDetail)
+    : errorKey === "compat.cliTooOld" || errorKey === "compat.cliTooNew"
+      ? strings.t(errorKey).arg(errorDetail).arg(root.schemaVersion).arg(root.updateCommand)
     : strings.t(errorKey)
   property string progressPhase: "idle"
   property string progressStep: ""
@@ -49,6 +51,11 @@ Item {
     return text
   }
   property string stderrText: ""
+  // The snapshot schema this plugin reads; `loadglass version --json` and
+  // every scan report the one the CLI writes.
+  readonly property int schemaVersion: 3
+  // Updates the CLI and this plugin together (install.sh replaces both).
+  readonly property string updateCommand: "curl -fsSL https://raw.githubusercontent.com/miguelcorderocollar/loadglass/main/install.sh -o install.sh && sh install.sh"
 
   Commons.Translations {
     id: strings
@@ -293,7 +300,7 @@ Item {
     }
     var parsed = null
     try { parsed = JSON.parse(String(output || "")) } catch (error) { parsed = null }
-    var compatible = parsed && parsed.schemaVersion === 3 && parsed.producer
+    var compatible = parsed && parsed.schemaVersion === root.schemaVersion && parsed.producer
       && parsed.producer.name === "skills-mcp"
     var accepted = (exitCode === 0 || exitCode === 3) && compatible
     if (accepted) {
@@ -304,6 +311,11 @@ Item {
         root.processCompletedSnapshot(parsed)
       }
       if (exitCode === 3) errorKey = "scan.errorPartial"
+    } else if (parsed && typeof parsed.schemaVersion === "number" && parsed.schemaVersion !== root.schemaVersion) {
+      // A CLI from another release than this plugin: say which side is
+      // behind and how to update, instead of an empty panel.
+      errorKey = parsed.schemaVersion < root.schemaVersion ? "compat.cliTooOld" : "compat.cliTooNew"
+      errorDetail = String(parsed.schemaVersion)
     } else if (exitCode === 4) {
       errorKey = "scan.errorTimeout"
     } else {

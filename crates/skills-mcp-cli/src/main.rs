@@ -6,6 +6,7 @@ mod human;
 mod manage;
 mod output;
 mod query;
+mod update;
 mod util;
 mod validate;
 
@@ -28,6 +29,8 @@ fn main() {
         Command::Diff(args) => diff::run_diff(*args),
         Command::Manage(args) => manage::run_manage(*args),
         Command::Agents(args) => config::run_agents(*args),
+        Command::Version(args) => update::run_version(args),
+        Command::Update(args) => update::run_update(*args),
     };
     if let Err(error) = result {
         eprintln!("loadglass: {error}");

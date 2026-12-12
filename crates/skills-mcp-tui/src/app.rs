@@ -92,6 +92,8 @@ pub struct App {
     pub manage_outcome: Option<String>,
     /// The last update check (`K`), from the CLI's cache at start.
     pub updates: Option<crate::updates::SkillUpdates>,
+    /// A newer Loadglass, from the CLI's cached opt-in check (`version.rs`).
+    pub new_version: Option<String>,
     /// A running update check: its current step and the tool's last line.
     pub update_check: Option<UpdateCheck>,
     /// Client logos as terminal images; `None` draws letter badges.
@@ -142,6 +144,11 @@ impl App {
                 crate::updates::load()
             },
             update_check: None,
+            new_version: if cfg!(test) {
+                None
+            } else {
+                crate::version::notice()
+            },
             logos: None,
             hits: RefCell::new(Vec::new()),
             all_rows: Vec::new(),

@@ -689,7 +689,8 @@ fn update_spans(app: &App, p: Palette, compact: bool) -> Vec<Span<'static>> {
 
 fn status_spans(app: &App, p: Palette, compact: bool) -> Vec<Span<'static>> {
     // The update hint leads; the scan status after it reads as before.
-    let mut spans = update_spans(app, p, compact);
+    let mut spans = crate::version::spans(app.new_version.as_deref(), p, compact);
+    spans.extend(update_spans(app, p, compact));
     spans.extend(scan_status_spans(app, p, compact));
     spans
 }

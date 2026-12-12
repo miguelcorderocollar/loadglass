@@ -155,6 +155,8 @@ pub struct InventoryApp {
     updates: Option<crate::updates::SkillUpdates>,
     /// Settings → Agents shown (ADR-021).
     agents: overlays::AgentsState,
+    /// The opt-in new-version check (`app/overlays/version.rs`).
+    version: overlays::VersionState,
     /// The first-run welcome, over everything else while open.
     welcome: Option<Welcome>,
     /// The open sheet's scroll position, per kind of sheet.
@@ -287,6 +289,7 @@ impl InventoryApp {
             updates: crate::updates::load(),
             overlay: Overlay::None,
             agents: overlays::AgentsState::default(),
+            version: overlays::VersionState::default(),
             welcome,
             sheet_scroll: (None, gpui::ScrollHandle::new()),
             sheet_cursor: 0,
@@ -313,6 +316,7 @@ impl InventoryApp {
             app.open_settings();
         }
         app.rescan(cx);
+        app.start_version_check(cx);
         app
     }
 
@@ -331,6 +335,7 @@ impl InventoryApp {
                 let keep = this.update(cx, |this, cx| {
                     this.poll_scan(cx);
                     this.poll_manage(cx);
+                    this.poll_version(cx);
                     if this
                         .toast
                         .as_ref()
@@ -355,6 +360,7 @@ impl InventoryApp {
 
     fn needs_tick(&self) -> bool {
         self.job.is_some()
+            || self.version.running()
             || self.toast.is_some()
             || matches!(&self.overlay, Overlay::Manage(flow) if !flow.settled)
     }
@@ -2499,6 +2505,7 @@ impl Render for InventoryApp {
                     .child(div().flex_none().child(self.tabs(cx)))
                     .child(div().flex_none().child(self.client_chips(cx)))
                     .child(body)
+                    .children(self.version_notice(cx))
                     .child(div().flex_none().child(self.footer())),
             )
             .children(overlay)

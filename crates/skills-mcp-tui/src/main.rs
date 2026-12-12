@@ -13,6 +13,7 @@ mod runner;
 mod theme;
 mod ui;
 mod updates;
+mod version;
 
 use app::App;
 use args::Args;
