@@ -7,6 +7,7 @@ mod manage;
 mod output;
 mod query;
 mod util;
+mod validate;
 
 use args::{Cli, Command};
 use clap::Parser;

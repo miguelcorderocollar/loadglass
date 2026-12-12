@@ -7,6 +7,7 @@
 mod control;
 pub mod dedupe;
 mod discovery;
+mod frontmatter;
 mod groups;
 #[cfg(test)]
 mod harness_tests;
@@ -16,6 +17,7 @@ mod plugin_manage;
 mod preferences;
 mod registry;
 mod scanner;
+mod secrets;
 mod skillhash;
 mod util;
 mod visibility;
