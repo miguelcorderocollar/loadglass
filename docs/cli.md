@@ -716,7 +716,7 @@ operation and per-agent on/off switches. See ADR-018, ADR-022 and ADR-023 in
 `docs/decisions.md`.
 
 ```sh
-loadglass manage skills check                      # npx skills check
+loadglass manage skills check                      # npx skills check --global
 loadglass manage skills update [NAME] [--global]   # npx skills update
 loadglass manage skills add owner/repo --skill web --agent claude --global
 loadglass manage skills remove web --global        # only skills-CLI-owned skills
@@ -815,21 +815,54 @@ Safety model:
   skips the before/after scan (steps `plan`, `check-tool`, `run`, `parse`).
   With `--json`, `result.check` is
   `{checkedAt, updates: [{name}], newInSources: [{source, count, names}],
-  failedSources?, warnings?, raw}` (`raw` is the tool's output, ANSI stripped,
-  carriage-return redraws split into lines, and bounded). `failedSources`
-  names sources the tool could not check; `warnings` notes a total ("N
-  skill(s) can be updated") that disagrees with the names read, or names
-  that cannot reach an argv, which are left out. Stopping the check (Ctrl-C
-  or SIGINT) reports `status: "cancelled"` with "Check cancelled"; it only
-  reads, so nothing is left half done. When the output has no line we recognise (`↑ NAME has an update`,
-  `… can be updated`, `… up to date`), the run fails with "could not read the
-  skills CLI's check output" and `result.output` holds the raw text, rather
-  than reporting an empty list. A failed network fetch is named as a network
-  error. The last result is cached at
-  `$XDG_CACHE_HOME/loadglass/skill-updates.json` (`~/.cache/…`; inside
-  `--home` when given) so the surfaces can show it after a restart; nothing
-  checks in the background. A successful `skills update NAME --yes` (or
-  `skills update --yes`) removes NAME (or every skill) from that cache.
+  failedSources?, sourceCount?, warnings?, raw}` (`raw` is the tool's output,
+  ANSI stripped, carriage-return redraws split into lines, and bounded).
+  `failedSources` names sources the tool could not check (a failed
+  "deleted skills" pass for an otherwise checked source is only a warning),
+  and `sourceCount` is how many it fetched; `warnings` notes a total ("N skill(s) can be
+  updated") that disagrees with the names read, or names that cannot reach an
+  argv, which are left out. Stopping the check (Ctrl-C or SIGINT) reports
+  `status: "cancelled"` with "Check cancelled"; it only reads, so nothing is
+  left half done.
+- The check always runs `npx skills check --global`. Without it skills@1
+  checks the *project* in the current directory when that has a
+  `skills-lock.json` ("No project skills to update"), which would be shown as
+  global. The cache is therefore the global check, and only a successful
+  `skills update --global` (or `update NAME --global`) prunes it; pass
+  `--global` for global skills (the surfaces do).
+- A check ends in one of three states, in human and `--json` mode alike:
+  - `done`: every source was checked.
+  - `partial` (exit 0): some sources failed (`failedSources`); the rest is in
+    `result.check`, cached, and the human run prints "Partial result: …".
+    What the previous cached check found for the failed sources (updates, by
+    the global lock's source for each skill, and new-in-source entries) is
+    kept, with a warning, rather than dropped.
+  - `failed` (exit 1): nothing could be checked. `result.errorCode` is a
+    stable word the surfaces translate, `result.message` is the English
+    detail (home folder as `~`), and `result.output` holds the tool's output
+    from both streams (stdout, then stderr without npm's upgrade notices),
+    with the home folder shown as `~` like the message.
+    The codes are `npx-missing` (no `npx` on PATH), `timeout`, `network`
+    (npm or the tool could not reach the registry or GitHub: `ENOTFOUND`,
+    `EAI_AGAIN`, `EADDRNOTAVAIL` in an offline sandbox, `ECONNREFUSED`,
+    `ECONNRESET`, `ETIMEDOUT`, `ENETUNREACH`, …), `lock-invalid` (the skills
+    CLI refused a corrupt global lock file; the message is its own `Error:
+    [SKILLS_INVALID_GLOBAL_LOCK] … Fix or delete the file` line),
+    `tool-error` (any other `Error:` line or non-zero exit; the message
+    carries the tool's own words or its last stderr lines), `parse` (no line
+    we recognise: `↑ NAME has an update`, `… can be updated`, `… up to
+    date`; `output` holds the raw text rather than an empty list), and
+    `sources-failed` (the tool ran, but every fetched source failed, so
+    "all up to date" would be false; `result.check.failedSources` lists
+    them). `errorCode` is absent on `done`, `partial` and `cancelled`.
+  The last good result is cached at `$XDG_CACHE_HOME/loadglass/skill-updates.json`
+  (`~/.cache/…`; inside `--home` when given) so the surfaces can show it after
+  a restart; nothing checks in the background. A `failed` check never
+  overwrites it: the cache keeps the last good result and gains
+  `lastFailure: {at, errorCode, message}` until the next successful or
+  partial check replaces it (no cache yet: nothing is written). A successful
+  `skills update NAME --yes` (or `skills update --yes`) removes NAME (or
+  every skill) from that cache.
 - `link` creates exactly one symlink from the skill's folder into the target
   client's global skills directory (creating that directory if needed). It
   refuses when the target exists, never overwrites, and prints the undo:

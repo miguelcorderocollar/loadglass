@@ -1661,6 +1661,9 @@ impl InventoryApp {
         let is_check = label == manage::check_request().label;
         let (glyph, color, key) = match finish.status {
             Status::Done => ("✓", th.ok, "desktop.resultDone"),
+            // A check with unchecked sources is a usable result, not a
+            // failed run that changed records.
+            Status::Partial if is_check => ("◐", th.warning, "desktop.updates.partial"),
             Status::Partial => ("◐", th.warning, "desktop.resultPartial"),
             Status::Failed => ("!", th.urgent, "desktop.resultFailed"),
             // The check only reads: a stop is plain, not a warning.
@@ -1684,7 +1687,7 @@ impl InventoryApp {
         // The update check: what it found, in the reader's language.
         if let Some(check) = &finish.check {
             let mut found = if check.names.is_empty() {
-                t("desktop.updates.none")
+                t("updates.none")
             } else {
                 tn("desktop.updates.found", check.names.len(), &[])
             };
@@ -1699,10 +1702,12 @@ impl InventoryApp {
                 col = col.child(div().text_color(th.warning).child(failed));
             }
         }
-        // A failed check: name the cause first.
-        if finish.status == Status::Failed && finish.check.is_none() {
-            if let Some(cause) = check_cause(label, &finish.message) {
-                col = col.child(div().text_color(th.foreground).child(t(cause)));
+        // A failed check: name the cause first, in the reader's language
+        // (from the CLI's stable `errorCode`); the CLI's own message and
+        // output follow as detail.
+        if finish.status == Status::Failed && finish.check.is_none() && is_check {
+            if let Some(cause) = finish.error_code.as_deref().and_then(check_cause) {
+                col = col.child(div().text_color(th.foreground).child(t(&cause)));
             }
         }
         let plain_cancel = is_check && finish.status == Status::Cancelled;
@@ -1793,22 +1798,21 @@ impl InventoryApp {
 }
 
 /// For a failed update check: the i18n key naming why, from the CLI's
-/// message (npx missing, timeout, network, unreadable output).
-fn check_cause(label: &str, message: &str) -> Option<&'static str> {
-    if label != manage::check_request().label {
-        return None;
-    }
-    Some(if message.contains("`npx` was not found") {
-        "desktop.updates.errNpx"
-    } else if message.contains("timed out") {
-        "desktop.updates.errTimeout"
-    } else if message.starts_with("network error") {
-        "desktop.updates.errNetwork"
-    } else if message.contains("could not read") {
-        "desktop.updates.errParse"
-    } else {
-        return None;
-    })
+/// `errorCode`; `None` for a code this build does not know (the CLI's own
+/// message is shown instead).
+fn check_cause(code: &str) -> Option<String> {
+    const CODES: [&str; 7] = [
+        "npx-missing",
+        "timeout",
+        "network",
+        "lock-invalid",
+        "tool-error",
+        "parse",
+        "sources-failed",
+    ];
+    CODES
+        .contains(&code)
+        .then(|| format!("updates.cause.{code}"))
 }
 
 /// Native names for the language chips.

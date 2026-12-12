@@ -667,7 +667,10 @@ fn update_spans(app: &App, p: Palette, compact: bool) -> Vec<Span<'static>> {
         spans.extend(keycap("A", p));
         spans.push(Span::styled(" update all", p.muted()));
     } else {
-        spans.push(Span::styled("✓ No updates found", p.muted()));
+        spans.push(Span::styled(
+            "✓ All checked skills are up to date",
+            p.muted(),
+        ));
     }
     if let Some(failed) = failed {
         spans.push(Span::styled(" · ", p.muted()));

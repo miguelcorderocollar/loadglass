@@ -19,7 +19,7 @@ Item {
   readonly property string error: bar.modelRoot.skillUpdatesError
   readonly property int count: bar.modelRoot.skillUpdateCount
   readonly property string checked: bar.modelRoot.skillUpdatesChecked
-  // "Couldn't check: owner/repo", beside the result it qualifies.
+  // "2 sources couldn't be checked" and "Last check failed", beside the result they qualify.
   readonly property string failed: bar.modelRoot.skillUpdatesFailedSources
   readonly property bool cancelled: bar.modelRoot.skillCheckCancelled
   readonly property string mode: !bar.onSkills ? ""

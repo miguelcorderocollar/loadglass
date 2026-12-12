@@ -25,6 +25,36 @@ case "$FAKE_NPX_MODE" in
     exit 1 ;;
   slow)
     exec sleep 5 ;;
+  lock)
+    printf 'Checking for skill updates\342\200\246\n\n'
+    printf 'Error: [SKILLS_INVALID_GLOBAL_LOCK] Invalid %s/.local/state/skills/.skill-lock.json: Expected property name. Fix or delete the file, then retry.\n' "$HOME" >&2
+    printf 'npm notice New major version of npm available\n' >&2
+    exit 1 ;;
+  offline)
+    printf 'npm error code EADDRNOTAVAIL\nnpm error errno EADDRNOTAVAIL\nnpm error request to https://registry.npmjs.org/skills failed, reason: \n' >&2
+    exit 1 ;;
+  allfail)
+    printf 'Checking for skill updates\342\200\246\n\nFetching 2 sources\342\200\246\n'
+    printf 'Checking skills from source: owner/one\n  \342\234\227 Failed to check skills from owner/one\n'
+    printf 'Checking skills from source: owner/two\n  \342\234\227 Failed to check skills from owner/two\n'
+    printf '\342\234\223 All global skills are up to date\n'
+    exit 0 ;;
+  partial-quiet)
+    printf 'Checking for skill updates\342\200\246\n\nFetching 2 sources\342\200\246\n'
+    printf 'Checking skills from source: owner/repo\n  \342\234\227 Failed to check skills from owner/repo\n'
+    printf '\342\234\223 All global skills are up to date\n'
+    exit 0 ;;
+  deleted)
+    printf 'Checking for skill updates\342\200\246\n\nFetching 2 sources\342\200\246\n'
+    printf 'Checking skills from source: owner/one\n  \342\234\227 Failed to check for deleted skills from owner/one: boom\n'
+    printf 'Checking skills from source: owner/two\n  \342\234\227 Failed to check skills from owner/two\n'
+    printf '\342\234\223 All global skills are up to date\n'
+    exit 0 ;;
+  partial)
+    printf 'Checking for skill updates\342\200\246\n\nFetching 3 sources\342\200\246\n'
+    printf 'Checking skills from source: owner/one\n  \342\234\227 Failed to check skills from owner/one\n'
+    printf '\342\206\221 demo has an update\n\n1 skill(s) can be updated; run npx skills update to install\n'
+    exit 1 ;;
   check)
     printf 'Checking for skill updates\342\200\246\n\nChecking skills from source: owner/repo\n'
     printf '  2 new skills available from owner/repo: alpha, beta\n'
@@ -195,15 +225,16 @@ fn json_reports_the_plan_result_and_diff() {
 #[test]
 fn failures_surface_the_exit_status_and_last_stderr_lines() {
     let sandbox = Sandbox::new("fail");
+    // Output the check cannot read is a failure in human mode too (exit 1),
+    // not a note: it was never cached.
     let output = sandbox.run("fail", &["skills", "check", "--yes"]);
-    // `skills check` treats exit 1 as "updates available", not a failure;
-    // output it cannot read is shown as is and not cached.
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    assert!(text(&output.stderr).contains("not cached"));
+    assert!(!output.status.success(), "{}", text(&output.stderr));
+    assert!(text(&output.stderr).contains("could not read"));
     let output = sandbox.run("fail", &["skills", "check", "--yes", "--json"]);
     assert!(!output.status.success());
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("stdout is JSON");
     assert_eq!(report["result"]["status"], "failed");
+    assert_eq!(report["result"]["errorCode"], "parse");
     assert!(
         report["result"]["message"]
             .as_str()
@@ -257,6 +288,233 @@ fn check_json_lists_updates_and_caches_them_without_scanning() {
     assert_eq!(&cached, check);
 }
 
+/// A `skills check --yes --json` run: the report and the process outcome.
+fn check_json(sandbox: &Sandbox, mode: &str) -> (serde_json::Value, bool, String) {
+    let output = sandbox.run(mode, &["skills", "check", "--yes", "--json"]);
+    let report = serde_json::from_slice(&output.stdout).expect("stdout is JSON");
+    (report, output.status.success(), text(&output.stderr))
+}
+
+fn cache_file(sandbox: &Sandbox) -> PathBuf {
+    sandbox
+        .root
+        .join("home/.cache/loadglass/skill-updates.json")
+}
+
+#[test]
+fn an_invalid_lock_fails_in_both_modes_and_shows_the_tools_own_error() {
+    let sandbox = Sandbox::new("lock");
+    let (report, ok, _) = check_json(&sandbox, "lock");
+    assert!(!ok);
+    let result = &report["result"];
+    assert_eq!(result["status"], "failed");
+    assert_eq!(result["errorCode"], "lock-invalid");
+    let message = result["message"].as_str().unwrap_or_default();
+    assert!(message.contains("SKILLS_INVALID_GLOBAL_LOCK"), "{message}");
+    assert!(message.contains("Fix or delete the file"), "{message}");
+    assert!(
+        !message.contains("wording may have changed"),
+        "blames the parser, not the tool: {message}"
+    );
+    // The home folder prints as `~` in the message, never absolute.
+    let home = sandbox.root.join("home").display().to_string();
+    assert!(!message.contains(&home), "{message}");
+    // stderr is part of the output, not dropped because stdout had a line;
+    // npm's upgrade notice is not.
+    let output = result["output"].as_str().unwrap_or_default();
+    assert!(output.contains("Checking for skill updates"), "{output}");
+    assert!(output.contains("SKILLS_INVALID_GLOBAL_LOCK"), "{output}");
+    assert!(!output.contains("npm notice"), "{output}");
+    // The output is redacted like the message.
+    assert!(!output.contains(&home), "{output}");
+    assert!(
+        output.contains("~/.local/state/skills/.skill-lock.json"),
+        "{output}"
+    );
+
+    // Human mode exits 1 with the same sentence (it used to print a Note and
+    // exit 0).
+    let human = sandbox.run("lock", &["skills", "check", "--yes"]);
+    assert!(!human.status.success());
+    let stderr = text(&human.stderr);
+    assert!(stderr.contains("SKILLS_INVALID_GLOBAL_LOCK"), "{stderr}");
+    assert!(!stderr.contains("not cached"), "{stderr}");
+    assert!(!cache_file(&sandbox).exists());
+}
+
+#[test]
+fn the_check_always_asks_for_the_global_scope() {
+    // skills@1 without --global checks the project in the current directory
+    // ("No project skills to update") when it has a skills-lock.json.
+    let sandbox = Sandbox::new("global-flag");
+    let (_, ok, _) = check_json(&sandbox, "check");
+    assert!(ok);
+    let args = logged(&sandbox.log());
+    assert_eq!(&args[..3], ["--yes", "skills@1", "check"], "{args:?}");
+    assert_eq!(args[3], "--global", "{args:?}");
+}
+
+#[test]
+fn only_a_global_update_prunes_the_global_check_cache() {
+    let sandbox = Sandbox::new("prune");
+    let (_, ok, _) = check_json(&sandbox, "check");
+    assert!(ok);
+    let cached = || -> serde_json::Value {
+        serde_json::from_str(&fs::read_to_string(cache_file(&sandbox)).unwrap()).unwrap()
+    };
+    // Without --global the tool may have updated a project, not the cache's skills.
+    let run = sandbox.run("ok", &["skills", "update", "--yes"]);
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    assert_eq!(cached()["updates"], serde_json::json!([{"name": "demo"}]));
+    let run = sandbox.run("ok", &["skills", "update", "--global", "--yes"]);
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    assert_eq!(cached()["updates"], serde_json::json!([]));
+}
+
+#[test]
+fn a_deleted_skills_failure_does_not_count_as_an_unchecked_source() {
+    let sandbox = Sandbox::new("deleted");
+    let (report, ok, _) = check_json(&sandbox, "deleted");
+    // Source one was checked (only its deleted-skills pass failed); two
+    // failed: partial, not sources-failed.
+    assert!(ok, "{report}");
+    let result = &report["result"];
+    assert_eq!(result["status"], "partial");
+    assert_eq!(
+        result["check"]["failedSources"],
+        serde_json::json!(["owner/two"])
+    );
+    assert_eq!(
+        result["check"]["warnings"],
+        serde_json::json!(["could not check owner/one for deleted skills"])
+    );
+}
+
+#[test]
+fn a_partial_result_keeps_what_the_failed_source_had_before() {
+    let sandbox = Sandbox::new("partial-merge");
+    // The lock says `demo` comes from owner/repo (as the fake tool's
+    // first check reports it).
+    let lock = sandbox
+        .root
+        .join("home/.local/state/skills/.skill-lock.json");
+    fs::create_dir_all(lock.parent().unwrap()).unwrap();
+    fs::write(
+        &lock,
+        r#"{"version":3,"skills":{"demo":{"source":"owner/repo"}}}"#,
+    )
+    .unwrap();
+    let (good, ok, _) = check_json(&sandbox, "check");
+    assert!(ok, "{good}");
+    // Now owner/repo fails and nothing else has an update.
+    let (report, ok, _) = check_json(&sandbox, "partial-quiet");
+    assert!(ok, "{report}");
+    let result = &report["result"];
+    assert_eq!(result["status"], "partial");
+    assert_eq!(
+        result["check"]["updates"],
+        serde_json::json!([{"name": "demo"}])
+    );
+    assert_eq!(result["check"]["newInSources"][0]["source"], "owner/repo");
+    assert!(
+        result["check"]["warnings"][0]
+            .as_str()
+            .is_some_and(|w| w.contains("kept 2 earlier")),
+        "{result}"
+    );
+    let cached: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(cache_file(&sandbox)).unwrap()).unwrap();
+    assert_eq!(cached["updates"], serde_json::json!([{"name": "demo"}]));
+}
+
+#[test]
+fn being_offline_is_a_network_error() {
+    let sandbox = Sandbox::new("offline");
+    let (report, ok, _) = check_json(&sandbox, "offline");
+    assert!(!ok);
+    assert_eq!(report["result"]["status"], "failed");
+    assert_eq!(report["result"]["errorCode"], "network");
+    let message = report["result"]["message"].as_str().unwrap_or_default();
+    assert!(message.starts_with("network error"), "{message}");
+    assert!(message.contains("EADDRNOTAVAIL"), "{message}");
+}
+
+#[test]
+fn some_sources_failing_is_partial_and_still_cached() {
+    let sandbox = Sandbox::new("partial");
+    let (report, ok, _) = check_json(&sandbox, "partial");
+    // A usable result: exit 0, status partial, the failed source named.
+    assert!(ok);
+    let result = &report["result"];
+    assert_eq!(result["status"], "partial");
+    assert!(result.get("errorCode").is_none(), "{result}");
+    assert_eq!(
+        result["check"]["failedSources"],
+        serde_json::json!(["owner/one"])
+    );
+    assert_eq!(result["check"]["sourceCount"], 3);
+    assert_eq!(
+        result["check"]["updates"],
+        serde_json::json!([{"name": "demo"}])
+    );
+    assert!(cache_file(&sandbox).exists());
+    let human = sandbox.run("partial", &["skills", "check", "--yes"]);
+    assert!(human.status.success());
+    assert!(text(&human.stderr).contains("Partial result"));
+}
+
+#[test]
+fn every_source_failing_is_a_failure_that_keeps_the_last_good_cache() {
+    let sandbox = Sandbox::new("allfail");
+    // A good result first.
+    let (good, ok, _) = check_json(&sandbox, "check");
+    assert!(ok, "{good}");
+    let cached_before = fs::read_to_string(cache_file(&sandbox)).expect("cache");
+
+    let (report, ok, _) = check_json(&sandbox, "allfail");
+    assert!(!ok, "all sources failed must exit non-zero");
+    let result = &report["result"];
+    assert_eq!(result["status"], "failed");
+    assert_eq!(result["errorCode"], "sources-failed");
+    assert!(
+        result["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("no source could be checked")),
+        "{result}"
+    );
+    assert_eq!(
+        result["check"]["failedSources"],
+        serde_json::json!(["owner/one", "owner/two"])
+    );
+    // The last good result is still there, with the failure noted on it.
+    let cached: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(cache_file(&sandbox)).unwrap()).unwrap();
+    assert_eq!(cached["updates"], serde_json::json!([{"name": "demo"}]));
+    assert_eq!(cached["lastFailure"]["errorCode"], "sources-failed");
+    assert!(cached["lastFailure"]["at"].is_string());
+    let mut restored = cached.clone();
+    restored.as_object_mut().unwrap().remove("lastFailure");
+    assert_eq!(
+        restored,
+        serde_json::from_str::<serde_json::Value>(&cached_before).unwrap()
+    );
+
+    // A later good check clears the note.
+    let (_, ok, _) = check_json(&sandbox, "check");
+    assert!(ok);
+    let cached: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(cache_file(&sandbox)).unwrap()).unwrap();
+    assert!(cached.get("lastFailure").is_none());
+}
+
+#[test]
+fn a_failed_check_with_no_cache_writes_none() {
+    let sandbox = Sandbox::new("allfail-fresh");
+    let (_, ok, _) = check_json(&sandbox, "allfail");
+    assert!(!ok);
+    assert!(!cache_file(&sandbox).exists(), "a failure is not a result");
+}
+
 #[test]
 fn timeouts_stop_the_child_and_report_it() {
     let sandbox = Sandbox::new("slow");
@@ -269,6 +527,19 @@ fn timeouts_stop_the_child_and_report_it() {
         "{}",
         text(&output.stderr)
     );
+}
+
+#[test]
+fn a_timed_out_check_reports_the_timeout_code() {
+    let sandbox = Sandbox::new("check-slow");
+    let output = sandbox.run(
+        "slow",
+        &["skills", "check", "--yes", "--json", "--timeout", "500ms"],
+    );
+    assert!(!output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("stdout is JSON");
+    assert_eq!(report["result"]["status"], "failed");
+    assert_eq!(report["result"]["errorCode"], "timeout");
 }
 
 #[test]
@@ -297,6 +568,20 @@ fn missing_npx_is_an_actionable_error() {
     assert!(!output.status.success());
     let stderr = text(&output.stderr);
     assert!(stderr.contains("`npx` was not found on PATH"), "{stderr}");
+
+    let json = Command::new(env!("CARGO_BIN_EXE_loadglass"))
+        .args(["manage", "skills", "check", "--yes", "--json", "--home"])
+        .arg(&home)
+        .current_dir(sandbox.root.join("work"))
+        .env_clear()
+        .env("HOME", &home)
+        .env("PATH", sandbox.root.join("bin"))
+        .output()
+        .unwrap();
+    assert!(!json.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&json.stdout).expect("stdout is JSON");
+    assert_eq!(report["result"]["status"], "failed");
+    assert_eq!(report["result"]["errorCode"], "npx-missing");
 }
 
 #[test]

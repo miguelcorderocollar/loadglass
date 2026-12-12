@@ -140,13 +140,8 @@
   "desktop.updates.checkedHours": { "one": "Comprobado hace %1 hora", "other": "Comprobado hace %1 horas" },
   "desktop.updates.checkedDays": { "one": "Comprobado hace %1 día", "other": "Comprobado hace %1 días" },
   "desktop.updates.found": { "one": "%1 skill se puede actualizar", "other": "%1 skills se pueden actualizar" },
-  "desktop.updates.none": "Todos los skills comprobados están al día",
   "desktop.updates.newInSources": { "one": "%1 skill nuevo en las fuentes seguidas", "other": "%1 skills nuevos en las fuentes seguidas" },
-  "desktop.updates.errNpx": "Falta Node.js: no se encontró npx. Instala Node.js 18 o posterior y vuelve a comprobar.",
-  "desktop.updates.errTimeout": "La comprobación tardó demasiado y se detuvo. Inténtalo más tarde.",
-  "desktop.updates.errNetwork": "No se pudo acceder a la red (el registro de npm o GitHub).",
-  "desktop.updates.errParse": "Loadglass no pudo leer la respuesta de la skills CLI; su salida está abajo.",
   "desktop.updates.output": "Salida de la skills CLI",
-  "desktop.updates.failedSources": "No se pudo comprobar: %1",
+  "desktop.updates.partial": "Comprobación terminada, pero no se pudieron comprobar algunas fuentes",
   "desktop.updates.cancelled": "Comprobación cancelada"
 }

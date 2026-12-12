@@ -20,6 +20,8 @@ pub struct SkillUpdates {
     pub new_in_sources: usize,
     /// Sources the skills CLI could not check; their skills may be stale.
     pub failed_sources: Vec<String>,
+    /// Cache only: a later check failed and this is the last good result.
+    pub last_failed: bool,
 }
 
 #[derive(Deserialize)]
@@ -33,6 +35,8 @@ struct Report {
     new_in_sources: Vec<NewInSource>,
     #[serde(default)]
     failed_sources: Vec<String>,
+    #[serde(default)]
+    last_failure: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -56,18 +60,21 @@ impl SkillUpdates {
             names: report.updates.into_iter().map(|u| u.name).collect(),
             new_in_sources: report.new_in_sources.iter().map(|s| s.count).sum(),
             failed_sources: report.failed_sources,
+            last_failed: report.last_failure.is_some(),
         })
     }
 
-    /// "Couldn't check: owner/repo, …", when a source failed.
+    /// "2 sources couldn't be checked" (the result is partial), and "Last
+    /// check failed" when this is an older result kept after a failure.
     pub fn failed_line(&self) -> Option<String> {
-        if self.failed_sources.is_empty() {
-            return None;
+        let mut parts = Vec::new();
+        if !self.failed_sources.is_empty() {
+            parts.push(tn("updates.failedCount", self.failed_sources.len(), &[]));
         }
-        Some(crate::i18n::tf(
-            "desktop.updates.failedSources",
-            &[&self.failed_sources.join(", ")],
-        ))
+        if self.last_failed {
+            parts.push(crate::i18n::t("updates.lastFailed"));
+        }
+        (!parts.is_empty()).then(|| parts.join(" · "))
     }
 
     /// "Checked 5 min ago", for `now` in seconds since the epoch.
@@ -132,11 +139,26 @@ mod tests {
             "failedSources": ["owner/two"],
             "raw": "…"
         });
+        crate::i18n::set_language("en");
         let updates = SkillUpdates::from_value(value).expect("parsed");
         assert_eq!(updates.failed_sources, ["owner/two"]);
         assert!(updates.names.contains("shadcn"));
         assert_eq!(updates.names.len(), 2);
         assert_eq!(updates.new_in_sources, 22);
+        assert_eq!(
+            updates.failed_line().as_deref(),
+            Some("1 source couldn't be checked")
+        );
+        let cached = SkillUpdates::from_value(serde_json::json!({
+            "checkedAt": "t", "updates": [], "newInSources": [],
+            "failedSources": ["a/b", "c/d"],
+            "lastFailure": {"at": "t", "errorCode": "network", "message": "m"}
+        }))
+        .expect("cache");
+        assert_eq!(
+            cached.failed_line().as_deref(),
+            Some("2 sources couldn't be checked · Last check failed")
+        );
         assert!(SkillUpdates::from_value(serde_json::json!("nope")).is_none());
     }
 

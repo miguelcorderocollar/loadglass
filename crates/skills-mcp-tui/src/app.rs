@@ -1006,9 +1006,11 @@ impl App {
                 self.message = Some("Check cancelled".to_owned());
             }
             Err(error) => {
-                let mut text = format!("Update check failed: {}", error.message);
-                if let Some(first) = error.output.lines().find(|l| !l.trim().is_empty()) {
-                    text.push_str(&format!(" · output: {}", first.trim()));
+                // The short message for the CLI's error code, then the
+                // tool's own words as detail.
+                let mut text = format!("Update check failed: {}", error.short());
+                if let Some(detail) = error.detail() {
+                    text.push_str(&format!(" · {detail}"));
                 }
                 self.message = Some(text);
             }

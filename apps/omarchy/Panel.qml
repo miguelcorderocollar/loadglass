@@ -234,8 +234,25 @@ Panel {
     return Object.keys(seen).length
   }
   readonly property bool skillCheckCancelled: skillUpdates.cancelled
-  readonly property string skillUpdatesFailedSources: skillUpdates.failedSources.length > 0
-    ? translations.t("updates.failedSources").arg(skillUpdates.failedSources.join(", ")) : ""
+  // "2 sources couldn't be checked" (a partial result), and "Last check
+  // failed" when the cache is an older good result kept after a failure.
+  readonly property string skillUpdatesFailedSources: {
+    var parts = []
+    var count = skillUpdates.failedSources.length
+    if (count > 0) parts.push(translations.tn("updates.failedCount", count).arg(Commons.I18n.formatNumber(count)))
+    if (skillUpdates.lastFailed) parts.push(translations.t("updates.lastFailed"))
+    return parts.join(" · ")
+  }
+  // The CLI's `errorCode` as this panel's own (translated) sentence.
+  readonly property var updateCauseKeys: ({
+    "npx-missing": "updates.cause.npx-missing",
+    "timeout": "updates.cause.timeout",
+    "network": "updates.cause.network",
+    "lock-invalid": "updates.cause.lock-invalid",
+    "tool-error": "updates.cause.tool-error",
+    "parse": "updates.cause.parse",
+    "sources-failed": "updates.cause.sources-failed"
+  })
   readonly property bool skillUpdatesRunning: skillUpdates.running
   readonly property string skillUpdatesSpinner: skillUpdates.spinner
   readonly property string skillUpdatesProgress: {
@@ -244,13 +261,20 @@ Panel {
       + (skillUpdates.detail !== "" ? " · " + skillUpdates.detail : "")
   }
   readonly property string skillUpdatesError: {
+    var code = skillUpdates.errorCode
+    var coded = Object.prototype.hasOwnProperty.call(root.updateCauseKeys, code)
     var cause = skillUpdates.errorKey === "updates.errorExit" || skillUpdates.errorKey === "updates.errorStart"
       ? translations.t(skillUpdates.errorKey).arg(skillUpdates.errorDetail)
       : skillUpdates.errorKey !== "" ? translations.t(skillUpdates.errorKey)
+      : coded ? translations.t(root.updateCauseKeys[code])
       : skillUpdates.error
     if (cause === "") return ""
     var text = translations.t("updates.failed").arg(cause)
-    return skillUpdates.errorOutput !== "" ? text + " · " + skillUpdates.errorOutput : text
+    // The raw detail comes second: the tool's own error line when the code
+    // only says "the tool reported an error", else the last output line.
+    var detail = coded && (code === "tool-error" || code === "lock-invalid") ? skillUpdates.error
+      : coded && code !== "parse" ? "" : skillUpdates.errorOutput
+    return detail !== "" ? text + " · " + detail.slice(0, 200) : text
   }
   readonly property string skillUpdatesChecked: {
     var minutes = skillUpdates.minutesAgo()

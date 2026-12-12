@@ -187,7 +187,7 @@ fn plans_carry_the_exact_argv_and_telemetry_env() {
     let plan = |args: &[&str]| build_plan(&action(args), &registry, Some(&empty), &root).unwrap();
 
     let check = plan(&["skills", "check"]);
-    assert_eq!(argv(&check), ["--yes", "skills@1", "check"]);
+    assert_eq!(argv(&check), ["--yes", "skills@1", "check", "--global"]);
     assert_eq!(
         check.command.as_ref().unwrap().informational_exit_codes,
         [1]
