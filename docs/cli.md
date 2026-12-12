@@ -1034,11 +1034,13 @@ static release asset
 (not the rate-limited REST API), at most once a day, with a 5 s timeout, a
 64 KiB size cap, and the User-Agent `loadglass/<version>` and nothing else.
 The outcome is cached in `$XDG_CACHE_HOME/loadglass/update.json`
-(`~/.cache/…`; inside `--home` when given), which is what the surfaces
-read. A failed check (no network, a 404 before a release has a manifest, a
+(`~/.cache/…`; inside `--home` when given, and the preference is then
+`<home>/.config/loadglass/config.toml` even when `LOADGLASS_CONFIG` is set),
+which is what the surfaces read. A failed check (no network, a 404 before a release has a manifest, a
 timeout, a bad or oversized manifest) is cached as "couldn't check" with a
 stable `errorCode` (`network`, `timeout`, `http`, `tooLarge`, `malformed`,
-`unsupported`), exits 0, and is retried a day later. Turning the check on
+`unsupported`), exits 0, and is retried an hour later after `network` or
+`timeout`, a day later otherwise. Turning the check on
 clears that cache, so the first check runs at once.
 
 A version is offered only when it is newer than the running one (semver;

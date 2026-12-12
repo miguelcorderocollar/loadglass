@@ -15,7 +15,6 @@ use std::time::{Duration, Instant};
 
 /// The CLI waits at most 5 s for GitHub; this covers that and a slow start.
 const LIMIT: Duration = Duration::from_secs(20);
-const REPO_PAGES: &str = "https://github.com/miguelcorderocollar/loadglass/";
 /// Updates the CLI and the plugin together; shown when the CLI is too old
 /// to name its own update command.
 pub const INSTALL_COMMAND: &str = "curl -fsSL https://raw.githubusercontent.com/miguelcorderocollar/loadglass/main/install.sh -o install.sh && sh install.sh";
@@ -56,12 +55,6 @@ pub struct Install {
     pub plugin_command: Option<String>,
 }
 
-/// Only this repository's pages are opened.
-fn repo_url(url: Option<&String>) -> Option<String> {
-    url.filter(|u| u.starts_with(REPO_PAGES) && u.len() <= 300)
-        .cloned()
-}
-
 impl Report {
     pub fn parse(text: &str) -> Option<Self> {
         if text.len() > 64 * 1024 {
@@ -79,11 +72,12 @@ impl Report {
     }
 
     pub fn notes_url(&self) -> Option<String> {
-        repo_url(self.notes_url.as_ref())
+        // Only this repository's release pages are opened (the CLI's rule).
+        inventory_core::update::safe_notes_url(self.notes_url.as_deref()?)
     }
 
     pub fn download_url(&self) -> Option<String> {
-        repo_url(self.install.url.as_ref())
+        inventory_core::update::safe_download_url(self.install.url.as_deref()?)
     }
 
     /// Everything to paste, one command per line.
@@ -266,12 +260,36 @@ mod tests {
             ..report.clone()
         };
         assert_eq!(skipped.available(), None);
-        // A link elsewhere is never opened.
-        let foreign = Report {
-            notes_url: Some("https://evil.example/".into()),
+        // A link elsewhere, or one that climbs out of the releases, is
+        // never opened.
+        for bad in [
+            "https://evil.example/",
+            "https://github.com/miguelcorderocollar/loadglass/releases/tag/../../../evil",
+            "https://github.com/miguelcorderocollar/loadglass/releases/tag/%2e%2e",
+            "https://github.com/miguelcorderocollar/loadglass/releases/tag/v1?x",
+            "https://github.com/miguelcorderocollar/loadglass/issues/1",
+        ] {
+            let foreign = Report {
+                notes_url: Some(bad.into()),
+                install: Install {
+                    url: Some(bad.into()),
+                    ..Install::default()
+                },
+                ..report.clone()
+            };
+            assert_eq!(foreign.notes_url(), None, "{bad}");
+            assert_eq!(foreign.download_url(), None, "{bad}");
+        }
+        let mac = Report {
+            install: Install {
+                url: Some(
+                    "https://github.com/miguelcorderocollar/loadglass/releases/latest".into(),
+                ),
+                ..Install::default()
+            },
             ..report
         };
-        assert_eq!(foreign.notes_url(), None);
+        assert!(mac.download_url().is_some());
     }
 
     #[test]

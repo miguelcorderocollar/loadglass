@@ -31,18 +31,23 @@ Item {
   readonly property string disabledReason: root.report ? String(root.report.disabledReason || "") : ""
   readonly property string explanation: root.report ? String(root.report.explanation || "").slice(0, 200) : ""
   readonly property string checkedAt: root.report ? String(root.report.checkedAt || "") : ""
-  // Only this repository's pages are ever opened.
-  readonly property string notesUrl: {
-    var url = root.report ? String(root.report.notesUrl || "") : ""
-    return url.indexOf("https://github.com/miguelcorderocollar/loadglass/") === 0 ? url : ""
+  // Only this repository's release pages and downloads are ever opened,
+  // by the CLI's rule (`safe_notes_url` / `safe_download_url`): a tag or
+  // asset is [A-Za-z0-9._+-]+ and never "..", so no "%", "?", "#" or "/".
+  readonly property string releasePages: "https://github.com/miguelcorderocollar/loadglass/releases/"
+  readonly property var notesPattern: /^(latest|tag\/[A-Za-z0-9._+-]+)$/
+  readonly property var downloadPattern: /^(latest|tag\/[A-Za-z0-9._+-]+|latest\/download\/[A-Za-z0-9._+-]+|download\/[A-Za-z0-9._+-]+\/[A-Za-z0-9._+-]+)$/
+  function releaseUrl(url, pattern) {
+    url = String(url || "")
+    if (url.indexOf(root.releasePages) !== 0 || url.length > 300) return ""
+    var rest = url.slice(root.releasePages.length)
+    return pattern.test(rest) && rest.indexOf("..") < 0 ? url : ""
   }
+  readonly property string notesUrl: root.releaseUrl(root.report ? root.report.notesUrl : "", root.notesPattern)
   readonly property var install: root.report && root.report.install ? root.report.install : ({})
   readonly property string command: String(root.install.command || "")
   readonly property string pluginCommand: String(root.install.pluginCommand || "")
-  readonly property string downloadUrl: {
-    var url = String(root.install.url || "")
-    return url.indexOf("https://github.com/miguelcorderocollar/loadglass/") === 0 ? url : ""
-  }
+  readonly property string downloadUrl: root.releaseUrl(root.install.url, root.downloadPattern)
   // Everything to paste, one command per line.
   readonly property string commandText: [root.command, root.pluginCommand]
     .filter(function(part) { return part !== "" }).join("\n")
@@ -59,8 +64,8 @@ Item {
     onTriggered: root.spinnerIndex = (root.spinnerIndex + 1) % root.spinnerFrames.length
   }
 
-  // The CLI throttles the network to once a day; asking more often only
-  // reads its cache.
+  // The CLI throttles the network (once a day, an hour after no network);
+  // asking more often only reads its cache.
   Timer {
     interval: 6 * 60 * 60 * 1000
     repeat: true

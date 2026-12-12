@@ -473,7 +473,7 @@
   "version.checking": "正在检查新版本…",
   "version.copied": "已复制更新命令",
   "version.copyCommand": "复制命令",
-  "version.couldNotCheck": "无法检查新版本。Loadglass 会在明天重试。",
+  "version.couldNotCheck": "无法检查新版本。Loadglass 稍后会重试。",
   "version.download": "下载",
   "version.errorExit": "Loadglass CLI 运行失败：%1",
   "version.errorParse": "此界面无法读取 Loadglass CLI 的响应。",

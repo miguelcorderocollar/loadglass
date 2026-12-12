@@ -84,7 +84,8 @@ never at `main`, so finished features can wait there until the next version.
    release with `gh release create … --latest=false` itself; check on the
    Releases page that the newest version is still Latest, and if not, fix it
    with `gh release edit vX.Y.Z+1 --latest=false`. Clients never offer a
-   downgrade either way.
+   downgrade either way. A tag with a `-` (`v0.4.0-rc.1`) is published as a
+   prerelease and never becomes Latest.
 
 A pull request that changes the release tooling runs every release build as a
 dry run without publishing. GitHub's macOS runners can queue for a long time.

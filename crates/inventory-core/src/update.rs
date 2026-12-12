@@ -25,6 +25,9 @@ pub const RELEASES_URL: &str = "https://github.com/miguelcorderocollar/loadglass
 pub const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 /// A check runs at most this often.
 pub const CHECK_INTERVAL_SECS: i64 = 24 * 60 * 60;
+/// A check that failed for a passing reason (no network, a timeout) is
+/// tried again after this long instead of a day.
+pub const RETRY_INTERVAL_SECS: i64 = 60 * 60;
 /// Turns the check off whatever the preference says.
 pub const DISABLE_ENV: &str = "LOADGLASS_NO_UPDATE_CHECK";
 
@@ -212,7 +215,7 @@ pub fn read_manifest(bytes: &[u8], platform: Option<&str>) -> Result<Offer, Mani
         serde_json::from_slice(bytes).map_err(|e| ManifestError::Malformed(e.to_string()))?;
     let version = Version::parse(&manifest.version)
         .ok_or_else(|| ManifestError::Malformed(format!("bad version {:?}", manifest.version)))?;
-    let notes_url = safe_release_url(&manifest.notes_url).unwrap_or_else(|| RELEASES_URL.into());
+    let notes_url = safe_notes_url(&manifest.notes_url).unwrap_or_else(|| RELEASES_URL.into());
     let has_asset = platform.is_some_and(|platform| {
         manifest
             .assets
@@ -229,14 +232,39 @@ fn display_version(version: &Version) -> String {
     format!("{}.{}.{}", version.major, version.minor, version.patch)
 }
 
-/// Only links to this repository's GitHub pages are ever shown.
-pub fn safe_release_url(url: &str) -> Option<String> {
-    let prefix = format!("https://github.com/{REPOSITORY}/");
-    let ok = url.starts_with(&prefix)
-        && url.len() <= 300
-        && url
+/// Every link a surface may open starts here.
+pub const RELEASE_PAGES: &str = "https://github.com/miguelcorderocollar/loadglass/releases/";
+
+/// A tag or asset name: `[A-Za-z0-9._+-]+`, never `..` (so no `%`, `?`,
+/// `#` or `/` either).
+fn release_segment(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= 100
+        && !text.contains("..")
+        && text
             .bytes()
-            .all(|b| b.is_ascii_graphic() && !matches!(b, b'"' | b'<' | b'>' | b'\\' | b'`'));
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'+' | b'-'))
+}
+
+/// Release notes: exactly `…/releases/latest` or `…/releases/tag/<tag>`.
+pub fn safe_notes_url(url: &str) -> Option<String> {
+    let rest = url.strip_prefix(RELEASE_PAGES)?;
+    let ok = rest == "latest" || rest.strip_prefix("tag/").is_some_and(release_segment);
+    ok.then(|| url.to_owned())
+}
+
+/// A download: a release page as above, `…/releases/latest/download/<asset>`
+/// or `…/releases/download/<tag>/<asset>`.
+pub fn safe_download_url(url: &str) -> Option<String> {
+    let rest = url.strip_prefix(RELEASE_PAGES)?;
+    let ok = safe_notes_url(url).is_some()
+        || rest
+            .strip_prefix("latest/download/")
+            .is_some_and(release_segment)
+        || rest
+            .strip_prefix("download/")
+            .and_then(|r| r.split_once('/'))
+            .is_some_and(|(tag, name)| release_segment(tag) && release_segment(name));
     ok.then(|| url.to_owned())
 }
 
@@ -434,8 +462,9 @@ pub fn now_seconds() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
-/// A check is due when there is no cache, it is a day old (or from the
-/// future), or another version or platform wrote it.
+/// A check is due when there is no cache, it is a day old (an hour after a
+/// network failure or timeout), it is from the future, or another version
+/// or platform wrote it.
 pub fn is_due(cache: Option<&UpdateCache>, running: &str, now: i64) -> bool {
     let Some(cache) = cache else {
         return true;
@@ -443,8 +472,15 @@ pub fn is_due(cache: Option<&UpdateCache>, running: &str, now: i64) -> bool {
     if cache.current_version != running || cache.platform.as_deref() != current_platform() {
         return true;
     }
+    let transient =
+        cache.status != "ok" && matches!(cache.error_code.as_deref(), Some("network" | "timeout"));
+    let interval = if transient {
+        RETRY_INTERVAL_SECS
+    } else {
+        CHECK_INTERVAL_SECS
+    };
     match epoch_seconds(&cache.checked_at) {
-        Some(at) => now < at || now - at >= CHECK_INTERVAL_SECS,
+        Some(at) => now < at || now - at >= interval,
         None => true,
     }
 }
@@ -526,6 +562,47 @@ mod tests {
         );
     }
 
+    #[test]
+    fn only_exact_release_pages_and_downloads_are_links() {
+        let base = RELEASE_PAGES;
+        for good in ["latest", "tag/v0.3.0", "tag/v1.2.3-rc.1+build"] {
+            let url = format!("{base}{good}");
+            assert_eq!(safe_notes_url(&url), Some(url.clone()), "{good}");
+            assert_eq!(safe_download_url(&url), Some(url.clone()), "{good}");
+        }
+        for good in [
+            "latest/download/Loadglass-Desktop-macOS-universal.zip",
+            "download/v0.3.0/loadglass-0.3.0-linux-x86_64.tar.gz",
+        ] {
+            let url = format!("{base}{good}");
+            assert_eq!(safe_notes_url(&url), None, "{good} is no notes page");
+            assert_eq!(safe_download_url(&url), Some(url.clone()), "{good}");
+        }
+        for bad in [
+            "https://github.com/miguelcorderocollar/loadglass/../../evil/x",
+            "https://github.com/miguelcorderocollar/loadglass/releases/tag/../../../evil",
+            "https://github.com/miguelcorderocollar/loadglass/releases/tag/..",
+            "https://github.com/miguelcorderocollar/loadglass/releases/tag/%2e%2e",
+            "https://github.com/miguelcorderocollar/loadglass/releases/tag/%2e%2e%2fevil",
+            "https://github.com/miguelcorderocollar/loadglass/releases/tag/v1?x=1",
+            "https://github.com/miguelcorderocollar/loadglass/releases/tag/v1#x",
+            "https://github.com/miguelcorderocollar/loadglass/releases/tag/",
+            "https://github.com/miguelcorderocollar/loadglass/releases/tag/a/b",
+            "https://github.com/miguelcorderocollar/loadglass/releases/latest/",
+            "https://github.com/miguelcorderocollar/loadglass/issues",
+            "https://github.com/miguelcorderocollar/loadglass-evil/releases/latest",
+            "http://github.com/miguelcorderocollar/loadglass/releases/latest",
+            "https://evil.example/x",
+            "https://github.com/miguelcorderocollar/loadglass/releases/latest/download/..",
+            "https://github.com/miguelcorderocollar/loadglass/releases/latest/download/%2e%2e",
+            "https://github.com/miguelcorderocollar/loadglass/releases/download/v1/a/b",
+            "https://github.com/miguelcorderocollar/loadglass/releases/download/../x",
+        ] {
+            assert_eq!(safe_notes_url(bad), None, "{bad}");
+            assert_eq!(safe_download_url(bad), None, "{bad}");
+        }
+    }
+
     fn cache(latest: Option<&str>) -> UpdateCache {
         UpdateCache {
             checked_at: "2026-12-12T10:00:00Z".into(),
@@ -583,6 +660,21 @@ mod tests {
         assert!(is_due(Some(&c), "0.2.0", at - 10), "clock went back");
         assert!(is_due(Some(&c), "0.3.0", at + 60), "another version");
         assert!(is_due(None, "0.2.0", at));
+        // No network or a timeout: an hour; a bad manifest or HTTP error: a day.
+        for (code, interval) in [
+            ("network", RETRY_INTERVAL_SECS),
+            ("timeout", RETRY_INTERVAL_SECS),
+            ("http", CHECK_INTERVAL_SECS),
+            ("malformed", CHECK_INTERVAL_SECS),
+        ] {
+            let failed = UpdateCache {
+                status: "error".into(),
+                error_code: Some(code.into()),
+                ..cache(None)
+            };
+            assert!(!is_due(Some(&failed), "0.2.0", at + interval - 1), "{code}");
+            assert!(is_due(Some(&failed), "0.2.0", at + interval), "{code}");
+        }
     }
 
     #[test]

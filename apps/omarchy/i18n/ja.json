@@ -473,7 +473,7 @@
   "version.checking": "新しいバージョンを確認中…",
   "version.copied": "更新コマンドをコピーしました",
   "version.copyCommand": "コマンドをコピー",
-  "version.couldNotCheck": "新しいバージョンを確認できませんでした。Loadglass は明日もう一度試します。",
+  "version.couldNotCheck": "新しいバージョンを確認できませんでした。Loadglass は後でもう一度試します。",
   "version.download": "ダウンロード",
   "version.errorExit": "Loadglass CLI が失敗しました: %1",
   "version.errorParse": "Loadglass CLI の応答をこの画面では読み取れません。",

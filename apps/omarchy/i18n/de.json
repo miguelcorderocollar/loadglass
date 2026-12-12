@@ -473,7 +473,7 @@
   "version.checking": "Suche nach einer neuen Version…",
   "version.copied": "Update-Befehl kopiert",
   "version.copyCommand": "Befehl kopieren",
-  "version.couldNotCheck": "Konnte nicht nach einer neuen Version suchen. Loadglass versucht es morgen wieder.",
+  "version.couldNotCheck": "Konnte nicht nach einer neuen Version suchen. Loadglass versucht es später wieder.",
   "version.download": "Herunterladen",
   "version.errorExit": "Die Loadglass-CLI ist fehlgeschlagen: %1",
   "version.errorParse": "Die Antwort der Loadglass-CLI kann diese Ansicht nicht lesen.",

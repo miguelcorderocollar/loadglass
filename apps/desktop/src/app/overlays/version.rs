@@ -19,10 +19,8 @@ pub struct VersionState {
     error: Option<String>,
     /// Hidden for this session with ✕ (Skip hides it for good).
     dismissed: bool,
-    /// A command asked for while another ran.
-    queued: Option<Vec<&'static str>>,
-    /// A version argument for a queued or running `--skip`.
-    skip: Option<String>,
+    /// A command asked for while another ran, with all its arguments.
+    queued: Option<Vec<String>>,
 }
 
 impl VersionState {
@@ -35,21 +33,16 @@ impl InventoryApp {
     /// At launch: read the state. Contacts GitHub only if the user turned
     /// checks on and the last check is a day old; the CLI decides.
     pub(in crate::app) fn start_version_check(&mut self, cx: &mut Context<Self>) {
-        self.run_version(vec!["update", "--check", "--json"], cx);
+        self.run_version(&["update", "--check", "--json"], cx);
     }
 
-    fn run_version(&mut self, args: Vec<&'static str>, cx: &mut Context<Self>) {
+    fn run_version(&mut self, args: &[&str], cx: &mut Context<Self>) {
         if self.version.job.is_some() {
-            self.version.queued = Some(args);
+            self.version.queued = Some(args.iter().map(|a| (*a).to_owned()).collect());
             return;
         }
-        let mut argv: Vec<&str> = args;
-        let skip = self.version.skip.clone();
-        if let (Some(at), Some(version)) = (argv.iter().position(|a| *a == "--skip"), &skip) {
-            argv.insert(at + 1, version);
-        }
         self.version.error = None;
-        self.version.job = Some(version::start(&self.cli, &argv));
+        self.version.job = Some(version::start(&self.cli, args));
         self.ensure_ticking(cx);
     }
 
@@ -59,7 +52,6 @@ impl InventoryApp {
         let done = job.result.lock().ok().and_then(|mut slot| slot.take());
         let Some(done) = done else { return };
         self.version.job = None;
-        self.version.skip = None;
         match done {
             Outcome::Report(report) => {
                 self.version.unsupported = false;
@@ -69,7 +61,8 @@ impl InventoryApp {
             Outcome::Failed(error) => self.version.error = Some(error),
         }
         if let Some(next) = self.version.queued.take() {
-            self.run_version(next, cx);
+            let args: Vec<&str> = next.iter().map(String::as_str).collect();
+            self.run_version(&args, cx);
         }
         cx.notify();
     }
@@ -80,13 +73,12 @@ impl InventoryApp {
         } else {
             "--disable-check"
         };
-        self.run_version(vec!["update", flag, "--check", "--json"], cx);
+        self.run_version(&["update", flag, "--check", "--json"], cx);
         cx.notify();
     }
 
     fn skip_version(&mut self, version: String, cx: &mut Context<Self>) {
-        self.version.skip = Some(version);
-        self.run_version(vec!["update", "--skip", "--json"], cx);
+        self.run_version(&["update", "--skip", &version, "--json"], cx);
         cx.notify();
     }
 
@@ -160,29 +152,41 @@ impl InventoryApp {
     }
 
     /// "Loadglass 0.3.0 is available · What's new · Copy command · Skip this
-    /// version · ✕", or the CLI/app mismatch, above the footer. `None` when
-    /// there is nothing to say.
+    /// version · ✕", or the CLI/app mismatch (another snapshot schema, or a
+    /// CLI too old to have `update`), above the footer. `None` when there is
+    /// nothing to say.
     pub(in crate::app) fn version_notice(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let th = self.theme;
-        let report = self.version.report.as_ref()?;
-        let compat = report.compat();
-        let latest = report.available().map(str::to_owned);
-        if self.version.dismissed || (compat.is_none() && latest.is_none()) {
+        if self.version.dismissed {
             return None;
         }
-        let tone = if compat.is_some() {
+        let report = self.version.report.as_ref();
+        // One warning for one cause: an old CLI is named once, with the
+        // command that updates it.
+        let warning = if self.version.unsupported {
+            Some((
+                t("version.unsupported"),
+                version::INSTALL_COMMAND.to_owned(),
+            ))
+        } else {
+            report
+                .and_then(Report::compat)
+                .map(|c| (c.message(), c.command))
+        };
+        let latest = report.and_then(Report::available).map(str::to_owned);
+        let tone = if warning.is_some() {
             th.urgent
         } else {
             th.accent
         };
-        let text = match (&compat, &latest) {
-            (Some(compat), _) => format!("! {}", compat.message()),
+        let text = match (&warning, &latest) {
+            (Some((message, _)), _) => format!("! {message}"),
             (None, Some(latest)) => format!("◒ {}", tf("version.available", &[latest])),
             (None, None) => return None,
         };
         let mut actions = div().flex().flex_none().items_center().gap(r(6.));
-        if compat.is_none() {
-            if let Some(url) = report.notes_url() {
+        if warning.is_none() {
+            if let Some(url) = report.and_then(Report::notes_url) {
                 actions = actions.child(
                     self.chip("version-notes", t("version.whatsNew"), false, false)
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -191,9 +195,10 @@ impl InventoryApp {
                 );
             }
         }
-        let command = compat
-            .as_ref()
-            .map_or_else(|| report.command_text(), |c| c.command.clone());
+        let command = match &warning {
+            Some((_, command)) => command.clone(),
+            None => report.map(Report::command_text).unwrap_or_default(),
+        };
         if !command.is_empty() {
             actions = actions.child(
                 self.chip("version-copy", t("version.copyCommand"), false, false)
@@ -201,7 +206,7 @@ impl InventoryApp {
                         this.copy_text(command.clone(), t("version.copied"), cx)
                     })),
             );
-        } else if let Some(url) = report.download_url() {
+        } else if let Some(url) = report.and_then(Report::download_url) {
             actions = actions.child(
                 self.chip("version-download", t("version.download"), false, false)
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -209,7 +214,7 @@ impl InventoryApp {
                     })),
             );
         }
-        if let (None, Some(latest)) = (&compat, latest) {
+        if let (None, Some(latest)) = (&warning, latest) {
             actions = actions.child(
                 self.chip("version-skip", t("version.skip"), false, false)
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -243,7 +248,7 @@ impl InventoryApp {
                         .overflow_hidden()
                         .line_clamp(2)
                         .text_ellipsis()
-                        .text_color(if compat.is_some() { tone } else { th.fg(0.8) })
+                        .text_color(if warning.is_some() { tone } else { th.fg(0.8) })
                         .child(text),
                 )
                 .child(actions)

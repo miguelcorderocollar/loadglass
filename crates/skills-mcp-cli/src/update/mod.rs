@@ -94,7 +94,8 @@ struct Paths {
 fn paths(args: &UpdateArgs) -> Result<Paths, String> {
     let home_given = args.home.is_some();
     let home = match &args.home {
-        Some(home) => home.clone(),
+        // A relative --home means the same directory as in other commands.
+        Some(home) => crate::util::absolutize(home, &std::env::current_dir().unwrap_or_default()),
         None => std::env::var_os("HOME")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
@@ -278,7 +279,8 @@ fn report(
         notes_url: latest
             .as_ref()
             .and(cache.as_ref())
-            .and_then(|c| c.notes_url.clone()),
+            .and_then(|c| c.notes_url.as_deref())
+            .and_then(update::safe_notes_url),
         latest_version: latest,
         skipped_version: prefs.skip_version.clone(),
         error_code: cache
@@ -361,7 +363,7 @@ fn print_human(report: &UpdateReport, changed: bool) {
             report.checked_at.as_deref().unwrap_or("now")
         ),
         "error" => println!(
-            "Couldn't check for a new version ({}). Loadglass tries again tomorrow.",
+            "Couldn't check for a new version ({}). Loadglass tries again later.",
             report.error.as_deref().unwrap_or("unknown error")
         ),
         _ => println!("Checks are on; none has run yet. Run `loadglass update --check`."),
@@ -480,8 +482,18 @@ mod tests {
                     Status::Failed(code.into())
                 );
             }
-            // A failure also waits a day: no retry storm while offline.
+            // No retry storm while offline: an hour after no network or a
+            // timeout, a day after anything else.
             assert_eq!(run(&cache, "0.2.0", now() + 60, Ok(MANIFEST)), (false, 0));
+            if current_platform().is_some() {
+                let transient = matches!(code, "network" | "timeout");
+                let hour = now() + update::RETRY_INTERVAL_SECS + 5;
+                assert_eq!(
+                    run(&cache, "0.2.0", hour, Ok(MANIFEST)).0,
+                    transient,
+                    "{code}"
+                );
+            }
         }
         let _ = std::fs::remove_file(&cache);
         run(&cache, "0.2.0", now(), Ok(b"<html>not json</html>"));
@@ -521,9 +533,6 @@ mod tests {
     #[test]
     fn preference_is_off_by_default_and_the_cli_switches_it() {
         let home = temp("prefs");
-        if std::env::var_os("LOADGLASS_CONFIG").is_some() {
-            return;
-        }
         let paths = paths(&args(&home, &[])).unwrap();
         assert_eq!(paths.cache, home.join(".cache/loadglass/update.json"));
         let (config, prefs) = load_update_prefs(Some(&home)).unwrap();

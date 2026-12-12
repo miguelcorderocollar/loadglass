@@ -473,7 +473,7 @@
   "version.checking": "Checking for a new version…",
   "version.copied": "Update command copied",
   "version.copyCommand": "Copy command",
-  "version.couldNotCheck": "Couldn't check for a new version. Loadglass tries again tomorrow.",
+  "version.couldNotCheck": "Couldn't check for a new version. Loadglass tries again later.",
   "version.download": "Download",
   "version.errorExit": "The Loadglass CLI failed: %1",
   "version.errorParse": "The Loadglass CLI gave an answer this view cannot read.",

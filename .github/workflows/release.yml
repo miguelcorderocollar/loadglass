@@ -157,16 +157,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # A patch for an older line (release/X.Y.x) must not become "Latest",
         # or every latest/download link, the update manifest included, would
-        # move back to it.
+        # move back to it. A prerelease tag (vX.Y.Z-rc.1) is published as a
+        # prerelease and never becomes "Latest"; prerelease tags are left out
+        # of the comparison too (sort -V would rank 1.0.0-rc.1 above 1.0.0).
         run: |
           this="${GITHUB_REF_NAME#v}"
-          tags=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --exclude-pre-releases \
-            --json tagName --jq '.[].tagName' || true)
-          newest=$(printf '%s\n%s\n' "$tags" "v$this" | sed -n 's/^v//p' | sort -V | tail -n 1)
-          latest=true
-          if [ "$newest" != "$this" ]; then latest=false; echo "v$newest is newer: publishing $GITHUB_REF_NAME with --latest=false"; fi
+          set -- --latest=true
+          case "$this" in
+            *-*)
+              set -- --prerelease --latest=false
+              echo "$GITHUB_REF_NAME is a prerelease: publishing it as one, not as Latest" ;;
+            *)
+              tags=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --exclude-pre-releases \
+                --json tagName --jq '.[].tagName' || true)
+              newest=$(printf '%s\n%s\n' "$tags" "v$this" | sed -n '/-/!s/^v//p' | sort -V | tail -n 1)
+              if [ "$newest" != "$this" ]; then
+                set -- --latest=false
+                echo "v$newest is newer: publishing $GITHUB_REF_NAME with --latest=false"
+              fi ;;
+          esac
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
-            --generate-notes --latest="$latest"
+            --generate-notes "$@"
 
   # macOS runners can queue for a long time (GitHub capacity), so the Linux
   # downloads and plugin publish without waiting; the Mac zip is attached to
