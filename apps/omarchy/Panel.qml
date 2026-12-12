@@ -294,6 +294,8 @@ Panel {
   readonly property int recordsRevision: inventoryModel.recordsRevision
   readonly property var records: inventoryModel.records
   readonly property var availableClientIds: inventoryModel.availableClientIds
+  // The CLI's agent list (`scan.clients`): labels, logos, manage targets.
+  readonly property var clientInfo: inventoryModel.clientInfo
   readonly property var clientChoices: inventoryModel.clientChoices
   readonly property var scopeChoices: inventoryModel.scopeChoices
   readonly property var visibleRecords: inventoryModel.visibleRecords
@@ -1104,15 +1106,18 @@ Panel {
     root.runManage(["dedupe", name, "--keep", path], translations.t("manage.dedupeRun").arg(name))
   }
 
-  // Clients the add sheet offers: skill installs go to clients with a skills
-  // folder; MCP servers to any installed client add-mcp can configure.
+  // Clients the add sheet offers: installed clients the upstream tool can
+  // target, as the CLI's agent list says (`scan.clients[].skillsTarget` /
+  // `mcpTarget`); skill installs also need a skills folder.
   function addTargets(mode) {
+    var info = inventoryModel.clientInfo
     var result = mode === "mcp"
       ? Object.keys(root.availableClientIds).filter(function(client) {
-          // Grok Bot is not a manage client; it reads ~/.cursor, so Cursor covers it.
-          return client !== "grok-bot"
+          return info[client] && info[client].mcpTarget
         })
-      : Object.keys(root.clientSkillDirs).filter(function(client) { return root.availableClientIds[client] })
+      : Object.keys(root.clientSkillDirs).filter(function(client) {
+          return root.availableClientIds[client] && info[client] && info[client].skillsTarget
+        })
     result.sort(function(left, right) { return root.clientLabel(left).localeCompare(root.clientLabel(right)) })
     return result
   }
@@ -1182,6 +1187,8 @@ Panel {
     var context = contextSummary(listedRecords)
     if (context !== "") parts.push(context)
     if (partial) parts.push(translations.t("footer.partial"))
+    // An older CLI sends no agent catalog: names and icons fall back to ids.
+    if (Object.keys(clientInfo || {}).length === 0) parts.push(translations.t("footer.oldCli"))
     return parts.join(" · ")
   }
 

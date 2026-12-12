@@ -50,6 +50,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/amp/settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -86,6 +87,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/amp/settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -122,6 +124,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.amp/settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -198,6 +201,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },

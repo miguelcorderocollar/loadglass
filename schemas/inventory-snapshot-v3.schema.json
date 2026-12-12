@@ -43,7 +43,24 @@
         "scannedSources": { "type": "integer", "minimum": 0 },
         "detectedClients": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "description": "Clients found on this machine: clients with a present source plus clients identified by their own data folder. Surfaces offer icons and filters only for these." },
         "clientSkillDirs": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 }, "description": "Global skills directory of each detected client that has one: where `manage link` puts a skill for that client." },
-        "hiddenClients": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "description": "Detected clients the user hid (`loadglass agents hide`, ADR-021). Their sources, diagnostics, and records no visible installed client reads were removed, and they are not in detectedClients or clientSkillDirs. Absent when nothing is hidden or with --show-hidden." }
+        "hiddenClients": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "description": "Detected clients the user hid (`loadglass agents hide`, ADR-021). Their sources, diagnostics, and records no visible installed client reads were removed, and they are not in detectedClients or clientSkillDirs. Absent when nothing is hidden or with --show-hidden." },
+        "clients": {
+          "type": "array",
+          "description": "The one agent list every surface reads: display label, fixed two-letter mark (unique), logo file stem, and whether `manage` can target the agent with the skills CLI (skillsTarget) or add-mcp (mcpTarget). A catalog: also lists agents that are not installed or are hidden. Absent in older snapshots.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "label", "mark", "logo", "skillsTarget", "mcpTarget"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "label": { "type": "string", "minLength": 1 },
+              "mark": { "type": "string", "pattern": "^[A-Z]{2}$" },
+              "logo": { "type": "string", "pattern": "^[a-z0-9-]{1,40}$" },
+              "skillsTarget": { "type": "boolean" },
+              "mcpTarget": { "type": "boolean" }
+            }
+          }
+        }
       }
     },
     "limits": {
@@ -238,6 +255,8 @@
       "properties": {
         "installedBy": { "type": "string", "enum": ["user", "skills-cli", "sync", "plugin", "harness", "distro", "unknown"] },
         "installer": { "type": ["string", "null"], "description": "Plugin name, harness client, distro, or account sync source." },
+        "group": { "type": "string", "enum": ["mine", "account", "plugin", "harness", "distro", "unknown", "inactive"], "description": "Owner group surfaces list the record under (docs/vocabulary.md). Absent in older snapshots; derive it from installedBy and state then." },
+        "linkedFrom": { "type": "string", "description": "For a skill reached through a symlink the user owns: the folder it points into, home shortened to ~." },
         "state": { "type": "string", "enum": ["active", "disabled", "installed", "inactive"], "description": "inactive: on disk but not registered or enabled (stale cache, catalog). installed: present, enabled flag not stated." },
         "enabled": { "type": ["boolean", "null"] },
         "canDisable": { "type": "string", "enum": ["yes", "via-plugin", "per-client", "in-client", "no", "unknown"], "description": "in-client: only in the agent's own app or menu; no command exists." },

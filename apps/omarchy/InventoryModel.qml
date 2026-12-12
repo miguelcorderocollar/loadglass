@@ -45,6 +45,7 @@ QtObject {
   ]
   readonly property var ownerTabs: [
     { id: "mine", label: root.tr("owner.tab.mine"), title: root.tr("owner.title.mine") },
+    { id: "account", label: root.tr("owner.tab.account"), title: root.tr("owner.title.account") },
     { id: "plugin", label: root.tr("owner.tab.plugin"), title: root.tr("owner.title.plugin") },
     { id: "harness", label: root.tr("owner.tab.harness"), title: root.tr("owner.title.harness") },
     { id: "distro", label: root.tr("owner.tab.distro"), title: root.tr("owner.title.distro") },
@@ -52,7 +53,7 @@ QtObject {
     { id: "inactive", label: root.tr("owner.tab.inactive"), title: root.tr("owner.title.inactive") },
     { id: "all", label: root.tr("owner.tab.all"), title: root.tr("owner.title.all") }
   ]
-  readonly property var supportedEvidenceModes: ["mine", "plugin", "harness", "distro", "unknown", "inactive", "all"]
+  readonly property var supportedEvidenceModes: ["mine", "account", "plugin", "harness", "distro", "unknown", "inactive", "all"]
   readonly property string effectiveKindFilter: root.currentKindFilter()
   readonly property string effectiveEvidenceMode: root.currentEvidenceMode()
 
@@ -62,6 +63,10 @@ QtObject {
   // the clients of present sources in older snapshots). Icons and the
   // client filter only ever offer these.
   property var availableClientIds: ({})
+  // The agent list the CLI ships in every snapshot (`scan.clients`): id →
+  // { label, mark, logo, skillsTarget, mcpTarget }. The plugin keeps no
+  // table of its own; older snapshots without it show ids.
+  property var clientInfo: ({})
   // Agents the user hid (`loadglass agents hide`). The CLI already removed
   // their records; this keeps fallbacks from bringing their names back.
   property var hiddenClientIds: ({})
@@ -143,6 +148,7 @@ QtObject {
       ? root.snapshot.scan.hiddenClients : []
     for (var h = 0; h < hiddenList.length; h++) hidden[String(hiddenList[h])] = true
     root.hiddenClientIds = hidden
+    root.clientInfo = clientCatalog(root.snapshot)
     root.availableClientIds = detectedClientIds(root.snapshot, [])
     var nextRecords = buildRecords(root.snapshot)
     if (Object.keys(root.availableClientIds).length === 0)
@@ -240,8 +246,8 @@ QtObject {
     var name = record.name
     var offered = record.manageActions || []
     if (record.client === "cursor" && (record.canRemove === "in-client" || record.canDisable === "in-client")) {
-      return { title: root.tr("steps.removeIn").arg("Cursor"),
-        reason: root.tr("steps.noCommand").arg("Cursor"),
+      return { title: root.tr("steps.removeIn").arg(root.agentAppName("cursor")),
+        reason: root.tr("steps.noCommand").arg(root.agentAppName("cursor")),
         steps: [root.tr("steps.cursor.1"), root.tr("steps.cursor.2").arg(name), root.tr("steps.cursor.3")],
         note: root.tr("steps.cursor.note"), hideHow: true }
     }
@@ -309,36 +315,30 @@ QtObject {
 
   // ---------------------------------------------------------------- labels
 
-  function clientLabel(value) {
-    switch (String(value || "").toLowerCase()) {
-    case "shared":
-    case "omarchy": return root.tr("client.shared")
-    case "copilot": return "GitHub Copilot"
-    case "claude": return "Claude Code"
-    case "codex": return "Codex"
-    case "cursor": return "Cursor / Grok Build"
-    case "opencode": return "OpenCode"
-    case "vscode": return "VS Code"
-    case "cowork": return "Cowork"
-    case "claude-desktop": return "Claude Desktop"
-    case "gemini-cli": return "Gemini CLI"
-    case "pi": return "Pi"
-    case "windsurf": return "Windsurf"
-    case "grok-build": return "Grok Build CLI"
-    case "grok-bot": return "Grok Bot"
-    case "kiro-cli": return "Kiro CLI"
-    case "zed": return "Zed"
-    case "cline-cli": return "Cline"
-    case "factory-droid": return "Factory Droid"
-    case "qwen-code": return "Qwen Code"
-    case "crush": return "Crush"
-    case "amp": return "Amp"
-    case "junie": return "Junie"
-    case "kilo-code": return "Kilo Code"
-    case "antigravity": return "Antigravity"
-    case "roo-code": return "Roo Code"
-    default: return String(value || "")
+  function clientCatalog(value) {
+    var list = value && value.scan && Array.isArray(value.scan.clients) ? value.scan.clients : []
+    var result = {}
+    for (var i = 0; i < list.length; i++) {
+      var entry = list[i] || {}
+      var id = String(entry.id || "").toLowerCase()
+      if (!/^[a-z0-9-]{1,40}$/.test(id)) continue
+      result[id] = {
+        label: String(entry.label || id),
+        mark: String(entry.mark || ""),
+        // A file stem only, so a snapshot can never point outside assets/.
+        logo: /^[a-z0-9-]{1,40}$/.test(String(entry.logo || "")) ? String(entry.logo) : "",
+        skillsTarget: entry.skillsTarget === true,
+        mcpTarget: entry.mcpTarget === true
+      }
     }
+    return result
+  }
+
+  function clientLabel(value) {
+    var id = String(value || "").toLowerCase()
+    if (id === "shared" || id === "omarchy") return root.tr("client.shared")
+    var info = root.clientInfo[id]
+    return info ? info.label : String(value || "")
   }
 
   // Scope words the CLI uses; anything else is shown as written.
@@ -399,8 +399,10 @@ QtObject {
     if (!record) return ""
     var installer = String(record.installer || "")
     switch (record.installedBy) {
-    case "user": return root.tr("owner.by.user")
-    case "skills-cli": return root.tr("owner.by.skillsCli")
+    case "user":
+      return record.linkedFrom ? root.tr("owner.by.userLinked").arg(record.linkedFrom) : root.tr("owner.by.user")
+    case "skills-cli":
+      return record.lockName ? root.tr("owner.by.skillsCliFrom").arg(record.lockName) : root.tr("owner.by.skillsCli")
     case "sync": return installer !== "" ? root.tr("owner.by.syncFrom").arg(installer) : root.tr("owner.by.syncAccount")
     case "plugin": return root.tr("owner.by.plugin").arg(installer)
     case "harness":
@@ -446,11 +448,11 @@ QtObject {
     }
   }
 
-  // The app a person opens to change a plugin by hand. Cursor's client
-  // label also names Grok Build (it reads ~/.cursor), but only Cursor's own
-  // Settings can remove a Cursor plugin.
+  // The app a person opens to change a plugin by hand. ~/.cursor/plugins is
+  // shared by the Grok Build desktop app (formerly Cursor) and Grok Bot, and
+  // the disk does not record which one installed a plugin.
   function agentAppName(client) {
-    return String(client) === "cursor" ? "Cursor" : root.clientLabel(client)
+    return String(client) === "cursor" ? "Grok Build or Grok Bot" : root.clientLabel(client)
   }
 
   function shortPath(path) {
@@ -486,11 +488,15 @@ QtObject {
     if (kind === "marketplace" || kind === "source") return "catalog"
     var control = raw ? raw.control : null
     if (control) {
+      // The CLI writes the owner group (`control.group`); older snapshots
+      // get the same rule here.
+      var group = String(control.group || "")
+      if (root.supportedEvidenceModes.indexOf(group) >= 0 && group !== "all") return group
       if (control.state === "inactive") return "inactive"
       switch (String(control.installedBy || "")) {
       case "user":
-      case "skills-cli":
-      case "sync": return "mine"
+      case "skills-cli": return "mine"
+      case "sync": return "account"
       case "plugin": return "plugin"
       case "harness": return "harness"
       case "distro": return "distro"
@@ -531,6 +537,8 @@ QtObject {
       ownerTitle: root.ownerTab(owner).title,
       installedBy: control ? String(control.installedBy || "") : "",
       installer: control ? String(control.installer || "") : "",
+      linkedFrom: control ? String(control.linkedFrom || "") : "",
+      lockName: record.lockfileProvenance ? String(record.lockfileProvenance.source || "") : "",
       state: control ? String(control.state || "")
         : (String(status || "") === "disabled" ? "disabled" : owner === "inactive" ? "inactive" : "active"),
       canDisable: control ? String(control.canDisable || "") : "unknown",
@@ -823,8 +831,9 @@ QtObject {
   function normalizedClient(client) {
     var value = String(client || "").toLowerCase().trim()
     // Exact ids first, so `claude-desktop` stays apart from Claude Code.
-    if (/^[a-z0-9-]{1,40}$/.test(value) && value !== "shared" && value !== "omarchy"
-        && clientLabel(value) !== value) return value
+    if (root.clientInfo[value]) return value
+    // An older CLI sends no catalog: trust exact ids, never merge by substring.
+    if (Object.keys(root.clientInfo).length === 0) return /^[a-z0-9-]{1,40}$/.test(value) ? value : ""
     if (value.indexOf("cowork") !== -1) return "cowork"
     if (value.indexOf("copilot") !== -1) return "copilot"
     if (value.indexOf("claude") !== -1) return "claude"

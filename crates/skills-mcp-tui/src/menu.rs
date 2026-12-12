@@ -198,6 +198,8 @@ mod tests {
             lock_scope: "global".into(),
             control: Some(ControlRecord {
                 installed_by: "user".into(),
+                group: None,
+                linked_from: None,
                 installer: installer.map(str::to_owned),
                 state: "active".into(),
                 enabled: None,

@@ -36,6 +36,9 @@ pub(crate) fn build_context(common: &CommonArgs) -> Result<HostContext, String> 
     let cwd = std::env::current_dir()
         .map_err(|error| format!("could not determine current directory: {error}"))?;
     let home = common.home.as_deref().map(|path| absolutize(path, &cwd));
+    if let Some(home) = home.as_deref() {
+        inventory_core::scope_preferences_to_home(home);
+    }
     HostContext::from_env_with_home(home.as_deref()).map_err(|e| e.to_string())
 }
 

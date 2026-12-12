@@ -24,7 +24,7 @@
                                                 │ Clients  ·  Space toggles, a all                             │
                                                 │   [x] Claude Code                                            │
                                                 │   [x] Codex                                                  │
-                                                │   [x] Cursor / Grok Build                                    │
+                                                │   [x] Grok Build (Cursor)                                    │
                                                 │                                                              │
                                                 │ Enter shows the plan · Esc cancels                           │
                                                 ╰──────────────────────────────────────────────────────────────╯

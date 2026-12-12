@@ -79,6 +79,7 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/crush/crush.json",
           "enabled": false,
+          "group": "mine",
           "installedBy": "user",
           "state": "disabled"
         },
@@ -113,6 +114,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/crush/crush.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -149,6 +151,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/crush/crush.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -185,6 +188,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/crush/crush.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -221,6 +225,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.crush.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -298,6 +303,7 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/crush/crush.json",
+          "group": "mine",
           "how": "Add \"crush-global\" to options.disabled_skills in crush.json",
           "installedBy": "user",
           "state": "active",
@@ -349,6 +355,7 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/crush/crush.json",
+          "group": "mine",
           "how": "Add \"crush-workspace\" to options.disabled_skills in crush.json",
           "installedBy": "user",
           "state": "active",

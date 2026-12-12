@@ -124,12 +124,12 @@ owns them.
 | Claude Desktop | — | — | Linux `$XDG_CONFIG_HOME/Claude/claude_desktop_config.json`, macOS `~/Library/Application Support/Claude/claude_desktop_config.json` |
 | Codex | `$CODEX_HOME/skills` or `~/.codex/skills` | `.codex/skills`, `.codex/config.toml` | `$CODEX_HOME/config.toml` or `~/.codex/config.toml` |
 | GitHub Copilot | `~/.copilot/skills` | `.github/skills` | `$COPILOT_HOME/mcp-config.json`, `.mcp.json`, `.github/mcp.json` |
-| Cursor / Grok Build app (also read by Grok Bot) | `~/.cursor/skills`, plugins in `~/.cursor/plugins` | `.cursor/skills` | `~/.cursor/mcp.json`, `.cursor/mcp.json` |
+| Grok Build (Cursor), the desktop app (also read by Grok Bot) | `~/.cursor/skills`, plugins in `~/.cursor/plugins` | `.cursor/skills` | `~/.cursor/mcp.json`, `.cursor/mcp.json` (also read by the Grok Build TUI) |
 | OpenCode | `$XDG_CONFIG_HOME/opencode/skills` | `.opencode/skills` | `$XDG_CONFIG_HOME/opencode/opencode.json` or `opencode.jsonc`, workspace `opencode.json` or `opencode.jsonc` |
 | Gemini CLI | `~/.gemini/skills` (`$GEMINI_CLI_HOME/.gemini/skills` when set) | Shared `.agents/skills` | `~/.gemini/settings.json` (`$GEMINI_CLI_HOME/.gemini/settings.json` when set), `.gemini/settings.json`; extension manifests `~/.gemini/extensions/<name>/gemini-extension.json` and `.gemini/extensions/<name>/gemini-extension.json` (reported as plugins) |
 | Pi | `$PI_CODING_AGENT_DIR/skills` or `~/.pi/agent/skills` | `.pi/skills` | `$PI_CODING_AGENT_DIR/mcp.json` or `~/.pi/agent/mcp.json`, `.pi/mcp.json` |
 | Windsurf | `~/.codeium/windsurf/skills` | `.windsurf/skills` | `~/.codeium/windsurf/mcp_config.json` |
-| Grok Build CLI (`grok`) | `~/.grok/skills`, built-in `$GROK_HOME/bundled/skills` | `.grok/skills` | `$GROK_HOME/config.toml` or `~/.grok/config.toml`, `.grok/config.toml` |
+| Grok Build TUI (`grok`) | `~/.grok/skills`, built-in `$GROK_HOME/bundled/skills`; also reads shared `~/.agents/skills` | `.grok/skills`; also reads `.cursor/skills` and `.claude/skills` | `$GROK_HOME/config.toml` or `~/.grok/config.toml`, `.grok/config.toml`; also reads `~/.cursor/mcp.json` and `.cursor/mcp.json` |
 | Zed | Shared `~/.agents/skills` | Shared `.agents/skills` | `$XDG_CONFIG_HOME/zed/settings.json`, `.zed/settings.json` |
 | Kiro CLI | `~/.kiro/skills` | `.kiro/skills` | `~/.kiro/settings/mcp.json`, `.kiro/settings/mcp.json` |
 | Cline | `~/.cline/skills` | `.cline/skills`, `.clinerules/skills` | `~/.cline/data/settings/cline_mcp_settings.json`, `$CLINE_MCP_SETTINGS_PATH` |
@@ -143,17 +143,43 @@ owns them.
 | Roo Code | — | — | `.roo/mcp.json` |
 | VS Code | — | — | Linux `$XDG_CONFIG_HOME/Code/User/mcp.json`, macOS `~/Library/Application Support/Code/User/mcp.json`, `.vscode/mcp.json` |
 
-**Cursor, Grok Build, and Grok Bot (2026-12).** Cursor's desktop app was
-renamed Grok Build on 2026-11-30, and the earlier Grok Build terminal tool now
-runs Cursor's agent ([announcement](https://x.com/build/status/2127470300136964424),
-[Engadget](https://www.engadget.com/2331630/cursor-has-been-officially-grok-ified/)).
-The client id `cursor` is kept for the snapshot contract and labeled "Cursor /
-Grok Build"; `grok-build` (the `grok` CLI, `~/.grok`) is labeled "Grok Build
-CLI". Grok Bot, xAI's desktop agent, bundles Cursor's agent runtime and keeps
-its data under `~/.cursor` (verified in its app bundle), so plugins it installs
-land in `~/.cursor/plugins` and global `~/.cursor` skills and plugins list
-`grok-bot` as a reader. Which of these apps installed a given plugin is not
-recorded on disk, so the inventory does not guess it.
+**Grok Build, Cursor, and Grok Bot (2026-12).** On 2026-11-30 the Cursor
+desktop app became the Grok Build desktop app
+([announcement](https://grok.com/news/cursor-is-now-grok-build),
+[Engadget](https://www.engadget.com/2331630/cursor-has-been-officially-grok-ified/));
+`cursor-agent` is its legacy CLI and shares `~/.cursor`. The client id
+`cursor` is kept for the snapshot contract and labeled "Grok Build (Cursor)"
+with the Cursor cube. `grok-build` is the `grok` terminal app (`~/.grok`),
+labeled "Grok Build TUI" with the xAI mark. Grok Bot, xAI's separate desktop
+agent, bundles the same agent runtime and keeps its data under `~/.cursor`
+(verified in its app bundle), so plugins it installs land in
+`~/.cursor/plugins` and global `~/.cursor` skills and plugins list `grok-bot`
+as a reader; it shows the Grok mark. Which of the two apps installed a plugin
+in `~/.cursor/plugins` is not recorded on disk, so its `control.installer`
+says "Grok Build or Grok Bot" and the inventory never guesses.
+
+What the Grok Build TUI reads besides `~/.grok`, per
+[Agents window → Skills](https://docs.grok.com/build/agents-window/skills)
+("Where each surface looks for skills": the Terminal UI reads `~/.grok/skills`
+and `~/.agents/skills`, and "`~/.agents/skills/` is the only directory both
+surfaces read"),
+[MCP](https://docs.grok.com/build/agents-window/mcp) ("`~/.cursor/mcp.json`
+… for tools in every project you open in the editor or the Grok Build TUI"),
+and the [settings reference](https://docs.grok.com/build/settings/reference)
+(the `.cursor/` and Claude compatibility scanners, on by default:
+`GROK_CURSOR_SKILLS_ENABLED`, `GROK_CURSOR_MCPS_ENABLED`,
+`GROK_CLAUDE_SKILLS_ENABLED`):
+
+- shared `~/.agents/skills` (not a project's `.agents/skills`);
+- a project's `.cursor/skills` and `.claude/skills`. Not `~/.cursor/skills`
+  or `~/.claude/skills`: the docs say only `~/.agents/skills` is read by both
+  the desktop app and the TUI;
+- `~/.cursor/mcp.json` and `.cursor/mcp.json`: Cursor MCP servers list
+  `grok-build` in `identity.compatibleClients`.
+
+The Codex compatibility folders on the Agents window page apply to the
+desktop app, which already reads them; the TUI's Claude MCP scanner is not
+mapped, because the docs do not name the file.
 
 **Cursor and Claude Code plugins.** With "Include third-party Plugins, Skills,
 and other configs" on, Cursor imports Claude Code plugins
@@ -194,8 +220,8 @@ official documentation:
 [skills](https://antigravity.google/docs/skills),
 [Roo Code MCP](https://docs.roocode.com/features/mcp/using-mcp-in-roo), and
 [Gemini CLI extensions](https://geminicli.com/docs/extensions/reference.md).
-Factory Droid, Amp, Junie, and Crush document `~/.agents/skills`, so shared
-skills list them as compatible clients. A path override environment variable
+Factory Droid, Amp, Junie, Crush, and the Grok Build TUI document
+`~/.agents/skills`, so shared skills list them as compatible clients. A path override environment variable
 with a relative value is resolved against the scan's working directory.
 
 Not read, by design or for lack of a documented path:
@@ -311,6 +337,16 @@ format or location compatibility, and `runtimeAvailability` remains
 `unobserved` in a static scan. Consumers should keep this object separate from
 the physical path, origin, resolution state, and installation state.
 
+`scan.clients` is the one agent list every surface reads: for each agent
+id, its `label`, a fixed two-letter `mark` (unique, so badges never
+collide), a `logo` key (the file stem of `apps/omarchy/assets/clients/*.svg`;
+each surface keeps its own copy of the images), and whether `manage` can
+target it: `skillsTarget` (the skills CLI has an `--agent` for it) and
+`mcpTarget` (add-mcp does). It is a catalog: it also lists agents that are
+not installed or are hidden. Rust surfaces link the same table
+(`inventory_core::AGENTS`) and fall back to it for snapshots written before
+the field existed.
+
 `scan.detectedClients` lists the clients installed on the scanned machine.
 The evidence is a present config, plugin, or marketplace source; a skill
 folder holding something the distro did not put there; or a data folder the
@@ -381,7 +417,9 @@ Skill, MCP, and plugin records carry an additive `control` object that answers
 | Field | Values |
 | --- | --- |
 | `installedBy` | `user` (you), `skills-cli` (`npx skills` lockfile), `sync` (synced from your account, such as claude.ai), `plugin` (comes with a plugin), `harness` (ships with a client such as Codex `.system` skills or bundled plugins), `distro` (installed by the OS distribution, such as Omarchy symlinks), `unknown` |
-| `installer` | The concrete plugin, client, distro, or sync source |
+| `installer` | The concrete plugin, client, distro, or sync source (`claude.ai`; `Grok Build or Grok Bot` for `~/.cursor/plugins`; `nix` for a `/nix/store` link) |
+| `group` | The owner group surfaces list it under: `mine`, `account`, `plugin`, `harness`, `distro`, `unknown`, `inactive` (see [vocabulary](vocabulary.md)). Every surface reads it instead of re-deriving it; older snapshots omit it and surfaces apply the same rule |
+| `linkedFrom` | For a skill reached through a symlink you own: the folder it points into, home shortened to `~` |
 | `state` | `active`, `disabled`, `installed` (present, no enabled flag stated), `inactive` (on disk but not registered or enabled: stale plugin cache, cache-only Codex plugin) |
 | `enabled` | Only set when a client configuration states it |
 | `canDisable` / `canRemove` | `yes`, `via-plugin`, `per-client`, `via-owner`, `in-client` (only inside the agent's own app or menu; no command exists, for example Cursor marketplace plugins), `no`, `unknown` |
@@ -389,6 +427,43 @@ Skill, MCP, and plugin records carry an additive `control` object that answers
 | `how`, `configPath` | The exact place to change it |
 | `disabledFor` | Only on a `disabled` record: the clients the disable applies to, because they read the config it lives in (for example `["codex"]` for `[[skills.config]]` in `~/.codex/config.toml`, or `["claude"]` for a project server in `disabledMcpjsonServers`). A shared skill can be off for some readers and on for others. Absent means every client that reads the record honours it: plugin disables, in-file MCP flags, and snapshots written before the field existed |
 | `toggleFor` | The readers with a documented per-agent switch that `manage skills\|mcp disable\|enable NAME --client CLIENT` can flip (see Manage → Per-agent switches). Absent for plugin contents and for records no reader can switch |
+
+#### Who put it there (attribution rule)
+
+A skill is only "yours" with evidence. In order, the first match wins:
+
+1. It comes with a plugin: `plugin` (or `harness` for a client's bundled
+   plugin).
+2. Its real file is in a distro root (Omarchy's `default/agents/skills`), or
+   it is a symlink into `/usr/share`, `/opt`, or `/nix/store`: `distro`
+   (installer `omarchy`, `nix`, or none). A target in `/opt` that you own
+   (you put it there) falls through to rule 6 instead.
+3. The client ships it (Codex `skills/.system`, Grok Build
+   `bundled/skills`): `harness`. A system-scope source: `distro`.
+4. A skills CLI lock entry covers it: `skills-cli`; surfaces show the lock's
+   source next to it ("You, with the skills CLI (owner/repo)").
+5. It is in `~/.claude/skills/synced/`: `sync` from `claude.ai`, in its own
+   **From your Claude account** group, whether you uploaded it or Anthropic
+   pushed it to every account.
+6. It is a symlink whose target you own (same owner as the home folder):
+   `user`, with `linkedFrom` naming the skill folder ("You, linked from
+   ~/src/skills/deploy"), or the file itself when the link resolves to a
+   file not named `SKILL.md`. The home folder being a link itself (`/home`
+   -> `/var/home`) does not count, and paths stay under `~`. A symlink to someone else's file, or into the
+   shared `~/.agents/skills` without a lock entry, is `unknown`.
+7. A real folder in `~/.agents/skills` (the skills CLI's install root) with
+   no lock entry: `unknown`. Some tool put it there and nothing records
+   which; the **Unknown origin** group shows it.
+8. Anything else (a real folder in a client's own skill folder such as
+   `~/.claude/skills` or `~/.codex/skills`, a project's skill folders, a
+   `--skill-root`, or another shared root such as `~/.cloud/skills`):
+   `user`. That is where people write skills by hand, and no tool we know
+   drops skills there without a lock entry or a plugin, so a hand-written
+   skill is never called unknown.
+
+MCP servers in your own or your project's config files are `user`: whoever
+typed the entry, it is your configuration. Servers from a plugin follow the
+plugin, and system-scope (managed) files are `distro`.
 
 Evidence used: Claude `plugins/installed_plugins.json`, `enabledPlugins`,
 `skillOverrides` (`"off"`) and `permissions.deny` `Skill(name)` rules in
@@ -399,7 +474,8 @@ OpenCode `permission.skill`. Client tombstone folders (`.trash`, `.staging`)
 are never scanned.
 
 `query --evidence mine` lists what you installed (`user`, `skills-cli`,
-`sync`); the default `important` evidence hides `harness`, `distro`, and
+`sync`; account-synced skills count here even though `ls` shows them in
+their own group); the default `important` evidence hides `harness`, `distro`, and
 `inactive` records. `--installed-by` and `--state` filter directly, and the
 summary prints a per-owner skill count.
 
@@ -430,7 +506,13 @@ parent path component is a symlink. A frontend can therefore collapse records
 with the same content fingerprint, retain every `path` as location evidence,
 and warn only when those locations resolve to different canonical targets.
 
-Useful flags include `--home` for fixture/sandbox testing, repeated
+Useful flags include `--home` for fixture/sandbox testing (with `--home`,
+`XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`, and
+the client path variables such as `CODEX_HOME` and `CLAUDE_CONFIG_DIR` are
+ignored unless they point inside that home, and the hidden-agents preference
+is read from `<home>/.config/loadglass/config.toml`; `LOADGLASS_CONFIG`
+still names a file explicitly. So a sandbox scan never reads your real
+configuration, skills lock, or hidden agents), repeated
 `--workspace` for multi-root projects, `--client` to filter clients,
 repeated `--skill-root` for authorized Cowork skill folders,
 and repeated `--workspace-client PATH=client[,client]` to preserve per-workspace

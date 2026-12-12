@@ -189,9 +189,12 @@ fn agents_without_a_command_are_refused_with_steps_before_anything_runs() {
     let output = sandbox.run("ok", &["plugin", "remove", "figma", "--yes"]);
     assert_eq!(output.status.code(), Some(1));
     let stderr = text(&output.stderr);
-    assert!(stderr.contains("Cursor has no command"), "{stderr}");
     assert!(
-        stderr.contains("1. Open Cursor, then Cursor Settings → Plugins."),
+        stderr.contains("Grok Build or Grok Bot has no command"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("1. Open Grok Build (formerly Cursor) or Grok Bot"),
         "{stderr}"
     );
     assert!(!sandbox.log().exists());

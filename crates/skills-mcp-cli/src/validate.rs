@@ -21,8 +21,8 @@ pub(crate) const INSTALLED_BY: [&str; 7] = [
 pub(crate) const STATES: [&str; 4] = ["active", "disabled", "installed", "inactive"];
 pub(crate) const TRANSPORTS: [&str; 5] = ["stdio", "http", "sse", "webSocket", "unknown"];
 pub(crate) const SCOPES: [&str; 2] = ["global", "workspace"];
-pub(crate) const OWNERS: [&str; 7] = [
-    "mine", "plugins", "plugin", "harness", "distro", "unknown", "inactive",
+pub(crate) const OWNERS: [&str; 8] = [
+    "mine", "account", "plugins", "plugin", "harness", "distro", "unknown", "inactive",
 ];
 
 /// Every id a `--client` filter can name: the source registry plus the
@@ -35,7 +35,7 @@ pub(crate) fn known_clients() -> BTreeSet<String> {
         .chain(
             inventory_core::AGENTS
                 .iter()
-                .map(|(id, _)| (*id).to_owned()),
+                .map(|agent| agent.id.to_owned()),
         )
         .collect()
 }

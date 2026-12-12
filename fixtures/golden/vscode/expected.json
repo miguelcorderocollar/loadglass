@@ -72,6 +72,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/Code/User/mcp.json",
+          "group": "mine",
           "how": "Remove or comment out \"vscode-http\" in mcp.json",
           "installedBy": "user",
           "state": "active"
@@ -109,6 +110,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/Code/User/mcp.json",
+          "group": "mine",
           "how": "Remove or comment out \"vscode-sse\" in mcp.json",
           "installedBy": "user",
           "state": "active"
@@ -146,6 +148,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/Code/User/mcp.json",
+          "group": "mine",
           "how": "Remove or comment out \"vscode-stdio\" in mcp.json",
           "installedBy": "user",
           "state": "active"
@@ -183,6 +186,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/Code/User/profiles/fixture-profile/mcp.json",
+          "group": "mine",
           "how": "Remove or comment out \"vscode-profile\" in mcp.json",
           "installedBy": "user",
           "state": "active"
@@ -218,6 +222,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.vscode/mcp.json",
+          "group": "mine",
           "how": "Remove or comment out \"vscode-workspace\" in mcp.json",
           "installedBy": "user",
           "state": "active"

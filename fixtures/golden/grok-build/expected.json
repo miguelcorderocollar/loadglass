@@ -70,6 +70,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.grok/config.toml",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -106,6 +107,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.grok/config.toml",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -142,6 +144,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.grok/config.toml",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -218,6 +221,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "no",
+          "group": "harness",
           "installedBy": "harness",
           "installer": "grok-build",
           "state": "active"
@@ -249,7 +253,7 @@
         "sourceHint": "Grok Build bundled skills",
         "sourcePrecedence": 90,
         "status": "available",
-        "summary": "Ships inside the Grok Build CLI."
+        "summary": "Ships inside the Grok Build TUI."
       },
       {
         "canonicalPath": "<FIXTURE>/home/.grok/skills/grok-build-global/SKILL.md",
@@ -265,6 +269,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -311,6 +316,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },

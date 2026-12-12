@@ -48,6 +48,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/zed/settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -82,6 +83,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/zed/settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -118,6 +120,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/zed/settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -154,6 +157,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.zed/settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },

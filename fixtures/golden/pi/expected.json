@@ -60,6 +60,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.pi/agent/mcp.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -96,6 +97,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.pi/agent/mcp.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -132,6 +134,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.pi/mcp.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -208,6 +211,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -254,6 +258,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },

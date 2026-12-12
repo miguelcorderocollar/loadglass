@@ -4,6 +4,7 @@
 //! dependencies. Frontends provide a `ScanOptions` value and consume the
 //! versioned `InventorySnapshot` contract.
 
+pub mod agents;
 mod control;
 pub mod dedupe;
 mod discovery;
@@ -12,6 +13,7 @@ mod groups;
 #[cfg(test)]
 mod harness_tests;
 mod model;
+mod owners;
 mod parser;
 mod plugin_manage;
 mod preferences;
@@ -22,24 +24,30 @@ mod skillhash;
 mod util;
 mod visibility;
 
+pub use agents::{
+    AGENTS, AgentInfo, agent_for_name, agent_info, agent_label, client_catalog, is_known_agent,
+    snapshot_client,
+};
 pub use control::{SKILL_SWITCH_CLIENTS, mcp_switch, skill_switch_file};
 pub use discovery::{discover_sources, global_skill_dir, registry_clients};
 pub use model::{
-    ContextCostRecord, ControlRecord, Diagnostic, HostContext, IdentityRecord, InventorySnapshot,
-    MarketplaceRecord, McpRecord, PRODUCER_NAME, PluginRecord, Producer, ProgressEvent,
-    SCHEMA_VERSION, ScanError, ScanLimits, ScanMetadata, ScanOptions, SkillGroupRecord,
-    SkillLockProvenanceRecord, SkillRecord, SourceKind, SourceRecord, SourceSpec,
+    ClientInfoRecord, ContextCostRecord, ControlRecord, Diagnostic, HOME_PATH_OVERRIDES,
+    HostContext, IdentityRecord, InventorySnapshot, MarketplaceRecord, McpRecord, PRODUCER_NAME,
+    PluginRecord, Producer, ProgressEvent, SCHEMA_VERSION, ScanError, ScanLimits, ScanMetadata,
+    ScanOptions, SkillGroupRecord, SkillLockProvenanceRecord, SkillRecord, SourceKind,
+    SourceRecord, SourceSpec, isolate_env,
 };
+pub use owners::{OWNER_GROUPS, OwnerGroup, owner_group};
 pub use parser::strip_jsonc;
 pub use plugin_manage::{
     PLUGIN_ACTIONS, PluginCommand, agent_name, is_safe_plugin_name, manual_steps, plugin_command,
 };
 pub use preferences::{
     apply_hidden_preference, load_hidden_clients, preferences_path, save_hidden_clients,
-    set_clients_hidden, show_all_clients,
+    scope_preferences_to_home, set_clients_hidden, show_all_clients,
 };
 pub use scanner::{is_informational_diagnostic, scan};
-pub use visibility::{AGENTS, agent_label, hide_clients, is_known_agent};
+pub use visibility::hide_clients;
 
 #[cfg(test)]
 pub(crate) use parser::{mcp_details, parse_mcp_config, parse_toml_mcps};
@@ -586,6 +594,7 @@ mod tests {
                 "crush",
                 "cursor",
                 "factory-droid",
+                "grok-build",
                 "junie",
                 "opencode",
                 "vscode"
@@ -1568,12 +1577,25 @@ mod tests {
         assert_eq!(mine.can_disable, "yes");
         assert!(mine.how.unwrap().contains("skillOverrides[\"mine\"]"));
 
-        assert_eq!(skill_control("synced-one").installed_by, "sync");
-        // claude.ai pushes Anthropic's skills to every account: built in, not yours.
-        let vendor = skill_control("vendor-one");
+        assert_eq!(mine.group.as_deref(), Some("mine"));
+        // Everything claude.ai syncs (the user's uploads and Anthropic's own
+        // skills) comes from the account: its own group, not "built in".
+        for name in ["synced-one", "vendor-one"] {
+            let synced = skill_control(name);
+            assert_eq!(
+                (
+                    synced.installed_by.as_str(),
+                    synced.installer.as_deref(),
+                    synced.group.as_deref()
+                ),
+                ("sync", Some("claude.ai"), Some("account")),
+                "{name}"
+            );
+        }
+        assert_eq!(skill_control("builtin").group.as_deref(), Some("harness"));
         assert_eq!(
-            (vendor.installed_by.as_str(), vendor.installer.as_deref()),
-            ("harness", Some("claude.ai"))
+            skill_control("from-stale").group.as_deref(),
+            Some("inactive")
         );
 
         let good = plugin("good");
@@ -1749,6 +1771,192 @@ mod tests {
             "falls back to ~/.agents/.skill-lock.json"
         );
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn attribution_needs_evidence_of_who_put_a_skill_there() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-attribution-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let home = root.join("home");
+        let skill = |dir: &Path, name: &str| {
+            create_dir_all(dir).unwrap();
+            write(
+                dir.join("SKILL.md"),
+                format!("---\nname: {name}\ndescription: {name} skill\n---\n"),
+            )
+            .unwrap();
+        };
+        // Written by hand in a client's own folder: yours.
+        skill(&home.join(".claude/skills/hand-written"), "hand-written");
+        skill(&home.join(".codex/skills/codex-own"), "codex-own");
+        // A real folder in the shared root with no lock entry: no evidence.
+        skill(&home.join(".agents/skills/dropped"), "dropped");
+        // Linked from a repo you own.
+        let repo = home.join("src/my-skills/linked");
+        skill(&repo, "linked");
+        std::os::unix::fs::symlink(&repo, home.join(".claude/skills/linked")).unwrap();
+        // Linked to the unexplained shared folder: as unknown as it is.
+        std::os::unix::fs::symlink(
+            home.join(".agents/skills/dropped"),
+            home.join(".claude/skills/dropped-link"),
+        )
+        .unwrap();
+        // A project skill is part of the project you opened.
+        let workspace = root.join("workspace");
+        skill(&workspace.join(".agents/skills/project"), "project");
+
+        let mut options = ScanOptions::new(context(&root));
+        options.workspaces = vec![workspace];
+        let snapshot = scan(options).unwrap();
+        let control = |name: &str, client: &str| {
+            snapshot
+                .skills
+                .iter()
+                .find(|s| s.name == name && s.primary_client == client)
+                .unwrap_or_else(|| panic!("missing {name} for {client}"))
+                .control
+                .clone()
+                .unwrap()
+        };
+        let owner = |name: &str, client: &str| {
+            let c = control(name, client);
+            (c.installed_by, c.group.unwrap_or_default())
+        };
+        let pair = |by: &str, group: &str| (by.to_owned(), group.to_owned());
+        assert_eq!(owner("hand-written", "claude"), pair("user", "mine"));
+        assert_eq!(owner("codex-own", "codex"), pair("user", "mine"));
+        assert_eq!(owner("project", "shared"), pair("user", "mine"));
+        assert_eq!(owner("dropped", "shared"), pair("unknown", "unknown"));
+        assert_eq!(owner("dropped", "claude"), pair("unknown", "unknown"));
+        let linked = control("linked", "claude");
+        assert_eq!(linked.installed_by, "user");
+        assert_eq!(
+            linked.linked_from.as_deref(),
+            Some("~/src/my-skills/linked")
+        );
+        assert_eq!(control("hand-written", "claude").linked_from, None);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn linked_from_stays_short_behind_a_linked_home() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-linked-home-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        // `home` is a link to `var-home`, as with `/home` -> `/var/home`.
+        let real = root.join("var-home");
+        create_dir_all(real.join(".claude/skills/hand-written")).unwrap();
+        write(
+            real.join(".claude/skills/hand-written/SKILL.md"),
+            "---\nname: hand-written\ndescription: d\n---\n",
+        )
+        .unwrap();
+        // Only the SKILL.md is a link, and to a file not named SKILL.md.
+        create_dir_all(real.join("notes")).unwrap();
+        write(
+            real.join("notes/review.md"),
+            "---\nname: file-link\ndescription: d\n---\n",
+        )
+        .unwrap();
+        create_dir_all(real.join(".claude/skills/file-link")).unwrap();
+        std::os::unix::fs::symlink(
+            real.join("notes/review.md"),
+            real.join(".claude/skills/file-link/SKILL.md"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(&real, root.join("home")).unwrap();
+
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let control = |name: &str| {
+            snapshot
+                .skills
+                .iter()
+                .find(|s| s.name == name && s.primary_client == "claude")
+                .unwrap_or_else(|| panic!("missing {name}"))
+                .control
+                .clone()
+                .unwrap()
+        };
+        // The home being a link does not make every skill "linked".
+        let hand = control("hand-written");
+        assert_eq!(
+            (hand.installed_by.as_str(), hand.linked_from),
+            ("user", None)
+        );
+        let file = control("file-link");
+        assert_eq!(file.installed_by, "user");
+        assert_eq!(file.linked_from.as_deref(), Some("~/notes/review.md"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn relative_home_override_is_made_absolute() {
+        let context = HostContext::from_env_with_home(Some(Path::new("sandbox/home"))).unwrap();
+        assert!(context.home.is_absolute());
+        assert_eq!(context.home, context.cwd.join("sandbox/home"));
+    }
+
+    #[test]
+    fn link_source_names_the_skill_folder_or_the_file() {
+        use crate::control::link_source;
+        assert_eq!(
+            link_source(Path::new("/h/src/x/SKILL.md")),
+            Path::new("/h/src/x")
+        );
+        assert_eq!(
+            link_source(Path::new("/h/notes/review.md")),
+            Path::new("/h/notes/review.md")
+        );
+    }
+
+    #[test]
+    fn home_override_drops_path_variables_outside_the_home() {
+        let home = Path::new("/sandbox/home");
+        let mut env: BTreeMap<String, String> = [
+            ("XDG_CONFIG_HOME", "/real/.config"),
+            ("XDG_STATE_HOME", "/sandbox/home/.local/state"),
+            ("XDG_CACHE_HOME", "/real/.cache"),
+            ("XDG_DATA_HOME", "relative/data"),
+            ("CODEX_HOME", "/real/.codex"),
+            ("COPILOT_SKILLS_DIRS", "/sandbox/home/a,/real/b"),
+            ("PATH", "/usr/bin"),
+            ("OMARCHY_PATH", "/real/.local/share/omarchy"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect();
+        isolate_env(&mut env, home, Path::new("/sandbox/home/work"));
+        let kept: Vec<&str> = env.keys().map(String::as_str).collect();
+        // A relative value resolves against the working directory, which is
+        // inside the home here.
+        assert_eq!(
+            kept,
+            ["OMARCHY_PATH", "PATH", "XDG_DATA_HOME", "XDG_STATE_HOME"]
+        );
+        for key in HOME_PATH_OVERRIDES {
+            assert!(key.chars().all(|c| c.is_ascii_uppercase() || c == '_'));
+        }
+    }
+
+    #[test]
+    fn package_manager_link_targets_are_distro_provided() {
+        use crate::control::system_link_owner;
+        assert_eq!(
+            system_link_owner(Path::new("/nix/store/abc-skills/x")),
+            Some(Some("nix"))
+        );
+        assert_eq!(
+            system_link_owner(Path::new("/usr/share/skills/x")),
+            Some(None)
+        );
+        assert_eq!(system_link_owner(Path::new("/opt/vendor/x")), Some(None));
+        assert_eq!(system_link_owner(Path::new("/home/me/src/x")), None);
+        assert_eq!(system_link_owner(Path::new("/optional/x")), None);
     }
 
     #[test]

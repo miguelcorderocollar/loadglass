@@ -435,7 +435,7 @@ Item {
   // (never a second instance). Output is for scripts, so it stays English.
   readonly property string pluginId: "miguelcorderocollar.loadglass"
   readonly property var ipcKinds: ["skill", "mcp", "plugin", "marketplace", "diagnostic"]
-  readonly property var ipcOwners: ["mine", "plugin", "harness", "distro", "unknown", "inactive", "all"]
+  readonly property var ipcOwners: ["mine", "account", "plugin", "harness", "distro", "unknown", "inactive", "all"]
 
   function shellCall(method, payload) {
     if (!root.shell || typeof root.shell[method] !== "function")

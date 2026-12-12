@@ -49,6 +49,7 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.roo/mcp.json",
           "enabled": false,
+          "group": "mine",
           "installedBy": "user",
           "state": "disabled",
           "toggleFor": [
@@ -87,6 +88,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.roo/mcp.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active",
           "toggleFor": [
@@ -127,6 +129,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.roo/mcp.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active",
           "toggleFor": [
@@ -167,6 +170,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.roo/mcp.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active",
           "toggleFor": [

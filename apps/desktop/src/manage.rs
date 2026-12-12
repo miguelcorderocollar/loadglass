@@ -14,53 +14,31 @@ use inventory_core::{ControlRecord, InventorySnapshot, SkillRecord};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-/// Registry client ids the `skills` CLI has an `--agent` for. Mirrors
-/// `SKILLS_AGENTS` in `skills-mcp-cli/src/manage/mod.rs`; the CLI rejects
+/// The upstream tool a form delegates to. Which agents each can target
+/// comes from the snapshot's agent list (`scan.clients`), or this build's
+/// copy of it (`inventory_core::AGENTS`) for older snapshots; the CLI rejects
 /// any other id with a clear message.
-pub const SKILLS_CLIENTS: &[&str] = &[
-    "amp",
-    "antigravity",
-    "claude",
-    "cline-cli",
-    "codex",
-    "copilot",
-    "crush",
-    "cursor",
-    "factory-droid",
-    "gemini-cli",
-    "grok-build",
-    "junie",
-    "kilo-code",
-    "kiro-cli",
-    "opencode",
-    "pi",
-    "qwen-code",
-    "roo-code",
-    "windsurf",
-    "zed",
-];
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    /// `npx skills`.
+    Skills,
+    /// `npx add-mcp`.
+    AddMcp,
+}
 
-/// Registry client ids `add-mcp` has an `--agent` for (`ADD_MCP_AGENTS`).
-pub const ADD_MCP_CLIENTS: &[&str] = &[
-    "antigravity",
-    "claude",
-    "claude-desktop",
-    "cline-cli",
-    "codex",
-    "copilot",
-    "cursor",
-    "factory-droid",
-    "gemini-cli",
-    "grok-build",
-    "junie",
-    "kilo-code",
-    "kiro-cli",
-    "opencode",
-    "pi",
-    "vscode",
-    "windsurf",
-    "zed",
-];
+impl Tool {
+    /// Whether this tool can target `client`.
+    pub fn supports(self, snapshot: Option<&InventorySnapshot>, client: &str) -> bool {
+        let info = match snapshot {
+            Some(snapshot) => inventory_core::snapshot_client(snapshot, client),
+            None => inventory_core::agent_info(client).map(|agent| agent.record()),
+        };
+        info.is_some_and(|info| match self {
+            Self::Skills => info.skills_target,
+            Self::AddMcp => info.mcp_target,
+        })
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ManageAction {
@@ -286,7 +264,7 @@ pub fn can_remove_mcp(row: &Record) -> bool {
     row.kind == Kind::Mcp
         && installed_by(row) == "user"
         && is_safe_name(&row.name)
-        && ADD_MCP_CLIENTS.contains(&row.client.as_str())
+        && Tool::AddMcp.supports(None, &row.client)
 }
 
 /// `D` on an MCP server: only ones you added yourself (not plugin, harness,
@@ -309,7 +287,7 @@ pub fn mcp_remove_request(row: &Record, cwd: &str) -> Result<ManageRequest, Stri
             row.name
         ));
     }
-    if !ADD_MCP_CLIENTS.contains(&row.client.as_str()) {
+    if !Tool::AddMcp.supports(None, &row.client) {
         return Err(format!(
             "add-mcp cannot edit {}'s config; remove `{}` there yourself",
             row.client, row.name
@@ -331,7 +309,7 @@ pub fn mcp_remove_request(row: &Record, cwd: &str) -> Result<ManageRequest, Stri
     Ok(ManageRequest::new(
         tf(
             "manage.removeCopyRun",
-            &[&row.name, &agent_app_name(&row.client)],
+            &[&row.name, &client_label(&row.client)],
         ),
         args,
     ))
@@ -406,7 +384,7 @@ pub fn link_request(row: &Record, snapshot: &InventorySnapshot, to: &str) -> Opt
         args.push(row.client.clone());
     }
     Some(ManageRequest::new(
-        tf("manage.linkRun", &[&name, &agent_app_name(to)]),
+        tf("manage.linkRun", &[&name, &client_label(to)]),
         args,
     ))
 }
@@ -432,7 +410,7 @@ pub fn unlink_sources(row: &Record, snapshot: &InventorySnapshot) -> Vec<String>
             record
                 .control
                 .as_ref()
-                .is_some_and(|control| control.installed_by == "user")
+                .is_some_and(|control| matches!(control.installed_by.as_str(), "user" | "unknown"))
         })
         .filter(|record| {
             dirs.get(&record.primary_client).is_some_and(|dir| {
@@ -462,7 +440,7 @@ pub fn unlink_request(
     }
     let name = manage_name(row)?;
     Some(ManageRequest::new(
-        tf("manage.unlinkRun", &[&name, &agent_app_name(from)]),
+        tf("manage.unlinkRun", &[&name, &client_label(from)]),
         argv(&["unlink", &name, "--from", from]),
     ))
 }
@@ -547,7 +525,7 @@ pub fn copy_removals(row: &Record, snapshot: &InventorySnapshot) -> Vec<CopyRemo
             Ok(ManageRequest::new(
                 tf(
                     "manage.removeCopyRun",
-                    &[&name, &agent_app_name(&copy.primary_client)],
+                    &[&name, &client_label(&copy.primary_client)],
                 ),
                 args,
             ))
@@ -872,7 +850,7 @@ pub fn toggle_request(
             } else {
                 "manage.switchOnRun"
             },
-            &[&name, &agent_app_name(client)],
+            &[&name, &client_label(client)],
         ),
         args,
     ))
@@ -894,12 +872,12 @@ pub fn installed_clients(snapshot: &InventorySnapshot) -> BTreeSet<String> {
 }
 
 /// Installed clients a tool can target, for the client multi-select.
-pub fn client_choices(snapshot: Option<&InventorySnapshot>, supported: &[&str]) -> Vec<String> {
+pub fn client_choices(snapshot: Option<&InventorySnapshot>, tool: Tool) -> Vec<String> {
     snapshot
         .map(installed_clients)
         .unwrap_or_default()
         .into_iter()
-        .filter(|client| supported.contains(&client.as_str()))
+        .filter(|client| tool.supports(snapshot, client))
         .collect()
 }
 

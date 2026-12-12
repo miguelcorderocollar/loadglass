@@ -1044,6 +1044,11 @@ pub(crate) fn compatible_clients_for(primary: &str, scope: &str, from_plugin: bo
         ("cursor", "crush") | ("claude", "cline-cli") => scope == "workspace" && !from_plugin,
         // Grok Bot reads the home `~/.cursor` root, not project folders.
         ("cursor", "grok-bot") => scope == "global",
+        // The Grok Build TUI reads `~/.agents/skills` but not a project's
+        // `.agents/skills`, and Cursor's and Claude's skill folders only in
+        // a project (its compatibility scanners); see docs/cli.md.
+        ("shared", "grok-build") => scope == "global",
+        ("cursor", "grok-build") | ("claude", "grok-build") => scope == "workspace" && !from_plugin,
         // Amp and Crush read Claude's skill folders, not its plugin cache.
         ("claude", "amp") | ("claude", "crush") => !from_plugin,
         _ => true,
@@ -1056,8 +1061,8 @@ pub(crate) fn compatible_clients(primary: &str) -> Vec<String> {
     // is intentionally compatible with every client supported by the
     // inventory contract, while the UI renders its `shared` identity without
     // client branding.
-    // Factory Droid, Amp, Junie, and Crush document `~/.agents/skills` as a
-    // skill root (see docs/cli.md for the citations).
+    // Factory Droid, Amp, Junie, Crush, and the Grok Build TUI document
+    // `~/.agents/skills` as a skill root (see docs/cli.md for the citations).
     const ALL_CLIENTS: &[&str] = &[
         "amp",
         "claude",
@@ -1066,6 +1071,7 @@ pub(crate) fn compatible_clients(primary: &str) -> Vec<String> {
         "crush",
         "cursor",
         "factory-droid",
+        "grok-build",
         "junie",
         "opencode",
         "vscode",
@@ -1074,7 +1080,7 @@ pub(crate) fn compatible_clients(primary: &str) -> Vec<String> {
         "shared" => ALL_CLIENTS,
         "codex" => &["codex", "copilot", "vscode", "cursor", "opencode"],
         // Amp and Crush also read `~/.claude/skills` and `.claude/skills`;
-        // Cline reads workspace `.claude/skills`.
+        // Cline and the Grok Build TUI read workspace `.claude/skills`.
         "claude" => &[
             "claude",
             "copilot",
@@ -1084,12 +1090,14 @@ pub(crate) fn compatible_clients(primary: &str) -> Vec<String> {
             "amp",
             "crush",
             "cline-cli",
+            "grok-build",
         ],
         "copilot" => &["copilot", "vscode"],
-        // Crush reads workspace `.cursor/skills`. Grok Bot (xAI's desktop
-        // agent) runs Cursor's agent runtime with `~/.cursor` as its data
-        // root, so it shares Cursor's user skills and plugins.
-        "cursor" => &["cursor", "crush", "grok-bot"],
+        // Crush and the Grok Build TUI read workspace `.cursor/skills`.
+        // Grok Bot (xAI's desktop agent) runs Cursor's agent runtime with
+        // `~/.cursor` as its data root, so it shares Cursor's user skills
+        // and plugins.
+        "cursor" => &["cursor", "crush", "grok-bot", "grok-build"],
         "vscode" => &["vscode"],
         "opencode" => &["opencode"],
         "gemini-cli" => &["gemini-cli"],

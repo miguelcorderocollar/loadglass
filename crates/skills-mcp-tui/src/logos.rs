@@ -44,6 +44,10 @@ const ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../../../apps/omarchy/assets/clients/claude.svg"),
     ),
     (
+        "claude-desktop",
+        include_bytes!("../../../apps/omarchy/assets/clients/claude-desktop.svg"),
+    ),
+    (
         "cline",
         include_bytes!("../../../apps/omarchy/assets/clients/cline.svg"),
     ),
@@ -125,57 +129,10 @@ const ASSETS: &[(&str, &[u8])] = &[
     ),
 ];
 
-/// The logo file for a client id, mirroring `clientIcon` /
-/// `normalizedClient` in `apps/omarchy/InventoryList.qml`.
+/// The logo file of a client: the `logo` of the shared agent list
+/// (`inventory_core::AGENTS`), also for loose names such as `claude-code`.
 pub fn logo_file(client: &str) -> Option<&'static str> {
-    let value = client.trim().to_ascii_lowercase();
-    let exact = match value.as_str() {
-        "copilot" | "github-copilot" => Some("copilot"),
-        "cowork" => Some("microsoft-copilot"),
-        "claude" | "claude-code" | "claude-desktop" => Some("claude"),
-        "codex" => Some("codex"),
-        "cursor" => Some("cursor"),
-        "opencode" => Some("opencode"),
-        "vscode" => Some("vscode"),
-        "gemini-cli" | "gemini" => Some("gemini"),
-        "pi" => Some("pi"),
-        "windsurf" => Some("windsurf"),
-        // Grok Bot shows the Grok mark, the Grok Build CLI the xAI mark.
-        "grok-bot" | "grok" => Some("grok"),
-        "grok-build" | "xai" => Some("xai"),
-        "kiro-cli" | "kiro" => Some("kiro"),
-        "zed" => Some("zed"),
-        "cline-cli" | "cline" => Some("cline"),
-        "factory-droid" | "factory" => Some("factory"),
-        "qwen-code" | "qwen" => Some("qwen"),
-        "junie" => Some("junie"),
-        "kilo-code" => Some("kilo-code"),
-        "antigravity" => Some("antigravity"),
-        "crush" => Some("crush"),
-        "amp" => Some("amp"),
-        "roo-code" | "roo" => Some("roo-code"),
-        _ => None,
-    };
-    if exact.is_some() {
-        return exact;
-    }
-    if value.contains("cowork") {
-        Some("microsoft-copilot")
-    } else if value.contains("copilot") {
-        Some("copilot")
-    } else if value.contains("claude") {
-        Some("claude")
-    } else if value.contains("codex") {
-        Some("codex")
-    } else if value.contains("cursor") {
-        Some("cursor")
-    } else if value.contains("opencode") || value == "open code" {
-        Some("opencode")
-    } else if value.contains("vscode") || value.contains("visual studio code") {
-        Some("vscode")
-    } else {
-        None
-    }
+    inventory_core::agent_for_name(client).map(|agent| agent.logo)
 }
 
 /// The Nerd Font mark of a client (Nerd Fonts 3.4), for terminals without
@@ -920,7 +877,7 @@ mod tests {
     #[test]
     fn clients_map_to_the_plugins_logos() {
         assert_eq!(logo_file("claude"), Some("claude"));
-        assert_eq!(logo_file("claude-desktop"), Some("claude"));
+        assert_eq!(logo_file("claude-desktop"), Some("claude-desktop"));
         assert_eq!(logo_file("grok-bot"), Some("grok"));
         assert_eq!(logo_file("grok-build"), Some("xai"));
         assert_eq!(logo_file("gemini-cli"), Some("gemini"));
@@ -931,7 +888,9 @@ mod tests {
         assert_eq!(logo_file("not-an-agent"), None);
         for (stem, _) in ASSETS {
             assert!(
-                logo_file(stem).is_some() || *stem == "microsoft-copilot",
+                inventory_core::AGENTS
+                    .iter()
+                    .any(|agent| agent.logo == *stem),
                 "{stem}"
             );
         }

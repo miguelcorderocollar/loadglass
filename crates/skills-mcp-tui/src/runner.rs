@@ -230,6 +230,7 @@ mod tests {
                 detected_clients: Vec::new(),
                 client_skill_dirs: Default::default(),
                 hidden_clients: Vec::new(),
+                clients: Vec::new(),
             },
             sources: Vec::new(),
             skills: Vec::new(),
