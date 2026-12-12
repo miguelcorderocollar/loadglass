@@ -3,7 +3,9 @@
 //! confirm → step-by-step progress → result).
 
 mod agents;
+mod version;
 pub(super) use agents::AgentsState;
+pub(super) use version::VersionState;
 
 use super::menu::Menu;
 use super::remove_sheet::RemoveSheet;
@@ -894,6 +896,9 @@ impl InventoryApp {
         // ---- Agents shown.
         col = col.child(self.settings_group(t("desktop.group.agents"), false));
         col = col.child(self.agents_row(cx));
+
+        // ---- Updates: the opt-in new-version check.
+        col = col.child(self.version_setting(cx));
 
         // ---- Keyboard: hints off by default; the full list on request.
         col = col.child(self.settings_group(t("desktop.group.keyboard"), false));

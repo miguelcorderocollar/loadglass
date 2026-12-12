@@ -19,6 +19,7 @@ mod scan;
 mod settings;
 mod theme;
 mod updates;
+mod version;
 mod zoom;
 
 use app::{InventoryApp, Open, Options};

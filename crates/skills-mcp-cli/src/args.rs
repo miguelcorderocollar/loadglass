@@ -40,6 +40,47 @@ pub(crate) enum Command {
     Agents(Box<AgentsArgs>),
     /// Print the versioned snapshot schema.
     Schema,
+    /// Print the CLI version and the snapshot schema version it writes.
+    Version(VersionArgs),
+    /// Tell you when a new Loadglass version is out (opt-in, off by
+    /// default). Notify only: it shows the command that updates this
+    /// install and never downloads or runs anything. Without flags it
+    /// prints the saved state, offline.
+    Update(Box<UpdateArgs>),
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct VersionArgs {
+    /// `{"version": "...", "schemaVersion": N}`.
+    #[arg(long)]
+    pub(crate) json: bool,
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct UpdateArgs {
+    /// Look for a new version now, if checks are on and the last check is a
+    /// day old; otherwise print the cached result. Network failures are
+    /// cached as "couldn't check" and still exit 0.
+    #[arg(long)]
+    pub(crate) check: bool,
+    /// Turn the daily check on (saved in config.toml for every surface).
+    #[arg(long, conflicts_with = "disable_check")]
+    pub(crate) enable_check: bool,
+    /// Turn the check off.
+    #[arg(long)]
+    pub(crate) disable_check: bool,
+    /// Do not mention this version again (for example `0.3.0`).
+    #[arg(long, value_name = "VERSION", conflicts_with = "unskip")]
+    pub(crate) skip: Option<String>,
+    /// Forget a skipped version.
+    #[arg(long)]
+    pub(crate) unskip: bool,
+    /// Machine-readable state: `status`, `latestVersion`, `install.command`, ...
+    #[arg(long)]
+    pub(crate) json: bool,
+    /// Keep the config and cache inside this home (fixtures, sandboxes).
+    #[arg(long, value_name = "PATH")]
+    pub(crate) home: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq, Default)]

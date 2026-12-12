@@ -77,6 +77,15 @@ never at `main`, so finished features can wait there until the next version.
 4. **Urgent fix to the released version** while `main` holds unreleased
    features: branch `release/X.Y.x` from the `vX.Y.Z` tag, fix there (and on
    `main`), tag `vX.Y.Z+1` from that branch, then delete it.
+   That tag's release must not become GitHub's "Latest": the `latest/download`
+   links (`install.sh`, the site, and the `loadglass-latest.json` manifest
+   behind `loadglass update --check`) would move back to the older line. If
+   a newer minor is already out, the Release workflow creates the patch
+   release with `gh release create … --latest=false` itself; check on the
+   Releases page that the newest version is still Latest, and if not, fix it
+   with `gh release edit vX.Y.Z+1 --latest=false`. Clients never offer a
+   downgrade either way. A tag with a `-` (`v0.4.0-rc.1`) is published as a
+   prerelease and never becomes Latest.
 
 A pull request that changes the release tooling runs every release build as a
 dry run without publishing. GitHub's macOS runners can queue for a long time.

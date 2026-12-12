@@ -134,9 +134,20 @@ Item {
         fontFamily: surface.fontFamily
       }
 
+      VersionNotice {
+        id: versionBar
+        anchors.top: updatesBar.bottom
+        anchors.topMargin: visible ? Style.space(6) : 0
+        anchors.left: parent.left
+        anchors.right: parent.right
+        modelRoot: surface.modelRoot
+        foreground: surface.foreground
+        fontFamily: surface.fontFamily
+      }
+
       Item {
         id: body
-        anchors.top: updatesBar.bottom
+        anchors.top: versionBar.bottom
         anchors.topMargin: Style.space(10)
         anchors.left: parent.left
         anchors.right: parent.right

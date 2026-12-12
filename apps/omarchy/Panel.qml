@@ -300,6 +300,14 @@ Panel {
   }
   function cancelSkillCheck() { skillUpdates.cancel() }
 
+  // New-version notice (opt-in; the CLI does the checking). Views read
+  // modelRoot.versionCheck directly.
+  VersionCheck {
+    id: versionCheckItem
+    cliExecutable: String(root.scanner && root.scanner.cliExecutable || "loadglass")
+  }
+  readonly property var versionCheck: versionCheckItem
+
   PathActions {
     id: pathActions
     selectedRecord: root.selectedRecord

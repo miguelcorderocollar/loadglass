@@ -21,6 +21,8 @@ jobs:
         run: cargo test --workspace
       - name: Lint inventory workspace
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test the release manifest generator
+        run: python3 tools/release_manifest_test.py
 
   client-icons:
     runs-on: ubuntu-latest

@@ -13,6 +13,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 const HIDDEN_KEY: &str = "hidden_clients";
+/// `[update]`: the opt-in new-version check (issue #103).
+const UPDATE_TABLE: &str = "update";
 
 /// The home folder `--home` scoped this process to, if any.
 static SCOPED_HOME: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -34,6 +36,16 @@ pub fn scope_preferences_to_home(home: &Path) {
 /// then `~/.config`. Under [`scope_preferences_to_home`], `XDG_CONFIG_HOME`
 /// counts only when it is inside that home.
 pub fn preferences_path() -> Result<PathBuf, String> {
+    preferences_path_in(None)
+}
+
+/// [`preferences_path`], but with `home` (the `--home` of `loadglass
+/// update`) the file is always `<home>/.config/loadglass/config.toml`, even
+/// when `LOADGLASS_CONFIG` is set: a sandbox never writes the real config.
+pub fn preferences_path_in(home: Option<&Path>) -> Result<PathBuf, String> {
+    if let Some(home) = home {
+        return Ok(home.join(".config").join("loadglass").join("config.toml"));
+    }
     if let Some(path) = std::env::var_os("LOADGLASS_CONFIG").filter(|v| !v.is_empty()) {
         return Ok(PathBuf::from(path));
     }
@@ -116,9 +128,89 @@ pub fn save_hidden_clients(path: &Path, hidden: &BTreeSet<String>) -> Result<(),
             toml::Value::Array(hidden.iter().cloned().map(toml::Value::String).collect()),
         );
     }
-    let mut text =
-        String::from("# Loadglass preferences. Edit with `loadglass agents hide|unhide`.\n");
-    text.push_str(&toml::to_string(&table).map_err(|e| e.to_string())?);
+    write_table(path, &table)
+}
+
+/// The new-version check preferences (`[update]`). Off unless the user
+/// turned it on.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UpdatePrefs {
+    /// `check = true`: look for a new version at most once a day.
+    pub check: bool,
+    /// `skip_version = "0.3.0"`: do not mention this version again.
+    pub skip_version: Option<String>,
+}
+
+fn update_from(table: &toml::Table, path: &Path) -> Result<UpdatePrefs, String> {
+    let Some(value) = table.get(UPDATE_TABLE) else {
+        return Ok(UpdatePrefs::default());
+    };
+    let invalid = |what: &str| {
+        format!(
+            "`{UPDATE_TABLE}` in {} {what}. Fix it, or run `loadglass update --disable-check`",
+            path.display()
+        )
+    };
+    let update = value
+        .as_table()
+        .ok_or_else(|| invalid("must be a table such as [update]"))?;
+    let check = match update.get("check") {
+        None => false,
+        Some(value) => value
+            .as_bool()
+            .ok_or_else(|| invalid("has `check` that is not true or false"))?,
+    };
+    let skip_version = match update.get("skip_version") {
+        None => None,
+        Some(value) => Some(
+            value
+                .as_str()
+                .ok_or_else(|| invalid("has `skip_version` that is not a string"))?
+                .trim()
+                .to_owned(),
+        )
+        .filter(|v| !v.is_empty()),
+    };
+    Ok(UpdatePrefs {
+        check,
+        skip_version,
+    })
+}
+
+/// The update-check preferences and the file they came from (`home`: see
+/// [`preferences_path_in`]). A missing file means the check is off.
+pub fn load_update_prefs(home: Option<&Path>) -> Result<(PathBuf, UpdatePrefs), String> {
+    let path = preferences_path_in(home)?;
+    let table = read_table(&path)?;
+    let prefs = update_from(&table, &path)?;
+    Ok((path, prefs))
+}
+
+/// Save the update-check preferences, keeping every other key in the file.
+pub fn save_update_prefs(home: Option<&Path>, prefs: &UpdatePrefs) -> Result<PathBuf, String> {
+    let path = preferences_path_in(home)?;
+    let mut table = read_table(&path)?;
+    let mut update = toml::Table::new();
+    if prefs.check {
+        update.insert("check".into(), toml::Value::Boolean(true));
+    }
+    if let Some(version) = &prefs.skip_version {
+        update.insert("skip_version".into(), toml::Value::String(version.clone()));
+    }
+    if update.is_empty() {
+        table.remove(UPDATE_TABLE);
+    } else {
+        table.insert(UPDATE_TABLE.into(), toml::Value::Table(update));
+    }
+    write_table(&path, &table)?;
+    Ok(path)
+}
+
+fn write_table(path: &Path, table: &toml::Table) -> Result<(), String> {
+    let mut text = String::from(
+        "# Loadglass preferences. Edit with `loadglass agents hide|unhide` and `loadglass update`.\n",
+    );
+    text.push_str(&toml::to_string(table).map_err(|e| e.to_string())?);
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent)
         .map_err(|e| format!("could not create {}: {e}", parent.display()))?;
@@ -237,6 +329,37 @@ mod tests {
                 .unwrap()
                 .contains("hidden_clients")
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn update_prefs_default_off_and_round_trip_beside_hidden_agents() {
+        let dir = std::env::temp_dir().join(format!("loadglass-upd-prefs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        // `--home` puts the file inside that home.
+        // `--home` wins over LOADGLASS_CONFIG: a sandbox stays a sandbox.
+        let path = preferences_path_in(Some(&dir)).unwrap();
+        assert_eq!(path, dir.join(".config/loadglass/config.toml"));
+        let (_, prefs) = load_update_prefs(Some(&dir)).unwrap();
+        assert_eq!(prefs, UpdatePrefs::default());
+        let hidden: BTreeSet<String> = ["zed".to_owned()].into();
+        save_hidden_clients(&path, &hidden).unwrap();
+        let prefs = UpdatePrefs {
+            check: true,
+            skip_version: Some("0.3.0".into()),
+        };
+        save_update_prefs(Some(&dir), &prefs).unwrap();
+        assert_eq!(load_update_prefs(Some(&dir)).unwrap().1, prefs);
+        assert_eq!(
+            hidden_from(&read_table(&path).unwrap(), &path).unwrap(),
+            hidden
+        );
+        save_update_prefs(Some(&dir), &UpdatePrefs::default()).unwrap();
+        assert!(!fs::read_to_string(&path).unwrap().contains("[update]"));
+        let table: toml::Table = "update = 1".parse().unwrap();
+        assert!(update_from(&table, &path).is_err());
+        let table: toml::Table = "[update]\ncheck = \"yes\"".parse().unwrap();
+        assert!(update_from(&table, &path).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 }

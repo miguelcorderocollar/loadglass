@@ -18,4 +18,9 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 toml.workspace = true
+# The opt-in new-version check (issue #103): one HTTPS GET of a static
+# release asset. rustls with the ring provider and the webpki roots: no
+# OpenSSL, no aws-lc build, no system certificate store needed.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 toml_edit = { version = "0.22.27", default-features = false, features = ["parse", "display"] }

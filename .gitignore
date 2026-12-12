@@ -13,6 +13,7 @@ target/
 *.app/
 dist/
 DerivedData/
+__pycache__/
 
 # Editor and OS metadata
 *.xcuserstate

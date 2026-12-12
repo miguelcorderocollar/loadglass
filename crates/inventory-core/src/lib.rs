@@ -21,6 +21,7 @@ mod registry;
 mod scanner;
 mod secrets;
 mod skillhash;
+pub mod update;
 mod util;
 mod visibility;
 
@@ -43,8 +44,9 @@ pub use plugin_manage::{
     PLUGIN_ACTIONS, PluginCommand, agent_name, is_safe_plugin_name, manual_steps, plugin_command,
 };
 pub use preferences::{
-    apply_hidden_preference, load_hidden_clients, preferences_path, save_hidden_clients,
-    scope_preferences_to_home, set_clients_hidden, show_all_clients,
+    UpdatePrefs, apply_hidden_preference, load_hidden_clients, load_update_prefs, preferences_path,
+    preferences_path_in, save_hidden_clients, save_update_prefs, scope_preferences_to_home,
+    set_clients_hidden, show_all_clients,
 };
 pub use scanner::{is_informational_diagnostic, scan};
 pub use visibility::hide_clients;

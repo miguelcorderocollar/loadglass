@@ -3,6 +3,9 @@ name: Release
 # Builds the Linux CLI tarballs, the macOS desktop app zip and the Omarchy
 # plugin tarball, each with a .sha256 file, and attaches them to the GitHub
 # Release for the pushed tag. install.sh downloads exactly these asset names.
+# It also publishes loadglass-latest.json, the manifest `loadglass update
+# --check` reads (tools/release_manifest.py): the Linux publish writes it,
+# and the Mac publish rewrites it once the Mac zip is attached.
 # Linux builds run on Ubuntu 22.04 so the binaries need glibc 2.35, not the
 # newest runner's. A pull request that changes the release tooling runs every
 # build as a dry run and publishes nothing.
@@ -15,6 +18,8 @@ on:
       - apps/desktop/packaging/**
       - tools/package_*.sh
       - tools/release_version.sh
+      - tools/release_manifest*.py
+      - fixtures/update/**
 
 env:
   # The tag; empty on a dry run, where tools/release_version.sh falls back to
@@ -79,17 +84,70 @@ jobs:
           name: macos
           path: dist/*.zip*
 
+  # Dry run of the update manifest: generate it from the real build
+  # outputs, then let the built CLI read it from a local server in a
+  # throwaway HOME, as `loadglass update --check` would from GitHub.
+  manifest:
+    needs: [cli, plugin]
+    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Test the manifest generator
+        run: python3 tools/release_manifest_test.py
+      - name: Generate the Linux manifest, then the one with the Mac zip
+        run: |
+          version=$(sh tools/release_version.sh)
+          python3 tools/release_manifest.py --version "$version" dist > loadglass-latest.json
+          cat loadglass-latest.json
+          mkdir mac
+          zip="Loadglass-Desktop-macOS-universal-$version.zip"
+          printf '%064d  %s\n' 0 "$zip" > "mac/$zip.sha256"
+          python3 tools/release_manifest.py --version "$version" dist mac > with-mac.json
+          grep -q '"macos-universal"' with-mac.json
+          ! grep -q '"macos-universal"' loadglass-latest.json
+      - name: The built CLI reads the manifest
+        run: |
+          set -eu
+          version=$(sh tools/release_version.sh)
+          mkdir cli serve home
+          tar -xzf "dist/loadglass-$version-x86_64-unknown-linux-gnu.tar.gz" -C cli
+          cli=$(find cli -type f -name loadglass | head -n 1)
+          cp loadglass-latest.json serve/
+          python3 -m http.server 18765 --bind 127.0.0.1 --directory serve >/dev/null 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          sleep 1
+          export HOME="$PWD/home" XDG_CONFIG_HOME="$PWD/home/.config" XDG_CACHE_HOME="$PWD/home/.cache"
+          export LOADGLASS_UPDATE_MANIFEST_URL=http://127.0.0.1:18765/loadglass-latest.json
+          "$cli" update --check --json | tee off.json
+          grep -q '"status": "disabled"' off.json
+          "$cli" update --enable-check --check --json | tee on.json
+          # The manifest is this very version: up to date, never "error".
+          grep -q '"status": "upToDate"' on.json
+
   publish:
     needs: [cli, plugin]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
       - name: Verify checksums
         run: cd dist && sha256sum -c ./*.sha256
+      - name: Write the update manifest
+        # Linux tarballs and the plugin only; publish-macos adds the Mac zip.
+        run: |
+          python3 tools/release_manifest.py --version "${GITHUB_REF_NAME#v}" \
+            --repo "$GITHUB_REPOSITORY" dist > loadglass-latest.json
+          mv loadglass-latest.json dist/
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
         with:
@@ -97,7 +155,29 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+        # A patch for an older line (release/X.Y.x) must not become "Latest",
+        # or every latest/download link, the update manifest included, would
+        # move back to it. A prerelease tag (vX.Y.Z-rc.1) is published as a
+        # prerelease and never becomes "Latest"; prerelease tags are left out
+        # of the comparison too (sort -V would rank 1.0.0-rc.1 above 1.0.0).
+        run: |
+          this="${GITHUB_REF_NAME#v}"
+          set -- --latest=true
+          case "$this" in
+            *-*)
+              set -- --prerelease --latest=false
+              echo "$GITHUB_REF_NAME is a prerelease: publishing it as one, not as Latest" ;;
+            *)
+              tags=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --exclude-pre-releases \
+                --json tagName --jq '.[].tagName' || true)
+              newest=$(printf '%s\n%s\n' "$tags" "v$this" | sed -n '/-/!s/^v//p' | sort -V | tail -n 1)
+              if [ "$newest" != "$this" ]; then
+                set -- --latest=false
+                echo "v$newest is newer: publishing $GITHUB_REF_NAME with --latest=false"
+              fi ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
+            --generate-notes "$@"
 
   # macOS runners can queue for a long time (GitHub capacity), so the Linux
   # downloads and plugin publish without waiting; the Mac zip is attached to
@@ -107,6 +187,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: macos
@@ -125,6 +206,16 @@ jobs:
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: dist/*.zip
+      - name: Add the Mac zip to the update manifest
+        # Mac users hear about this version only from now on.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir released
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern '*.sha256' --dir released
+          python3 tools/release_manifest.py --version "${GITHUB_REF_NAME#v}" \
+            --repo "$GITHUB_REPOSITORY" released dist > loadglass-latest.json
+          mv loadglass-latest.json dist/
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
