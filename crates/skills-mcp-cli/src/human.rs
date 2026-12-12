@@ -237,7 +237,9 @@ pub(crate) fn run_ls(args: LsArgs) -> Result<(), String> {
         &args.owner,
         &crate::validate::OWNERS,
     ));
-    let explicit: Vec<&str> = args.for_client.as_deref().into_iter().collect();
+    // Validation ignores case, so matching must too.
+    let for_client = args.for_client.as_deref().map(str::to_ascii_lowercase);
+    let explicit: Vec<&str> = for_client.as_deref().into_iter().collect();
     let snapshot = load(
         args.input.as_deref(),
         &args.common,
@@ -247,7 +249,7 @@ pub(crate) fn run_ls(args: LsArgs) -> Result<(), String> {
         !args.json,
     )?;
     let style = Style::detect();
-    if let Some(client) = args.for_client.as_deref() {
+    if let Some(client) = for_client.as_deref() {
         ls_effective(&snapshot, &args, &style, client)?;
         if !args.json {
             hidden_footer(&snapshot, &style);
@@ -255,7 +257,8 @@ pub(crate) fn run_ls(args: LsArgs) -> Result<(), String> {
         partial_hint(&snapshot);
         return Ok(());
     }
-    let wanted: BTreeSet<&str> = args.owner.iter().map(|owner| owner.as_str()).collect();
+    let owners: Vec<String> = args.owner.iter().map(|o| o.to_ascii_lowercase()).collect();
+    let wanted: BTreeSet<&str> = owners.iter().map(String::as_str).collect();
     let keep = |group: &str| {
         (args.all || group != "inactive")
             && (wanted.is_empty()

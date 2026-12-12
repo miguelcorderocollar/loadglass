@@ -207,7 +207,12 @@ fn skill_frontmatter_is_parsed_strictly_and_reported_when_malformed() {
         "unclosed",
         "---\nname: stolen\n\n# Heading\ndescription: from the body\n",
     );
-    let snapshot = sandbox.scan(&[]);
+    let scan = sandbox.run(&["scan", "--progress", "off"]);
+    // The skills were read and listed, so unreadable fields do not make the
+    // scan partial.
+    assert_eq!(scan.status.code(), Some(0), "{}", text(&scan.stderr));
+    let snapshot: Value = serde_json::from_slice(&scan.stdout).unwrap();
+    assert_eq!(snapshot["scan"]["status"], "complete");
     let commented = by_name(&snapshot, "skills", "pdf-tools");
     assert_eq!(commented["summary"], "Reads PDFs");
     // Malformed frontmatter keeps the skill, named after its folder.
@@ -566,4 +571,68 @@ fn unsupported_snapshot_versions_are_named_before_missing_fields() {
         assert!(stderr.contains("newer Loadglass"), "{stderr}");
         assert!(!stderr.contains("missing field"), "{stderr}");
     }
+}
+
+#[test]
+fn frontmatter_with_escapes_and_stray_brackets_keeps_its_text() {
+    let sandbox = Sandbox::new("frontmatter-text");
+    sandbox.skill(
+        "cafe",
+        "---\nname: \"Caf\\u00e9\"\ndescription: [Internal] Don't use this\n---\nBody\n",
+    );
+    let snapshot = sandbox.scan(&[]);
+    let skill = by_name(&snapshot, "skills", "Café");
+    assert_eq!(skill["summary"], "[Internal] Don't use this");
+    assert!(!diagnostic_codes(&snapshot).contains(&"skill-frontmatter-invalid".to_owned()));
+}
+
+#[test]
+fn filter_values_match_whatever_their_case() {
+    let sandbox = Sandbox::new("filter-case");
+    sandbox.skill("demo", "---\nname: demo\ndescription: d\n---\n");
+    for args in [
+        vec!["ls", "--for", "Claude"],
+        vec!["ls", "--for", "CLAUDE", "--json"],
+    ] {
+        let mut full = args.clone();
+        full.extend(["--progress", "off"]);
+        let output = sandbox.run(&full);
+        assert!(output.status.success(), "{}", text(&output.stderr));
+        assert!(text(&output.stdout).contains("demo"), "{args:?}");
+    }
+    let owner = sandbox.run(&["ls", "--owner", "Mine", "--progress", "off"]);
+    assert!(text(&owner.stdout).contains("demo"));
+}
+
+#[test]
+fn secrets_in_command_strings_are_redacted_when_flagged() {
+    let sandbox = Sandbox::new("command-redaction");
+    sandbox.write(
+        ".claude.json",
+        &serde_json::json!({"mcpServers": {
+            "env-word": {"command": "API_KEY=abcdef12345 srv --flag"},
+            "quoted": {"command": "srv --api-key \"abc def\" --ok"},
+            "db": {"command": "srv", "env": {"DATABASE_URL": "postgres://u:PW1234@h/db"}},
+        }})
+        .to_string(),
+    );
+    let output = sandbox.run(&["scan", "--progress", "off"]);
+    let raw = text(&output.stdout);
+    let snapshot: Value = serde_json::from_str(&raw).unwrap();
+    for name in ["env-word", "quoted", "db"] {
+        assert_eq!(
+            by_name(&snapshot, "mcps", name)["hasSecretRisk"],
+            true,
+            "{name}"
+        );
+    }
+    for secret in ["abcdef12345", "abc def", "def", "PW1234"] {
+        assert!(!raw.contains(secret), "{secret} leaked");
+    }
+    assert!(
+        by_name(&snapshot, "mcps", "quoted")["endpoint"]
+            .as_str()
+            .unwrap()
+            .ends_with("--ok")
+    );
 }

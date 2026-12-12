@@ -228,13 +228,51 @@ fn close_quote(text: &str, quote: char) -> Option<(String, &str)> {
         } else if c == '"' {
             return Some((value, &text[at + 1..]));
         } else if c == '\\' {
-            match chars.next().map(|(_, escaped)| escaped) {
-                Some('n') => value.push('\n'),
-                Some('t') => value.push('\t'),
-                Some('r') => value.push('\r'),
-                Some('0') => value.push('\0'),
-                Some(other) => value.push(other),
-                None => return None,
+            let escaped = chars.next().map(|(_, escaped)| escaped)?;
+            let digits = match escaped {
+                'x' => 2,
+                'u' => 4,
+                'U' => 8,
+                _ => 0,
+            };
+            if digits > 0 {
+                // `\xNN`, `\uNNNN`, `\UNNNNNNNN`; a malformed code point
+                // keeps its text instead of failing the whole value.
+                let mut code = 0u32;
+                let mut raw = String::new();
+                for _ in 0..digits {
+                    let (_, digit) = chars.next()?;
+                    raw.push(digit);
+                    code = code.wrapping_mul(16) + digit.to_digit(16).unwrap_or(0);
+                }
+                match char::from_u32(code) {
+                    Some(decoded) if raw.chars().all(|d| d.is_ascii_hexdigit()) => {
+                        value.push(decoded)
+                    }
+                    _ => {
+                        value.push('\\');
+                        value.push(escaped);
+                        value.push_str(&raw);
+                    }
+                }
+            } else {
+                value.push(match escaped {
+                    'n' => '\n',
+                    't' => '\t',
+                    'r' => '\r',
+                    '0' => '\0',
+                    'a' => '\u{7}',
+                    'b' => '\u{8}',
+                    'v' => '\u{b}',
+                    'f' => '\u{c}',
+                    'e' => '\u{1b}',
+                    'N' => '\u{85}',
+                    '_' => '\u{a0}',
+                    'L' => '\u{2028}',
+                    'P' => '\u{2029}',
+                    // `\"`, `\/`, `\\`, `\ `, and anything unknown.
+                    other => other,
+                });
             }
         } else {
             value.push(c);
@@ -251,7 +289,9 @@ fn flow_collection(head: &str, body: &[&str], index: &mut usize) -> Result<Strin
         match flow_balance(&text) {
             Some(true) => return Ok(text),
             Some(false) => {}
-            None => return Err("mismatched brackets".into()),
+            // Not valid flow YAML, but plain text that happens to start with
+            // a bracket (`[WIP] fix ]`): keep it rather than lose the field.
+            None => return Ok(text),
         }
         if *index < body.len() && is_continuation(body[*index]) {
             text.push(' ');
@@ -265,19 +305,31 @@ fn flow_collection(head: &str, body: &[&str], index: &mut usize) -> Result<Strin
 }
 
 /// `Some(true)` when every bracket opened is closed, `Some(false)` while
-/// some are still open, `None` when a closer has no opener.
+/// some are still open, `None` when a closer has no opener. A quote only
+/// opens a quoted item at the start of an item (after `[`, `{`, `,` or `:`),
+/// so the apostrophe in `[Internal] Don't use` is plain text.
 fn flow_balance(text: &str) -> Option<bool> {
     let mut stack = Vec::new();
     let mut quote: Option<char> = None;
+    let mut previous: Option<char> = None;
+    let mut escaped = false;
     for c in text.chars() {
         if let Some(open) = quote {
-            if c == open {
+            if escaped {
+                escaped = false;
+            } else if open == '"' && c == '\\' {
+                escaped = true;
+            } else if c == open {
                 quote = None;
+                previous = Some(c);
             }
             continue;
         }
+        if c.is_whitespace() {
+            continue;
+        }
         match c {
-            '"' | '\'' => quote = Some(c),
+            '"' | '\'' if matches!(previous, Some('[' | '{' | ',' | ':')) => quote = Some(c),
             '[' | '{' => stack.push(c),
             ']' | '}' => {
                 let wanted = if c == ']' { '[' } else { '{' };
@@ -287,6 +339,9 @@ fn flow_balance(text: &str) -> Option<bool> {
                 }
             }
             _ => {}
+        }
+        if quote.is_none() {
+            previous = Some(c);
         }
     }
     Some(stack.is_empty() && quote.is_none())
@@ -349,6 +404,33 @@ mod tests {
         assert!(parsed.values.is_empty());
         assert!(parsed.problem.unwrap().contains("no closing"));
         assert_eq!(parsed.body_start, 0);
+    }
+
+    #[test]
+    fn double_quoted_escapes_decode() {
+        let parsed = parse_frontmatter(
+            "---\nname: \"Caf\\u00e9 \\x41 \\U0001F600\"\ndescription: \"tab\\there \\\\ \\\" \\/ \\e\"\n---\n",
+        );
+        assert_eq!(parsed.problem, None);
+        assert_eq!(parsed.values["name"], "Café A 😀");
+        assert_eq!(parsed.values["description"], "tab\there \\ \" / \u{1b}");
+        // A bad code point keeps its text instead of failing the field.
+        let bad = parse_frontmatter("---\nname: \"x\\uZZZZy\"\n---\n");
+        assert_eq!(bad.problem, None);
+        assert_eq!(bad.values["name"], "x\\uZZZZy");
+    }
+
+    #[test]
+    fn plain_text_starting_with_a_bracket_is_kept() {
+        let parsed = parse_frontmatter(
+            "---\ndescription: [Internal] Don't use this\nname: [WIP] fix ]\nversion: [a, 'b]', \"c\"]\n---\n",
+        );
+        assert_eq!(parsed.problem, None);
+        assert_eq!(parsed.values["description"], "[Internal] Don't use this");
+        assert_eq!(parsed.values["name"], "[WIP] fix ]");
+        assert_eq!(parsed.values["version"], "[a, 'b]', \"c\"]");
+        let open = parse_frontmatter("---\nname: [unclosed\n---\n");
+        assert!(open.problem.unwrap().contains("unclosed"));
     }
 
     #[test]

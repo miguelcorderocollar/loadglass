@@ -25,11 +25,16 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 /// Diagnostic codes that report something found rather than something the
-/// scan could not read (a lock entry whose folder is gone). They stay in the
+/// scan could not read (a lock entry whose folder is gone, malformed
+/// SKILL.md frontmatter on a skill that was still listed). They stay in the
 /// snapshot's `diagnostics` (their severity is still `warning`, the schema's
 /// lowest), but they never make a scan `partial`, and `doctor` lists them as
 /// notes.
-const INFORMATIONAL_CODES: &[&str] = &["skills.lock.entry.not_installed"];
+const INFORMATIONAL_CODES: &[&str] = &[
+    "skills.lock.entry.not_installed",
+    // The skill was read and listed; only some fields fell back.
+    "skill-frontmatter-invalid",
+];
 
 /// Whether `code` is informational: shown, but not a reason to call the scan
 /// partial.

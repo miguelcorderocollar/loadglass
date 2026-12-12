@@ -230,9 +230,12 @@ TOML syntax errors are reported on one line with their position
 `SKILL.md` frontmatter is read with a small, strict YAML subset: top-level
 `name`, `description`, and `version` as plain, single-quoted, double-quoted,
 folded (`>`), or literal (`|`) scalars, with `# comments` after a value
-ignored (`name: pdf # note` is `pdf`). Nested maps such as `metadata:` never
-override those keys. Frontmatter that cannot be read produces a
-`skill-frontmatter-invalid` warning naming the problem (an unterminated quote
+ignored (`name: pdf # note` is `pdf`; as in YAML, ` #` starts a comment, so
+`description: Fix issue #123` reads as `Fix issue`, while `C#` and `issue#4`
+are kept). Double-quoted values decode the YAML escapes (`\n`, `\"`,
+`\xNN`, `\uNNNN`, `\UNNNNNNNN`). Nested maps such as `metadata:` never
+override those keys. Frontmatter that cannot be read produces an informational
+`skill-frontmatter-invalid` diagnostic (it does not make the scan partial) naming the problem (an unterminated quote
 or `[`, a line that is not `key: value`, or no closing `---`, in which case
 body text is never mistaken for fields) and the skill stays listed, with the
 unreadable fields falling back to the folder name and the first body line.
@@ -249,7 +252,14 @@ such as `--token VALUE`, `--api-key=VALUE`, and `-H "Authorization: Bearer
 VALUE"`) is a literal secret unless it is a reference or placeholder:
 `${API_KEY}`, `$TOKEN`, `{{ token }}`, `{env:TOKEN}`, `%TOKEN%`,
 `<your-token>`, `your-token-here`, or a path such as
-`GOOGLE_APPLICATION_CREDENTIALS=/etc/key.json`. Well-known token shapes
+`GOOGLE_APPLICATION_CREDENTIALS=/etc/key.json`, a boolean, or a plain number.
+Names ending in `key`, `pat`, `pwd`, or `dsn`, or containing
+`connectionstring`, count as secret-looking; settings about a credential do
+not (`…_PORT`, `…_HOST`, `…_TYPE`, `…_MODE`, `…_NAME`, `…_DOMAIN`,
+`MAX_TOKENS`, `--tokenizer`, `GIT_AUTHOR_*`). A URL with a password is a
+secret under any name (`DATABASE_URL=postgres://u:pw@host/db`), as is a
+`Password=…` pair in a connection string and `Bearer <literal>` in any header.
+Anything flagged is also redacted in the printed command. Well-known token shapes
 (GitHub `ghp_`/`github_pat_`, Slack `xox*-`, `sk-` keys, AWS `AKIA`, JSON Web
 Tokens, and similar) are flagged anywhere in `env`, headers, arguments, or the
 URL, and so is a password in URL user info (`https://user:pass@host`).
@@ -432,7 +442,7 @@ provides a small machine-readable event stream; `--progress off` is quiet.
 The process exits 0 for a complete snapshot, 3 when recoverable diagnostics
 make the snapshot partial, and 4 when cancelled or timed out. "Partial"
 means the scan could not read something. Informational diagnostics, currently
-only `skills.lock.entry.not_installed`, are listed in `diagnostics` (severity
+`skills.lock.entry.not_installed` and `skill-frontmatter-invalid`, are listed in `diagnostics` (severity
 `warning`) but never make a snapshot partial; `doctor` shows them as notes. A cancelled scan
 never replaces an existing output file.
 

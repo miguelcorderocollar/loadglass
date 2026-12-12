@@ -15,7 +15,7 @@ pub(crate) fn has_literal_secret(entry: &Value) -> bool {
     let mut args: Vec<String> = Vec::new();
     if let Some(command) = entry.get("command") {
         match command {
-            Value::String(text) => args.extend(text.split_whitespace().map(unquote_word)),
+            Value::String(text) => args.extend(crate::parser::shell_words(text)),
             Value::Array(items) => {
                 args.extend(items.iter().filter_map(Value::as_str).map(str::to_owned))
             }
@@ -32,7 +32,7 @@ pub(crate) fn has_literal_secret(entry: &Value) -> bool {
     if maps
         .into_iter()
         .flatten()
-        .any(|map| map_has_secret(map, true))
+        .any(|map| map_has_secret(map, false))
     {
         return true;
     }
@@ -67,11 +67,8 @@ fn string_items(value: Option<&Value>) -> Vec<String> {
     }
 }
 
-fn unquote_word(word: &str) -> String {
-    word.trim_matches(['\'', '"']).to_owned()
-}
-
-fn map_has_secret(map: &Value, by_name: bool) -> bool {
+/// `is_header` maps also treat `Bearer <literal>` as a secret under any name.
+fn map_has_secret(map: &Value, is_header: bool) -> bool {
     let Some(object) = map.as_object() else {
         return false;
     };
@@ -79,44 +76,121 @@ fn map_has_secret(map: &Value, by_name: bool) -> bool {
         let Some(value) = value.as_str() else {
             return false;
         };
-        has_token_shape(value) || (by_name && is_secret_name(key) && is_literal(value))
+        value_has_secret(value)
+            || (is_secret_name(key) && is_literal(value))
+            || (is_header && auth_scheme_literal(value))
     })
+}
+
+/// Secrets recognizable from a value alone: token shapes, URLs carrying
+/// credentials (`DATABASE_URL=postgres://u:pw@host/db`, whatever the key is
+/// called), and `Password=…` pairs inside connection strings.
+pub(crate) fn value_has_secret(value: &str) -> bool {
+    has_token_shape(value)
+        || (value.contains("://") && url_has_secret(value))
+        || (value.contains(';') && pairs_have_secret(value))
+}
+
+/// `Server=x;Password=abc;` style pairs.
+fn pairs_have_secret(value: &str) -> bool {
+    value.split(';').any(|pair| {
+        pair.split_once('=')
+            .is_some_and(|(key, value)| is_secret_name(key.trim()) && is_literal(value))
+    })
+}
+
+/// `Bearer abc123` or `Basic dXNlcjpwdw==`: a credential whatever the header
+/// is called.
+fn auth_scheme_literal(value: &str) -> bool {
+    value
+        .trim()
+        .split_once(char::is_whitespace)
+        .is_some_and(|(scheme, rest)| {
+            matches!(scheme.to_ascii_lowercase().as_str(), "bearer" | "basic") && is_literal(rest)
+        })
 }
 
 /// Names that hold credentials. Matching ignores case and `_`, `-`, `.`.
 pub(crate) fn is_secret_name(name: &str) -> bool {
-    let flat: String = name
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .map(|c| c.to_ascii_lowercase())
-        .collect();
-    // `TOKEN_FILE`, `OAUTH_CLIENT_ID`, `AUTH_URL` name where a credential
-    // lives or who it belongs to, not the credential.
-    if flat.is_empty()
-        || ["file", "path", "env", "id", "url", "dir"]
-            .iter()
-            .any(|suffix| flat.ends_with(suffix))
-    {
+    // Words split at separators and at camelCase boundaries (`sshKey`).
+    let mut words: Vec<String> = Vec::new();
+    let mut previous_lower = false;
+    for c in name.chars() {
+        if !c.is_ascii_alphanumeric() {
+            previous_lower = false;
+            words.push(String::new());
+            continue;
+        }
+        if c.is_ascii_uppercase() && previous_lower {
+            words.push(String::new());
+        }
+        if words.is_empty() {
+            words.push(String::new());
+        }
+        words
+            .last_mut()
+            .expect("a word was just pushed")
+            .push(c.to_ascii_lowercase());
+        previous_lower = c.is_ascii_lowercase();
+    }
+    words.retain(|word| !word.is_empty());
+    let flat: String = words.concat();
+    // `TOKEN_FILE`, `OAUTH_CLIENT_ID`, `AUTH_PORT`, `MAX_TOKENS`,
+    // `TOKEN_TYPE`, `SECRET_NAME`: where a credential lives, who it belongs
+    // to, or a setting about it, not the credential.
+    const NOT_CREDENTIALS: [&str; 25] = [
+        "file",
+        "path",
+        "env",
+        "id",
+        "url",
+        "dir",
+        "port",
+        "host",
+        "type",
+        "mode",
+        "method",
+        "name",
+        "domain",
+        "limit",
+        "tokens",
+        "tokenizer",
+        "count",
+        "size",
+        "enabled",
+        "timeout",
+        "ttl",
+        "expiry",
+        "version",
+        "format",
+        "scheme",
+    ];
+    if flat.is_empty() || NOT_CREDENTIALS.iter().any(|suffix| flat.ends_with(suffix)) {
         return false;
     }
-    [
-        "token",
-        "secret",
-        "passw",
-        "apikey",
-        "authorization",
-        "credential",
-        "privatekey",
-        "accesskey",
-        "bearer",
-        "cookie",
-        "signature",
-        "auth",
-    ]
-    .iter()
-    .any(|needle| flat.contains(needle))
-        || flat == "key"
-        || flat == "sig"
+    // `GIT_AUTHOR_*` is not `auth`, while `authorization` still is.
+    let masked = flat.replace("authorization", "").replace("author", "");
+    flat.contains("authorization")
+        || masked.contains("auth")
+        || [
+            "token",
+            "secret",
+            "passw",
+            "apikey",
+            "credential",
+            "privatekey",
+            "accesskey",
+            "bearer",
+            "cookie",
+            "signature",
+            "connectionstring",
+        ]
+        .iter()
+        .any(|needle| flat.contains(needle))
+        || flat.ends_with("dsn")
+        || words
+            .last()
+            .is_some_and(|last| matches!(last.as_str(), "key" | "sig" | "pat" | "pwd"))
 }
 
 /// True when `value` stands for a reference or placeholder instead of the
@@ -140,9 +214,19 @@ pub(crate) fn is_reference(value: &str) -> bool {
         || lower.starts_with("your ")
         || lower.ends_with("_here")
         || lower.ends_with("-here")
+        || [
+            "changeme",
+            "change_me",
+            "change-me",
+            "replaceme",
+            "replace_me",
+            "replace-me",
+        ]
+        .iter()
+        .any(|marker| lower.contains(marker))
         || matches!(
             lower.as_str(),
-            "changeme" | "change-me" | "placeholder" | "redacted" | "[redacted]" | "todo"
+            "placeholder" | "redacted" | "[redacted]" | "todo"
         )
     {
         return true;
@@ -171,7 +255,7 @@ pub(crate) fn is_reference(value: &str) -> bool {
 
 /// A real value under a secret-looking name: not a reference, not a
 /// filesystem path (`GOOGLE_APPLICATION_CREDENTIALS=/etc/key.json`), and not a
-/// boolean flag (`AUTH_ENABLED=true`).
+/// boolean or a plain number (`AUTH_ENABLED=true`, `TOKEN_TTL=3600`).
 fn is_literal(value: &str) -> bool {
     let value = value.trim();
     if is_reference(value) {
@@ -180,8 +264,11 @@ fn is_literal(value: &str) -> bool {
     let lower = value.to_ascii_lowercase();
     if matches!(
         lower.as_str(),
-        "true" | "false" | "yes" | "no" | "on" | "off" | "0" | "1" | "none" | "null"
-    ) {
+        "true" | "false" | "yes" | "no" | "on" | "off" | "none" | "null"
+    ) || value
+        .chars()
+        .all(|c| c.is_ascii_digit() || matches!(c, '.' | '-'))
+    {
         return false;
     }
     let path_like = !value.contains(char::is_whitespace)
@@ -216,6 +303,8 @@ fn word_is_token(word: &str) -> bool {
         ("glpat-", 20),
         ("sk_live_", 16),
         ("rk_live_", 16),
+        ("sk_test_", 16),
+        ("rk_test_", 16),
         ("AIza", 30),
         ("npm_", 30),
         ("hf_", 30),
@@ -297,11 +386,12 @@ fn url_has_secret(url: &str) -> bool {
 /// "Authorization: Bearer VALUE"`, `KEY=VALUE`, URLs with passwords, and bare
 /// token shapes.
 fn args_have_secret(args: &[String]) -> bool {
+    let runner = args.first().is_some_and(|first| is_package_runner(first));
     let mut index = 0;
     while index < args.len() {
         let arg = args[index].as_str();
         index += 1;
-        if has_token_shape(arg) || (arg.contains("://") && url_has_secret(arg)) {
+        if value_has_secret(arg) {
             return true;
         }
         let lower = arg.to_ascii_lowercase();
@@ -334,7 +424,7 @@ fn args_have_secret(args: &[String]) -> bool {
             Some((name, value)) => (name, Some(value)),
             None => (arg, None),
         };
-        if !is_secret_name(name.trim_start_matches('-')) {
+        if !flag_takes_secret(name, runner) {
             continue;
         }
         match inline {
@@ -353,11 +443,46 @@ fn args_have_secret(args: &[String]) -> bool {
     false
 }
 
+/// `npx -p typescript tsc`: `-p` names a package for these runners, but is a
+/// password flag (`mysql -p`) for everything else.
+pub(crate) fn is_package_runner(program: &str) -> bool {
+    let program = program.rsplit('/').next().unwrap_or(program);
+    matches!(
+        program,
+        "npx"
+            | "pnpx"
+            | "bunx"
+            | "uvx"
+            | "npm"
+            | "pnpm"
+            | "yarn"
+            | "bun"
+            | "uv"
+            | "pip"
+            | "pipx"
+            | "deno"
+            | "docker"
+            | "podman"
+    )
+}
+
+/// A flag or variable name whose value is a credential.
+pub(crate) fn flag_takes_secret(name: &str, runner: bool) -> bool {
+    (!runner && name == "-p") || is_secret_name(name.trim_start_matches('-'))
+}
+
+/// The header name of a `Name: value` argument that carries a credential.
+pub(crate) fn secret_header_name(arg: &str) -> Option<&str> {
+    let (name, value) = arg.split_once(':')?;
+    (!name.contains(char::is_whitespace)
+        && !value.is_empty()
+        && ((is_secret_name(name) && is_literal(value)) || auth_scheme_literal(value)))
+    .then_some(name)
+}
+
 /// `Name: value` where the name is secret-looking and the value literal.
 fn header_has_secret(text: &str) -> bool {
-    text.split_once(':').is_some_and(|(name, value)| {
-        !name.contains(char::is_whitespace) && is_secret_name(name) && is_literal(value)
-    })
+    secret_header_name(text).is_some()
 }
 
 #[cfg(test)]
@@ -518,5 +643,99 @@ mod tests {
         assert!(!has_literal_secret(
             &json!({"url":"https://host.test/mcp?token={TOKEN}"})
         ));
+    }
+
+    #[test]
+    fn urls_and_connection_strings_with_credentials_are_secrets_under_any_name() {
+        for (key, value) in [
+            ("DATABASE_URL", "postgres://u:PW1234@h/db"),
+            ("REDIS_URL", "redis://:hunter2@cache:6379"),
+            ("MONGODB_URI", "mongodb://admin:s3cret@m/db"),
+            ("CONNECTION_STRING", "Server=x;Database=y;Password=abc123"),
+            ("DB", "Server=x;Pwd=abc123;"),
+            ("SENTRY_DSN", "https://abcdef0123@o1.ingest.example.test/1"),
+        ] {
+            let entry = json!({"command":"srv","env":{key: value}});
+            assert!(has_literal_secret(&entry), "{key} was not flagged");
+        }
+        for (key, value) in [
+            ("DATABASE_URL", "postgres://u@h/db"),
+            ("DATABASE_URL", "postgres://u:${PW}@h/db"),
+            ("API_URL", "https://api.example.test/v1"),
+            ("CONNECTION_STRING", "Server=x;Password=${DB_PASSWORD}"),
+        ] {
+            let entry = json!({"command":"srv","env":{key: value}});
+            assert!(!has_literal_secret(&entry), "{key}={value} was flagged");
+        }
+    }
+
+    #[test]
+    fn more_secret_names_and_shapes_are_recognised() {
+        for key in [
+            "SSH_KEY",
+            "ENCRYPTION_KEY",
+            "NOTION_KEY",
+            "SERVICE_KEY",
+            "GITHUB_PAT",
+            "DB_PWD",
+            "sshKey",
+        ] {
+            let entry = json!({"command":"srv","env":{key: "abcDEF123xyz"}});
+            assert!(has_literal_secret(&entry), "{key} was not flagged");
+        }
+        let stripe = format!("sk{}_{}_{}", "", "test", "A1B2C3D4E5F6G7H8I9");
+        assert!(has_token_shape(&stripe));
+        assert!(has_literal_secret(
+            &json!({"command":"srv","args":["--flag", stripe]})
+        ));
+        // `Bearer <literal>` is a credential under any header name.
+        assert!(has_literal_secret(
+            &json!({"url":"https://h/mcp","headers":{"X-Custom":"Bearer abc123def"}})
+        ));
+        assert!(!has_literal_secret(
+            &json!({"url":"https://h/mcp","headers":{"X-Custom":"Bearer ${TOKEN}"}})
+        ));
+        assert!(has_literal_secret(
+            &json!({"command":"mysql","args":["-h","db","-p","hunter2x"]})
+        ));
+        assert!(!has_literal_secret(
+            &json!({"command":"npx","args":["-p","typescript","tsc"]})
+        ));
+        assert!(!has_literal_secret(
+            &json!({"command":"srv","args":["-p","8080"]})
+        ));
+    }
+
+    #[test]
+    fn settings_that_merely_mention_auth_or_tokens_are_not_secrets() {
+        for (key, value) in [
+            ("MAX_TOKENS", "4096"),
+            ("GIT_AUTHOR_NAME", "Ada Lovelace"),
+            ("GIT_AUTHOR_EMAIL", "ada@example.test"),
+            ("AUTH_PORT", "8080"),
+            ("AUTH_MODE", "oauth"),
+            ("AUTH_HOST", "localhost"),
+            ("TOKEN_TYPE", "bearer"),
+            ("SECRET_NAME", "prod-db"),
+            ("COOKIE_DOMAIN", "example.test"),
+            ("TOKEN_TTL", "3600"),
+            ("API_KEY", "CHANGE_ME"),
+            ("API_KEY", "REPLACE_ME"),
+            ("PASSWORD", "1234"),
+        ] {
+            let entry = json!({"command":"srv","env":{key: value}});
+            assert!(!has_literal_secret(&entry), "{key}={value} was flagged");
+        }
+        for args in [
+            json!(["--max-tokens", "4096"]),
+            json!(["--tokenizer", "cl100k"]),
+            json!(["--auth-type", "oauth"]),
+            json!(["--auth-port=8080"]),
+        ] {
+            assert!(
+                !has_literal_secret(&json!({"command":"srv","args":args})),
+                "{args}"
+            );
+        }
     }
 }

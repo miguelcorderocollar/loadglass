@@ -840,28 +840,62 @@ pub(crate) fn sanitize_command(value: Option<&Value>) -> String {
     if args.is_empty() {
         return String::new();
     }
+    let runner = crate::secrets::is_package_runner(&args[0]);
     let mut out = Vec::new();
     let mut redact_next = false;
+    // After a bare `Authorization:` the credential is the word after the
+    // scheme (`Bearer`, `Basic`), so the scheme is skipped too.
+    let mut header_value = false;
     for arg in args {
         if redact_next {
             out.push("[redacted]".into());
-            redact_next = false;
+            let scheme = matches!(
+                arg.to_ascii_lowercase().as_str(),
+                "bearer" | "basic" | "token"
+            );
+            redact_next = header_value && scheme;
+            header_value = redact_next;
             continue;
         }
         let lower = arg.to_ascii_lowercase();
-        if lower.contains("token")
+        let (name, inline) = match arg.split_once('=') {
+            Some((name, value)) => (name, Some(value)),
+            None => (arg.as_str(), None),
+        };
+        if matches!(lower.as_str(), "--header" | "--headers" | "-h") {
+            out.push(arg);
+            redact_next = true;
+        } else if let Some(header) = crate::secrets::secret_header_name(&arg) {
+            // `Authorization: Bearer …` in one argument.
+            out.push(format!("{}: [redacted]", sanitize_text(header)));
+        } else if lower.contains("token")
             || lower.contains("secret")
             || lower.contains("password")
             || lower.contains("api-key")
             || lower.contains("authorization")
             || lower.contains("bearer")
-            || lower == "--header"
-            || lower == "-h"
+            || crate::secrets::flag_takes_secret(name, runner)
         {
-            out.push(arg.split('=').next().unwrap_or("[redacted]").to_owned());
-            if !arg.contains('=') {
+            // The flag or variable name stays; its value, inline or in the
+            // next argument, never prints.
+            if arg.ends_with(':') {
+                out.push(format!(
+                    "{} [redacted]",
+                    sanitize_text(arg.trim_end_matches(':'))
+                ));
+                header_value = true;
+            } else {
+                out.push(sanitize_text(name));
+            }
+            if inline.is_none() {
                 redact_next = true;
             }
+        } else if crate::secrets::value_has_secret(&arg) {
+            // A token shape, a URL with a password, a `Password=` pair.
+            out.push(match inline {
+                Some(_) if !name.contains("://") => format!("{}=[redacted]", sanitize_text(name)),
+                _ => "[redacted]".into(),
+            });
         } else if arg.len() > 80 && !is_plain_path(&arg) {
             // A long opaque argument is more likely a credential than a
             // path, which stays readable (log and cache paths carry UUIDs).
@@ -885,11 +919,39 @@ fn is_plain_path(arg: &str) -> bool {
         && !crate::secrets::has_token_shape(arg)
 }
 
+/// Split a command line into words, honouring single quotes, double quotes
+/// and backslash escapes, so `--api-key "abc def"` is two words, not three.
 pub(crate) fn shell_words(value: &str) -> Vec<String> {
-    value
-        .split_whitespace()
-        .map(|s| s.trim_matches(['\'', '"']).to_owned())
-        .collect()
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut started = false;
+    let mut quote: Option<char> = None;
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some(open), c) if c == open => quote = None,
+            (Some('"'), '\\') | (None, '\\') => match chars.next() {
+                Some(next) => word.push(next),
+                None => word.push('\\'),
+            },
+            (Some(_), c) => word.push(c),
+            (None, '\'' | '"') => {
+                quote = Some(c);
+                started = true;
+            }
+            (None, c) if c.is_whitespace() => {
+                if started || !word.is_empty() {
+                    words.push(std::mem::take(&mut word));
+                    started = false;
+                }
+            }
+            (None, c) => word.push(c),
+        }
+    }
+    if started || !word.is_empty() {
+        words.push(word);
+    }
+    words
 }
 
 pub(crate) fn sanitize_url(value: &str) -> (String, Vec<String>) {
@@ -1177,4 +1239,60 @@ pub fn strip_jsonc(input: &str) -> String {
         }
     }
     cleaned
+}
+
+#[cfg(test)]
+mod command_redaction_tests {
+    use super::{sanitize_command, shell_words};
+    use serde_json::json;
+
+    fn shown(command: serde_json::Value) -> String {
+        sanitize_command(Some(&command))
+    }
+
+    #[test]
+    fn shell_words_honour_quotes_and_escapes() {
+        assert_eq!(
+            shell_words(r#"srv --name "a b" 'c d' e\ f "" x"#),
+            ["srv", "--name", "a b", "c d", "e f", "", "x"]
+        );
+        assert_eq!(shell_words("  "), Vec::<String>::new());
+    }
+
+    #[test]
+    fn anything_flagged_as_a_secret_is_redacted_in_the_output() {
+        let cases = [
+            ("API_KEY=abcdef12345 srv", "abcdef12345"),
+            (r#"srv --api-key "abc def" --x"#, "def"),
+            (r#"srv -H "Authorization: Bearer zzz999""#, "zzz999"),
+            ("srv Authorization: Bearer zzz999", "zzz999"),
+            ("srv --token=zzz999", "zzz999"),
+            ("srv postgres://u:pw1234@h/db", "pw1234"),
+            ("srv DB_PWD=pw1234", "pw1234"),
+        ];
+        for (command, secret) in cases {
+            let out = shown(json!(command));
+            assert!(!out.contains(secret), "{command:?} printed {out:?}");
+        }
+        for (command, secret) in [
+            (json!(["mysql", "-p", "hunter2x"]), "hunter2x"),
+            (json!(["srv", "--password", "pw 1234"]), "1234"),
+            (json!(["srv", "Authorization: Bearer zzz999"]), "zzz999"),
+        ] {
+            let out = shown(command.clone());
+            assert!(!out.contains(secret), "{command} printed {out:?}");
+        }
+    }
+
+    #[test]
+    fn ordinary_arguments_stay_readable() {
+        assert_eq!(
+            shown(json!(["npx", "-p", "typescript", "tsc"])),
+            "npx -p typescript tsc"
+        );
+        assert_eq!(
+            shown(json!("node server.js --port 8080")),
+            "node server.js --port 8080"
+        );
+    }
 }
