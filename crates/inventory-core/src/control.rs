@@ -72,8 +72,10 @@ struct ClientState {
     opencode_config: Option<PathBuf>,
     opencode_skill_rules: Vec<(String, String)>,
     distro_roots: Vec<(PathBuf, &'static str)>,
-    /// The scanned home, for `~/…` in `linkedFrom`.
+    /// The scanned home, resolved, for `~/…` in `linkedFrom`.
     home: PathBuf,
+    /// The home as given (it may itself be a link).
+    given_home: PathBuf,
     /// Canonical `~/.agents/skills`, the skills CLI's install root.
     agents_root: PathBuf,
 }
@@ -192,7 +194,10 @@ fn load_state(walk: &WalkContext) -> ClientState {
             .join("settings.json"),
         codex_home: env_path(c, "CODEX_HOME").unwrap_or_else(|| c.home.join(".codex")),
         grok_home: env_path(c, "GROK_HOME").unwrap_or_else(|| c.home.join(".grok")),
-        home: c.home.clone(),
+        // Resolved, so `~` still applies when the home itself is a link
+        // (`/home` -> `/var/home`) and targets come back canonical.
+        home: canonical(&c.home),
+        given_home: c.home.clone(),
         agents_root: canonical(&c.home.join(".agents/skills")),
         ..ClientState::default()
     };
@@ -853,7 +858,11 @@ fn inherit_plugin(control: &mut ControlRecord, plugin: &PluginRecord) {
 fn attribute_skill(state: &ClientState, skill: &SkillRecord, control: &mut ControlRecord) {
     let path = Path::new(&skill.path);
     let canonical_path = Path::new(&skill.canonical_path);
-    let linked = skill.is_symlink && canonical_path != path;
+    // A link below the home, not the home itself being a link.
+    let unlinked_path = path
+        .strip_prefix(&state.given_home)
+        .map_or_else(|_| path.to_path_buf(), |rest| state.home.join(rest));
+    let linked = skill.is_symlink && canonical_path != unlinked_path;
     if let Some((_, distro)) = state
         .distro_roots
         .iter()
@@ -862,7 +871,14 @@ fn attribute_skill(state: &ClientState, skill: &SkillRecord, control: &mut Contr
         control.installed_by = "distro".into();
         control.installer = Some((*distro).into());
         control.can_remove = "via-owner".into();
-    } else if let Some(installer) = linked.then(|| system_link_owner(canonical_path)).flatten() {
+    } else if let Some(installer) = linked
+        .then(|| system_link_owner(canonical_path))
+        .flatten()
+        // Software you put in /opt yourself is still yours.
+        .filter(|_| {
+            !(canonical_path.starts_with("/opt") && owned_by_home_user(canonical_path, &state.home))
+        })
+    {
         control.installed_by = "distro".into();
         control.installer = installer.map(str::to_owned);
         control.can_remove = "via-owner".into();
@@ -893,7 +909,7 @@ fn attribute_skill(state: &ClientState, skill: &SkillRecord, control: &mut Contr
         control.installer = Some("claude.ai".into());
         control.can_remove = "via-owner".into();
     } else if linked {
-        let target = canonical_path.parent().unwrap_or(canonical_path);
+        let target = link_source(canonical_path);
         if target.starts_with(&state.agents_root) {
             // A link to a folder in the shared root: as known as that folder.
             control.installed_by = "unknown".into();
@@ -905,6 +921,16 @@ fn attribute_skill(state: &ClientState, skill: &SkillRecord, control: &mut Contr
         }
     } else if canonical_path.starts_with(&state.agents_root) {
         control.installed_by = "unknown".into();
+    }
+}
+
+/// What a linked skill points at: the skill folder when the link resolves to
+/// a `SKILL.md`, else the file itself (a `SKILL.md` link to `notes/review.md`
+/// names that file, not all of `notes/`).
+pub(crate) fn link_source(canonical_skill: &Path) -> &Path {
+    match (canonical_skill.file_name(), canonical_skill.parent()) {
+        (Some(name), Some(parent)) if name.eq_ignore_ascii_case("SKILL.md") => parent,
+        _ => canonical_skill,
     }
 }
 
@@ -934,7 +960,7 @@ fn owned_by_home_user(target: &Path, home: &Path) -> bool {
 }
 
 /// `path` with the home folder shortened to `~`.
-fn tilde(path: &Path, home: &Path) -> String {
+pub(crate) fn tilde(path: &Path, home: &Path) -> String {
     match path.strip_prefix(home) {
         Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
         Ok(rest) => format!("~/{}", rest.display()),

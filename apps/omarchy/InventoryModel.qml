@@ -832,6 +832,8 @@ QtObject {
     var value = String(client || "").toLowerCase().trim()
     // Exact ids first, so `claude-desktop` stays apart from Claude Code.
     if (root.clientInfo[value]) return value
+    // An older CLI sends no catalog: trust exact ids, never merge by substring.
+    if (Object.keys(root.clientInfo).length === 0) return /^[a-z0-9-]{1,40}$/.test(value) ? value : ""
     if (value.indexOf("cowork") !== -1) return "cowork"
     if (value.indexOf("copilot") !== -1) return "copilot"
     if (value.indexOf("claude") !== -1) return "claude"

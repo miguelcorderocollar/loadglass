@@ -158,6 +158,7 @@
   "footer.alwaysLoaded": { "one": "~%1 jeton toujours chargé", "many": "~%1 jetons toujours chargés", "other": "~%1 jetons toujours chargés" },
   "footer.noScan": "Aucune analyse pour l’instant",
   "footer.partial": "certaines sources ont posé problème",
+  "footer.oldCli": "mettez à jour la CLI loadglass pour voir les noms et icônes des agents",
   "footer.scanned": "Analysé",
   "footer.scannedAt": "Analysé %1",
   "footer.scanning": "Analyse…",

@@ -436,7 +436,8 @@ A skill is only "yours" with evidence. In order, the first match wins:
    plugin).
 2. Its real file is in a distro root (Omarchy's `default/agents/skills`), or
    it is a symlink into `/usr/share`, `/opt`, or `/nix/store`: `distro`
-   (installer `omarchy`, `nix`, or none).
+   (installer `omarchy`, `nix`, or none). A target in `/opt` that you own
+   (you put it there) falls through to rule 6 instead.
 3. The client ships it (Codex `skills/.system`, Grok Build
    `bundled/skills`): `harness`. A system-scope source: `distro`.
 4. A skills CLI lock entry covers it: `skills-cli`; surfaces show the lock's
@@ -445,8 +446,10 @@ A skill is only "yours" with evidence. In order, the first match wins:
    **From your Claude account** group, whether you uploaded it or Anthropic
    pushed it to every account.
 6. It is a symlink whose target you own (same owner as the home folder):
-   `user`, with `linkedFrom` naming the folder ("You, linked from
-   ~/src/skills/deploy"). A symlink to someone else's file, or into the
+   `user`, with `linkedFrom` naming the skill folder ("You, linked from
+   ~/src/skills/deploy"), or the file itself when the link resolves to a
+   file not named `SKILL.md`. The home folder being a link itself (`/home`
+   -> `/var/home`) does not count, and paths stay under `~`. A symlink to someone else's file, or into the
    shared `~/.agents/skills` without a lock entry, is `unknown`.
 7. A real folder in `~/.agents/skills` (the skills CLI's install root) with
    no lock entry: `unknown`. Some tool put it there and nothing records

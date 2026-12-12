@@ -158,6 +158,7 @@
   "footer.alwaysLoaded": { "other": "항상 약 %1토큰 로드" },
   "footer.noScan": "아직 스캔하지 않음",
   "footer.partial": "일부 소스에 문제가 있음",
+  "footer.oldCli": "에이전트 이름과 아이콘을 보려면 loadglass CLI를 업데이트하세요",
   "footer.scanned": "스캔 완료",
   "footer.scannedAt": "%1에 스캔함",
   "footer.scanning": "스캔하는 중…",

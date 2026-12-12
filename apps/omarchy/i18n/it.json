@@ -158,6 +158,7 @@
   "footer.alwaysLoaded": { "one": "~%1 token sempre caricato", "many": "~%1 token sempre caricati", "other": "~%1 token sempre caricati" },
   "footer.noScan": "Nessuna scansione",
   "footer.partial": "alcune sorgenti hanno avuto problemi",
+  "footer.oldCli": "aggiorna la CLI di loadglass per vedere nomi e icone degli agenti",
   "footer.scanned": "Scansionato",
   "footer.scannedAt": "Scansionato %1",
   "footer.scanning": "Scansione…",

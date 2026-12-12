@@ -619,8 +619,9 @@ impl HostContext {
             source: e,
         })?;
         let mut env: BTreeMap<String, String> = std::env::vars().collect();
+        // A relative `--home` is relative to where the command started.
         let home = home_override
-            .map(Path::to_path_buf)
+            .map(|home| cwd.join(home))
             .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
             .ok_or(ScanError::NoHome)?;
         if home_override.is_some() {

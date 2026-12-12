@@ -410,7 +410,7 @@ pub fn unlink_sources(row: &Record, snapshot: &InventorySnapshot) -> Vec<String>
             record
                 .control
                 .as_ref()
-                .is_some_and(|control| control.installed_by == "user")
+                .is_some_and(|control| matches!(control.installed_by.as_str(), "user" | "unknown"))
         })
         .filter(|record| {
             dirs.get(&record.primary_client).is_some_and(|dir| {

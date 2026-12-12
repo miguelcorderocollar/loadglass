@@ -32,7 +32,11 @@ pub(crate) fn known_clients() -> BTreeSet<String> {
     inventory_core::registry_clients()
         .into_iter()
         .map(str::to_owned)
-        .chain(inventory_core::AGENTS.iter().map(|agent| agent.id.to_owned()))
+        .chain(
+            inventory_core::AGENTS
+                .iter()
+                .map(|agent| agent.id.to_owned()),
+        )
         .collect()
 }
 

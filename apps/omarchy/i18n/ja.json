@@ -158,6 +158,7 @@
   "footer.alwaysLoaded": { "other": "常時 ~%1 トークン読み込み" },
   "footer.noScan": "未スキャン",
   "footer.partial": "一部のソースで問題がありました",
+  "footer.oldCli": "エージェント名とアイコンを表示するには loadglass CLI を更新してください",
   "footer.scanned": "スキャン済み",
   "footer.scannedAt": "スキャン：%1",
   "footer.scanning": "スキャン中…",

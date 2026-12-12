@@ -158,6 +158,7 @@
   "footer.alwaysLoaded": { "other": "始终加载约 %1 个令牌" },
   "footer.noScan": "尚未扫描",
   "footer.partial": "部分来源存在问题",
+  "footer.oldCli": "更新 loadglass CLI 以显示代理名称和图标",
   "footer.scanned": "已扫描",
   "footer.scannedAt": "扫描于 %1",
   "footer.scanning": "正在扫描…",

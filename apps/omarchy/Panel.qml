@@ -1187,6 +1187,8 @@ Panel {
     var context = contextSummary(listedRecords)
     if (context !== "") parts.push(context)
     if (partial) parts.push(translations.t("footer.partial"))
+    // An older CLI sends no agent catalog: names and icons fall back to ids.
+    if (Object.keys(clientInfo || {}).length === 0) parts.push(translations.t("footer.oldCli"))
     return parts.join(" · ")
   }
 

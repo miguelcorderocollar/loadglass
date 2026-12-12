@@ -22,7 +22,12 @@ static SCOPED_HOME: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 /// hidden-agents preference. `LOADGLASS_CONFIG` still wins: it names the
 /// file explicitly. The first call wins.
 pub fn scope_preferences_to_home(home: &Path) {
-    let _ = SCOPED_HOME.set(home.to_path_buf());
+    // Relative to where we started, like the scan's own `--home`.
+    let home = match std::env::current_dir() {
+        Ok(cwd) if home.is_relative() => cwd.join(home),
+        _ => home.to_path_buf(),
+    };
+    let _ = SCOPED_HOME.set(home);
 }
 
 /// Where the config lives. `LOADGLASS_CONFIG` wins, then `XDG_CONFIG_HOME`,

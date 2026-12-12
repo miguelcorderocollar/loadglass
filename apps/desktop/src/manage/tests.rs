@@ -301,6 +301,13 @@ fn unlink_is_offered_only_for_links_you_made_in_a_client_folder() {
     );
     assert_eq!(unlink_request(&row, &user, "codex"), None);
 
+    // A link of unknown origin can be unlinked too, as in the CLI.
+    let unknown = snapshot_with("unknown");
+    assert_eq!(
+        unlink_sources(&deploy(&unknown), &unknown),
+        strings(&["claude"])
+    );
+
     // A real folder (not a symlink) is never offered.
     let mut value = fixture::snapshot_json("complete");
     value["scan"]["clientSkillDirs"] = json!({"claude": format!("{HOME}/.claude/skills")});

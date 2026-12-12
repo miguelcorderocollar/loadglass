@@ -158,6 +158,7 @@
   "footer.alwaysLoaded": { "one": "~%1 token always loaded", "other": "~%1 tokens always loaded" },
   "footer.noScan": "No scan yet",
   "footer.partial": "some sources had issues",
+  "footer.oldCli": "update the loadglass CLI to see agent names and icons",
   "footer.scanned": "Scanned",
   "footer.scannedAt": "Scanned %1",
   "footer.scanning": "Scanning…",

@@ -1842,6 +1842,79 @@ mod tests {
     }
 
     #[test]
+    fn linked_from_stays_short_behind_a_linked_home() {
+        let root = std::env::temp_dir().join(format!(
+            "skills-mcp-linked-home-{}",
+            stable_id("tmp", &now_rfc3339())
+        ));
+        let _ = fs::remove_dir_all(&root);
+        // `home` is a link to `var-home`, as with `/home` -> `/var/home`.
+        let real = root.join("var-home");
+        create_dir_all(real.join(".claude/skills/hand-written")).unwrap();
+        write(
+            real.join(".claude/skills/hand-written/SKILL.md"),
+            "---\nname: hand-written\ndescription: d\n---\n",
+        )
+        .unwrap();
+        // Only the SKILL.md is a link, and to a file not named SKILL.md.
+        create_dir_all(real.join("notes")).unwrap();
+        write(
+            real.join("notes/review.md"),
+            "---\nname: file-link\ndescription: d\n---\n",
+        )
+        .unwrap();
+        create_dir_all(real.join(".claude/skills/file-link")).unwrap();
+        std::os::unix::fs::symlink(
+            real.join("notes/review.md"),
+            real.join(".claude/skills/file-link/SKILL.md"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(&real, root.join("home")).unwrap();
+
+        let snapshot = scan(ScanOptions::new(context(&root))).unwrap();
+        let control = |name: &str| {
+            snapshot
+                .skills
+                .iter()
+                .find(|s| s.name == name && s.primary_client == "claude")
+                .unwrap_or_else(|| panic!("missing {name}"))
+                .control
+                .clone()
+                .unwrap()
+        };
+        // The home being a link does not make every skill "linked".
+        let hand = control("hand-written");
+        assert_eq!(
+            (hand.installed_by.as_str(), hand.linked_from),
+            ("user", None)
+        );
+        let file = control("file-link");
+        assert_eq!(file.installed_by, "user");
+        assert_eq!(file.linked_from.as_deref(), Some("~/notes/review.md"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn relative_home_override_is_made_absolute() {
+        let context = HostContext::from_env_with_home(Some(Path::new("sandbox/home"))).unwrap();
+        assert!(context.home.is_absolute());
+        assert_eq!(context.home, context.cwd.join("sandbox/home"));
+    }
+
+    #[test]
+    fn link_source_names_the_skill_folder_or_the_file() {
+        use crate::control::link_source;
+        assert_eq!(
+            link_source(Path::new("/h/src/x/SKILL.md")),
+            Path::new("/h/src/x")
+        );
+        assert_eq!(
+            link_source(Path::new("/h/notes/review.md")),
+            Path::new("/h/notes/review.md")
+        );
+    }
+
+    #[test]
     fn home_override_drops_path_variables_outside_the_home() {
         let home = Path::new("/sandbox/home");
         let mut env: BTreeMap<String, String> = [
