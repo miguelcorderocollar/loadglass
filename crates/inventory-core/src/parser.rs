@@ -1,62 +1,8 @@
 //! Parsers and redaction helpers for untrusted source content.
 
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::Path;
-
-pub(crate) fn parse_frontmatter(text: &str) -> BTreeMap<String, String> {
-    let mut result = BTreeMap::new();
-    let mut lines = text.lines();
-    if lines.next().map(str::trim) != Some("---") {
-        return result;
-    }
-    let body: Vec<&str> = lines.take_while(|line| line.trim() != "---").collect();
-    let mut index = 0;
-    while index < body.len() {
-        let line = body[index];
-        index += 1;
-        // Only top-level keys describe the skill; nested maps such as
-        // `metadata:` must not override them.
-        if line.starts_with([' ', '\t']) {
-            continue;
-        }
-        let Some((key, value)) = line.trim().split_once(':') else {
-            continue;
-        };
-        let key = key.trim().to_ascii_lowercase();
-        if !["name", "description", "version"].contains(&key.as_str()) {
-            continue;
-        }
-        let value = value.trim();
-        // YAML block scalars (`>`, `|`, with optional chomping) and plain
-        // values continued on indented lines.
-        let block = value.is_empty() || value.starts_with(['>', '|']);
-        if block {
-            let folded = !value.starts_with('|');
-            let mut parts = Vec::new();
-            while index < body.len()
-                && (body[index].starts_with([' ', '\t']) || body[index].trim().is_empty())
-            {
-                parts.push(body[index].trim());
-                index += 1;
-            }
-            let joined = if folded {
-                parts
-                    .iter()
-                    .filter(|part| !part.is_empty())
-                    .copied()
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            } else {
-                parts.join("\n").trim().to_owned()
-            };
-            result.insert(key, joined);
-        } else {
-            result.insert(key, unquote(value).to_owned());
-        }
-    }
-    result
-}
 
 /// A problem found while interpreting an MCP configuration.
 ///
@@ -340,8 +286,36 @@ fn collect_json_entries(object: &serde_json::Map<String, Value>, parsed: &mut Pa
     }
 }
 
+/// One readable line for a TOML syntax error. The library's own text spans
+/// several lines (a source excerpt, then the reason), and a diagnostic must
+/// stay one line without gluing the reason and the hint together.
+fn toml_error_message(text: &str, error: &toml::de::Error) -> String {
+    let reason = error
+        .message()
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("; ");
+    match error.span() {
+        Some(span) => {
+            let before = text.get(..span.start).unwrap_or(text);
+            let line = before.matches('\n').count() + 1;
+            let column = before
+                .rsplit('\n')
+                .next()
+                .map_or(0, |tail| tail.chars().count())
+                + 1;
+            format!("TOML syntax error at line {line}, column {column}: {reason}")
+        }
+        None => format!("TOML syntax error: {reason}"),
+    }
+}
+
 fn parse_toml_config(text: &str) -> Result<ParsedMcps, String> {
-    let value: toml::Value = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    let value: toml::Value = text
+        .parse()
+        .map_err(|e: toml::de::Error| toml_error_message(text, &e))?;
     let mut parsed = ParsedMcps::default();
     // Codex: https://learn.chatgpt.com/docs/extend/mcp?surface=cli
     let Some(raw) = value.get("mcp_servers") else {
@@ -373,13 +347,10 @@ fn parse_toml_config(text: &str) -> Result<ParsedMcps, String> {
                 key.as_str(),
                 "env" | "headers" | "http_headers" | "env_http_headers"
             ) {
-                let mut nested = serde_json::Map::new();
-                if let Some(t) = value.as_table() {
-                    for (k, _) in t {
-                        nested.insert(k.clone(), Value::String("[redacted]".into()));
-                    }
-                }
-                object.insert(key.clone(), Value::Object(nested));
+                // The values stay in this transient entry only so
+                // `mcp_details` can judge them; only key names and a risk
+                // flag ever leave it.
+                object.insert(key.clone(), toml_to_json(value));
             } else {
                 object.insert(key.clone(), toml_to_json(value));
             }
@@ -799,10 +770,8 @@ pub(crate) fn mcp_details(client: &str, toml: bool, value: &Value) -> McpDetails
     // `enabled = false`.
     let disabled = value.get("disabled").and_then(Value::as_bool) == Some(true)
         || value.get("enabled").and_then(Value::as_bool) == Some(false);
-    let secret_risk = !env_keys.is_empty()
-        || !header_keys.is_empty()
-        || !query_keys.is_empty()
-        || endpoint.contains("[redacted]");
+    // Judged by value: a key name alone says nothing about its contents.
+    let secret_risk = crate::secrets::has_literal_secret(value);
     let has_error = issues.iter().any(|issue| issue.severity == "error");
     let status = if disabled {
         "disabled"
@@ -871,29 +840,65 @@ pub(crate) fn sanitize_command(value: Option<&Value>) -> String {
     if args.is_empty() {
         return String::new();
     }
+    let runner = crate::secrets::is_package_runner(&args[0]);
     let mut out = Vec::new();
     let mut redact_next = false;
+    // After a bare `Authorization:` the credential is the word after the
+    // scheme (`Bearer`, `Basic`), so the scheme is skipped too.
+    let mut header_value = false;
     for arg in args {
         if redact_next {
             out.push("[redacted]".into());
-            redact_next = false;
+            let scheme = matches!(
+                arg.to_ascii_lowercase().as_str(),
+                "bearer" | "basic" | "token"
+            );
+            redact_next = header_value && scheme;
+            header_value = redact_next;
             continue;
         }
         let lower = arg.to_ascii_lowercase();
-        if lower.contains("token")
+        let (name, inline) = match arg.split_once('=') {
+            Some((name, value)) => (name, Some(value)),
+            None => (arg.as_str(), None),
+        };
+        if matches!(lower.as_str(), "--header" | "--headers" | "-h") {
+            out.push(arg);
+            redact_next = true;
+        } else if let Some(header) = crate::secrets::secret_header_name(&arg) {
+            // `Authorization: Bearer …` in one argument.
+            out.push(format!("{}: [redacted]", sanitize_text(header)));
+        } else if lower.contains("token")
             || lower.contains("secret")
             || lower.contains("password")
             || lower.contains("api-key")
             || lower.contains("authorization")
             || lower.contains("bearer")
-            || lower == "--header"
-            || lower == "-h"
+            || crate::secrets::flag_takes_secret(name, runner)
         {
-            out.push(arg.split('=').next().unwrap_or("[redacted]").to_owned());
-            if !arg.contains('=') {
+            // The flag or variable name stays; its value, inline or in the
+            // next argument, never prints.
+            if arg.ends_with(':') {
+                out.push(format!(
+                    "{} [redacted]",
+                    sanitize_text(arg.trim_end_matches(':'))
+                ));
+                header_value = true;
+            } else {
+                out.push(sanitize_text(name));
+            }
+            if inline.is_none() {
                 redact_next = true;
             }
-        } else if arg.len() > 80 {
+        } else if crate::secrets::value_has_secret(&arg) {
+            // A token shape, a URL with a password, a `Password=` pair.
+            out.push(match inline {
+                Some(_) if !name.contains("://") => format!("{}=[redacted]", sanitize_text(name)),
+                _ => "[redacted]".into(),
+            });
+        } else if arg.len() > 80 && !is_plain_path(&arg) {
+            // A long opaque argument is more likely a credential than a
+            // path, which stays readable (log and cache paths carry UUIDs).
             out.push("[redacted]".into());
         } else {
             out.push(sanitize_text(&arg));
@@ -902,11 +907,51 @@ pub(crate) fn sanitize_command(value: Option<&Value>) -> String {
     out.join(" ")
 }
 
+/// A filesystem path argument: absolute, home-relative, or dot-relative, with
+/// no spaces or `=` and no credential-shaped segment.
+fn is_plain_path(arg: &str) -> bool {
+    let rooted = arg.starts_with('/')
+        || arg.starts_with("~/")
+        || arg.starts_with("./")
+        || arg.starts_with("../");
+    rooted
+        && !arg.contains(|c: char| c.is_whitespace() || c == '=')
+        && !crate::secrets::has_token_shape(arg)
+}
+
+/// Split a command line into words, honouring single quotes, double quotes
+/// and backslash escapes, so `--api-key "abc def"` is two words, not three.
 pub(crate) fn shell_words(value: &str) -> Vec<String> {
-    value
-        .split_whitespace()
-        .map(|s| s.trim_matches(['\'', '"']).to_owned())
-        .collect()
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut started = false;
+    let mut quote: Option<char> = None;
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some(open), c) if c == open => quote = None,
+            (Some('"'), '\\') | (None, '\\') => match chars.next() {
+                Some(next) => word.push(next),
+                None => word.push('\\'),
+            },
+            (Some(_), c) => word.push(c),
+            (None, '\'' | '"') => {
+                quote = Some(c);
+                started = true;
+            }
+            (None, c) if c.is_whitespace() => {
+                if started || !word.is_empty() {
+                    words.push(std::mem::take(&mut word));
+                    started = false;
+                }
+            }
+            (None, c) => word.push(c),
+        }
+    }
+    if started || !word.is_empty() {
+        words.push(word);
+    }
+    words
 }
 
 pub(crate) fn sanitize_url(value: &str) -> (String, Vec<String>) {
@@ -1070,8 +1115,17 @@ pub(crate) fn compatible_clients(primary: &str) -> Vec<String> {
 }
 
 pub(crate) fn sanitize_text(value: &str) -> String {
+    // Line breaks and tabs become spaces so words on either side stay apart;
+    // every other control character (escape sequences included) is dropped.
     let value = value
         .chars()
+        .map(|c| {
+            if matches!(c, '\n' | '\r' | '\t') {
+                ' '
+            } else {
+                c
+            }
+        })
         .filter(|c| !c.is_control())
         .take(500)
         .collect::<String>()
@@ -1114,14 +1168,6 @@ pub(crate) fn first_content_line(text: &str) -> String {
         .map(sanitize_text)
         .unwrap_or_else(|| "No description".into())
 }
-pub(crate) fn unquote(value: &str) -> &str {
-    value
-        .strip_prefix('"')
-        .and_then(|v| v.strip_suffix('"'))
-        .or_else(|| value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')))
-        .unwrap_or(value)
-}
-
 pub fn strip_jsonc(input: &str) -> String {
     // Editors on Windows often save JSON with a UTF-8 byte order mark, which
     // serde_json rejects.
@@ -1196,18 +1242,57 @@ pub fn strip_jsonc(input: &str) -> String {
 }
 
 #[cfg(test)]
-mod frontmatter_tests {
-    use super::parse_frontmatter;
+mod command_redaction_tests {
+    use super::{sanitize_command, shell_words};
+    use serde_json::json;
+
+    fn shown(command: serde_json::Value) -> String {
+        sanitize_command(Some(&command))
+    }
 
     #[test]
-    fn reads_folded_literal_and_plain_values_but_not_nested_keys() {
-        let parsed = parse_frontmatter(
-            "---\nname: demo\ndescription: >\n  First line\n  second line.\nmetadata:\n  version: 9\nversion: \"1.2\"\n---\nbody\n",
+    fn shell_words_honour_quotes_and_escapes() {
+        assert_eq!(
+            shell_words(r#"srv --name "a b" 'c d' e\ f "" x"#),
+            ["srv", "--name", "a b", "c d", "e f", "", "x"]
         );
-        assert_eq!(parsed["name"], "demo");
-        assert_eq!(parsed["description"], "First line second line.");
-        assert_eq!(parsed["version"], "1.2");
-        let literal = parse_frontmatter("---\ndescription: |-\n  a\n  b\n---\n");
-        assert_eq!(literal["description"], "a\nb");
+        assert_eq!(shell_words("  "), Vec::<String>::new());
+    }
+
+    #[test]
+    fn anything_flagged_as_a_secret_is_redacted_in_the_output() {
+        let cases = [
+            ("API_KEY=abcdef12345 srv", "abcdef12345"),
+            (r#"srv --api-key "abc def" --x"#, "def"),
+            (r#"srv -H "Authorization: Bearer zzz999""#, "zzz999"),
+            ("srv Authorization: Bearer zzz999", "zzz999"),
+            ("srv --token=zzz999", "zzz999"),
+            ("srv postgres://u:pw1234@h/db", "pw1234"),
+            ("srv DB_PWD=pw1234", "pw1234"),
+        ];
+        for (command, secret) in cases {
+            let out = shown(json!(command));
+            assert!(!out.contains(secret), "{command:?} printed {out:?}");
+        }
+        for (command, secret) in [
+            (json!(["mysql", "-p", "hunter2x"]), "hunter2x"),
+            (json!(["srv", "--password", "pw 1234"]), "1234"),
+            (json!(["srv", "Authorization: Bearer zzz999"]), "zzz999"),
+        ] {
+            let out = shown(command.clone());
+            assert!(!out.contains(secret), "{command} printed {out:?}");
+        }
+    }
+
+    #[test]
+    fn ordinary_arguments_stay_readable() {
+        assert_eq!(
+            shown(json!(["npx", "-p", "typescript", "tsc"])),
+            "npx -p typescript tsc"
+        );
+        assert_eq!(
+            shown(json!("node server.js --port 8080")),
+            "node server.js --port 8080"
+        );
     }
 }

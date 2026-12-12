@@ -7,6 +7,7 @@
 mod control;
 pub mod dedupe;
 mod discovery;
+mod frontmatter;
 mod groups;
 #[cfg(test)]
 mod harness_tests;
@@ -16,6 +17,7 @@ mod plugin_manage;
 mod preferences;
 mod registry;
 mod scanner;
+mod secrets;
 mod skillhash;
 mod util;
 mod visibility;
@@ -36,7 +38,7 @@ pub use preferences::{
     apply_hidden_preference, load_hidden_clients, preferences_path, save_hidden_clients,
     set_clients_hidden, show_all_clients,
 };
-pub use scanner::scan;
+pub use scanner::{is_informational_diagnostic, scan};
 pub use visibility::{AGENTS, agent_label, hide_clients, is_known_agent};
 
 #[cfg(test)]

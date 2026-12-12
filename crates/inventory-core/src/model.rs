@@ -642,4 +642,16 @@ pub(crate) struct WalkContext {
     pub(crate) mcps: Vec<McpRecord>,
     pub(crate) plugins: Vec<PluginRecord>,
     pub(crate) marketplaces: Vec<MarketplaceRecord>,
+    /// Entries read from skills lock files, checked against the installed
+    /// skills once every source has been walked.
+    pub(crate) lock_entries: Vec<LockedSkill>,
+}
+
+/// One skill named by a lock file, kept to report when nothing is installed
+/// under that name.
+#[derive(Clone)]
+pub(crate) struct LockedSkill {
+    pub(crate) name: String,
+    pub(crate) lockfile: PathBuf,
+    pub(crate) client: String,
 }

@@ -222,6 +222,50 @@ marketplace directory produces `symlink-unresolved` and is skipped; a cycle
 back to an ancestor directory is stopped without a diagnostic. The same
 server name in different files or scopes stays a separate record.
 
+TOML syntax errors are reported on one line with their position
+(`TOML syntax error at line 3, column 9: invalid table header; expected `.`, `]``).
+
+#### Skills
+
+`SKILL.md` frontmatter is read with a small, strict YAML subset: top-level
+`name`, `description`, and `version` as plain, single-quoted, double-quoted,
+folded (`>`), or literal (`|`) scalars, with `# comments` after a value
+ignored (`name: pdf # note` is `pdf`; as in YAML, ` #` starts a comment, so
+`description: Fix issue #123` reads as `Fix issue`, while `C#` and `issue#4`
+are kept). Double-quoted values decode the YAML escapes (`\n`, `\"`,
+`\xNN`, `\uNNNN`, `\UNNNNNNNN`). Nested maps such as `metadata:` never
+override those keys. Frontmatter that cannot be read produces an informational
+`skill-frontmatter-invalid` diagnostic (it does not make the scan partial) naming the problem (an unterminated quote
+or `[`, a line that is not `key: value`, or no closing `---`, in which case
+body text is never mistaken for fields) and the skill stays listed, with the
+unreadable fields falling back to the folder name and the first body line.
+A `SKILL.md` over `--max-file-bytes` is still listed, named after its folder
+with the summary `Too large to read`, next to the `file-too-large` warning,
+because an agent would still load it. Its context cost is not estimated.
+
+#### Literal secrets
+
+`hasSecretRisk` and `doctor` judge values, never key names. A value under a
+secret-looking key (`token`, `secret`, `password`, `api key`, `authorization`,
+`credential`, and similar, in `env`, `headers`, URL query strings, or flags
+such as `--token VALUE`, `--api-key=VALUE`, and `-H "Authorization: Bearer
+VALUE"`) is a literal secret unless it is a reference or placeholder:
+`${API_KEY}`, `$TOKEN`, `{{ token }}`, `{env:TOKEN}`, `%TOKEN%`,
+`<your-token>`, `your-token-here`, or a path such as
+`GOOGLE_APPLICATION_CREDENTIALS=/etc/key.json`, a boolean, or a plain number.
+Names ending in `key`, `pat`, `pwd`, or `dsn`, or containing
+`connectionstring`, count as secret-looking; settings about a credential do
+not (`…_PORT`, `…_HOST`, `…_TYPE`, `…_MODE`, `…_NAME`, `…_DOMAIN`,
+`MAX_TOKENS`, `--tokenizer`, `GIT_AUTHOR_*`). A URL with a password is a
+secret under any name (`DATABASE_URL=postgres://u:pw@host/db`), as is a
+`Password=…` pair in a connection string and `Bearer <literal>` in any header.
+Anything flagged is also redacted in the printed command. Well-known token shapes
+(GitHub `ghp_`/`github_pat_`, Slack `xox*-`, `sk-` keys, AWS `AKIA`, JSON Web
+Tokens, and similar) are flagged anywhere in `env`, headers, arguments, or the
+URL, and so is a password in URL user info (`https://user:pass@host`).
+`env_http_headers` holds variable names, so it is never a secret. The values
+themselves are still never printed or exported.
+
 #### MCP configuration shapes
 
 Each client's servers are read only from the container it documents:
@@ -396,8 +440,21 @@ client enablement,
 provides a small machine-readable event stream; `--progress off` is quiet.
 
 The process exits 0 for a complete snapshot, 3 when recoverable diagnostics
-make the snapshot partial, and 4 when cancelled or timed out. A cancelled scan
+make the snapshot partial, and 4 when cancelled or timed out. "Partial"
+means the scan could not read something. Informational diagnostics, currently
+`skills.lock.entry.not_installed` and `skill-frontmatter-invalid`, are listed in `diagnostics` (severity
+`warning`) but never make a snapshot partial; `doctor` shows them as notes. A cancelled scan
 never replaces an existing output file.
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Success. `ls`, `show`, and `doctor` also exit 0 when the scan was partial, because they still list everything they found; `ls` prints `partial scan: N problems, run `loadglass doctor`` on stderr so a short list is never a mystery. |
+| 1 | Failure: unreadable or invalid input, a name `show` cannot find (with `--json` too: an `error` object `{code: "not-found", message, query}` on stdout beside the empty `skills`, `mcps`, and `plugins` arrays), `doctor` found errors, or `diff --exit-code` found changes. |
+| 2 | Usage error: a filter names a value no record can have. `--client`, `--for`, `--workspace-client`, `query --installed-by`, `--state`, `--transport`, `--scope`, and `ls --owner` are checked, and the message lists the valid values. An unknown value never silently returns an empty list. |
+| 3 | `scan` and `query` finished with a partial snapshot. |
+| 4 | Cancelled or timed out. |
 
 ### Effective per-client view
 
@@ -489,7 +546,16 @@ carry `lockfileProvenance` and `control.installedBy = "skills-cli"`:
   CLI) and sets `hashStatus` to `match`, `modified` (files edited since
   install; `doctor` reports a note), or `unknown`.
 - Malformed locks produce a `skills.lock.invalid` diagnostic; the skills are
-  still listed. No network is used — "update available" is M3 work.
+  still listed. A lock entry whose skill is not installed in any scanned
+  folder produces an informational `skills.lock.entry.not_installed`
+  diagnostic (``The lock file lists `name` but it is not installed``). It does
+  not make the scan partial or change any exit code. No network is used — "update available" is M3 work.
+
+Human views (`ls`, `show`, `doctor`, `diff`, and `query --format table`)
+print home-relative paths as `~/…`, and strip control characters, escape
+sequences, and bidirectional overrides from every snapshot string, so a hand-edited
+baseline or a hostile file name cannot write to your terminal. `--json` keeps
+the exact values (the serializer escapes them).
 
 `show <name>` prints the source, ref, commit, lock status, and the day it was
 last updated (`Updated: 2026-12-01 (installed 2026-11-02)`) when the lock has it;
@@ -547,6 +613,11 @@ removed) or when the snapshots cover different workspaces.
 (`path`, `code`, `severity`, `client`), and `warnings`. Records are sorted by
 kind (skill, mcp, plugin, marketplace), then name, then id; fields by path;
 diagnostics by path, then code. Values come from the already-redacted snapshot.
+
+`diff` shortens home to `~` and truncates long paths in the middle, so the
+folder at the start and the file at the end both stay visible. A snapshot with
+an unsupported `schemaVersion` is rejected by version (and told to update
+Loadglass when it is newer) before any field is read.
 
 `diff` exits 0 whether or not anything changed. With `--exit-code` it exits 1
 when there are changes, like `git diff --exit-code`. Unreadable, missing, or
@@ -875,7 +946,8 @@ an intentional privacy change from the legacy macOS scanner.
 The engine only reads metadata and bounded text. It never invokes discovered
 commands, starts a client, opens an MCP endpoint, or stores secret-bearing
 values. URLs lose credentials and query values, command arguments are
-redacted when they look secret-bearing, and only environment/header/query key
+redacted when they look secret-bearing (a long argument that is a plain
+filesystem path stays readable), and only environment/header/query key
 names are exported.
 
 The binary has no UI dependencies. The desktop app, Omarchy QML plugin, Raycast

@@ -119,8 +119,10 @@ pub(crate) fn write_summary(
 
 pub(crate) fn write_query_table(
     snapshot: &InventorySnapshot,
+    home: &str,
     output: Option<&Path>,
 ) -> Result<(), String> {
+    let tilde = |path: &str| crate::human::short_path(path, home, &snapshot.scan.workspaces);
     let mut text = String::from(
         "KIND\tID\tNAME\tCLIENT\tSCOPE\tSTATUS\tTRANSPORT\tWORKSPACE\tORIGIN\tINSTALLED\tMARKETPLACE\tPATH\tOWNER\tSTATE\n",
     );
@@ -137,7 +139,7 @@ pub(crate) fn write_query_table(
             origin: &source.origin,
             installed: "",
             marketplace: "",
-            path: &source.path,
+            path: &tilde(&source.path),
             control: None,
         }));
     }
@@ -154,7 +156,7 @@ pub(crate) fn write_query_table(
             origin: &skill.origin,
             installed: "",
             marketplace: "",
-            path: &skill.path,
+            path: &tilde(&skill.path),
             control: skill.control.as_ref(),
         }));
     }
@@ -171,7 +173,7 @@ pub(crate) fn write_query_table(
             origin: &mcp.origin,
             installed: "",
             marketplace: "",
-            path: &mcp.path,
+            path: &tilde(&mcp.path),
             control: mcp.control.as_ref(),
         }));
     }
@@ -188,7 +190,7 @@ pub(crate) fn write_query_table(
             origin: &plugin.origin,
             installed: if plugin.is_installed { "yes" } else { "no" },
             marketplace: plugin.marketplace_name.as_deref().unwrap_or_default(),
-            path: &plugin.path,
+            path: &tilde(&plugin.path),
             control: plugin.control.as_ref(),
         }));
     }
@@ -205,7 +207,7 @@ pub(crate) fn write_query_table(
             origin: &marketplace.origin,
             installed: "",
             marketplace: "",
-            path: &marketplace.path,
+            path: &tilde(&marketplace.path),
             control: None,
         }));
     }
@@ -222,7 +224,7 @@ pub(crate) fn write_query_table(
             origin: "",
             installed: "",
             marketplace: "",
-            path: &diagnostic.path,
+            path: &tilde(&diagnostic.path),
             control: None,
         }));
     }
@@ -271,5 +273,5 @@ fn query_table_row(row: QueryTableRow<'_>) -> String {
 }
 
 pub(crate) fn table_cell(value: &str) -> String {
-    value.replace(['\t', '\r', '\n'], " ")
+    crate::util::clean_text(value)
 }

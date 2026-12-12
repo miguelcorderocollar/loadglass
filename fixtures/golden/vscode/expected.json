@@ -227,7 +227,7 @@
           "API_TOKEN"
         ],
         "fingerprint": "mcp-fingerprint-#12",
-        "hasSecretRisk": true,
+        "hasSecretRisk": false,
         "headerKeys": [],
         "id": "mcp-#5",
         "identity": {
