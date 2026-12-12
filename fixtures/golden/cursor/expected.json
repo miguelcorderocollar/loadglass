@@ -68,6 +68,7 @@
         "control": {
           "canDisable": "via-plugin",
           "canRemove": "via-plugin",
+          "group": "plugin",
           "how": "Comes with the cursor-bare plugin; disable or uninstall that plugin",
           "installedBy": "plugin",
           "installer": "cursor-bare",
@@ -82,7 +83,8 @@
         "id": "mcp-#2",
         "identity": {
           "compatibleClients": [
-            "cursor"
+            "cursor",
+            "grok-build"
           ],
           "discoveredBy": [
             "cursor"
@@ -105,7 +107,8 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.cursor/mcp.json",
-          "how": "Toggle it in Cursor Settings → MCP, or remove \"cursor-http\" from mcp.json",
+          "group": "mine",
+          "how": "Toggle it in Grok Build Settings → MCP, or remove \"cursor-http\" from mcp.json",
           "installedBy": "user",
           "state": "active"
         },
@@ -119,7 +122,8 @@
         "id": "mcp-#1",
         "identity": {
           "compatibleClients": [
-            "cursor"
+            "cursor",
+            "grok-build"
           ],
           "discoveredBy": [
             "cursor"
@@ -142,7 +146,8 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.cursor/mcp.json",
-          "how": "Toggle it in Cursor Settings → MCP, or remove \"cursor-stdio\" from mcp.json",
+          "group": "mine",
+          "how": "Toggle it in Grok Build Settings → MCP, or remove \"cursor-stdio\" from mcp.json",
           "installedBy": "user",
           "state": "active"
         },
@@ -156,7 +161,8 @@
         "id": "mcp-#3",
         "identity": {
           "compatibleClients": [
-            "cursor"
+            "cursor",
+            "grok-build"
           ],
           "discoveredBy": [
             "cursor"
@@ -179,7 +185,8 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.cursor/mcp.json",
-          "how": "Toggle it in Cursor Settings → MCP, or remove \"cursor-workspace\" from mcp.json",
+          "group": "mine",
+          "how": "Toggle it in Grok Build Settings → MCP, or remove \"cursor-workspace\" from mcp.json",
           "installedBy": "user",
           "state": "active"
         },
@@ -191,7 +198,8 @@
         "id": "mcp-#4",
         "identity": {
           "compatibleClients": [
-            "cursor"
+            "cursor",
+            "grok-build"
           ],
           "discoveredBy": [
             "cursor"
@@ -223,6 +231,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "installed"
         },
@@ -247,6 +256,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "installed"
         },
@@ -310,6 +320,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -347,7 +358,8 @@
         "canonicalPath": "<FIXTURE>/workspace/.cursor/skills/cursor-workspace/SKILL.md",
         "compatibleClients": [
           "cursor",
-          "crush"
+          "crush",
+          "grok-build"
         ],
         "contentFingerprint": "<per-scan>",
         "contextCost": {
@@ -358,6 +370,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "active",
           "toggleFor": [
@@ -375,7 +388,8 @@
         "identity": {
           "compatibleClients": [
             "cursor",
-            "crush"
+            "crush",
+            "grok-build"
           ],
           "discoveredBy": [
             "cursor"

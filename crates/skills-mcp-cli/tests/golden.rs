@@ -114,6 +114,21 @@ fn parse(run: &Run, what: &str) -> Value {
         .unwrap_or_else(|error| panic!("{what} did not print JSON ({error}): {}", run.stdout))
 }
 
+/// A scan without `scan.clients`: that is the same agent catalog in every
+/// scan, checked once in `scan_lists_the_agent_catalog` instead of in every
+/// fixture.
+fn parse_scan(run: &Run) -> Value {
+    let mut doc = parse(run, "scan");
+    let catalog = doc["scan"]
+        .as_object_mut()
+        .and_then(|meta| meta.remove("clients"));
+    assert!(
+        catalog.is_some_and(|clients| clients.as_array().is_some_and(|list| !list.is_empty())),
+        "scan.clients is missing"
+    );
+    doc
+}
+
 /// Collect the client's scan and effective views into one document.
 fn capture(client: &str, client_dir: &Path) -> Value {
     let scan = run(client_dir, &["scan", "--format", "json"]);
@@ -124,7 +139,7 @@ fn capture(client: &str, client_dir: &Path) -> Value {
     );
     let mut doc = Map::new();
     doc.insert("scanExitCode".into(), scan.code.into());
-    doc.insert("scan".into(), parse(&scan, "scan"));
+    doc.insert("scan".into(), parse_scan(&scan));
     doc.insert("lsForSkills".into(), parse(&skills, "ls --for"));
     doc.insert("lsForMcps".into(), parse(&mcps, "ls mcps --for"));
     Value::Object(doc)
@@ -393,7 +408,7 @@ fn hidden_agents_golden() {
     );
     let mut doc = Map::new();
     doc.insert("scanExitCode".into(), scan.code.into());
-    doc.insert("scan".into(), parse(&scan, "scan"));
+    doc.insert("scan".into(), parse_scan(&scan));
     doc.insert("lsForCopilot".into(), parse(&explicit, "ls --for copilot"));
     let doc = normalize(Value::Object(doc), &dir);
     let text = serde_json::to_string_pretty(&doc).expect("serialize") + "\n";
@@ -454,6 +469,99 @@ fn hidden_agents_golden() {
         path.display(),
         compact_diff(&expected, &text)
     );
+}
+
+#[test]
+fn scan_lists_the_agent_catalog() {
+    let scan = parse(
+        &run(&golden_root().join("zed"), &["scan", "--format", "json"]),
+        "scan",
+    );
+    let clients = scan["scan"]["clients"].as_array().expect("scan.clients");
+    let ids: Vec<&str> = clients.iter().filter_map(|c| c["id"].as_str()).collect();
+    for client in CLIENTS.iter().filter(|c| **c != "shared") {
+        assert!(ids.contains(client), "{client} missing from scan.clients");
+    }
+    assert!(ids.contains(&"grok-bot"));
+    let cursor = clients.iter().find(|c| c["id"] == "cursor").unwrap();
+    assert_eq!(
+        cursor,
+        &serde_json::json!({
+            "id": "cursor", "label": "Grok Build (Cursor)", "mark": "CU", "logo": "cursor",
+            "skillsTarget": true, "mcpTarget": true
+        })
+    );
+    let crush = clients.iter().find(|c| c["id"] == "crush").unwrap();
+    assert_eq!(crush["mcpTarget"], false, "add-mcp cannot target Crush");
+    let mut marks: Vec<&str> = clients.iter().filter_map(|c| c["mark"].as_str()).collect();
+    marks.sort_unstable();
+    let count = marks.len();
+    marks.dedup();
+    assert_eq!(marks.len(), count, "marks must be unique");
+}
+
+/// `--home` must not read the real configuration through XDG variables:
+/// not the hidden-agents preference, not the skills lock.
+#[test]
+fn home_flag_ignores_xdg_paths_outside_the_home() {
+    let root =
+        std::env::temp_dir().join(format!("loadglass-home-isolation-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let home = root.join("sandbox");
+    let real = root.join("real");
+    let skill = home.join(".agents/skills/dropped");
+    fs::create_dir_all(&skill).unwrap();
+    fs::write(
+        skill.join("SKILL.md"),
+        "---\nname: dropped\ndescription: d\n---\n",
+    )
+    .unwrap();
+    fs::create_dir_all(home.join(".claude/skills")).unwrap();
+    // The "real" config hides Claude Code, and the "real" lock claims the
+    // skill for the skills CLI.
+    fs::create_dir_all(real.join("config/loadglass")).unwrap();
+    fs::write(
+        real.join("config/loadglass/config.toml"),
+        "hidden_clients = [\"claude\"]\n",
+    )
+    .unwrap();
+    fs::create_dir_all(real.join("state/skills")).unwrap();
+    fs::write(
+        real.join("state/skills/.skill-lock.json"),
+        r#"{"version":3,"skills":{"dropped":{"source":"acme/skills","sourceType":"github"}}}"#,
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_loadglass"))
+        .args(["scan", "--format", "json", "--progress", "off", "--home"])
+        .arg(&home)
+        .current_dir(&home)
+        .env_clear()
+        .env("HOME", &real)
+        .env("PATH", "/usr/bin:/bin")
+        .env("XDG_CONFIG_HOME", real.join("config"))
+        .env("XDG_STATE_HOME", real.join("state"))
+        .env("XDG_CACHE_HOME", real.join("cache"))
+        .env("XDG_DATA_HOME", real.join("data"))
+        .output()
+        .expect("run loadglass");
+    let scan: Value = serde_json::from_slice(&output.stdout).expect("scan JSON");
+    let _ = fs::remove_dir_all(&root);
+    assert!(
+        scan["scan"]["hiddenClients"].is_null(),
+        "the real hidden-agents preference leaked: {}",
+        scan["scan"]
+    );
+    let dropped = scan["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "dropped")
+        .expect("dropped skill");
+    assert!(
+        dropped.get("lockfileProvenance").is_none(),
+        "the real skills lock leaked"
+    );
+    assert_eq!(dropped["control"]["installedBy"], "unknown");
 }
 
 #[test]

@@ -92,6 +92,8 @@ mod tests {
         record.version = version.map(str::to_owned);
         record.control = Some(ControlRecord {
             installed_by: "user".into(),
+            group: None,
+            linked_from: None,
             installer: None,
             state: state.into(),
             enabled: None,

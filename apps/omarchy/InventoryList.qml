@@ -20,43 +20,17 @@ Item {
   // A right-click on row `index`, in scene coordinates.
   signal menuRequested(int index, real sceneX, real sceneY)
 
+  // Logo files are local; which one an agent uses comes from the CLI's
+  // agent list (`scan.clients[].logo`).
   function clientIcon(client) {
-    switch (normalizedClient(client)) {
-    case "copilot": return Qt.resolvedUrl("assets/clients/copilot.svg")
-    case "cowork": return Qt.resolvedUrl("assets/clients/microsoft-copilot.svg")
-    case "claude": return Qt.resolvedUrl("assets/clients/claude.svg")
-    case "claude-desktop": return Qt.resolvedUrl("assets/clients/claude-desktop.svg")
-    case "codex": return Qt.resolvedUrl("assets/clients/codex.svg")
-    case "cursor": return Qt.resolvedUrl("assets/clients/cursor.svg")
-    case "opencode": return Qt.resolvedUrl("assets/clients/opencode.svg")
-    case "vscode": return Qt.resolvedUrl("assets/clients/vscode.svg")
-    case "gemini-cli": return Qt.resolvedUrl("assets/clients/gemini.svg")
-    case "pi": return Qt.resolvedUrl("assets/clients/pi.svg")
-    case "windsurf": return Qt.resolvedUrl("assets/clients/windsurf.svg")
-    // Grok Bot shows the Grok mark; the Grok Build CLI the xAI mark, so the
-    // two stay apart in a stack.
-    case "grok-bot": return Qt.resolvedUrl("assets/clients/grok.svg")
-    case "grok-build": return Qt.resolvedUrl("assets/clients/xai.svg")
-    case "kiro-cli": return Qt.resolvedUrl("assets/clients/kiro.svg")
-    case "zed": return Qt.resolvedUrl("assets/clients/zed.svg")
-    case "cline-cli": return Qt.resolvedUrl("assets/clients/cline.svg")
-    case "factory-droid": return Qt.resolvedUrl("assets/clients/factory.svg")
-    case "qwen-code": return Qt.resolvedUrl("assets/clients/qwen.svg")
-    case "junie": return Qt.resolvedUrl("assets/clients/junie.svg")
-    case "kilo-code": return Qt.resolvedUrl("assets/clients/kilo-code.svg")
-    case "antigravity": return Qt.resolvedUrl("assets/clients/antigravity.svg")
-    case "crush": return Qt.resolvedUrl("assets/clients/crush.svg")
-    case "amp": return Qt.resolvedUrl("assets/clients/amp.svg")
-    case "roo-code": return Qt.resolvedUrl("assets/clients/roo-code.svg")
-    }
-    return ""
+    var info = inventoryList.modelRoot.clientInfo[normalizedClient(client)]
+    return info && info.logo !== "" ? Qt.resolvedUrl("assets/clients/" + info.logo + ".svg") : ""
   }
 
   function normalizedClient(client) {
     var value = String(client || "").toLowerCase().trim()
     // Exact ids first, so `claude-desktop` stays apart from Claude Code.
-    if (/^[a-z0-9-]{1,40}$/.test(value) && value !== "shared" && value !== "omarchy"
-        && inventoryList.modelRoot.clientLabel(value) !== value) return value
+    if (inventoryList.modelRoot.clientInfo[value]) return value
     if (value.indexOf("cowork") !== -1) return "cowork"
     if (value.indexOf("copilot") !== -1) return "copilot"
     if (value.indexOf("claude") !== -1) return "claude"

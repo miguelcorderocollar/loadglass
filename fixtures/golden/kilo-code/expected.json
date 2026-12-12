@@ -49,6 +49,7 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/kilo/kilo.jsonc",
           "enabled": false,
+          "group": "mine",
           "installedBy": "user",
           "state": "disabled"
         },
@@ -83,6 +84,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/kilo/kilo.jsonc",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -119,6 +121,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/kilo/kilo.jsonc",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -155,6 +158,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.kilo/kilo.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },

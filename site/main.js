@@ -163,11 +163,11 @@ function initPanel(panel, demo) {
     { id: "all", label: "All", title: "Everything" },
   ];
   const CLIENTS = {
-    claude: "Claude Code", codex: "Codex", copilot: "GitHub Copilot", cursor: "Cursor / Grok Build",
+    claude: "Claude Code", codex: "Codex", copilot: "GitHub Copilot", cursor: "Grok Build (Cursor)",
     opencode: "OpenCode", vscode: "VS Code", "gemini-cli": "Gemini CLI", windsurf: "Windsurf", zed: "Zed",
     amp: "Amp", crush: "Crush", junie: "Junie", "factory-droid": "Factory Droid", "cline-cli": "Cline",
     "kiro-cli": "Kiro CLI", "qwen-code": "Qwen Code", pi: "Pi", antigravity: "Antigravity", "kilo-code": "Kilo Code",
-    "claude-desktop": "Claude Desktop", cowork: "Cowork", "grok-build": "Grok Build CLI", "grok-bot": "Grok Bot", "roo-code": "Roo Code",
+    "claude-desktop": "Claude Desktop", cowork: "Cowork", "grok-build": "Grok Build TUI", "grok-bot": "Grok Bot", "roo-code": "Roo Code",
   };
   const ICONS = {
     claude: "claude", codex: "codex", copilot: "copilot", cursor: "cursor", opencode: "opencode", vscode: "vscode",

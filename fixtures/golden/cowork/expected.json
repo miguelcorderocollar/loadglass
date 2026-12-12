@@ -59,6 +59,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },

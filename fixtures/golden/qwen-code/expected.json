@@ -59,6 +59,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.qwen/settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active",
           "toggleFor": [
@@ -98,6 +99,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.qwen/settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active",
           "toggleFor": [
@@ -137,6 +139,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.qwen/settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active",
           "toggleFor": [
@@ -176,6 +179,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.qwen/settings.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active",
           "toggleFor": [
@@ -253,6 +257,7 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.qwen/settings.json",
+          "group": "mine",
           "how": "Add \"qwen-code-workspace\" to skills.disabled in settings.json",
           "installedBy": "user",
           "state": "active",

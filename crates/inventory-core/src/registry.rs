@@ -165,7 +165,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         system_only: false,
         hint: "Grok Build user skills",
     },
-    // Skills that ship inside the Grok Build CLI (`grok`), refreshed by its
+    // Skills that ship inside the Grok Build TUI (`grok`), refreshed by its
     // updater; listed in `bundled/manifest.json`.
     Entry {
         client: "grok-build",

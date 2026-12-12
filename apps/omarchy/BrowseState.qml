@@ -44,7 +44,7 @@ Item {
     ["skill", "mcp", "plugin", "marketplace", "diagnostic"]
   // Owner filters. Legacy evidence values are migrated in restore().
   readonly property var supportedEvidenceModes:
-    ["mine", "plugin", "harness", "distro", "unknown", "inactive", "all"]
+    ["mine", "account", "plugin", "harness", "distro", "unknown", "inactive", "all"]
 
   function retentionMs(value) {
     switch (String(value || "").toLowerCase().trim()) {

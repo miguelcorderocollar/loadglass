@@ -940,8 +940,8 @@ impl App {
             return;
         }
         let supported = match kind {
-            FormKind::InstallSkill => manage::SKILLS_CLIENTS,
-            FormKind::AddMcp => manage::ADD_MCP_CLIENTS,
+            FormKind::InstallSkill => manage::Tool::Skills,
+            FormKind::AddMcp => manage::Tool::AddMcp,
         };
         let clients = manage::client_choices(self.snapshot.as_ref(), supported);
         self.form = Some(Form::new(kind, clients));

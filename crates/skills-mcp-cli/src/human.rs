@@ -7,7 +7,9 @@
 
 use crate::args::{DoctorArgs, LsArgs, LsKind, ShowArgs};
 use crate::commands::{read_snapshot, scan_for_cli};
-use inventory_core::{ControlRecord, InventorySnapshot, McpRecord, PluginRecord, SkillRecord};
+use inventory_core::{
+    ControlRecord, InventorySnapshot, McpRecord, OWNER_GROUPS, PluginRecord, SkillRecord,
+};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{IsTerminal, Write};
@@ -28,30 +30,39 @@ macro_rules! out {
 }
 pub(crate) use out;
 
-/// Owner groups in display order. Shared by `ls`, `show`, and `--json`.
-pub(crate) const GROUPS: [(&str, &str); 6] = [
-    ("mine", "Installed by you"),
-    ("plugin", "From plugins"),
-    ("harness", "Built into clients"),
-    ("distro", "From your distro"),
-    ("unknown", "Unknown origin"),
-    ("inactive", "Inactive (stale caches, not enabled)"),
-];
+/// Owner groups in display order (`inventory_core::OWNER_GROUPS`, see
+/// docs/vocabulary.md). Shared by `ls`, `show`, and `--json`.
+pub(crate) const GROUPS: [(&str, &str); 7] = {
+    let g = OWNER_GROUPS;
+    [
+        (g[0].id, g[0].title),
+        (g[1].id, g[1].title),
+        (g[2].id, g[2].title),
+        (g[3].id, g[3].title),
+        (g[4].id, g[4].title),
+        (g[5].id, g[5].title),
+        (g[6].id, g[6].title),
+    ]
+};
 
+/// The owner group the scan wrote (`control.group`), or the same rule for
+/// older snapshots.
 pub(crate) fn group_of(control: Option<&ControlRecord>) -> &'static str {
     let Some(control) = control else {
         return "unknown";
     };
-    if control.state == "inactive" {
-        return "inactive";
-    }
-    match control.installed_by.as_str() {
-        "user" | "skills-cli" | "sync" => "mine",
-        "plugin" => "plugin",
-        "harness" => "harness",
-        "distro" => "distro",
-        _ => "unknown",
-    }
+    let group = control.owner_group();
+    OWNER_GROUPS
+        .iter()
+        .find(|known| known.id == group)
+        .map_or("unknown", |known| known.id)
+}
+
+fn group_title(id: &str) -> &'static str {
+    OWNER_GROUPS
+        .iter()
+        .find(|group| group.id == id)
+        .map_or("", |group| group.title)
 }
 
 pub(crate) struct Style {
@@ -694,11 +705,8 @@ fn ls_plugins(
         return Ok(());
     }
     let children = plugin_child_counts(snapshot);
-    for (id, title) in [
-        ("mine", "Installed by you"),
-        ("harness", "Built into clients"),
-        ("inactive", "Inactive (stale caches, not enabled)"),
-    ] {
+    for id in ["mine", "harness", "inactive"] {
+        let title = group_title(id);
         let members: Vec<_> = records
             .iter()
             .filter(|plugin| plugin_group(plugin) == id)
@@ -1072,12 +1080,16 @@ fn print_control(style: &Style, control: Option<&ControlRecord>, tilde: &dyn Fn(
         return;
     };
     let owner = match control.installed_by.as_str() {
-        "user" => "you".to_owned(),
+        "user" => match control.linked_from.as_deref() {
+            Some(from) => format!("you, linked from {from}"),
+            None => "you".to_owned(),
+        },
         "skills-cli" => "you, via the skills CLI".to_owned(),
         "sync" => format!(
-            "your account sync ({})",
-            control.installer.as_deref().unwrap_or("cloud")
+            "your Claude account ({})",
+            control.installer.as_deref().unwrap_or("claude.ai")
         ),
+        "unknown" => "unknown: no lock entry, link, or plugin records who put it here".to_owned(),
         "plugin" => format!("the {} plugin", control.installer.as_deref().unwrap_or("?")),
         "harness" => format!(
             "{} (built in)",
@@ -1434,6 +1446,8 @@ mod tests {
     fn groups_follow_owner_and_state() {
         let control = |by: &str, state: &str| ControlRecord {
             installed_by: by.into(),
+            group: None,
+            linked_from: None,
             installer: None,
             state: state.into(),
             enabled: None,
@@ -1448,7 +1462,11 @@ mod tests {
         };
         assert_eq!(group_of(Some(&control("user", "active"))), "mine");
         assert_eq!(group_of(Some(&control("skills-cli", "disabled"))), "mine");
-        assert_eq!(group_of(Some(&control("sync", "active"))), "mine");
+        assert_eq!(group_of(Some(&control("sync", "active"))), "account");
+        assert_eq!(group_of(Some(&control("unknown", "active"))), "unknown");
+        let mut stale = control("user", "active");
+        stale.group = Some("inactive".into());
+        assert_eq!(group_of(Some(&stale)), "inactive", "control.group wins");
         assert_eq!(group_of(Some(&control("plugin", "active"))), "plugin");
         assert_eq!(group_of(Some(&control("plugin", "inactive"))), "inactive");
         assert_eq!(group_of(Some(&control("harness", "active"))), "harness");

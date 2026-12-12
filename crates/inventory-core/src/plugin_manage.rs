@@ -47,7 +47,7 @@ pub fn agent_name(client: &str) -> &str {
         "claude" => "Claude Code",
         "copilot" => "GitHub Copilot CLI",
         "codex" => "Codex",
-        "cursor" => "Cursor",
+        "cursor" => "Grok Build or Grok Bot",
         "gemini-cli" => "Gemini CLI",
         "opencode" => "OpenCode",
         "vscode" => "VS Code",
@@ -169,10 +169,10 @@ pub fn manual_steps(plugin: &PluginRecord, action: &str) -> Vec<String> {
     };
     match (plugin.client.as_str(), action) {
         ("cursor", _) => vec![
-            "Open Cursor, then Cursor Settings → Plugins.".into(),
+            "Open Grok Build (formerly Cursor) or Grok Bot, whichever installed it, then Settings → Plugins.".into(),
             format!("Find `{name}` and switch it off, or choose Uninstall."),
             "Or run `cursor-agent`, type /plugins, and uninstall it there.".into(),
-            "Deleting its cache folder does not remove it: Cursor can download it again.".into(),
+            "Deleting its cache folder does not remove it: the app can download it again.".into(),
         ],
         ("codex", "remove") => vec![
             "Run `codex` and type /plugins.".into(),
@@ -243,6 +243,8 @@ mod tests {
             is_installed: true,
             control: Some(ControlRecord {
                 installed_by: "user".into(),
+                group: None,
+                linked_from: None,
                 installer: None,
                 state: "active".into(),
                 enabled: Some(true),
@@ -314,11 +316,11 @@ mod tests {
         cursor.control.as_mut().unwrap().can_remove = "in-client".into();
         let error = plugin_command(&cursor, "remove").unwrap_err();
         assert!(
-            error.starts_with("refusing to remove `figma`: Cursor has no command"),
+            error.starts_with("refusing to remove `figma`: Grok Build or Grok Bot has no command"),
             "{error}"
         );
         assert!(
-            error.contains("  1. Open Cursor, then Cursor Settings → Plugins."),
+            error.contains("  1. Open Grok Build (formerly Cursor) or Grok Bot"),
             "{error}"
         );
         assert!(error.contains("download it again"), "{error}");

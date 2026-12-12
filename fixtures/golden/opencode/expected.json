@@ -80,6 +80,7 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
           "enabled": false,
+          "group": "mine",
           "how": "Set mcp.opencode-disabled.enabled = false in opencode.jsonc",
           "installedBy": "user",
           "state": "disabled",
@@ -118,6 +119,7 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+          "group": "mine",
           "how": "Set mcp.opencode-local.enabled = false in opencode.jsonc",
           "installedBy": "user",
           "state": "active",
@@ -158,6 +160,7 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+          "group": "mine",
           "how": "Set mcp.opencode-remote.enabled = false in opencode.jsonc",
           "installedBy": "user",
           "state": "active",
@@ -198,6 +201,7 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/opencode.json",
+          "group": "mine",
           "how": "Set mcp.opencode-workspace.enabled = false in opencode.json",
           "installedBy": "user",
           "state": "active",
@@ -241,6 +245,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "installed"
         },
@@ -308,6 +313,7 @@
             "opencode"
           ],
           "enabled": false,
+          "group": "mine",
           "how": "Set permission.skill[\"opencode-denied\"] = \"deny\" in opencode.json",
           "installedBy": "user",
           "state": "disabled"
@@ -356,6 +362,7 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+          "group": "mine",
           "how": "Set permission.skill[\"opencode-global\"] = \"deny\" in opencode.json",
           "installedBy": "user",
           "state": "active"
@@ -404,6 +411,7 @@
           "canDisable": "yes",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.config/opencode/opencode.jsonc",
+          "group": "mine",
           "how": "Set permission.skill[\"opencode-workspace\"] = \"deny\" in opencode.json",
           "installedBy": "user",
           "state": "active"

@@ -153,6 +153,7 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
     );
     let detected_clients = detect_clients(&walk);
     crate::control::settle_shared_state(&mut walk.skills, &detected_clients);
+    crate::control::assign_groups(&mut walk);
     let client_skill_dirs = detected_clients
         .iter()
         .filter_map(|client| {
@@ -180,6 +181,7 @@ pub fn scan(options: ScanOptions) -> Result<InventorySnapshot, ScanError> {
             detected_clients,
             client_skill_dirs,
             hidden_clients: Vec::new(),
+            clients: crate::agents::client_catalog(),
         },
         sources: walk.sources,
         skills: walk.skills,
@@ -953,15 +955,22 @@ fn scan_mcp_source(walk: &mut WalkContext, spec: &SourceSpec) {
             identity: Some(IdentityRecord {
                 native_client: (spec.client != "shared").then(|| spec.client.clone()),
                 discovered_by: vec![spec.client.clone()],
-                compatible_clients: if spec.client == "shared" {
-                    compatible_clients("shared")
-                } else {
-                    vec![spec.client.clone()]
-                },
+                compatible_clients: mcp_readers(&spec.client),
                 runtime_availability: "unobserved".into(),
             }),
             control: None,
         });
+    }
+}
+
+/// Clients that load an MCP server from `client`'s config. The Grok Build
+/// TUI reads `~/.cursor/mcp.json` and a project's `.cursor/mcp.json`
+/// (docs.grok.com, MCP and settings reference).
+fn mcp_readers(client: &str) -> Vec<String> {
+    match client {
+        "shared" => compatible_clients("shared"),
+        "cursor" => vec!["cursor".into(), "grok-build".into()],
+        _ => vec![client.to_owned()],
     }
 }
 
@@ -1965,6 +1974,23 @@ mod compat_tests {
             compatible_clients_for("claude", "workspace", false),
             "cline-cli"
         ));
+        // The Grok Build TUI (docs.grok.com, Agents window → Skills; settings
+        // reference → compatibility scanners): `~/.agents/skills`, and
+        // Cursor's and Claude's skill folders only in a project.
+        let grok = |primary: &str, scope: &str, plugin: bool| {
+            has(compatible_clients_for(primary, scope, plugin), "grok-build")
+        };
+        assert!(grok("shared", "global", false));
+        assert!(!grok("shared", "workspace", false));
+        assert!(grok("cursor", "workspace", false));
+        assert!(!grok("cursor", "global", false));
+        assert!(grok("claude", "workspace", false));
+        assert!(!grok("claude", "global", false));
+        assert!(!grok("claude", "workspace", true));
+        assert!(!grok("codex", "global", false));
+        assert!(!grok("codex", "workspace", false));
+        assert_eq!(mcp_readers("cursor"), ["cursor", "grok-build"]);
+        assert_eq!(mcp_readers("claude"), ["claude"]);
         assert!(is_plugin_path(Path::new(
             "/h/.claude/plugins/cache/m/p/1/skills/x/SKILL.md"
         )));

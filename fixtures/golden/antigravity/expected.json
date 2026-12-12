@@ -70,6 +70,7 @@
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.gemini/config/mcp_config.json",
           "enabled": false,
+          "group": "mine",
           "installedBy": "user",
           "state": "disabled",
           "toggleFor": [
@@ -107,6 +108,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.gemini/config/mcp_config.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active",
           "toggleFor": [
@@ -146,6 +148,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/home/.gemini/config/mcp_config.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active",
           "toggleFor": [
@@ -185,6 +188,7 @@
           "canDisable": "unknown",
           "canRemove": "yes",
           "configPath": "<FIXTURE>/workspace/.agents/mcp_config.json",
+          "group": "mine",
           "installedBy": "user",
           "state": "active",
           "toggleFor": [
@@ -264,6 +268,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },
@@ -310,6 +315,7 @@
         "control": {
           "canDisable": "unknown",
           "canRemove": "yes",
+          "group": "mine",
           "installedBy": "user",
           "state": "active"
         },

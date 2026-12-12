@@ -196,6 +196,7 @@ impl Filters {
 pub enum Owner {
     #[default]
     Mine,
+    Account,
     Plugin,
     Harness,
     Distro,
@@ -205,8 +206,9 @@ pub enum Owner {
 }
 
 impl Owner {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Mine,
+        Self::Account,
         Self::Plugin,
         Self::Harness,
         Self::Distro,
@@ -218,6 +220,7 @@ impl Owner {
     pub const fn id(self) -> &'static str {
         match self {
             Self::Mine => "mine",
+            Self::Account => "account",
             Self::Plugin => "plugin",
             Self::Harness => "harness",
             Self::Distro => "distro",
@@ -227,28 +230,26 @@ impl Owner {
         }
     }
 
-    pub const fn label(self) -> &'static str {
+    /// Tab label, from the shared owner groups (`inventory_core::OWNER_GROUPS`).
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Mine => "Yours",
-            Self::Plugin => "From plugins",
-            Self::Harness => "Built-in",
-            Self::Distro => "Distro",
-            Self::Unknown => "Other",
-            Self::Inactive => "Inactive",
             Self::All => "All",
+            owner => owner.group().map_or("", |group| group.label),
         }
     }
 
-    pub const fn title(self) -> &'static str {
+    /// Section title, from the shared owner groups.
+    pub fn title(self) -> &'static str {
         match self {
-            Self::Mine => "Installed by you",
-            Self::Plugin => "From plugins",
-            Self::Harness => "Built into clients",
-            Self::Distro => "From your distro",
-            Self::Unknown => "Unknown origin",
-            Self::Inactive => "Inactive: not loaded by any client",
             Self::All => "Everything",
+            owner => owner.group().map_or("", |group| group.title),
         }
+    }
+
+    fn group(self) -> Option<&'static inventory_core::OwnerGroup> {
+        inventory_core::OWNER_GROUPS
+            .iter()
+            .find(|group| group.id == self.id())
     }
 
     /// Accepts group ids (`mine`), tab labels (`Yours`, `Built-in`) and the
@@ -313,16 +314,9 @@ pub fn owner_of(
         return "";
     }
     if let Some(control) = control {
-        if control.state == "inactive" {
-            return "inactive";
-        }
-        return match control.installed_by.as_str() {
-            "user" | "skills-cli" | "sync" => "mine",
-            "plugin" => "plugin",
-            "harness" => "harness",
-            "distro" => "distro",
-            _ => "unknown",
-        };
+        // The scan's `control.group` (derived the same way for older
+        // snapshots).
+        return Owner::from_id(control.owner_group()).map_or("unknown", Owner::id);
     }
     let origin = origin.to_ascii_lowercase();
     if kind == "plugin" && !is_installed {
@@ -1156,34 +1150,12 @@ pub fn search_elsewhere(
 // ------------------------------------------------------------------ labels
 // Wording shared with the plugin inspector (InventoryModel.qml).
 
+/// Display name of a client, from the shared agent list
+/// (`inventory_core::AGENTS`, also `scan.clients`).
 pub fn client_label(value: &str) -> String {
     match value.to_ascii_lowercase().as_str() {
         "shared" | "omarchy" => "Shared".into(),
-        "copilot" => "GitHub Copilot".into(),
-        "claude" => "Claude Code".into(),
-        "codex" => "Codex".into(),
-        "cursor" => "Cursor / Grok Build".into(),
-        "opencode" => "OpenCode".into(),
-        "vscode" => "VS Code".into(),
-        "cowork" => "Cowork".into(),
-        "claude-desktop" => "Claude Desktop".into(),
-        "gemini-cli" => "Gemini CLI".into(),
-        "pi" => "Pi".into(),
-        "windsurf" => "Windsurf".into(),
-        "grok-build" => "Grok Build CLI".into(),
-        "grok-bot" => "Grok Bot".into(),
-        "kiro-cli" => "Kiro CLI".into(),
-        "zed" => "Zed".into(),
-        "cline-cli" => "Cline".into(),
-        "factory-droid" => "Factory Droid".into(),
-        "qwen-code" => "Qwen Code".into(),
-        "crush" => "Crush".into(),
-        "amp" => "Amp".into(),
-        "junie" => "Junie".into(),
-        "kilo-code" => "Kilo Code".into(),
-        "antigravity" => "Antigravity".into(),
-        "roo-code" => "Roo Code".into(),
-        _ => value.into(),
+        id => inventory_core::agent_info(id).map_or_else(|| value.into(), |a| a.label.into()),
     }
 }
 
@@ -1214,7 +1186,13 @@ pub fn owner_sentence(row: &Row) -> String {
     };
     let installer = control.installer.as_deref().unwrap_or_default();
     match control.installed_by.as_str() {
-        "user" => "You".into(),
+        "user" => match control.linked_from.as_deref() {
+            Some(from) => format!("You, linked from {from}"),
+            None => "You".into(),
+        },
+        "skills-cli" if !row.lock_source.is_empty() => {
+            format!("You, with the skills CLI ({})", row.lock_source)
+        }
         "skills-cli" => "You, with the skills CLI".into(),
         "sync" => format!(
             "Synced from {}",
@@ -1243,7 +1221,7 @@ pub fn owner_sentence(row: &Row) -> String {
             "" => "Your distro".into(),
             other => other.into(),
         },
-        _ => "Unknown".into(),
+        _ => "Unknown: no lock entry, link, or plugin records it".into(),
     }
 }
 
@@ -1585,6 +1563,8 @@ mod tests {
     fn owner_mapping_matches_cli_and_plugin() {
         let control = |by: &str, state: &str| ControlRecord {
             installed_by: by.into(),
+            group: None,
+            linked_from: None,
             installer: None,
             state: state.into(),
             enabled: None,
@@ -1600,7 +1580,7 @@ mod tests {
         for (by, owner) in [
             ("user", "mine"),
             ("skills-cli", "mine"),
-            ("sync", "mine"),
+            ("sync", "account"),
             ("plugin", "plugin"),
             ("harness", "harness"),
             ("distro", "distro"),
@@ -1624,6 +1604,7 @@ mod tests {
             labels,
             [
                 "Yours",
+                "Account",
                 "From plugins",
                 "Built-in",
                 "Distro",
@@ -1671,6 +1652,7 @@ mod tests {
             counts,
             [
                 ("Yours", 1),
+                ("Account", 0),
                 ("From plugins", 0),
                 ("Built-in", 1),
                 ("Distro", 0),

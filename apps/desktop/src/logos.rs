@@ -29,35 +29,41 @@ pub fn brand() -> ImageSource {
     ImageSource::Resource(Resource::Embedded(BRAND.into()))
 }
 
-/// Same mapping as `clientIcon` in `apps/omarchy/InventoryList.qml`.
-fn bytes_for(client: &str) -> Option<&'static [u8]> {
-    Some(match client {
-        "copilot" => logo!("copilot.svg"),
-        "cowork" => logo!("microsoft-copilot.svg"),
+/// The SVG of a logo key (`logo` in the shared agent list,
+/// `inventory_core::AGENTS`).
+fn bytes_for(logo: &str) -> Option<&'static [u8]> {
+    Some(match logo {
+        "amp" => logo!("amp.svg"),
+        "antigravity" => logo!("antigravity.svg"),
         "claude" => logo!("claude.svg"),
         "claude-desktop" => logo!("claude-desktop.svg"),
+        "cline" => logo!("cline.svg"),
         "codex" => logo!("codex.svg"),
+        "copilot" => logo!("copilot.svg"),
+        "crush" => logo!("crush.svg"),
         "cursor" => logo!("cursor.svg"),
-        "opencode" => logo!("opencode.svg"),
-        "vscode" => logo!("vscode.svg"),
-        "gemini-cli" => logo!("gemini.svg"),
-        "pi" => logo!("pi.svg"),
-        "windsurf" => logo!("windsurf.svg"),
-        "grok-bot" => logo!("grok.svg"),
-        "grok-build" => logo!("xai.svg"),
-        "kiro-cli" => logo!("kiro.svg"),
-        "zed" => logo!("zed.svg"),
-        "cline-cli" => logo!("cline.svg"),
-        "factory-droid" => logo!("factory.svg"),
-        "qwen-code" => logo!("qwen.svg"),
+        "factory" => logo!("factory.svg"),
+        "gemini" => logo!("gemini.svg"),
+        "grok" => logo!("grok.svg"),
         "junie" => logo!("junie.svg"),
         "kilo-code" => logo!("kilo-code.svg"),
-        "antigravity" => logo!("antigravity.svg"),
-        "crush" => logo!("crush.svg"),
-        "amp" => logo!("amp.svg"),
+        "kiro" => logo!("kiro.svg"),
+        "microsoft-copilot" => logo!("microsoft-copilot.svg"),
+        "opencode" => logo!("opencode.svg"),
+        "pi" => logo!("pi.svg"),
+        "qwen" => logo!("qwen.svg"),
         "roo-code" => logo!("roo-code.svg"),
+        "vscode" => logo!("vscode.svg"),
+        "windsurf" => logo!("windsurf.svg"),
+        "xai" => logo!("xai.svg"),
+        "zed" => logo!("zed.svg"),
         _ => return None,
     })
+}
+
+/// The logo key of a client id.
+fn logo_of(client: &str) -> Option<&'static str> {
+    inventory_core::agent_for_name(client).map(|agent| agent.logo)
 }
 
 /// Served with their white ink recolored for light themes.
@@ -65,21 +71,22 @@ const INK_PREFIX: &str = "clients-ink/";
 /// Ink for logos drawn in white for dark backgrounds.
 const INK: &str = "#24283a";
 
-/// Logos drawn only in white or near-white, invisible on a light theme.
-fn white_ink(client: &str) -> bool {
+/// Logos (by key) drawn only in white or near-white, invisible on a light
+/// theme.
+fn white_ink(logo: &str) -> bool {
     matches!(
-        client,
+        logo,
         "codex"
             | "copilot"
             | "cursor"
             | "pi"
             | "zed"
             | "windsurf"
-            | "grok-bot"
-            | "grok-build"
-            | "qwen-code"
+            | "grok"
+            | "xai"
+            | "qwen"
             | "kilo-code"
-            | "cline-cli"
+            | "cline"
             | "amp"
             | "roo-code"
     )
@@ -112,14 +119,15 @@ fn ink(svg: &[u8]) -> Vec<u8> {
 /// The `img` source for a client's logo, or `None` when there is none.
 /// On a light background, white-only logos are served in a dark ink.
 pub fn source(client: &str, light_background: bool) -> Option<ImageSource> {
-    bytes_for(client)?;
-    let prefix = if light_background && white_ink(client) {
+    let logo = logo_of(client)?;
+    bytes_for(logo)?;
+    let prefix = if light_background && white_ink(logo) {
         INK_PREFIX
     } else {
         PREFIX
     };
     Some(ImageSource::Resource(Resource::Embedded(
-        format!("{prefix}{client}.svg").into(),
+        format!("{prefix}{logo}.svg").into(),
     )))
 }
 
@@ -172,8 +180,9 @@ mod tests {
             "amp",
             "roo-code",
         ] {
-            assert!(white_ink(client));
-            let svg = String::from_utf8(ink(bytes_for(client).expect(client))).unwrap();
+            let logo = logo_of(client).expect(client);
+            assert!(white_ink(logo), "{client}");
+            let svg = String::from_utf8(ink(bytes_for(logo).expect(client))).unwrap();
             assert!(svg.contains(INK), "{client} kept no ink");
             for white in WHITE_FILLS {
                 assert!(!svg.contains(white), "{client} still has {white}");
@@ -183,6 +192,10 @@ mod tests {
         assert_ne!(bytes_for("claude"), bytes_for("claude-desktop"));
         // Colored logos keep their own colors.
         assert!(!white_ink("claude") && !white_ink("vscode") && !white_ink("opencode"));
+        // Every agent in the shared list has its logo here.
+        for agent in inventory_core::AGENTS {
+            assert!(bytes_for(agent.logo).is_some(), "{} has no logo", agent.id);
+        }
         // Crush is pink on any theme; Amp and Roo Code are served.
         assert!(!white_ink("crush"));
         for client in ["crush", "amp", "roo-code"] {

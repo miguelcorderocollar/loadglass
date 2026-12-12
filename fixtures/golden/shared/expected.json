@@ -30,6 +30,16 @@
       "reason": "effective",
       "scope": "workspace",
       "status": "effective"
+    },
+    {
+      "alwaysOnTokens": 26,
+      "id": "skill-#4",
+      "kind": "skill",
+      "name": "shared-unlocked",
+      "path": "~/.agents/skills/shared-unlocked/SKILL.md",
+      "reason": "effective",
+      "scope": "global",
+      "status": "effective"
     }
   ],
   "scan": {
@@ -72,6 +82,7 @@
           "crush",
           "cursor",
           "factory-droid",
+          "grok-build",
           "junie",
           "opencode",
           "vscode"
@@ -85,6 +96,7 @@
         "control": {
           "canDisable": "per-client",
           "canRemove": "yes",
+          "group": "mine",
           "how": "Read by several clients; disable it in each client's own config. Remove with `npx skills remove -g shared-global`",
           "installedBy": "skills-cli",
           "installer": "skills",
@@ -95,11 +107,11 @@
             "crush"
           ]
         },
-        "fingerprint": "skill-fingerprint-#4",
+        "fingerprint": "skill-fingerprint-#5",
         "group": {
           "copyCount": 1,
           "drift": "none",
-          "id": "skill-group-#5",
+          "id": "skill-group-#6",
           "mountCount": 1
         },
         "id": "skill-#2",
@@ -112,6 +124,7 @@
             "crush",
             "cursor",
             "factory-droid",
+            "grok-build",
             "junie",
             "opencode",
             "vscode"
@@ -147,6 +160,78 @@
         "summary": "Synthetic shared-global fixture skill."
       },
       {
+        "canonicalPath": "<FIXTURE>/home/.agents/skills/shared-unlocked/SKILL.md",
+        "compatibleClients": [
+          "amp",
+          "claude",
+          "codex",
+          "copilot",
+          "crush",
+          "cursor",
+          "factory-droid",
+          "grok-build",
+          "junie",
+          "opencode",
+          "vscode"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 26,
+          "fullTokens": 37,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "per-client",
+          "canRemove": "yes",
+          "group": "unknown",
+          "how": "Read by several clients; disable it in each client's own config",
+          "installedBy": "unknown",
+          "state": "active",
+          "toggleFor": [
+            "claude",
+            "codex",
+            "crush"
+          ]
+        },
+        "fingerprint": "skill-fingerprint-#7",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#8",
+          "mountCount": 1
+        },
+        "id": "skill-#4",
+        "identity": {
+          "compatibleClients": [
+            "amp",
+            "claude",
+            "codex",
+            "copilot",
+            "crush",
+            "cursor",
+            "factory-droid",
+            "grok-build",
+            "junie",
+            "opencode",
+            "vscode"
+          ],
+          "discoveredBy": [
+            "shared"
+          ],
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": false,
+        "name": "shared-unlocked",
+        "origin": "shared",
+        "path": "<FIXTURE>/home/.agents/skills/shared-unlocked/SKILL.md",
+        "primaryClient": "shared",
+        "scope": "global",
+        "sourceHint": "Shared Agent Skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "In the shared root with no skills CLI lock entry, so nothing records who put it there."
+      },
+      {
         "canonicalPath": "<FIXTURE>/home/.cloud/skills/shared-cloud/SKILL.md",
         "compatibleClients": [
           "amp",
@@ -156,6 +241,7 @@
           "crush",
           "cursor",
           "factory-droid",
+          "grok-build",
           "junie",
           "opencode",
           "vscode"
@@ -169,6 +255,7 @@
         "control": {
           "canDisable": "per-client",
           "canRemove": "yes",
+          "group": "mine",
           "how": "Read by several clients; disable it in each client's own config",
           "installedBy": "user",
           "state": "active",
@@ -178,11 +265,11 @@
             "crush"
           ]
         },
-        "fingerprint": "skill-fingerprint-#6",
+        "fingerprint": "skill-fingerprint-#9",
         "group": {
           "copyCount": 1,
           "drift": "none",
-          "id": "skill-group-#7",
+          "id": "skill-group-#10",
           "mountCount": 1
         },
         "id": "skill-#1",
@@ -195,6 +282,7 @@
             "crush",
             "cursor",
             "factory-droid",
+            "grok-build",
             "junie",
             "opencode",
             "vscode"
@@ -238,6 +326,7 @@
         "control": {
           "canDisable": "per-client",
           "canRemove": "yes",
+          "group": "mine",
           "how": "Read by several clients; disable it in each client's own config",
           "installedBy": "user",
           "state": "active",
@@ -247,11 +336,11 @@
             "crush"
           ]
         },
-        "fingerprint": "skill-fingerprint-#8",
+        "fingerprint": "skill-fingerprint-#11",
         "group": {
           "copyCount": 1,
           "drift": "none",
-          "id": "skill-group-#9",
+          "id": "skill-group-#12",
           "mountCount": 1
         },
         "id": "skill-#3",
@@ -291,7 +380,7 @@
         "canonicalPath": "<FIXTURE>/home/.agents/skills",
         "client": "shared",
         "hint": "Shared Agent Skills",
-        "id": "source-#10",
+        "id": "source-#13",
         "kind": "skill",
         "origin": "shared",
         "path": "<FIXTURE>/home/.agents/skills",
@@ -303,7 +392,7 @@
         "canonicalPath": "<FIXTURE>/home/.cloud/skills",
         "client": "shared",
         "hint": "Shared cloud skills",
-        "id": "source-#11",
+        "id": "source-#14",
         "kind": "skill",
         "origin": "shared",
         "path": "<FIXTURE>/home/.cloud/skills",
@@ -315,7 +404,7 @@
         "canonicalPath": "<FIXTURE>/workspace/.agents/skills",
         "client": "shared",
         "hint": "shared workspace skills",
-        "id": "source-#12",
+        "id": "source-#15",
         "kind": "skill",
         "origin": "shared",
         "path": "<FIXTURE>/workspace/.agents/skills",

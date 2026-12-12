@@ -13,6 +13,8 @@ fn row(name: &str, path: &str, installer: &str, scope: &str) -> Row {
         lock_scope: scope.into(),
         control: Some(ControlRecord {
             installed_by: "skills-cli".into(),
+            group: None,
+            linked_from: None,
             installer: Some(installer.into()),
             state: "active".into(),
             enabled: None,
@@ -328,19 +330,19 @@ fn unlink_is_offered_only_for_links_you_made_in_a_client_folder() {
 fn client_choices_are_installed_and_supported() {
     let snapshot = snapshot_with("distro");
     assert_eq!(
-        client_choices(Some(&snapshot), SKILLS_CLIENTS),
+        client_choices(Some(&snapshot), Tool::Skills),
         strings(&["claude", "codex", "cursor", "opencode"])
     );
-    assert!(client_choices(None, SKILLS_CLIENTS).is_empty());
+    assert!(client_choices(None, Tool::Skills).is_empty());
     let mut value = fixture::snapshot_json("complete");
     value["scan"]["detectedClients"] = json!(["claude-desktop", "crush"]);
     let other: InventorySnapshot = serde_json::from_value(value).expect("decodes");
     assert_eq!(
-        client_choices(Some(&other), ADD_MCP_CLIENTS),
+        client_choices(Some(&other), Tool::AddMcp),
         strings(&["claude-desktop"])
     );
     assert_eq!(
-        client_choices(Some(&other), SKILLS_CLIENTS),
+        client_choices(Some(&other), Tool::Skills),
         strings(&["crush"])
     );
 }
@@ -379,7 +381,10 @@ fn plugins_without_a_command_get_no_keys() {
     let row = plugin("cursor", &[], "in-client");
     assert!(row_keys(&row).is_empty());
     let reason = plugin_request(&row, "remove").unwrap_err();
-    assert!(reason.contains("Cursor has no command"), "{reason}");
+    assert!(
+        reason.contains("Grok Build or Grok Bot has no command"),
+        "{reason}"
+    );
 }
 
 /// `deploy` switchable for Codex (on) and Claude Code (off in Claude's own

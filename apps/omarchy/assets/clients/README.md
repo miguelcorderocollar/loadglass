@@ -18,7 +18,7 @@ the client associated with an inventory record.
 | `pi.svg` | [`pi-dark.svg`](https://svgl.app/library/pi-dark.svg) | [Pi](https://pi.dev) |
 | `windsurf.svg` | [`windsurf-dark.svg`](https://svgl.app/library/windsurf-dark.svg) | [Windsurf](https://windsurf.com/editor) |
 | `grok.svg` | [`grok-dark.svg`](https://svgl.app/library/grok-dark.svg) | [Grok](https://grok.com/) used for Grok Bot |
-| `xai.svg` | [`xai_dark.svg`](https://svgl.app/library/xai_dark.svg) | [xAI](https://x.ai/) used for the Grok Build CLI |
+| `xai.svg` | [`xai_dark.svg`](https://svgl.app/library/xai_dark.svg) | [xAI](https://x.ai/) used for the Grok Build TUI |
 | `kiro.svg` | [`kiro.svg`](https://svgl.app/library/kiro.svg) | [Kiro](https://kiro.dev/) |
 | `zed.svg` | [`zed-logo_dark.svg`](https://svgl.app/library/zed-logo_dark.svg) | [Zed](https://zed.dev/) |
 | `qwen.svg` | [`qwen_dark.svg`](https://svgl.app/library/qwen_dark.svg) | [Qwen](https://qwenlm.github.io/) used for Qwen Code |

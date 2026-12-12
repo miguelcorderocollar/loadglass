@@ -7,50 +7,6 @@
 use crate::model::InventorySnapshot;
 use std::collections::BTreeSet;
 
-/// Every agent (client) id the inventory can report, sorted, with its display
-/// name. `shared` is a location, not an agent, and is not listed. Grok Bot has
-/// no source of its own (it reads `~/.cursor`) but is detected by its data
-/// folder, so it can be hidden too.
-pub const AGENTS: &[(&str, &str)] = &[
-    ("amp", "Amp"),
-    ("antigravity", "Antigravity"),
-    ("claude", "Claude Code"),
-    ("claude-desktop", "Claude Desktop"),
-    ("cline-cli", "Cline"),
-    ("codex", "Codex"),
-    ("copilot", "GitHub Copilot"),
-    ("cowork", "Cowork"),
-    ("crush", "Crush"),
-    ("cursor", "Cursor"),
-    ("factory-droid", "Factory Droid"),
-    ("gemini-cli", "Gemini CLI"),
-    ("grok-bot", "Grok Bot"),
-    ("grok-build", "Grok Build CLI"),
-    ("junie", "Junie"),
-    ("kilo-code", "Kilo Code"),
-    ("kiro-cli", "Kiro CLI"),
-    ("opencode", "OpenCode"),
-    ("pi", "Pi"),
-    ("qwen-code", "Qwen Code"),
-    ("roo-code", "Roo Code"),
-    ("vscode", "VS Code"),
-    ("windsurf", "Windsurf"),
-    ("zed", "Zed"),
-];
-
-/// Display name of an agent id, or the id itself when unknown.
-pub fn agent_label(id: &str) -> &str {
-    AGENTS
-        .iter()
-        .find(|(agent, _)| *agent == id)
-        .map_or(id, |(_, label)| label)
-}
-
-/// Whether `id` names an agent that can be hidden.
-pub fn is_known_agent(id: &str) -> bool {
-    AGENTS.iter().any(|(agent, _)| *agent == id)
-}
-
 /// Remove `hidden` agents from a snapshot.
 ///
 /// - A record is hidden when it involves a hidden agent (it is owned by one,
@@ -145,6 +101,7 @@ pub fn hide_clients(snapshot: &mut InventorySnapshot, hidden: &BTreeSet<String>)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{agent_label, is_known_agent};
 
     fn snapshot() -> InventorySnapshot {
         serde_json::from_str(
@@ -289,10 +246,6 @@ mod tests {
 
     #[test]
     fn agent_catalogue_is_sorted_and_labelled() {
-        let ids: Vec<&str> = AGENTS.iter().map(|(id, _)| *id).collect();
-        let mut sorted = ids.clone();
-        sorted.sort_unstable();
-        assert_eq!(ids, sorted);
         assert!(!is_known_agent("shared"));
         assert_eq!(agent_label("claude"), "Claude Code");
         assert_eq!(agent_label("mystery"), "mystery");

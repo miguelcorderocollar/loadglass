@@ -84,6 +84,31 @@ pub struct ScanMetadata {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub hidden_clients: Vec<String>,
+    /// Every agent the inventory knows, with its display label, fixed
+    /// two-letter mark, logo key, and the `manage` targets it supports.
+    /// The one table every surface reads instead of keeping its own; it is
+    /// a catalog, so it lists agents that are not installed or are hidden.
+    /// Absent in older snapshots.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clients: Vec<ClientInfoRecord>,
+}
+
+/// One agent in `scan.clients`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ClientInfoRecord {
+    pub id: String,
+    pub label: String,
+    /// Two capital letters, unique across agents.
+    pub mark: String,
+    /// Logo file stem every surface shares (`<logo>.svg`).
+    pub logo: String,
+    /// `manage skills install|link` can target it (the skills CLI has an
+    /// `--agent` for it).
+    #[serde(rename = "skillsTarget")]
+    pub skills_target: bool,
+    /// `manage mcp add` can target it (add-mcp has an `--agent` for it).
+    #[serde(rename = "mcpTarget")]
+    pub mcp_target: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -222,6 +247,20 @@ pub struct ControlRecord {
     /// `user`, `skills-cli`, `sync`, `plugin`, `harness`, `distro`, or `unknown`.
     #[serde(rename = "installedBy")]
     pub installed_by: String,
+    /// The owner group surfaces list this record under: `mine`, `account`,
+    /// `plugin`, `harness`, `distro`, `unknown`, or `inactive` (see
+    /// `owner_group`). Absent in older snapshots; derive it with
+    /// `owner_group` then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// For a skill reached through a symlink you made: the folder it is
+    /// linked from, home shortened to `~` (`~/src/skills/deploy`).
+    #[serde(
+        rename = "linkedFrom",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub linked_from: Option<String>,
     /// The concrete installer: a plugin name, harness client, or distro name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub installer: Option<String>,
@@ -526,6 +565,49 @@ pub struct HostContext {
     pub arch: String,
 }
 
+/// Environment variables that move a client's or the user's files away from
+/// the home folder. With `--home`, each is dropped unless it already points
+/// inside that home, so a sandbox scan never reads the real configuration,
+/// the skills lock, or the hidden-agents preference.
+pub const HOME_PATH_OVERRIDES: &[&str] = &[
+    "XDG_CONFIG_HOME",
+    "XDG_STATE_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_DATA_HOME",
+    "CLAUDE_CONFIG_DIR",
+    "CLINE_MCP_SETTINGS_PATH",
+    "CODEX_HOME",
+    "COPILOT_HOME",
+    "COPILOT_SKILLS_DIRS",
+    "CRUSH_GLOBAL_CONFIG",
+    "GEMINI_CLI_HOME",
+    "GROK_HOME",
+    "OPENCODE_CONFIG",
+    "PI_CODING_AGENT_DIR",
+];
+
+/// Drop [`HOME_PATH_OVERRIDES`] that point outside `home`. A relative value
+/// is resolved against `cwd`, as the scan would. `COPILOT_SKILLS_DIRS` is a
+/// comma-separated list; it stays only when every entry is inside `home`.
+pub fn isolate_env(env: &mut BTreeMap<String, String>, home: &Path, cwd: &Path) {
+    let inside = |value: &str| {
+        let path = crate::util::absolutize(Path::new(value.trim()), cwd);
+        path.starts_with(home)
+    };
+    env.retain(|key, value| {
+        if !HOME_PATH_OVERRIDES.contains(&key.as_str()) {
+            return true;
+        }
+        if key == "COPILOT_SKILLS_DIRS" {
+            return value
+                .split(',')
+                .filter(|part| !part.trim().is_empty())
+                .all(inside);
+        }
+        inside(value)
+    });
+}
+
 impl HostContext {
     pub fn from_env() -> Result<Self, ScanError> {
         Self::from_env_with_home(None)
@@ -536,11 +618,14 @@ impl HostContext {
             path: PathBuf::from("."),
             source: e,
         })?;
-        let env = std::env::vars().collect();
+        let mut env: BTreeMap<String, String> = std::env::vars().collect();
         let home = home_override
             .map(Path::to_path_buf)
             .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
             .ok_or(ScanError::NoHome)?;
+        if home_override.is_some() {
+            isolate_env(&mut env, &home, &cwd);
+        }
         Ok(Self {
             home,
             cwd,

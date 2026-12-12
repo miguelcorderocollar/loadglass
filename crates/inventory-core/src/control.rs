@@ -15,6 +15,9 @@ use std::path::{Path, PathBuf};
 
 const MAX_CONFIG_BYTES: u64 = 2_000_000;
 
+/// The apps that install plugins into `~/.cursor/plugins`.
+const CURSOR_PLUGIN_APPS: &str = "Grok Build or Grok Bot";
+
 /// Codex marketplaces that ship with the Codex app/runtime itself rather than
 /// being picked by the user from a catalog.
 const CODEX_HARNESS_MARKETPLACES: [&str; 2] = ["openai-bundled", "openai-primary-runtime"];
@@ -53,10 +56,6 @@ struct ClientState {
     qwen_excluded: BTreeMap<String, PathBuf>,
     /// `skill_switch_file` for each of `SKILL_SWITCH_CLIENTS`.
     switch_files: BTreeMap<String, PathBuf>,
-    /// Account-synced skill folder → the `source` claude.ai recorded for it
-    /// in `skills/synced/<bucket>/manifest.json` (`anthropic`,
-    /// `anthropic-example`, or the user's own upload).
-    claude_synced_sources: BTreeMap<PathBuf, String>,
     codex_home: PathBuf,
     grok_home: PathBuf,
     codex_config: PathBuf,
@@ -73,6 +72,10 @@ struct ClientState {
     opencode_config: Option<PathBuf>,
     opencode_skill_rules: Vec<(String, String)>,
     distro_roots: Vec<(PathBuf, &'static str)>,
+    /// The scanned home, for `~/…` in `linkedFrom`.
+    home: PathBuf,
+    /// Canonical `~/.agents/skills`, the skills CLI's install root.
+    agents_root: PathBuf,
 }
 
 pub(crate) fn apply(walk: &mut WalkContext) {
@@ -189,6 +192,8 @@ fn load_state(walk: &WalkContext) -> ClientState {
             .join("settings.json"),
         codex_home: env_path(c, "CODEX_HOME").unwrap_or_else(|| c.home.join(".codex")),
         grok_home: env_path(c, "GROK_HOME").unwrap_or_else(|| c.home.join(".grok")),
+        home: c.home.clone(),
+        agents_root: canonical(&c.home.join(".agents/skills")),
         ..ClientState::default()
     };
     state.codex_config = state.codex_home.join("config.toml");
@@ -253,29 +258,6 @@ fn load_state(walk: &WalkContext) -> ClientState {
                     state.claude_skills_off.remove(skill);
                 }
             }
-        }
-    }
-
-    let synced_root = state.claude_dir.join("skills/synced");
-    for bucket in fs::read_dir(&synced_root).into_iter().flatten().flatten() {
-        let Some(manifest) = read_json(&bucket.path().join("manifest.json")) else {
-            continue;
-        };
-        let skills = manifest.get("skills").and_then(Value::as_array);
-        for entry in skills.into_iter().flatten() {
-            let (Some(name), Some(source)) = (
-                entry.get("name").and_then(Value::as_str),
-                entry.get("source").and_then(Value::as_str),
-            ) else {
-                continue;
-            };
-            // Only a plain folder name can name a skill directory.
-            if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
-                continue;
-            }
-            state
-                .claude_synced_sources
-                .insert(canonical(&bucket.path().join(name)), source.to_owned());
         }
     }
 
@@ -528,6 +510,8 @@ fn plugin_control(state: &ClientState, plugin: &mut PluginRecord) -> ControlReco
     let key = plugin_key(plugin);
     let mut control = ControlRecord {
         installed_by: "user".into(),
+        group: None,
+        linked_from: None,
         installer: None,
         state: "installed".into(),
         enabled: None,
@@ -667,13 +651,17 @@ fn plugin_control(state: &ClientState, plugin: &mut PluginRecord) -> ControlReco
                 plugin.name, plugin.name
             ));
         }
-        // Marketplace installs: Cursor keeps its own list and can download a
-        // deleted cache folder again; there is no command, only its UI.
+        // Marketplace installs: the Grok Build desktop app (formerly Cursor)
+        // and Grok Bot share `~/.cursor/plugins`, and the disk does not
+        // record which one installed a plugin, so both are named. They keep
+        // their own list and can download a deleted cache folder again;
+        // there is no command, only their UI.
         "cursor" if path.starts_with(&state.cursor_cache) => {
             control.can_disable = "in-client".into();
             control.can_remove = "in-client".into();
+            control.installer = Some(CURSOR_PLUGIN_APPS.into());
             control.how = Some(format!(
-                "In Cursor: Settings → Plugins, then switch {} off or choose Uninstall. Deleting the cache folder does not remove it",
+                "Installed from {CURSOR_PLUGIN_APPS} (the disk does not record which). In that app: Settings → Plugins, then switch {} off or choose Uninstall. Deleting the cache folder does not remove it",
                 plugin.name
             ));
         }
@@ -843,6 +831,131 @@ fn inherit_plugin(control: &mut ControlRecord, plugin: &PluginRecord) {
     ));
 }
 
+/// Who put a skill (not from a plugin) on this machine. Evidence, in order:
+///
+/// 1. Its real file is in a distro root (Omarchy), or a symlink resolves
+///    into `/usr/share`, `/opt`, or `/nix/store`: `distro`.
+/// 2. A client ships it (Codex `.system`, Grok Build `bundled`): `harness`.
+/// 3. A system-scope source: `distro`.
+/// 4. A skills CLI lock entry: `skills-cli` (the lock's source is shown).
+/// 5. Synced from claude.ai (`~/.claude/skills/synced`): `sync`, its own
+///    "From your Claude account" group, whoever authored it.
+/// 6. Reached through a symlink whose target you own: `user`, with
+///    `linkedFrom` naming the folder.
+/// 7. A real folder in a client's own skill folder (`~/.claude/skills`,
+///    `~/.codex/skills`, …), a project, or a `--skill-root`: `user`. Those
+///    are where people write skills by hand, and no tool we know drops
+///    skills there without a lock or a plugin.
+/// 8. Anything else is `unknown`: a real folder in the shared
+///    `~/.agents/skills` with no lock entry (the skills CLI's root, so some
+///    tool put it there and nothing records which), or a symlink to a file
+///    someone else owns.
+fn attribute_skill(state: &ClientState, skill: &SkillRecord, control: &mut ControlRecord) {
+    let path = Path::new(&skill.path);
+    let canonical_path = Path::new(&skill.canonical_path);
+    let linked = skill.is_symlink && canonical_path != path;
+    if let Some((_, distro)) = state
+        .distro_roots
+        .iter()
+        .find(|(root, _)| canonical_path.starts_with(root))
+    {
+        control.installed_by = "distro".into();
+        control.installer = Some((*distro).into());
+        control.can_remove = "via-owner".into();
+    } else if let Some(installer) = linked.then(|| system_link_owner(canonical_path)).flatten() {
+        control.installed_by = "distro".into();
+        control.installer = installer.map(str::to_owned);
+        control.can_remove = "via-owner".into();
+    } else if skill.primary_client == "codex"
+        && path.starts_with(state.codex_home.join("skills/.system"))
+    {
+        control.installed_by = "harness".into();
+        control.installer = Some("codex".into());
+        control.can_remove = "no".into();
+    } else if skill.primary_client == "grok-build"
+        && path.starts_with(state.grok_home.join("bundled/skills"))
+    {
+        // Shipped inside the Grok Build TUI and replaced by its updater.
+        control.installed_by = "harness".into();
+        control.installer = Some("grok-build".into());
+        control.can_remove = "no".into();
+    } else if skill.origin == "system" {
+        control.installed_by = "distro".into();
+        control.can_remove = "via-owner".into();
+    } else if skill.lockfile_provenance.is_some() {
+        control.installed_by = "skills-cli".into();
+        control.installer = Some("skills".into());
+    } else if path.starts_with(state.claude_dir.join("skills/synced")) {
+        // claude.ai pushes Anthropic's own skills to every account and the
+        // user's uploads alike; both come from the account, not from you
+        // on this machine and not from Claude Code.
+        control.installed_by = "sync".into();
+        control.installer = Some("claude.ai".into());
+        control.can_remove = "via-owner".into();
+    } else if linked {
+        let target = canonical_path.parent().unwrap_or(canonical_path);
+        if target.starts_with(&state.agents_root) {
+            // A link to a folder in the shared root: as known as that folder.
+            control.installed_by = "unknown".into();
+        } else if owned_by_home_user(target, &state.home) {
+            control.installed_by = "user".into();
+            control.linked_from = Some(tilde(target, &state.home));
+        } else {
+            control.installed_by = "unknown".into();
+        }
+    } else if canonical_path.starts_with(&state.agents_root) {
+        control.installed_by = "unknown".into();
+    }
+}
+
+/// A symlink target that a package manager owns, and its name when the
+/// path says it.
+pub(crate) fn system_link_owner(target: &Path) -> Option<Option<&'static str>> {
+    if target.starts_with("/nix/store") {
+        Some(Some("nix"))
+    } else if target.starts_with("/usr/share") || target.starts_with("/opt") {
+        Some(None)
+    } else {
+        None
+    }
+}
+
+/// Whether `target` belongs to the person whose home was scanned: the same
+/// owner as the home folder (on Unix), else inside it.
+fn owned_by_home_user(target: &Path, home: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let (Ok(target), Ok(home)) = (fs::metadata(target), fs::metadata(home)) {
+            return target.uid() == home.uid();
+        }
+    }
+    target.starts_with(home)
+}
+
+/// `path` with the home folder shortened to `~`.
+fn tilde(path: &Path, home: &Path) -> String {
+    match path.strip_prefix(home) {
+        Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => path.display().to_string(),
+    }
+}
+
+/// Write each record's owner group (`control.group`) once its control
+/// evidence is final.
+pub(crate) fn assign_groups(walk: &mut WalkContext) {
+    let controls = walk
+        .skills
+        .iter_mut()
+        .map(|skill| &mut skill.control)
+        .chain(walk.mcps.iter_mut().map(|mcp| &mut mcp.control))
+        .chain(walk.plugins.iter_mut().map(|plugin| &mut plugin.control));
+    for control in controls.flatten() {
+        control.group = Some(crate::owners::owner_group(control).into());
+    }
+}
+
 fn skill_control(
     state: &ClientState,
     plugins: &[PluginRecord],
@@ -850,6 +963,8 @@ fn skill_control(
 ) -> ControlRecord {
     let mut control = ControlRecord {
         installed_by: "user".into(),
+        group: None,
+        linked_from: None,
         installer: None,
         state: "active".into(),
         enabled: None,
@@ -873,47 +988,7 @@ fn skill_control(
     }
     let path = Path::new(&skill.path);
     let canonical_path = Path::new(&skill.canonical_path);
-    if let Some((_, distro)) = state
-        .distro_roots
-        .iter()
-        .find(|(root, _)| canonical_path.starts_with(root))
-    {
-        control.installed_by = "distro".into();
-        control.installer = Some((*distro).into());
-        control.can_remove = "via-owner".into();
-    } else if skill.primary_client == "codex"
-        && path.starts_with(state.codex_home.join("skills/.system"))
-    {
-        control.installed_by = "harness".into();
-        control.installer = Some("codex".into());
-        control.can_remove = "no".into();
-    } else if skill.primary_client == "grok-build"
-        && path.starts_with(state.grok_home.join("bundled/skills"))
-    {
-        // Shipped inside the Grok Build CLI and replaced by its updater.
-        control.installed_by = "harness".into();
-        control.installer = Some("grok-build".into());
-        control.can_remove = "no".into();
-    } else if skill.origin == "system" {
-        control.installed_by = "distro".into();
-        control.can_remove = "via-owner".into();
-    } else if skill.lockfile_provenance.is_some() {
-        control.installed_by = "skills-cli".into();
-        control.installer = Some("skills".into());
-    } else if path.starts_with(state.claude_dir.join("skills/synced")) {
-        let source = path
-            .parent()
-            .and_then(|dir| state.claude_synced_sources.get(&canonical(dir)));
-        // claude.ai pushes Anthropic's own skills to every account; only a
-        // skill the user uploaded is theirs.
-        control.installed_by = if source.is_some_and(|source| source.starts_with("anthropic")) {
-            "harness".into()
-        } else {
-            "sync".into()
-        };
-        control.installer = Some("claude.ai".into());
-        control.can_remove = "via-owner".into();
-    }
+    attribute_skill(state, skill, &mut control);
 
     let name = skill.name.as_str();
     match skill.primary_client.as_str() {
@@ -1088,6 +1163,8 @@ fn wildcard_match(pattern: &str, value: &str) -> bool {
 fn mcp_control(state: &ClientState, plugins: &[PluginRecord], mcp: &McpRecord) -> ControlRecord {
     let mut control = ControlRecord {
         installed_by: "user".into(),
+        group: None,
+        linked_from: None,
         installer: None,
         state: "active".into(),
         enabled: None,
@@ -1134,7 +1211,7 @@ fn mcp_control(state: &ClientState, plugins: &[PluginRecord], mcp: &McpRecord) -
             "Toggle it in Claude Code with `/mcp`, or remove \"{name}\" from {file}"
         )),
         "cursor" => Some(format!(
-            "Toggle it in Cursor Settings → MCP, or remove \"{name}\" from {file}"
+            "Toggle it in Grok Build Settings → MCP, or remove \"{name}\" from {file}"
         )),
         "vscode" | "copilot" => Some(format!("Remove or comment out \"{name}\" in {file}")),
         _ => None,

@@ -37,6 +37,11 @@ pub struct Target {
 static TARGET: OnceLock<Target> = OnceLock::new();
 
 pub fn set_target(target: Target) {
+    // Like `loadglass --home`: a sandbox home keeps its own hidden-agents
+    // preference instead of the real one.
+    if let Some(home) = target.home.as_deref() {
+        inventory_core::scope_preferences_to_home(home);
+    }
     let _ = TARGET.set(target);
 }
 
