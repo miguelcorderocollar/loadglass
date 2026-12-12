@@ -59,7 +59,7 @@
   "badge.shadowed": "隠れています",
   "badge.warning": "警告",
 
-  "bar.tooltip": "Loadglass",
+  "bar.tooltip": "Loadglass：スキル、MCP サーバー、プラグイン",
   "bar.tooltipError": "Loadglass：%1",
   "bar.tooltipScanning": "スキル、MCP サーバー、プラグインをスキャン中…",
 

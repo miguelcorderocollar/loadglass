@@ -1380,7 +1380,7 @@ impl InventoryApp {
             if let Some(c) = &plan.command {
                 let env: Vec<String> = c.env.iter().map(|(k, v)| format!("{k}={v}")).collect();
                 if !env.is_empty() {
-                    col = col.child(row("Env".into(), env.join(" "), false));
+                    col = col.child(row(t("desktop.planEnv"), env.join(" "), false));
                 }
             }
         }
