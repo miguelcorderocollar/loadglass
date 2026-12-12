@@ -1180,6 +1180,9 @@ impl InventoryApp {
                 flow.settled = true;
                 let (key, tone) = match finish.status {
                     Status::Done => ("desktop.resultDone", Tone::Good),
+                    Status::Partial if runner::is_check(&flow.request.args) => {
+                        ("desktop.updates.partial", Tone::Normal)
+                    }
                     Status::Partial => ("desktop.resultPartial", Tone::Bad),
                     Status::Failed => ("desktop.resultFailed", Tone::Bad),
                     Status::Cancelled if runner::is_check(&flow.request.args) => {

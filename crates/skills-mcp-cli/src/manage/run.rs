@@ -64,6 +64,11 @@ struct JsonReport<'a> {
 #[serde(rename_all = "camelCase")]
 struct RunResult {
     status: &'static str,
+    /// `skills check` failures: a stable word naming why (`npx-missing`,
+    /// `timeout`, `network`, `lock-invalid`, `tool-error`, `parse`,
+    /// `sources-failed`), for the surfaces to translate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error_code: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     exit_code: Option<i32>,
     message: String,
@@ -169,6 +174,7 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                 dry_run: false,
                 plan: &plan,
                 result: Some(RunResult {
+                    error_code: None,
                     status: "done",
                     exit_code: Some(0),
                     message: message.clone(),
@@ -307,6 +313,7 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                         message,
                         code: None,
                         stderr_tail: Vec::new(),
+                        timed_out: false,
                     })
                 }
             }
@@ -363,6 +370,7 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
                     dry_run: false,
                     plan: &plan,
                     result: Some(RunResult {
+                        error_code: None,
                         status: "done",
                         exit_code: code,
                         message: message.clone(),
@@ -410,6 +418,11 @@ fn execute_steps(args: &ManageArgs, progress: &Progress) -> Result<Outcome, Stri
 /// `skills check --yes`: run the read-only check, read its output into a
 /// [`CheckReport`], and cache it. Nothing on disk changes except the cache,
 /// so there is no before/after scan.
+///
+/// The result is `done` (every source checked), `partial` (some sources
+/// failed: the rest is still cached and shown), or `failed` with a stable
+/// `errorCode`. A failure never replaces the last good cached result; it is
+/// recorded on it.
 fn run_check(
     args: &ManageArgs,
     registry: &Registry,
@@ -422,16 +435,31 @@ fn run_check(
         .command
         .as_ref()
         .ok_or_else(|| "internal error: `skills check` has no command".to_owned())?;
+    let cache = check::cache_path(&registry.home, registry.home_arg.is_some());
+    let home = registry.home.display().to_string();
+    // Every failure ends here: shown with `~`, recorded in the cache, and
+    // reported as JSON (with --json) or as the command's error.
+    let fail = |end: CheckEnd| -> Result<Outcome, String> {
+        let message = tilde(&end.message, Some(&home));
+        if let Some(code) = end.error_code {
+            let _ = check::record_failure(
+                &cache,
+                check::LastFailure {
+                    at: inventory_core::now_rfc3339(),
+                    error_code: code.as_str().to_owned(),
+                    message: message.clone(),
+                },
+            );
+        }
+        check_report(json, plan, CheckEnd { message, ..end })
+    };
     progress.emit("check-tool", "started", Some(&command.program));
     let Some(program) = find_on_path(&command.program) else {
-        return check_failure(
-            json,
-            plan,
-            None,
+        return fail(CheckEnd::failed(
+            check::ErrorCode::NpxMissing,
             "`npx` was not found on PATH; install Node.js 18+ (it provides npx), then check again"
                 .into(),
-            None,
-        );
+        ));
     };
     progress.emit(
         "check-tool",
@@ -455,16 +483,19 @@ fn run_check(
     });
     let stdout = Capture::take(&capture.stdout);
     let stderr = Capture::take(&capture.stderr);
-    // Stdout is the report; stderr (npm's own errors) only when it is empty.
-    let shown = if stdout.trim().is_empty() {
-        &stderr
-    } else {
-        &stdout
-    };
-    let raw = check::bounded(check::strip_ansi(shown).trim());
-    let network = check::looks_like_network_error(&format!("{stdout}\n{stderr}"));
-    let network_error = |detail: &str| {
-        format!("network error: could not reach the npm registry or GitHub ({detail})")
+    // What the tool said on both streams (stdout first), without npm's
+    // upgrade notices: the stderr line is often the whole explanation.
+    let output = {
+        let mut parts = vec![check::strip_ansi(&stdout).trim().to_owned()];
+        let errors: Vec<String> = check::strip_ansi(&stderr)
+            .lines()
+            .filter(|line| !line.trim().is_empty() && !line.starts_with("npm notice"))
+            .map(str::to_owned)
+            .collect();
+        parts.push(errors.join("\n"));
+        parts.retain(|part| !part.is_empty());
+        let joined = check::bounded(&parts.join("\n"));
+        (!joined.is_empty()).then_some(joined)
     };
     let code = match result {
         Ok(status) => {
@@ -479,29 +510,30 @@ fn run_check(
             if CANCELLED.load(Ordering::Relaxed) {
                 // The check only reads, so a stop leaves nothing half done.
                 progress.emit("run", "cancelled", None);
-                return check_report(
-                    json,
-                    plan,
-                    "cancelled",
-                    error.code,
-                    "Check cancelled".into(),
-                    None,
-                );
+                return check_report(json, plan, CheckEnd::cancelled(error.code));
             }
             progress.emit("run", "failed", Some(&error.message));
-            let message = if network {
-                network_error(&error.message)
-            } else if error.stderr_tail.is_empty() {
-                error.message
+            let (error_code, message) = if error.timed_out {
+                (check::ErrorCode::Timeout, error.message.clone())
+            } else if let Some(found) = check::diagnose(&stdout, &stderr) {
+                found
+            } else {
+                (check::ErrorCode::ToolError, error.message.clone())
+            };
+            // The tool's last stderr lines, unless its own error line says it.
+            let message = if error.stderr_tail.is_empty() || message.starts_with("the skills CLI") {
+                message
             } else {
                 format!(
-                    "{}\nLast lines from the tool:\n  {}",
-                    error.message,
+                    "{message}\nLast lines from the tool:\n  {}",
                     error.stderr_tail.join("\n  ")
                 )
             };
-            let output = (!raw.is_empty()).then_some(raw);
-            return check_failure(json, plan, error.code, message, output);
+            return fail(CheckEnd {
+                exit: error.code,
+                output,
+                ..CheckEnd::failed(error_code, message)
+            });
         }
     };
 
@@ -509,33 +541,48 @@ fn run_check(
     let report = match check::parse(&stdout, inventory_core::now_rfc3339()) {
         Ok(report) => report,
         Err(reason) => {
-            let reason = if network {
-                network_error("the check printed no result")
-            } else {
-                reason
-            };
+            // The tool's own error line (stderr) or a network failure says
+            // more than "unreadable output".
+            let (error_code, reason) =
+                check::diagnose(&stdout, &stderr).unwrap_or((check::ErrorCode::Parse, reason));
             progress.emit("parse", "failed", Some(&reason));
-            if !json {
-                // The tool's output is already on screen; only the cache is missing.
-                eprintln!("Note: {reason}; the result was not cached.");
-                return Ok(Outcome::Done("completed".into()));
-            }
-            return check_failure(json, plan, code, reason, Some(raw));
+            return fail(CheckEnd {
+                exit: code,
+                output,
+                ..CheckEnd::failed(error_code, reason)
+            });
         }
     };
     let summary = report.summary();
+    let coverage = report.coverage();
+    if coverage == check::Coverage::None {
+        // Every source failed: nothing was checked, so this is not a result
+        // (and not a cache entry).
+        progress.emit("parse", "failed", Some(&summary));
+        return fail(CheckEnd {
+            exit: code,
+            output,
+            check: Some(report),
+            ..CheckEnd::failed(check::ErrorCode::SourcesFailed, summary)
+        });
+    }
     progress.emit("parse", "completed", Some(&summary));
-    let cache = check::cache_path(&registry.home, registry.home_arg.is_some());
     let message = match check::write_cache(&cache, &report) {
         Ok(()) => summary,
         Err(error) => format!("{summary} (not cached: {error})"),
+    };
+    let status = if coverage == check::Coverage::Partial {
+        "partial"
+    } else {
+        "done"
     };
     if json {
         print_json(&JsonReport {
             dry_run: false,
             plan,
             result: Some(RunResult {
-                status: "done",
+                status,
+                error_code: None,
                 exit_code: code,
                 message: message.clone(),
                 diff: None,
@@ -546,46 +593,71 @@ fn run_check(
                 output: None,
             }),
         })?;
+    } else if status == "partial" {
+        eprintln!("Partial result: {message}");
     }
     Ok(Outcome::Done(message))
 }
 
-fn check_failure(
-    json: bool,
-    plan: &Plan,
-    code: Option<i32>,
+/// How a `skills check` ended, other than a full success.
+struct CheckEnd {
+    status: &'static str,
+    error_code: Option<check::ErrorCode>,
+    exit: Option<i32>,
     message: String,
+    /// The tool's output (both streams), when it helps to see it.
     output: Option<String>,
-) -> Result<Outcome, String> {
-    check_report(json, plan, "failed", code, message, output)
+    /// The parsed result, when there was one (every source failed).
+    check: Option<CheckReport>,
 }
 
-fn check_report(
-    json: bool,
-    plan: &Plan,
-    status: &'static str,
-    code: Option<i32>,
-    message: String,
-    output: Option<String>,
-) -> Result<Outcome, String> {
+impl CheckEnd {
+    fn failed(code: check::ErrorCode, message: String) -> Self {
+        Self {
+            status: "failed",
+            error_code: Some(code),
+            exit: None,
+            message,
+            output: None,
+            check: None,
+        }
+    }
+
+    /// Stopped on request: not a failure, so no code and nothing recorded.
+    fn cancelled(exit: Option<i32>) -> Self {
+        Self {
+            status: "cancelled",
+            error_code: None,
+            exit,
+            message: "Check cancelled".into(),
+            output: None,
+            check: None,
+        }
+    }
+}
+
+/// Prints the JSON report (with --json) and returns the failure as the
+/// command's error. A failure exits non-zero in both modes.
+fn check_report(json: bool, plan: &Plan, end: CheckEnd) -> Result<Outcome, String> {
     if json {
         print_json(&JsonReport {
             dry_run: false,
             plan,
             result: Some(RunResult {
-                status,
-                exit_code: code,
-                message: message.clone(),
+                status: end.status,
+                error_code: end.error_code.map(check::ErrorCode::as_str),
+                exit_code: end.exit,
+                message: end.message.clone(),
                 diff: None,
                 copies: Vec::new(),
                 backup: None,
                 undo: None,
-                check: None,
-                output,
+                check: end.check,
+                output: end.output,
             }),
         })?;
     }
-    Err(message)
+    Err(end.message)
 }
 
 fn report_failure(
@@ -601,6 +673,7 @@ fn report_failure(
             dry_run: false,
             plan,
             result: Some(RunResult {
+                error_code: None,
                 status: "failed",
                 exit_code: code,
                 message: message.clone(),
@@ -736,6 +809,7 @@ fn run_dedupe(
             dry_run: false,
             plan,
             result: Some(RunResult {
+                error_code: None,
                 status,
                 exit_code: None,
                 message: message.clone(),
@@ -1082,7 +1156,12 @@ struct RunError {
     message: String,
     code: Option<i32>,
     stderr_tail: Vec<String>,
+    /// The command ran past its timeout and was stopped.
+    timed_out: bool,
 }
+
+/// The start of the message for a timeout (also how it is recognised).
+const TIMED_OUT: &str = "timed out after";
 
 /// Spawn `program argv` directly (no shell), stream its output, and enforce
 /// the timeout. Returns the exit status, or an error carrying the stderr tail.
@@ -1110,6 +1189,7 @@ fn run_child(
         message: format!("could not start {}: {e}", program.display()),
         code: None,
         stderr_tail: Vec::new(),
+        timed_out: false,
     })?;
     let tail = Arc::new(Mutex::new(VecDeque::new()));
     // With --json, stdout carries only our report; the tool's output goes to stderr.
@@ -1139,7 +1219,7 @@ fn run_child(
         if Instant::now() >= deadline {
             stop_child(&mut child);
             break Err(format!(
-                "timed out after {}s and was stopped; it may have made partial changes. \
+                "{TIMED_OUT} {}s and was stopped; it may have made partial changes. \
                  Retry with a larger --timeout",
                 timeout.as_secs()
             ));
@@ -1170,10 +1250,12 @@ fn run_child(
                     ),
                     code: status.code(),
                     stderr_tail,
+                    timed_out: false,
                 })
             }
         }
         Err(message) => Err(RunError {
+            timed_out: message.starts_with(TIMED_OUT),
             message,
             code: None,
             stderr_tail,

@@ -187,6 +187,10 @@ struct Diff {
 #[serde(rename_all = "camelCase")]
 struct RunResult {
     status: String,
+    /// `skills check` failures: `npx-missing`, `timeout`, `network`,
+    /// `lock-invalid`, `tool-error`, `parse` or `sources-failed`.
+    #[serde(default)]
+    error_code: Option<String>,
     exit_code: Option<i32>,
     #[serde(default)]
     message: String,
@@ -240,6 +244,8 @@ pub struct Finish {
     pub check: Option<crate::updates::SkillUpdates>,
     /// `skills check`: the tool's raw output, when it could not be read.
     pub output: String,
+    /// `skills check`: the CLI's stable `errorCode` for a failure.
+    pub error_code: Option<String>,
 }
 
 /// Classifies an execute run from its exit code, stdout, and stderr tail.
@@ -251,10 +257,14 @@ pub fn classify(exit: Option<i32>, stdout: &str, tail: Vec<String>, cancelled: b
         .and_then(|r| r.diff.as_ref())
         .map(|d| d.summary.clone());
     let changed = summary.as_ref().is_some_and(|s| !s.is_empty());
+    // A failed check can carry its parsed result (every source failed), but
+    // only a done or partial one is an answer.
     let check = result
         .as_ref()
+        .filter(|r| matches!(r.status.as_str(), "done" | "partial"))
         .and_then(|r| r.check.clone())
         .and_then(crate::updates::SkillUpdates::from_value);
+    let error_code = result.as_ref().and_then(|r| r.error_code.clone());
     let output = result
         .as_ref()
         .and_then(|r| r.output.clone())
@@ -268,7 +278,22 @@ pub fn classify(exit: Option<i32>, stdout: &str, tail: Vec<String>, cancelled: b
             tail: Vec::new(),
             check,
             output,
+            error_code,
         },
+        // A check with sources that could not be checked: the rest is a
+        // usable result, shown as such.
+        Some(result) if result.status == "partial" && exit == Some(0) && check.is_some() => {
+            Finish {
+                status: Status::Partial,
+                exit_code: result.exit_code,
+                message: result.message,
+                summary,
+                tail: Vec::new(),
+                check,
+                output,
+                error_code,
+            }
+        }
         Some(result) => {
             let status = if cancelled || result.status == "cancelled" {
                 Status::Cancelled
@@ -286,6 +311,7 @@ pub fn classify(exit: Option<i32>, stdout: &str, tail: Vec<String>, cancelled: b
                 tail: if carries_tail { Vec::new() } else { tail },
                 check,
                 output,
+                error_code,
             }
         }
         None => Finish {
@@ -306,6 +332,7 @@ pub fn classify(exit: Option<i32>, stdout: &str, tail: Vec<String>, cancelled: b
             },
             check: None,
             output: String::new(),
+            error_code: None,
         },
     }
 }
@@ -518,6 +545,7 @@ pub fn execute(cli: String, args: Vec<String>) -> Job {
                                 tail: Vec::new(),
                                 check: None,
                                 output: String::new(),
+                                error_code: None,
                             }),
                         );
                     }
@@ -784,6 +812,28 @@ mod tests {
         assert_eq!(finish.status, Status::Failed);
         assert!(finish.check.is_none());
         assert_eq!(finish.output, "Something new");
+        assert!(finish.error_code.is_none());
+
+        // A failure carries its stable code for the UI to translate; a
+        // failed run that also carries its parsed check is not an answer.
+        let failed = r#"{"dryRun":false,"plan":{"action":"skills.check"},
+            "result":{"status":"failed","errorCode":"sources-failed","exitCode":0,
+            "message":"no source could be checked (a/b); nothing was verified",
+            "check":{"checkedAt":"t","updates":[],"newInSources":[],"failedSources":["a/b"],"raw":""}}}"#;
+        let finish = classify(Some(1), failed, vec![], false);
+        assert_eq!(finish.status, Status::Failed);
+        assert_eq!(finish.error_code.as_deref(), Some("sources-failed"));
+        assert!(finish.check.is_none());
+
+        // Some sources failed: partial, with the rest of the result.
+        let partial = r#"{"dryRun":false,"plan":{"action":"skills.check"},
+            "result":{"status":"partial","exitCode":1,"message":"1 skill can be updated; could not check a/b",
+            "check":{"checkedAt":"t","updates":[{"name":"x"}],"newInSources":[],
+            "failedSources":["a/b"],"raw":""}}}"#;
+        let finish = classify(Some(0), partial, vec![], false);
+        assert_eq!(finish.status, Status::Partial);
+        assert_eq!(finish.check.expect("check").failed_sources, ["a/b"]);
+
         assert!(is_check(&["skills".into(), "check".into()]));
         assert!(!is_check(&["skills".into(), "update".into()]));
         assert_eq!(strip_ansi("\x1b[2m↑ a\x1b[0m\r"), "↑ a");

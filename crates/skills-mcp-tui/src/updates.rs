@@ -31,6 +31,9 @@ pub struct SkillUpdates {
     pub new_in_sources: usize,
     /// Sources the skills CLI could not check; their skills may be stale.
     pub failed_sources: Vec<String>,
+    /// Cache only: a later check failed and this is the last good result
+    /// (the failure's `errorCode`).
+    pub last_failure: Option<String>,
 }
 
 impl SkillUpdates {
@@ -71,6 +74,10 @@ impl SkillUpdates {
                         .collect()
                 })
                 .unwrap_or_default(),
+            last_failure: object
+                .get("lastFailure")
+                .and_then(|failure| failure.get("errorCode")?.as_str())
+                .map(str::to_owned),
         })
     }
 
@@ -106,10 +113,20 @@ impl SkillUpdates {
         text
     }
 
-    /// "Couldn't check: owner/repo, …", when a source failed.
+    /// "2 sources couldn't be checked", when a source failed (the result
+    /// is partial), and "last check failed" when this is an older result
+    /// kept after a failed check.
     pub fn failed_line(&self) -> Option<String> {
-        (!self.failed_sources.is_empty())
-            .then(|| format!("Couldn't check: {}", self.failed_sources.join(", ")))
+        let mut parts = Vec::new();
+        match self.failed_sources.len() {
+            0 => {}
+            1 => parts.push("1 source couldn't be checked".to_owned()),
+            n => parts.push(format!("{n} sources couldn't be checked")),
+        }
+        if self.last_failure.is_some() {
+            parts.push("last check failed".to_owned());
+        }
+        (!parts.is_empty()).then(|| parts.join(" · "))
     }
 }
 
@@ -169,8 +186,12 @@ pub enum CheckEvent {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckError {
-    /// The CLI's own reason (names npx, timeout, network, or unreadable
-    /// output).
+    /// The CLI's `result.errorCode` (`npx-missing`, `timeout`, `network`,
+    /// `lock-invalid`, `tool-error`, `parse`, `sources-failed`), when it
+    /// gave one.
+    pub code: Option<String>,
+    /// The CLI's own English detail (the tool's words for `tool-error` and
+    /// `lock-invalid`).
     pub message: String,
     /// The tool's raw output when the CLI could not read it.
     pub output: String,
@@ -181,6 +202,39 @@ pub struct CheckError {
 #[derive(Clone, Debug)]
 pub struct CheckHandle {
     cancelled: Arc<AtomicBool>,
+}
+
+impl CheckError {
+    /// A short sentence for the code, in the TUI's words; the CLI's
+    /// message when the code is missing or new.
+    pub fn short(&self) -> String {
+        match self.code.as_deref() {
+            Some("npx-missing") => "Node.js is missing (npx not found); install Node.js 18+",
+            Some("timeout") => "the check took too long and was stopped",
+            Some("network") => "could not reach the network (npm registry or GitHub)",
+            Some("lock-invalid") => "the skills lock file is invalid; fix or delete it",
+            Some("tool-error") => "the skills CLI reported an error",
+            Some("parse") => "could not read the skills CLI's answer",
+            Some("sources-failed") => "no tracked source could be checked",
+            _ => return self.message.clone(),
+        }
+        .to_owned()
+    }
+
+    /// The raw detail worth showing after [`Self::short`]: the tool's own
+    /// error line, or the first line of output it printed that could not be
+    /// read.
+    pub fn detail(&self) -> Option<String> {
+        let text = match self.code.as_deref() {
+            Some("tool-error" | "lock-invalid") => self.message.as_str(),
+            Some("parse") => self.output.as_str(),
+            _ => return None,
+        };
+        text.lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .map(str::to_owned)
+    }
 }
 
 impl CheckHandle {
@@ -206,6 +260,7 @@ fn run_check(
     cancelled: &AtomicBool,
 ) -> Result<SkillUpdates, CheckError> {
     let error = |message: String| CheckError {
+        code: None,
         message,
         output: String::new(),
         cancelled: false,
@@ -298,9 +353,14 @@ pub fn read_report(
 ) -> Result<SkillUpdates, CheckError> {
     let report: Option<Value> = serde_json::from_str(stdout.trim()).ok();
     let result = report.as_ref().and_then(|r| r.get("result"));
-    if let Some(check) = result.and_then(|r| r.get("check")) {
-        if let Some(updates) = SkillUpdates::from_value(check) {
-            return Ok(updates);
+    let status = result.and_then(|r| r.get("status")).and_then(Value::as_str);
+    // A `failed` result can carry its check (every source failed), but is
+    // not a result: only `done` and `partial` are.
+    if matches!(status, Some("done" | "partial")) {
+        if let Some(check) = result.and_then(|r| r.get("check")) {
+            if let Some(updates) = SkillUpdates::from_value(check) {
+                return Ok(updates);
+            }
         }
     }
     let message = result
@@ -315,9 +375,13 @@ pub fn read_report(
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    let cancelled =
-        result.and_then(|r| r.get("status")).and_then(Value::as_str) == Some("cancelled");
+    let cancelled = status == Some("cancelled");
+    let code = result
+        .and_then(|r| r.get("errorCode"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     Err(CheckError {
+        code,
         message,
         output,
         cancelled,
@@ -384,7 +448,75 @@ mod tests {
         assert_eq!(partly.failed_sources, ["owner/two"]);
         assert_eq!(
             partly.summary(),
-            "All checked skills are up to date · Couldn't check: owner/two"
+            "All checked skills are up to date · 1 source couldn't be checked"
+        );
+    }
+
+    #[test]
+    fn failures_carry_a_code_that_maps_to_a_short_message() {
+        let failed = |code: &str, message: &str, output: &str| {
+            let json = serde_json::json!({"result": {"status": "failed",
+                "errorCode": code, "message": message, "output": output}});
+            read_report(&json.to_string(), Some(1), &[]).expect_err("failed")
+        };
+        let network = failed(
+            "network",
+            "network error: could not reach … (EADDRNOTAVAIL)",
+            "",
+        );
+        assert_eq!(network.code.as_deref(), Some("network"));
+        assert_eq!(
+            network.short(),
+            "could not reach the network (npm registry or GitHub)"
+        );
+        assert_eq!(network.detail(), None);
+        let lock = failed(
+            "lock-invalid",
+            "the skills CLI said: [SKILLS_INVALID_GLOBAL_LOCK] Invalid ~/x. Fix or delete the file",
+            "",
+        );
+        assert_eq!(
+            lock.short(),
+            "the skills lock file is invalid; fix or delete it"
+        );
+        assert!(
+            lock.detail()
+                .is_some_and(|d| d.contains("Fix or delete the file"))
+        );
+        let parse = failed("parse", "could not read", "\nSomething new\nmore");
+        assert_eq!(parse.detail().as_deref(), Some("Something new"));
+        // No code (an older CLI): the CLI's own message.
+        let old = failed("", "something odd", "");
+        assert_eq!(old.short(), "something odd");
+        for code in ["npx-missing", "timeout", "tool-error", "sources-failed"] {
+            let error = failed(code, "m", "");
+            assert_ne!(error.short(), "m", "{code}");
+        }
+
+        // Every source failed: the failed result carries the check, which is
+        // not an answer.
+        let none = r#"{"result":{"status":"failed","errorCode":"sources-failed",
+            "message":"no source could be checked (a/b); nothing was verified",
+            "check":{"checkedAt":"t","updates":[],"newInSources":[],
+            "failedSources":["a/b"],"sourceCount":1,"raw":""}}}"#;
+        let error = read_report(none, Some(1), &[]).expect_err("not a result");
+        assert_eq!(error.code.as_deref(), Some("sources-failed"));
+        // A partial result is one.
+        let partial = r#"{"result":{"status":"partial","check":{"checkedAt":"t",
+            "updates":[{"name":"x"}],"newInSources":[],"failedSources":["a/b","c/d"],"raw":""}}}"#;
+        let partial = read_report(partial, Some(0), &[]).expect("partial is a result");
+        assert_eq!(
+            partial.summary(),
+            "1 skill can be updated · 2 sources couldn't be checked"
+        );
+        // The cache keeps the last good result and notes the failure.
+        let cached = SkillUpdates::from_value(&serde_json::json!({"checkedAt": "t",
+            "updates": [], "newInSources": [],
+            "lastFailure": {"at": "t", "errorCode": "network", "message": "m"}}))
+        .expect("cache");
+        assert_eq!(
+            cached.summary(),
+            "All checked skills are up to date · last check failed"
         );
     }
 

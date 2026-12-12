@@ -19,6 +19,9 @@ Item {
   property int newInSources: 0
   // Sources the skills CLI could not check; their skills may be stale.
   property var failedSources: []
+  // The cache holds the last good result and a note that a later check
+  // failed (`lastFailure`).
+  property bool lastFailed: false
   property bool running: false
   // The last check was stopped on request (not an error: it only reads).
   property bool cancelled: false
@@ -26,9 +29,12 @@ Item {
   property string step: ""
   // The tool's latest line ("Checking skills from source: …").
   property string detail: ""
-  // The CLI's message (names the cause), or a catalog key for the
-  // plugin's own messages, plus the last line of the tool's output.
+  // The CLI's message (English detail), its stable `errorCode`
+  // ("npx-missing", "timeout", "network", "lock-invalid", "tool-error",
+  // "parse", "sources-failed") that the panel translates, or a catalog key
+  // for the plugin's own messages, plus the last line of the tool's output.
   property string error: ""
+  property string errorCode: ""
   property string errorKey: ""
   property string errorDetail: ""
   property string errorOutput: ""
@@ -81,10 +87,12 @@ Item {
     root.names = ({})
     root.newInSources = 0
     root.failedSources = []
+    root.lastFailed = false
     root.checkedAt = ""
   }
 
-  // { checkedAt, updates: [{ name }], newInSources: [{ count }], failedSources?: [source] }
+  // { checkedAt, updates: [{ name }], newInSources: [{ count }], failedSources?: [source],
+  //   lastFailure?: { errorCode } }
   function apply(check) {
     if (!check || !Array.isArray(check.updates)) return false
     var next = {}
@@ -101,6 +109,7 @@ Item {
     root.names = next
     root.newInSources = fresh
     root.failedSources = failed
+    root.lastFailed = !!(check.lastFailure && typeof check.lastFailure === "object")
     root.checkedAt = String(check.checkedAt || "")
     return true
   }
@@ -111,6 +120,7 @@ Item {
   function check() {
     if (process.running) return
     root.error = ""
+    root.errorCode = ""
     root.errorKey = ""
     root.errorDetail = ""
     root.errorOutput = ""
@@ -197,7 +207,10 @@ Item {
       var report = null
       try { report = JSON.parse(String(output.text || "").trim()) } catch (parseError) { report = null }
       var result = report && report.result ? report.result : null
-      if (result && result.check && root.apply(result.check)) {
+      var status = result && typeof result.status === "string" ? result.status : ""
+      // "done" and "partial" (some sources could not be checked) are
+      // results; a "failed" one can carry its check but is not an answer.
+      if (result && result.check && (status === "done" || status === "partial") && root.apply(result.check)) {
         root.finished()
         return
       }
@@ -206,6 +219,7 @@ Item {
         root.finished()
         return
       }
+      root.errorCode = result && typeof result.errorCode === "string" ? result.errorCode : ""
       var message = result && typeof result.message === "string" ? result.message : ""
       if (message === "" && process.lines.length > 0) message = process.lines[process.lines.length - 1]
       if (message !== "") {

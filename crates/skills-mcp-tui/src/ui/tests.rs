@@ -1556,6 +1556,7 @@ fn update_check_marks_rows_status_and_inspector() {
         names: ["deploy".to_owned()].into_iter().collect(),
         new_in_sources: 0,
         failed_sources: vec!["owner/two".into()],
+        last_failure: None,
     });
     assert!(app.has_update(&row));
     assert_eq!(app.update_count(), 1);
@@ -1567,7 +1568,7 @@ fn update_check_marks_rows_status_and_inspector() {
         .collect::<String>();
     assert!(status.contains("↑ 1 update"), "{status}");
     assert!(status.contains("update all"), "{status}");
-    assert!(status.contains("Couldn't check: owner/two"), "{status}");
+    assert!(status.contains("1 source couldn't be checked"), "{status}");
     // The hint is not a scan message.
     assert!(!status.contains("showing previous"), "{status}");
     let lines = super::list_lines(&app, p, 120, false)
@@ -1585,6 +1586,9 @@ fn update_check_marks_rows_status_and_inspector() {
         .iter()
         .map(|s| s.content.to_string())
         .collect::<String>();
-    assert!(status.contains("No updates found"), "{status}");
-    assert!(status.contains("Couldn't check: owner/two"), "{status}");
+    assert!(
+        status.contains("All checked skills are up to date"),
+        "{status}"
+    );
+    assert!(status.contains("1 source couldn't be checked"), "{status}");
 }

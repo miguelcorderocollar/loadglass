@@ -26,12 +26,75 @@ pub(crate) struct CheckReport {
     /// Sources the tool could not check (`✗ Failed to check skills from …`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) failed_sources: Vec<String>,
+    /// How many sources the tool said it fetched (`Fetching 4 sources…`),
+    /// to tell "some sources failed" from "none could be checked".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) source_count: Option<usize>,
     /// Things the parser noticed but could not reconcile, such as the
     /// tool's own count disagreeing with the names read.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) warnings: Vec<String>,
     /// The tool's output, ANSI stripped and bounded.
     pub(crate) raw: String,
+    /// Cache only: a later check failed, so this (the last good) result is
+    /// kept and the failure recorded. A fresh result never carries one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) last_failure: Option<LastFailure>,
+}
+
+/// A failed check recorded next to the last good result in the cache.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LastFailure {
+    pub(crate) at: String,
+    /// One of [`ErrorCode::as_str`].
+    pub(crate) error_code: String,
+    pub(crate) message: String,
+}
+
+/// Why a check failed, as a stable word (`result.errorCode`) that the
+/// surfaces translate; the CLI's `message` is the English detail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ErrorCode {
+    /// `npx` is not on PATH.
+    NpxMissing,
+    /// The tool ran past `--timeout` and was stopped.
+    Timeout,
+    /// The registry or GitHub could not be reached (or no network at all).
+    Network,
+    /// The skills CLI refused an invalid global lock file.
+    LockInvalid,
+    /// The skills CLI printed its own error, or exited with a failure.
+    ToolError,
+    /// The output had no line this parser knows.
+    Parse,
+    /// The tool ran, but every tracked source failed to check.
+    SourcesFailed,
+}
+
+impl ErrorCode {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::NpxMissing => "npx-missing",
+            Self::Timeout => "timeout",
+            Self::Network => "network",
+            Self::LockInvalid => "lock-invalid",
+            Self::ToolError => "tool-error",
+            Self::Parse => "parse",
+            Self::SourcesFailed => "sources-failed",
+        }
+    }
+}
+
+/// How much of the tracked sources a parsed check covered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Coverage {
+    /// Every source was checked.
+    Complete,
+    /// Some sources failed; the rest are in the result.
+    Partial,
+    /// Every source failed: nothing was checked.
+    None,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -48,8 +111,31 @@ pub(crate) struct NewInSource {
 }
 
 impl CheckReport {
+    /// `None` only when the tool said how many sources it fetched and all of
+    /// them failed (without that count, failures are reported as partial).
+    pub(crate) fn coverage(&self) -> Coverage {
+        if self.failed_sources.is_empty() {
+            Coverage::Complete
+        } else if self
+            .source_count
+            .is_some_and(|n| self.failed_sources.len() >= n)
+            && self.updates.is_empty()
+            && self.new_in_sources.is_empty()
+        {
+            Coverage::None
+        } else {
+            Coverage::Partial
+        }
+    }
+
     /// One line for the result message.
     pub(crate) fn summary(&self) -> String {
+        if self.coverage() == Coverage::None {
+            return format!(
+                "no source could be checked ({}); nothing was verified",
+                self.failed_sources.join(", ")
+            );
+        }
         let mut line = match self.updates.len() {
             0 => "all checked skills are up to date".to_owned(),
             1 => "1 skill can be updated".to_owned(),
@@ -152,6 +238,8 @@ pub(crate) fn parse(raw: &str, checked_at: String) -> Result<CheckReport, String
         let line = line.trim();
         if let Some(source) = line.strip_prefix("Checking skills from source:") {
             current_source = Some(source.trim().to_owned());
+        } else if let Some(count) = fetching_count(line) {
+            report.source_count = Some(count);
         } else if let Some(rest) = line.strip_prefix('↑') {
             let Some(name) = rest.trim().strip_suffix(" has an update") else {
                 continue;
@@ -218,6 +306,13 @@ pub(crate) fn parse(raw: &str, checked_at: String) -> Result<CheckReport, String
     }
 }
 
+/// `Fetching 4 sources…` (`1 source`): how many sources the tool will check.
+fn fetching_count(line: &str) -> Option<usize> {
+    let rest = line.strip_prefix("Fetching ")?;
+    let (count, unit) = rest.split_once(' ')?;
+    unit.starts_with("source").then(|| count.parse().ok())?
+}
+
 /// `3 new skills available from owner/repo: a, b, c`,
 /// `19 new skills available from owner/repo: a, b, and 14 more`,
 /// `1 new skill available from owner/repo: a`, or the older
@@ -258,21 +353,77 @@ fn parse_new_skills(line: &str, current_source: Option<&str>) -> Option<NewInSou
     })
 }
 
-/// Words in the tool's output or npm's errors that mean the network failed.
-pub(crate) fn looks_like_network_error(text: &str) -> bool {
-    const MARKERS: [&str; 10] = [
-        "ENOTFOUND",
-        "EAI_AGAIN",
-        "ECONNREFUSED",
-        "ECONNRESET",
-        "ETIMEDOUT",
-        "ENETUNREACH",
-        "getaddrinfo",
-        "network request",
-        "fetch failed",
-        "Could not resolve host",
-    ];
-    MARKERS.iter().any(|marker| text.contains(marker))
+/// Words in the tool's output or npm's errors that mean the network failed:
+/// Node and libc error codes for a refused, unreachable, absent (an offline
+/// sandbox gives `EADDRNOTAVAIL`), reset or timed-out connection or a name
+/// that does not resolve, plus the fetch wrappers' own wording.
+const NETWORK_MARKERS: [&str; 17] = [
+    "EADDRNOTAVAIL",
+    "ENOTFOUND",
+    "EAI_AGAIN",
+    "EAI_FAIL",
+    "ECONNREFUSED",
+    "ECONNRESET",
+    "ECONNABORTED",
+    "ETIMEDOUT",
+    "ENETUNREACH",
+    "ENETDOWN",
+    "EHOSTUNREACH",
+    "getaddrinfo",
+    "network request",
+    "fetch failed",
+    "Could not resolve host",
+    "network is unreachable",
+    "socket hang up",
+];
+
+/// The first network-failure word in `text`, if any.
+pub(crate) fn network_marker(text: &str) -> Option<&'static str> {
+    NETWORK_MARKERS
+        .iter()
+        .copied()
+        .find(|marker| text.contains(marker))
+}
+
+/// The skills CLI's own `Error: …` line (`Error: [SKILLS_INVALID_GLOBAL_LOCK]
+/// Invalid …/.skill-lock.json: … Fix or delete the file, then retry.`),
+/// without the `Error: ` prefix, bounded.
+pub(crate) fn tool_error_line(text: &str) -> Option<String> {
+    let text = strip_ansi(text);
+    let line = text
+        .lines()
+        .map(str::trim)
+        .find_map(|line| line.strip_prefix("Error:"))?
+        .trim();
+    (!line.is_empty()).then(|| line.chars().take(400).collect())
+}
+
+/// Why a run that printed no readable report failed, from what the tool and
+/// npm said: the tool's own error line, or a network failure. `None` when
+/// neither is there (the caller then reports unreadable output).
+pub(crate) fn diagnose(stdout: &str, stderr: &str) -> Option<(ErrorCode, String)> {
+    let both = format!("{stdout}\n{stderr}");
+    let line = tool_error_line(&both);
+    if let Some(line) = &line {
+        // `[SKILLS_INVALID_GLOBAL_LOCK]`: the code names what was refused.
+        let code = line
+            .strip_prefix('[')
+            .and_then(|rest| rest.split_once(']'))
+            .map(|(code, _)| code);
+        if code.is_some_and(|code| code.contains("LOCK")) {
+            return Some((
+                ErrorCode::LockInvalid,
+                format!("the skills CLI said: {line}"),
+            ));
+        }
+    }
+    if let Some(marker) = network_marker(&both) {
+        return Some((
+            ErrorCode::Network,
+            format!("network error: could not reach the npm registry or GitHub ({marker})"),
+        ));
+    }
+    line.map(|line| (ErrorCode::ToolError, format!("the skills CLI said: {line}")))
 }
 
 /// `$XDG_CACHE_HOME/loadglass/skill-updates.json`, else `~/.cache/…`.
@@ -313,6 +464,20 @@ pub(crate) fn forget_updates(path: &Path, name: Option<&str>) -> Result<(), Stri
     if report.updates.len() == before {
         return Ok(());
     }
+    write_cache(path, &report)
+}
+
+/// After a failed check: keep the last good result in the cache and note
+/// the failure on it. No readable cache means nothing good to keep, so
+/// nothing is written (a failure is never cached as a result).
+pub(crate) fn record_failure(path: &Path, failure: LastFailure) -> Result<(), String> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Ok(());
+    };
+    let Ok(mut report) = serde_json::from_str::<CheckReport>(&text) else {
+        return Ok(());
+    };
+    report.last_failure = Some(failure);
     write_cache(path, &report)
 }
 
@@ -486,9 +651,119 @@ Checking skills from source: shadcn/ui
 
     #[test]
     fn network_markers() {
-        assert!(looks_like_network_error("npm ERR! code ENOTFOUND"));
-        assert!(looks_like_network_error("TypeError: fetch failed"));
-        assert!(!looks_like_network_error("3 skill(s) can be updated"));
+        assert_eq!(network_marker("npm ERR! code ENOTFOUND"), Some("ENOTFOUND"));
+        assert!(network_marker("TypeError: fetch failed").is_some());
+        assert!(network_marker("3 skill(s) can be updated").is_none());
+        // Offline sandboxes and the other common npm/Node socket codes.
+        for code in [
+            "EADDRNOTAVAIL",
+            "ENOTFOUND",
+            "EAI_AGAIN",
+            "ENETUNREACH",
+            "ETIMEDOUT",
+            "ECONNRESET",
+            "ECONNREFUSED",
+            "EHOSTUNREACH",
+        ] {
+            let text = format!("npm error code {code}\nnpm error errno {code}");
+            assert_eq!(network_marker(&text), Some(code), "{code}");
+        }
+    }
+
+    #[test]
+    fn coverage_tells_partial_from_nothing_checked() {
+        let failed = |fetching: &str, extra: &str| {
+            parse(
+                &format!(
+                    "{fetching}\n  ✗ Failed to check skills from a/one\n  ✗ Failed to check skills from a/two\n{extra}\n✓ All global skills are up to date\n"
+                ),
+                "t".into(),
+            )
+            .expect("parsed")
+        };
+        let all = failed("Fetching 2 sources…", "");
+        assert_eq!(all.source_count, Some(2));
+        assert_eq!(all.coverage(), Coverage::None);
+        assert!(all.summary().starts_with("no source could be checked"));
+        // More sources than failures: the rest were checked.
+        let some = failed("Fetching 3 sources…", "");
+        assert_eq!(some.coverage(), Coverage::Partial);
+        assert!(some.summary().contains("could not check a/one, a/two"));
+        // Without the tool's own count, failures are partial, never "none".
+        assert_eq!(failed("", "").coverage(), Coverage::Partial);
+        // A source with something found was checked.
+        let found = failed("Fetching 2 sources…", "↑ x has an update");
+        assert_eq!(found.coverage(), Coverage::Partial);
+        let clean = parse(
+            "Fetching 1 source…\n✓ All global skills are up to date\n",
+            "t".into(),
+        )
+        .expect("parsed");
+        assert_eq!(clean.coverage(), Coverage::Complete);
+        assert_eq!(clean.source_count, Some(1));
+    }
+
+    #[test]
+    fn diagnoses_the_tools_own_error_and_network_failures() {
+        let lock = "Error: [SKILLS_INVALID_GLOBAL_LOCK] Invalid /h/.skill-lock.json: bad. Fix or delete the file, then retry.";
+        let (code, message) = diagnose("Checking for skill updates…\n", lock).expect("lock");
+        assert_eq!(code, ErrorCode::LockInvalid);
+        assert_eq!(
+            message,
+            "the skills CLI said: [SKILLS_INVALID_GLOBAL_LOCK] Invalid /h/.skill-lock.json: bad. Fix or delete the file, then retry."
+        );
+        let (code, _) = diagnose("", "\x1b[31mError: [SKILLS_X] boom\x1b[0m").expect("tool");
+        assert_eq!(code, ErrorCode::ToolError);
+        let (code, message) = diagnose(
+            "",
+            "npm error code EADDRNOTAVAIL\nnpm error errno EADDRNOTAVAIL",
+        )
+        .expect("net");
+        assert_eq!(code, ErrorCode::Network);
+        assert!(message.contains("EADDRNOTAVAIL"));
+        assert!(diagnose("something new", "").is_none());
+        for code in [
+            ErrorCode::NpxMissing,
+            ErrorCode::Timeout,
+            ErrorCode::Network,
+            ErrorCode::LockInvalid,
+            ErrorCode::ToolError,
+            ErrorCode::Parse,
+            ErrorCode::SourcesFailed,
+        ] {
+            assert!(
+                code.as_str()
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c == '-')
+            );
+        }
+    }
+
+    #[test]
+    fn a_failure_is_noted_on_the_last_good_cache_never_written_alone() {
+        let dir = std::env::temp_dir().join(format!("lg-check-fail-{}", std::process::id()));
+        let path = dir.join("skill-updates.json");
+        let failure = || LastFailure {
+            at: "2026-12-12T10:00:00Z".into(),
+            error_code: "network".into(),
+            message: "network error".into(),
+        };
+        // Nothing good cached: nothing is written.
+        record_failure(&path, failure()).expect("no cache");
+        assert!(!path.exists());
+        let report = parse(REAL, "2026-12-10T10:00:00Z".into()).expect("parsed");
+        write_cache(&path, &report).expect("written");
+        record_failure(&path, failure()).expect("recorded");
+        let back: CheckReport =
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("json");
+        assert_eq!(back.updates, report.updates);
+        assert_eq!(back.last_failure, Some(failure()));
+        // Pruning after an update keeps the note.
+        forget_updates(&path, Some("shadcn")).expect("pruned");
+        let back: CheckReport =
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("json");
+        assert_eq!(back.last_failure, Some(failure()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
