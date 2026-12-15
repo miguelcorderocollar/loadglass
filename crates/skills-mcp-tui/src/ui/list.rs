@@ -4,31 +4,54 @@
 use super::*;
 
 pub(super) fn draw_inventory(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette) {
+    let terminal = area.width + MARGIN * 2;
+    if let Some(reader) = &app.reader {
+        // Beside the list when wide, in the inspector's place; else alone.
+        if terminal >= READER_SPLIT && !app.visible_rows.is_empty() {
+            let (list, divider, pane) = split_panes(area);
+            draw_list(frame, list, app, p);
+            draw_divider(frame, divider, p);
+            draw_reader(frame, pane, app, reader, p, terminal);
+        } else {
+            draw_reader(frame, area, app, reader, p, terminal);
+        }
+        return;
+    }
     // Like the plugin: with nothing to inspect, the empty state gets the
     // whole width instead of sharing it with an idle inspector.
     if app.visible_rows.is_empty() {
         draw_list(frame, area, app, p);
-    } else if area.width + MARGIN * 2 >= SPLIT_WIDTH {
-        let list_width = area.width * 52 / 100;
-        let list = Rect {
-            width: list_width,
-            ..area
-        };
-        let divider = Rect::new(area.x + list_width + 1, area.y, 1, area.height);
-        let detail = Rect {
-            x: divider.x + 1,
-            width: area.width.saturating_sub(list_width + 2),
-            ..area
-        };
+    } else if terminal >= SPLIT_WIDTH {
+        let (list, divider, detail) = split_panes(area);
         draw_list(frame, list, app, p);
-        for y in divider.y..divider.y + divider.height {
-            frame.buffer_mut().set_string(divider.x, y, "│", p.line());
-        }
+        draw_divider(frame, divider, p);
         draw_detail(frame, detail, app, p, false);
     } else if app.detail_open && app.selected_row().is_some() {
         draw_detail(frame, area, app, p, true);
     } else {
         draw_list(frame, area, app, p);
+    }
+}
+
+/// The list, the divider between, and the inspector (or reader) pane.
+fn split_panes(area: Rect) -> (Rect, Rect, Rect) {
+    let list_width = area.width * 52 / 100;
+    let list = Rect {
+        width: list_width,
+        ..area
+    };
+    let divider = Rect::new(area.x + list_width + 1, area.y, 1, area.height);
+    let pane = Rect {
+        x: divider.x + 1,
+        width: area.width.saturating_sub(list_width + 2),
+        ..area
+    };
+    (list, divider, pane)
+}
+
+fn draw_divider(frame: &mut Frame<'_>, divider: Rect, p: Palette) {
+    for y in divider.y..divider.y + divider.height {
+        frame.buffer_mut().set_string(divider.x, y, "│", p.line());
     }
 }
 
@@ -117,6 +140,9 @@ pub(super) fn list_lines(app: &App, p: Palette, width: usize, roomy: bool) -> Ve
             if app.has_update(row) {
                 badges.update = Some(("↑ update".into(), Tone::Accent));
             }
+            if row.kind == "plugin" {
+                badges.counts = plugin_counts(&app.plugin_children(row));
+            }
             badges.off = index
                 .as_ref()
                 .map(|index| manage::reader_states_in(row, index))
@@ -128,20 +154,13 @@ pub(super) fn list_lines(app: &App, p: Palette, width: usize, roomy: bool) -> Ve
             badges
         })
         .collect::<Vec<_>>();
-    // A plugin's contents load with it: its row shows the agents once.
     let marks = app
         .visible_rows
         .iter()
-        .map(|row| {
-            if row.depth > 0 {
-                Vec::new()
-            } else {
-                client_marks(row)
-            }
-        })
+        .map(client_marks)
         .collect::<Vec<_>>();
-    // Plugins that open get a chevron; their contents are indented.
-    let tree = app.page == Page::Plugins;
+    // Plugin rows are one line: name, counts, agents (the desktop's #129).
+    let one_line = app.page == Page::Plugins;
     let column = |pick: fn(&Badges) -> &Option<(String, Tone)>| {
         badges
             .iter()
@@ -151,6 +170,7 @@ pub(super) fn list_lines(app: &App, p: Palette, width: usize, roomy: bool) -> Ve
             .unwrap_or(0)
     };
     let badge_widths = [
+        column(|b| &b.counts),
         column(|b| &b.state),
         column(|b| &b.warning),
         column(|b| &b.copies),
@@ -182,13 +202,6 @@ pub(super) fn list_lines(app: &App, p: Palette, width: usize, roomy: bool) -> Ve
             }
         }
         let selected = index == app.selected;
-        let lead = match (tree, row.depth > 0) {
-            (false, _) => "",
-            (true, true) => "    ",
-            (true, false) if !app.plugin_opens(row) => "  ",
-            (true, false) if app.expanded_plugins.contains(&row.id) => "▾ ",
-            (true, false) => "▸ ",
-        };
         lines.push(ListLine {
             line: row_line(
                 row,
@@ -200,7 +213,6 @@ pub(super) fn list_lines(app: &App, p: Palette, width: usize, roomy: bool) -> Ve
                     copy_root: drifted(row).then(|| app.paths.copy_root(&row.path)),
                     badge_widths,
                     marks_width,
-                    lead,
                 },
                 selected,
                 logos,
@@ -208,52 +220,22 @@ pub(super) fn list_lines(app: &App, p: Palette, width: usize, roomy: bool) -> Ve
             ),
             row: Some(index),
         });
-        let subtitle = if row.depth > 0 {
-            format!("{} · {}", kind_label(&row.kind), subtitle(row, &app.paths))
-        } else {
-            subtitle(row, &app.paths)
-        };
-        let indent = lead.chars().count();
-        lines.push(ListLine {
-            line: Line::from(Span::styled(
-                format!(
-                    "   {}{}",
-                    " ".repeat(indent),
-                    truncate(&subtitle, width.saturating_sub(marks_width + 6 + indent))
-                ),
-                p.muted(),
-            )),
-            row: Some(index),
-        });
-        // Under an open plugin's last row: what has no row of its own.
-        let next = app.visible_rows.get(index + 1);
-        let group_end = next.is_none_or(|next| next.depth == 0)
-            && (row.depth > 0 || (tree && app.expanded_plugins.contains(&row.id)));
-        let plugin = if row.depth > 0 {
-            (0..index)
-                .rev()
-                .find(|&i| app.visible_rows[i].depth == 0)
-                .map(|i| &app.visible_rows[i])
-        } else {
-            Some(row)
-        };
-        let extras = plugin
-            .filter(|_| group_end)
-            .map(crate::model::plugin_extras)
-            .unwrap_or_default();
-        if !extras.is_empty() {
+        if !one_line {
             lines.push(ListLine {
                 line: Line::from(Span::styled(
                     format!(
-                        "       {}",
-                        truncate(&extras.join(" · "), width.saturating_sub(8))
+                        "   {}",
+                        truncate(
+                            &subtitle(row, &app.paths),
+                            width.saturating_sub(marks_width + 6)
+                        )
                     ),
                     p.muted(),
                 )),
                 row: Some(index),
             });
         }
-        if roomy {
+        if roomy && !one_line {
             lines.push(ListLine {
                 line: Line::from(""),
                 row: None,
@@ -267,13 +249,10 @@ struct RowLayout {
     width: usize,
     /// Folder of a copy whose content differs from same-named copies.
     copy_root: Option<String>,
-    /// Widths of the state, warning, copies, and update columns (0 = no
-    /// column).
-    badge_widths: [usize; 4],
+    /// Widths of the plugin counts, state, warning, copies, and update
+    /// columns (0 = no column).
+    badge_widths: [usize; 5],
     marks_width: usize,
-    /// Before the state mark: a plugin's chevron, or the indent of what
-    /// an open plugin brings.
-    lead: &'static str,
 }
 
 /// The first line of a record: state mark and name, then right-aligned
@@ -303,6 +282,7 @@ fn row_line(
     };
     let mut right = Vec::new();
     for (column, badge) in [
+        &badges.counts,
         &badges.state,
         &badges.warning,
         &badges.copies,
@@ -327,12 +307,10 @@ fn row_line(
         right.extend(chip_spans(marks, &badges.off, logos, p));
     }
     let right_width = width_of(&right);
-    let lead = layout.lead.chars().count();
-    let name_room = layout.width.saturating_sub(right_width + 4 + lead);
+    let name_room = layout.width.saturating_sub(right_width + 4);
     let name = truncate(name, name_room);
-    let mut used = 2 + lead + name.chars().count();
+    let mut used = 2 + name.chars().count();
     let mut spans = vec![
-        Span::styled(layout.lead, p.muted()),
         Span::styled(format!("{mark} "), mark_style),
         Span::styled(name, name_style),
     ];
@@ -383,6 +361,8 @@ pub(super) fn state_mark(
 /// and word, and the copies notation.
 #[derive(Debug, Default)]
 pub(super) struct Badges {
+    /// A plugin's `2 skills  1 MCP`.
+    counts: Option<(String, Tone)>,
     state: Option<(String, Tone)>,
     warning: Option<(String, Tone)>,
     copies: Option<(String, Tone)>,
@@ -437,6 +417,24 @@ pub(super) fn badges(row: &Row, effective: Option<&Effective>, owner: Owner) -> 
     // Identical copies and links are not news; the inspector still says so.
     badges.copies = drifted(row).then(|| (format!("{} copies ≠", row.copy_count), Tone::Warn));
     badges
+}
+
+/// `2 skills  1 MCP`: what a plugin brings, for its one-line row; `None`
+/// when it brings neither.
+pub(super) fn plugin_counts(children: &[&Row]) -> Option<(String, Tone)> {
+    let skills = children.iter().filter(|c| c.kind == "skill").count();
+    let mcps = children.iter().filter(|c| c.kind == "mcp").count();
+    let mut parts = Vec::new();
+    if skills > 0 {
+        parts.push(format!(
+            "{skills} skill{}",
+            if skills == 1 { "" } else { "s" }
+        ));
+    }
+    if mcps > 0 {
+        parts.push(format!("{mcps} MCP"));
+    }
+    (!parts.is_empty()).then(|| (parts.join("  "), Tone::Muted))
 }
 
 /// Client monograms with the client id they stand for, deduplicated; at
@@ -540,7 +538,7 @@ pub(super) fn subtitle(row: &Row, paths: &PathContext) -> String {
 
 /// An indeterminate progress bar: an accent segment sliding along a
 /// hairline track, advanced by the event loop's tick.
-fn progress_bar(tick: usize, width: usize, p: Palette) -> Line<'static> {
+pub(super) fn progress_bar(tick: usize, width: usize, p: Palette) -> Line<'static> {
     let segment = (width / 4).max(3);
     let travel = width.saturating_sub(segment).max(1);
     let step = tick % (travel * 2);

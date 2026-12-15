@@ -9,16 +9,22 @@ pub(super) const HELP: &[(&str, &[(&str, &str)])] = &[
         &[
             ("↑ ↓  j k", "Move; PgUp PgDn by ten, Home End to the ends"),
             (
-                "← →  Tab",
-                "Switch kind; on Plugins, → ← open or close a plugin",
+                "← →  1 – 5",
+                "Switch kind (Tab too); on Plugins → enters contents, ← leaves",
             ),
-            ("1 – 5", "Jump to a kind"),
             (
                 "o  I",
                 "Next / previous owner group (Yours, From plugins, Built-in…)",
             ),
-            ("Enter", "Open the inspector (narrow terminals)"),
+            (
+                "Enter  Esc",
+                "Open the details (narrow) or a contents entry; Esc goes back",
+            ),
             ("p", "Jump from a skill or MCP server to its plugin"),
+            (
+                "Space  [ ]",
+                "Read a skill's files: [ ] next file, f list, e open, Esc close",
+            ),
             (
                 "g",
                 "Other views: Overview, All, Sources, Clients, Workspaces",
@@ -123,7 +129,7 @@ fn overlay_inner(width: u16, p: Palette) -> usize {
     usize::from(width.saturating_sub(chrome)).max(10)
 }
 
-fn choice_line(label: String, focused: bool, p: Palette) -> Line<'static> {
+pub(super) fn choice_line(label: String, focused: bool, p: Palette) -> Line<'static> {
     let (marker, style) = if focused {
         ("› ", p.accent().add_modifier(Modifier::BOLD))
     } else {

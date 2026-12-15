@@ -4,9 +4,8 @@ use crate::forms::{Form, FormKind, Picker, PickerAction};
 use crate::manage::{self, ManageAction, ManageRequest};
 use crate::menu::{self, ActionsMenu, MenuAction};
 use crate::model::{
-    Facet, Filters, KindFilter, Owner, Page, PathContext, Row, active_count, client_label,
-    context_summary, cycle_facet, filter_rows, kind_counts, owner_counts, rows_for, rows_for_page,
-    search_elsewhere,
+    Facet, Filters, KindFilter, Owner, Page, PathContext, Row, client_label, cycle_facet,
+    filter_rows, kind_counts, owner_counts, rows_for, rows_for_page, search_elsewhere,
 };
 use crate::runner::{ScanEvent, ScanHandle, ScanResult, spawn_scan};
 use crate::theme::Palette;
@@ -17,6 +16,15 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
+
+/// The cursor in a plugin's contents list (its skills, then its MCP
+/// servers). `entry_open` shows that entry's details in the inspector's
+/// place; Esc steps back to the list, then to the plugins.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Contents {
+    pub cursor: usize,
+    pub entry_open: bool,
+}
 
 /// `K` while it runs.
 pub struct UpdateCheck {
@@ -43,9 +51,12 @@ pub struct App {
     pub records: Vec<Row>,
     pub all_rows: Vec<Row>,
     pub visible_rows: Vec<Row>,
-    /// Plugins whose contents show under them on the Plugins page, by id
-    /// (this run only).
-    pub expanded_plugins: BTreeSet<String>,
+    /// Plugins page: focus in the selected plugin's contents list.
+    pub contents: Option<Contents>,
+    /// `Space` on a skill: its files, in place of the inspector.
+    pub reader: Option<crate::skill_reader::Reader>,
+    /// The failed-rescan overlay was dismissed (Esc); reset by a rescan.
+    pub toast_dismissed: bool,
     pub selected: usize,
     pub page: Page,
     pub owner: Owner,
@@ -153,7 +164,9 @@ impl App {
             hits: RefCell::new(Vec::new()),
             all_rows: Vec::new(),
             visible_rows: Vec::new(),
-            expanded_plugins: BTreeSet::new(),
+            contents: None,
+            reader: None,
+            toast_dismissed: false,
             selected: 0,
             page: launch.page,
             owner: launch.owner,
@@ -190,6 +203,7 @@ impl App {
         self.status = AppStatus::Scanning;
         self.progress = "Starting inventory scan".into();
         self.message = None;
+        self.toast_dismissed = false;
         self.scan_handle = Some(spawn_scan(
             self.sender.clone(),
             self.cli.clone(),
@@ -207,6 +221,9 @@ impl App {
 
     pub fn poll_events(&mut self) {
         self.poll_update_check();
+        if let Some(reader) = self.reader.as_mut() {
+            reader.poll();
+        }
         while let Ok(event) = self.receiver.try_recv() {
             match event {
                 ScanEvent::Progress(progress) => {
@@ -400,6 +417,8 @@ impl App {
         }
         self.owner = owner;
         self.selected = 0;
+        self.detail_open = false;
+        self.contents = None;
         self.rebuild_rows();
     }
 
@@ -410,6 +429,8 @@ impl App {
         }
         self.owner = owner;
         self.selected = 0;
+        self.detail_open = false;
+        self.contents = None;
         self.rebuild_rows();
     }
 
@@ -427,8 +448,9 @@ impl App {
 
     /// Clicking a row selects it.
     pub fn select_row(&mut self, index: usize) {
-        if index < self.visible_rows.len() {
+        if index < self.visible_rows.len() && index != self.selected {
             self.selected = index;
+            self.contents = None;
         }
     }
 
@@ -485,36 +507,6 @@ impl App {
             }
         }
         parts.join(" · ")
-    }
-
-    /// Records in effect among the visible rows (the list counter).
-    pub fn active_count(&self) -> usize {
-        if self.filters.client.is_some() {
-            let loaded = |row: &Row| {
-                self.effective_of(row)
-                    .is_some_and(|effective| effective.status == "effective")
-            };
-            active_count(&self.listed_rows(), Some(&loaded))
-        } else {
-            active_count(&self.listed_rows(), None)
-        }
-    }
-
-    /// The listed rows, without the contents shown under open plugins.
-    pub fn listed_rows(&self) -> std::borrow::Cow<'_, [Row]> {
-        if self.visible_rows.iter().all(|row| row.depth == 0) {
-            return std::borrow::Cow::Borrowed(&self.visible_rows);
-        }
-        self.visible_rows
-            .iter()
-            .filter(|row| row.depth == 0)
-            .cloned()
-            .collect()
-    }
-
-    /// " · ~N tokens always loaded" for the skills in view.
-    pub fn context_summary(&self) -> String {
-        context_summary(&self.listed_rows())
     }
 
     /// Where an empty search does match, in the plugin's wording.
@@ -609,6 +601,11 @@ impl App {
         if self.help_open || self.views_open {
             self.help_open = false;
             self.views_open = false;
+        } else if let Some(contents) = self.contents.as_mut().filter(|c| c.entry_open) {
+            contents.entry_open = false;
+            self.detail_scroll = 0;
+        } else if self.contents.is_some() {
+            self.contents = None;
         } else if self.detail_open {
             self.detail_open = false;
         } else if self.scan_handle.is_some() {
@@ -616,9 +613,67 @@ impl App {
         } else if let Some(check) = &self.update_check {
             check.handle.cancel();
             self.message = Some("Stopping the update check…".into());
+        } else if self.status == AppStatus::Error
+            && self.snapshot.is_some()
+            && !self.toast_dismissed
+        {
+            self.toast_dismissed = true;
         } else if !self.search.is_empty() {
             self.clear_search();
         }
+    }
+
+    /// The selected plugin has skills or MCP servers to list.
+    pub fn selected_has_contents(&self) -> bool {
+        self.page == Page::Plugins
+            && self
+                .selected_row()
+                .is_some_and(|row| !self.plugin_children(row).is_empty())
+    }
+
+    /// → or Enter on a plugin: move into its contents list.
+    pub fn enter_contents(&mut self) {
+        if self.selected_has_contents() {
+            self.contents = Some(Contents::default());
+        }
+    }
+
+    /// The selected plugin's skills and MCP servers, in list order.
+    pub fn contents_entries(&self) -> Vec<&Row> {
+        self.selected_row()
+            .map(|row| self.plugin_children(row))
+            .unwrap_or_default()
+    }
+
+    /// ↑↓ in the contents list.
+    pub fn move_contents(&mut self, delta: i32) {
+        let last = self.contents_entries().len().saturating_sub(1);
+        if let Some(contents) = self.contents.as_mut().filter(|c| !c.entry_open) {
+            contents.cursor = contents
+                .cursor
+                .saturating_add_signed(delta as isize)
+                .min(last);
+        }
+    }
+
+    /// Enter in the contents list: that entry's details replace the
+    /// plugin's (a click passes the entry's index).
+    pub fn open_contents_entry(&mut self, index: Option<usize>) {
+        let count = self.contents_entries().len();
+        let contents = self.contents.get_or_insert_with(Contents::default);
+        if let Some(index) = index.filter(|index| *index < count) {
+            contents.cursor = index;
+        }
+        if contents.cursor < count {
+            contents.entry_open = true;
+            self.detail_scroll = 0;
+        }
+    }
+
+    /// The contents entry under the cursor, while the contents list has focus.
+    pub fn contents_entry(&self) -> Option<&Row> {
+        let contents = self.contents?;
+        self.contents_entries().get(contents.cursor).copied()
     }
 
     /// Manage actions wait for a running scan: the CLI rescans afterwards
@@ -1033,8 +1088,7 @@ impl App {
     /// The last check found an update for this skill, and `u` can run it.
     pub fn has_update(&self, row: &Row) -> bool {
         self.updates.as_ref().is_some_and(|updates| {
-            row.depth == 0
-                && manage::can_manage(row)
+            manage::can_manage(row)
                 && manage::manage_name(row).is_some_and(|name| updates.names.contains(&name))
         })
     }
@@ -1073,6 +1127,7 @@ impl App {
         }
         self.page = page;
         self.selected = 0;
+        self.contents = None;
         self.rebuild_rows();
     }
 
@@ -1105,16 +1160,23 @@ impl App {
             .as_ref()
             .map(|snapshot| rows_for_page(snapshot, self.page))
             .unwrap_or_default();
-        self.visible_rows = self.with_plugin_contents(filter_rows(
+        self.visible_rows = filter_rows(
             &self.all_rows,
             self.page.kind().unwrap_or(KindFilter::All),
             self.owner,
             &self.search,
             &self.filters,
-        ));
+        );
         self.selected = self.selected.min(self.visible_rows.len().saturating_sub(1));
         if self.visible_rows.is_empty() {
             self.detail_open = false;
+        }
+        // The list changed under the contents cursor.
+        if self
+            .contents
+            .is_some_and(|c| c.cursor >= self.contents_entries().len())
+        {
+            self.contents = None;
         }
     }
 
@@ -1142,14 +1204,17 @@ impl App {
             .selected
             .saturating_add_signed(delta as isize)
             .min(last);
+        self.contents = None;
     }
 
     pub fn move_to_start(&mut self) {
         self.selected = 0;
+        self.contents = None;
     }
 
     pub fn move_to_end(&mut self) {
         self.selected = self.visible_rows.len().saturating_sub(1);
+        self.contents = None;
     }
 
     pub fn begin_search(&mut self) {
@@ -1235,122 +1300,66 @@ impl App {
             self.message = Some("selected record has no source path".into());
             return;
         };
+        self.open_in_default_app(&path, "source path");
+    }
 
+    /// Opens `path` with the desktop's default app (`xdg-open`, `open`).
+    fn open_in_default_app(&mut self, path: &str, what: &str) {
         #[cfg(target_os = "macos")]
         let program = "open";
         #[cfg(not(target_os = "macos"))]
         let program = "xdg-open";
-        match Command::new(program).arg(path).spawn() {
-            Ok(_) => self.message = Some("opened source path".into()),
-            Err(error) => self.message = Some(format!("could not open source path: {error}")),
+        match Command::new(program)
+            .arg(path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            Ok(_) => self.message = Some(format!("opened {what}")),
+            Err(error) => self.message = Some(format!("could not open {what}: {error}")),
         }
+    }
+
+    /// `Space`: the reader on the selected skill (or the skill under the
+    /// contents cursor of a plugin), in place of the inspector.
+    pub fn open_reader(&mut self) {
+        let row = match self.contents {
+            Some(_) => self.contents_entry(),
+            None => self.selected_row(),
+        };
+        let Some(row) = row.cloned() else {
+            return;
+        };
+        if row.kind != "skill" {
+            self.message = Some("The reader opens skills; select a skill and press Space".into());
+            return;
+        }
+        let home = (!self.paths.home.is_empty()).then(|| PathBuf::from(&self.paths.home));
+        self.reader = Some(crate::skill_reader::Reader::open(&row, home.as_deref()));
+        self.message = None;
+    }
+
+    /// `e` in the reader: the file shown, in the default app.
+    pub fn open_reader_file(&mut self) {
+        let Some(target) = self.reader.as_ref().and_then(|r| r.open_target()) else {
+            self.message = Some("Nothing to open".into());
+            return;
+        };
+        let path = target.display().to_string();
+        self.open_in_default_app(&path, "the file");
     }
 
     fn apply_search_input(&mut self) {
         self.search = self.search_input.clone();
         self.selected = 0;
-        self.visible_rows = self.with_plugin_contents(filter_rows(
+        self.contents = None;
+        self.visible_rows = filter_rows(
             &self.all_rows,
             self.page.kind().unwrap_or(KindFilter::All),
             self.owner,
             &self.search,
             &self.filters,
-        ));
-    }
-
-    /// On the Plugins page: each open plugin followed by what it brings
-    /// (depth 1, in the plugin's section). Other pages pass through.
-    fn with_plugin_contents(&self, rows: Vec<Row>) -> Vec<Row> {
-        if self.page != Page::Plugins || self.expanded_plugins.is_empty() {
-            return rows;
-        }
-        let mut out = Vec::with_capacity(rows.len());
-        for row in rows {
-            let children: Vec<Row> = if self.expanded_plugins.contains(&row.id) {
-                self.plugin_children(&row)
-                    .into_iter()
-                    .map(|child| Row {
-                        depth: 1,
-                        section: row.section.clone(),
-                        ..child.clone()
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            out.push(row);
-            out.extend(children);
-        }
-        out
-    }
-
-    /// True when the row is a plugin on the Plugins page that has
-    /// something to show when opened.
-    pub fn plugin_opens(&self, row: &Row) -> bool {
-        self.page == Page::Plugins
-            && row.depth == 0
-            && row.kind == "plugin"
-            && (!self.plugin_children(row).is_empty()
-                || !crate::model::plugin_extras(row).is_empty())
-    }
-
-    /// Whether the selected row takes → and ← (an openable plugin or
-    /// what one brings).
-    pub fn on_plugin_tree(&self) -> bool {
-        self.selected_row()
-            .is_some_and(|row| row.depth > 0 || self.plugin_opens(row))
-    }
-
-    /// Opens or closes the plugin on row `index` (`None` toggles); the
-    /// plugin stays selected.
-    pub fn set_plugin_open(&mut self, index: usize, open: Option<bool>) {
-        let Some(row) = self.visible_rows.get(index) else {
-            return;
-        };
-        if !self.plugin_opens(row) {
-            return;
-        }
-        let id = row.id.clone();
-        let open = open.unwrap_or(!self.expanded_plugins.contains(&id));
-        if open {
-            self.expanded_plugins.insert(id.clone());
-        } else {
-            self.expanded_plugins.remove(&id);
-        }
-        self.rebuild_rows();
-        if let Some(found) = self
-            .visible_rows
-            .iter()
-            .position(|r| r.depth == 0 && r.id == id)
-        {
-            self.selected = found;
-        }
-    }
-
-    /// → (dx 1) and ← (dx -1) on the Plugins page: → opens the plugin or
-    /// steps into it, ← closes it or goes back up from its contents.
-    pub fn plugin_tree(&mut self, dx: i32) {
-        let Some(row) = self.selected_row() else {
-            return;
-        };
-        if row.depth > 0 {
-            if dx < 0 {
-                if let Some(parent) = (0..self.selected)
-                    .rev()
-                    .find(|&i| self.visible_rows[i].depth == 0)
-                {
-                    self.set_plugin_open(parent, Some(false));
-                }
-            }
-            return;
-        }
-        let open = self.expanded_plugins.contains(&row.id);
-        match (dx > 0, open) {
-            (true, false) => self.set_plugin_open(self.selected, Some(true)),
-            (true, true) => self.move_selection(1),
-            (false, true) => self.set_plugin_open(self.selected, Some(false)),
-            (false, false) => {}
-        }
+        );
     }
 
     pub fn selected_row(&self) -> Option<&Row> {

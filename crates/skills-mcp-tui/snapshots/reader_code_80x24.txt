@@ -1,0 +1,24 @@
+  ◒ Loadglass   ⌕ Search names, descriptions, paths…   /   [+ Add]   [Rescan]
+
+  Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1
+  Yours 1   Built-in 1   Inactive 1   All 2
+  All clients   CL Claude Code   CX Codex
+
+   ◆ demo  ›  scripts/deploy.py                     Python · 12 lines · 184 B
+
+   File 3 of 3   f files   [ ] previous, next
+
+    1  #!/usr/bin/env python3
+    2  """Deploy the demo."""
+    3  import sys
+    4
+    5
+    6  def main(args):
+    7      # Push to the server
+    8      return len(args) + 42
+    9
+   10
+   11  if __name__ == "__main__":
+   12      sys.exit(main(sys.argv))
+
+  Scanned 00:00 UTC        ↑↓ scroll   [ ] file   f files   e open   Esc close

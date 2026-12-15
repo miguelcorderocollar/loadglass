@@ -84,13 +84,14 @@ fn list_and_detail_at_both_sizes() {
     let wide = render(&app, WIDE);
     assert_snapshot("list_160x45", &wide);
     let text = screen(&wide);
-    assert!(text.contains("Scanned 00:00 UTC · 2 shown"), "{text}");
+    assert!(text.contains("Scanned 00:00 UTC"), "{text}");
+    assert!(
+        !text.contains("shown") && !text.contains("tokens always loaded"),
+        "the footer keeps only the scan time: {text}"
+    );
     assert!(text.contains("Skills 2"), "kind tab counts");
     assert!(text.contains("Yours 1"), "owner tab counts");
-    assert!(
-        !text.contains("2 active"),
-        "the active count is left out when everything shown is active"
-    );
+    assert!(!text.contains('▔'), "no underline under the selected tab");
     assert!(
         !text.contains("EVERYTHING"),
         "group headers already name the owner groups"
@@ -213,14 +214,20 @@ fn omarchy_theme_fills_panes_and_paints_a_selection_bar() {
         text.contains("│ + Add │") && text.contains("│ Rescan │"),
         "{text}"
     );
-    // The selected kind tab is raised and underlined in the accent.
+    // The selected kind and owner tabs are one accent-tinted pill, with
+    // no underline row; kinds and owners share one row.
+    let tint = themed().tint_bg;
     let tabs = row_of(&buffer, "Skills 2");
     let at = (0..buffer.area.width)
         .find(|x| buffer[(*x, tabs)].symbol() == "S")
         .expect("Skills tab");
-    assert_eq!(buffer[(at, tabs)].bg, Color::Rgb(0x13, 0x1a, 0x3a));
-    assert_eq!(buffer[(at, tabs + 1)].symbol(), "▔");
-    assert_eq!(buffer[(at, tabs + 1)].fg, Color::Rgb(0x7d, 0x82, 0xd9));
+    for x in at - 1..at + 9 {
+        assert_eq!(buffer[(x, tabs)].bg, tint, "Skills pill at x={x}");
+    }
+    assert_eq!(buffer[(at + 7, tabs)].fg, Color::Rgb(0x7d, 0x82, 0xd9));
+    assert_ne!(buffer[(at + 12, tabs)].bg, tint, "MCP is not selected");
+    assert_eq!(row_of(&buffer, "All 2"), tabs, "owner tabs on the same row");
+    assert_ne!(buffer[(at, tabs + 1)].symbol(), "▔");
     // The "TO DISABLE"-style card and keycaps sit on lighter_background;
     // Claude's badge is orange.
     let deploy = (0..buffer.area.width)
@@ -307,7 +314,7 @@ fn narrow_inspector_toggles_with_enter() {
     let narrow = render(&app, NARROW);
     assert_snapshot("detail_80x24", &narrow);
     let text = screen(&narrow);
-    assert!(text.contains("Enter back to the list"));
+    assert!(text.contains("Esc back to the list"));
     assert!(text.contains("Updated         2026-12-01 · installed 2026-11-02"));
     assert!(text.contains("Location"));
     assert!(!text.contains("OWNERSHIP"), "no section headings");
@@ -375,9 +382,9 @@ fn scanning_state_shows_motion_and_the_step() {
             1,
             "the step is shown once: {text}"
         );
-        assert!(text.contains("⠋ Scanning…"), "spinner in the title line");
+        assert!(text.contains("⠋ Scanning…"), "spinner in the footer");
+        assert!(text.contains("Esc cancel scan"), "{text}");
         assert!(text.contains("Scanning your skills, MCP servers, and plugins…"));
-        assert!(text.contains("Esc cancel scan"));
         assert!(!text.contains("/home/tester"), "paths use ~");
     }
     app.tick = 1;
@@ -397,7 +404,6 @@ fn client_facet_shows_the_effective_view() {
         text.contains("CL Claude Code  ✕"),
         "selected client chip: {text}"
     );
-    assert!(text.contains("1 loaded by Claude Code"), "{text}");
     let row = app.selected_row().expect("deploy").clone();
     assert_eq!(row.name, "deploy");
     let lines = detail_lines(
@@ -420,21 +426,23 @@ fn footer_keeps_a_few_contextual_hints() {
     let app = loaded();
     let wide = plain(&footer_line(&app, Palette::ansi(), 160));
     let hints = wide.trim().split("   ").count();
-    assert!((6..=10).contains(&hints), "{hints} hints: {wide}");
-    assert!(wide.contains("? help"));
+    assert!((4..=6).contains(&hints), "{hints} hints: {wide}");
+    assert!(wide.ends_with("? keys"), "{wide}");
     assert!(
         wide.contains(". actions"),
         "one hint for every action: {wide}"
     );
-    assert!(wide.contains("a add skill"), "{wide}");
     assert!(
-        !wide.contains("a manage"),
-        "a adds a skill, it does not manage"
+        wide.contains("Space read"),
+        "a skill opens the reader: {wide}"
     );
-    let narrow = plain(&footer_line(&app, Palette::ansi(), 80));
-    assert!(narrow.chars().count() <= 80, "{narrow}");
+    for rest in ["a add skill", "g views", "c client", "q quit"] {
+        assert!(!wide.contains(rest), "{rest} is under ?: {wide}");
+    }
+    let narrow = plain(&footer_line(&app, Palette::ansi(), 76));
+    assert!(narrow.chars().count() <= 76, "{narrow}");
     assert!(
-        narrow.contains("Enter details") && narrow.contains("? help"),
+        narrow.contains("Enter details") && narrow.contains("? keys"),
         "{narrow}"
     );
 }
@@ -635,6 +643,7 @@ fn inspector(app: &App) -> String {
         logos: None,
         readers: app.reader_states(row),
         update: app.has_update(row),
+        ..Related::default()
     };
     text_of(&detail_lines(
         row,
@@ -664,10 +673,8 @@ fn plugins_list_their_contents_and_children_link_back() {
         )),
         "{text}"
     );
-    assert!(
-        text.contains("○ MCP server  github"),
-        "child listed: {text}"
-    );
+    assert!(text.contains("MCP SERVERS"), "contents heading: {text}");
+    assert!(text.contains("○ github"), "child listed: {text}");
 
     select(&mut app, Page::Mcps, "github");
     let text = inspector(&app);
@@ -727,9 +734,8 @@ fn actions_menu_at_both_sizes() {
 }
 
 #[test]
-fn p_jumps_to_the_plugin_and_the_footer_offers_it_only_then() {
+fn p_jumps_to_the_plugin() {
     let mut app = loaded();
-    assert!(!plain(&footer_line(&app, Palette::ansi(), 160)).contains("p plugin"));
     app.jump_to_plugin();
     assert_eq!(app.page, Page::Skills, "no plugin, no jump");
     assert_eq!(
@@ -739,7 +745,6 @@ fn p_jumps_to_the_plugin_and_the_footer_offers_it_only_then() {
 
     select(&mut app, Page::Mcps, "github");
     app.search = "github".into();
-    assert!(plain(&footer_line(&app, Palette::ansi(), 160)).contains("p plugin"));
     app.jump_to_plugin();
     assert_eq!(app.page, Page::Plugins);
     let row = app.selected_row().expect("plugin selected");
@@ -1019,13 +1024,13 @@ fn footer_keys_are_keycaps() {
     let label = line
         .spans
         .iter()
-        .find(|span| span.content == " help")
+        .find(|span| span.content == " keys")
         .expect("label");
     assert_eq!(label.style.bg, None, "labels sit on the page");
 
     let rounded = footer_line(&app, themed().with_rounded(true), 160);
     let text = plain(&rounded);
-    assert!(text.contains("\u{e0b6}?\u{e0b4} help"), "{text}");
+    assert!(text.contains("\u{e0b6}?\u{e0b4} keys"), "{text}");
     assert!(
         !plain(&footer_line(&app, Palette::ansi(), 160)).contains('\u{e0b6}'),
         "no Powerline glyphs outside a theme"
@@ -1189,6 +1194,7 @@ fn read_by_spans(app: &App, p: Palette) -> Vec<Span<'static>> {
         logos: None,
         readers: app.reader_states(row),
         update: app.has_update(row),
+        ..Related::default()
     };
     detail_lines(row, &app.paths, None, &related, p, 80)
         .into_iter()
@@ -1497,42 +1503,106 @@ fn updated_row_shows_lock_days() {
     assert_eq!(updated_value("yesterday", ""), None);
 }
 
+/// The fixture with a second plugin skill, so github brings two skills and
+/// an MCP server.
+fn plugin_app() -> App {
+    let mut value = fixture::snapshot_json("complete");
+    let skills = value["skills"].as_array_mut().expect("skills");
+    for (id, name) in [("skill:p1", "pr-review"), ("skill:p2", "triage")] {
+        let mut skill = skills[0].clone();
+        skill["id"] = serde_json::json!(id);
+        skill["name"] = serde_json::json!(name);
+        skill["summary"] = serde_json::json!(format!("{name} summary"));
+        skill["path"] = serde_json::json!(format!(
+            "{}/.claude/plugins/github/skills/{name}/SKILL.md",
+            fixture::HOME
+        ));
+        skill["canonicalPath"] = skill["path"].clone();
+        skill["fingerprint"] = serde_json::json!(id);
+        skill["contentFingerprint"] = serde_json::json!(id);
+        skill["group"] = serde_json::Value::Null;
+        skill["lockfileProvenance"] = serde_json::Value::Null;
+        skill["control"] = serde_json::json!({
+            "installedBy": "plugin", "installer": "github", "state": "active",
+            "pluginId": "plugin:github", "canDisable": "via-plugin", "canRemove": "via-plugin",
+        });
+        skills.push(skill);
+    }
+    app_from(
+        value,
+        Launch {
+            owner: Owner::All,
+            page: Page::Plugins,
+            ..Launch::default()
+        },
+    )
+}
+
 #[test]
-fn plugins_open_to_show_their_contents_once() {
-    let mut app = loaded();
-    app.set_page(Page::Plugins);
-    let plugins = app.visible_rows.len();
-    let index = app
-        .visible_rows
-        .iter()
-        .position(|row| row.id == "plugin:github")
-        .expect("github plugin");
-    app.selected = index;
-    assert!(app.on_plugin_tree());
-    app.plugin_tree(1);
-    let children: Vec<_> = app.visible_rows.iter().filter(|r| r.depth > 0).collect();
-    assert!(!children.is_empty(), "→ opens the plugin");
-    assert!(children.iter().all(|r| r.kind != "plugin"));
-    assert_eq!(
-        app.selected_row().map(|r| r.id.as_str()),
-        Some("plugin:github")
+fn plugin_rows_are_one_line_with_counts_and_contents_open_in_place() {
+    let mut app = plugin_app();
+    assert_eq!(app.page, Page::Plugins);
+    let wide = render(&app, WIDE);
+    assert_snapshot("plugins_160x45", &wide);
+    let text = screen(&wide);
+    let row = text
+        .lines()
+        .find(|line| line.contains("● github"))
+        .expect("plugin row");
+    assert!(row.contains("2 skills  1 MCP"), "{row}");
+    let below = text
+        .lines()
+        .skip_while(|line| !line.contains("● github"))
+        .nth(1)
+        .unwrap_or_default();
+    assert!(
+        !below.contains("summary") && !below.contains("pr-review"),
+        "no subtitle or child rows under a plugin: {below}"
     );
-    assert_eq!(app.listed_rows().len(), plugins, "the count stays honest");
-    let screen = screen(&render(&app, WIDE));
-    assert!(screen.contains("▾ "), "an open plugin shows ▾");
-    // Into its contents, then ← closes it and selects the plugin again.
-    app.plugin_tree(1);
-    assert_eq!(app.selected_row().map(|r| r.depth), Some(1));
-    app.plugin_tree(-1);
-    assert_eq!(app.visible_rows.len(), plugins);
-    assert_eq!(
-        app.selected_row().map(|r| r.id.as_str()),
-        Some("plugin:github")
+    assert!(
+        text.contains("SKILLS") && text.contains("MCP SERVERS"),
+        "{text}"
     );
-    // Other pages never nest.
-    app.expanded_plugins.insert("plugin:github".into());
-    app.set_page(Page::Skills);
-    assert!(app.visible_rows.iter().all(|r| r.depth == 0));
+
+    // → moves into the contents, ↓ moves the cursor, Enter opens the entry
+    // in the inspector's place, Esc steps back each time.
+    app.enter_contents();
+    app.move_contents(1);
+    assert_eq!(
+        app.contents_entry().map(|r| r.name.as_str()),
+        Some("triage")
+    );
+    assert_snapshot("plugins_contents_160x45", &render(&app, WIDE));
+    app.open_contents_entry(None);
+    let text = screen(&render(&app, WIDE));
+    assert!(text.contains("Esc back to github"), "{text}");
+    assert!(text.contains("triage summary"), "{text}");
+    assert!(
+        text.contains("Plugin github"),
+        "the entry's own source: {text}"
+    );
+    app.escape();
+    assert_eq!(app.contents.map(|c| c.entry_open), Some(false));
+    app.escape();
+    assert!(app.contents.is_none());
+    assert_eq!(app.selected_row().map(|r| r.name.as_str()), Some("github"));
+
+    // Narrow: the list, then the plugin's details, then an entry.
+    let narrow = render(&app, NARROW);
+    assert_snapshot("plugins_80x24", &narrow);
+    app.toggle_detail();
+    app.enter_contents();
+    app.open_contents_entry(Some(2));
+    assert_eq!(
+        app.contents_entry().map(|r| r.name.as_str()),
+        Some("github")
+    );
+    let narrow = render(&app, NARROW);
+    assert_snapshot("plugins_entry_80x24", &narrow);
+    assert!(screen(&narrow).contains("Esc back to github"));
+    // Selecting another record leaves the contents.
+    app.move_selection(1);
+    assert!(app.contents.is_none());
 }
 
 /// After a check: the ↑ badge on the row, the status-line hint, and the
@@ -1595,4 +1665,263 @@ fn update_check_marks_rows_status_and_inspector() {
         "{status}"
     );
     assert!(status.contains("1 source couldn't be checked"), "{status}");
+}
+
+#[test]
+fn rescan_progress_is_a_corner_overlay_with_cancel() {
+    let mut app = loaded();
+    app.refresh();
+    app.progress = "Step 12 of 40 · ~/.claude/skills".into();
+    let wide = render(&app, WIDE);
+    assert_snapshot("rescan_160x45", &wide);
+    let narrow = render(&app, NARROW);
+    assert_snapshot("rescan_80x24", &narrow);
+    for (buffer, (width, height)) in [(&wide, WIDE), (&narrow, NARROW)] {
+        let text = screen(buffer);
+        let y = row_of(buffer, "Scanning…");
+        assert!(y > height / 2, "the overlay sits at the bottom: {text}");
+        let line = text.lines().nth(usize::from(y)).unwrap_or_default();
+        assert!(line.contains("Esc cancel"), "{line}");
+        assert!(
+            line.trim_end().len() >= usize::from(width) - 6,
+            "right-aligned: {line}"
+        );
+        assert!(text.contains("Step 12 of 40"), "the step: {text}");
+        assert!(text.contains('━'), "a moving progress bar: {text}");
+        assert!(text.contains("deploy"), "the list stays visible: {text}");
+    }
+    app.tick = 3;
+    assert!(
+        screen(&render(&app, WIDE)).contains("⠸ Scanning…"),
+        "the spinner turns"
+    );
+}
+
+#[test]
+fn a_failed_rescan_keeps_the_list_and_offers_rescan() {
+    let mut app = loaded();
+    app.status = AppStatus::Error;
+    app.message = Some("loadglass exited with status 2: config unreadable".into());
+    let text = screen(&render(&app, WIDE));
+    assert!(text.contains("Rescan failed"), "{text}");
+    assert!(text.contains("unreadable"), "{text}");
+    assert!(
+        text.contains("r rescan") && text.contains("Esc dismiss"),
+        "{text}"
+    );
+    assert_eq!(
+        text.matches("status 2").count(),
+        1,
+        "the error is not repeated in the footer"
+    );
+    assert!(text.contains("deploy"), "the previous list stays: {text}");
+    app.escape();
+    let text = screen(&render(&app, WIDE));
+    assert!(!text.contains("Rescan failed"), "Esc dismisses it");
+}
+
+#[test]
+fn selected_tabs_and_chips_are_reversed_without_a_theme() {
+    let app = loaded();
+    let buffer = render(&app, WIDE);
+    let tabs = row_of(&buffer, "Skills 2");
+    let at = (0..buffer.area.width)
+        .find(|x| buffer[(*x, tabs)].symbol() == "S")
+        .expect("Skills tab");
+    assert!(buffer[(at, tabs)].modifier.contains(Modifier::REVERSED));
+    assert!(buffer[(at - 1, tabs)].modifier.contains(Modifier::REVERSED));
+    let mcp = (at..buffer.area.width)
+        .find(|x| buffer[(*x, tabs)].symbol() == "M")
+        .expect("MCP tab");
+    assert!(!buffer[(mcp, tabs)].modifier.contains(Modifier::REVERSED));
+    let chips = row_of(&buffer, "All clients");
+    let all = (0..buffer.area.width)
+        .find(|x| buffer[(*x, chips)].symbol() == "A")
+        .expect("All clients");
+    assert!(buffer[(all, chips)].modifier.contains(Modifier::REVERSED));
+}
+
+/// The loaded fixture with the reader open on a skill folder in a scratch
+/// home, waited for so the file is drawn.
+fn reader_app(home: &std::path::Path, folder: &std::path::Path, name: &str) -> App {
+    let mut app = loaded();
+    let mut reader = crate::skill_reader::Reader::open_at(name, folder, Some(home));
+    reader.wait();
+    app.reader = Some(reader);
+    app
+}
+
+#[test]
+fn reader_styles_markdown_and_masks_secrets() {
+    let home = crate::skill_reader::tests::scratch("ui-markdown");
+    let folder = crate::skill_reader::tests::demo_skill(&home);
+    let app = reader_app(&home, &folder, "demo");
+    let wide = render(&app, WIDE);
+    assert_snapshot("reader_markdown_160x45", &wide);
+    let narrow = render(&app, NARROW);
+    assert_snapshot("reader_markdown_80x24", &narrow);
+    let text = screen(&wide);
+    assert!(text.contains("◆ demo  ›  SKILL.md"), "{text}");
+    assert!(text.contains("Markdown · "), "{text}");
+    assert!(
+        text.contains("● deploy"),
+        "the list stays beside it: {text}"
+    );
+    // Files column: SKILL.md first, folders, the script.
+    for file in ["SKILL.md", "assets/", "logo.png", "scripts/", "deploy.py"] {
+        assert!(text.contains(file), "{file}: {text}");
+    }
+    // Headings lose their #s, bullets become •, code gets a gutter.
+    assert!(text.contains("Demo") && !text.contains("# Demo"), "{text}");
+    assert!(text.contains("• Build the app"), "{text}");
+    assert!(text.contains("╭─ python"), "{text}");
+    assert!(text.contains("│ print(\"ready\")"), "{text}");
+    assert!(!text.contains("sk-ant-api03"), "the secret is masked");
+    assert!(text.contains("API_KEY=****"), "{text}");
+    assert!(text.contains("1 secret masked"), "{text}");
+    // The heading is styled from the core's token classes.
+    let y = row_of(&wide, "Demo");
+    let x = (0..wide.area.width)
+        .find(|x| wide[(*x, y)].symbol() == "D" && wide[(*x + 1, y)].symbol() == "e")
+        .expect("heading");
+    assert!(wide[(x, y)].modifier.contains(Modifier::BOLD));
+    // Narrow: full width, a picker instead of the column.
+    let text = screen(&narrow);
+    assert!(
+        !text.contains("● deploy"),
+        "the reader takes the width: {text}"
+    );
+    assert!(text.contains("File 1 of 3"), "{text}");
+    assert!(text.contains("f files"), "{text}");
+    let _ = std::fs::remove_dir_all(home);
+}
+
+#[test]
+fn reader_highlights_code_and_steps_between_files() {
+    let home = crate::skill_reader::tests::scratch("ui-code");
+    let folder = crate::skill_reader::tests::demo_skill(&home);
+    let mut app = reader_app(&home, &folder, "demo");
+    let reader = app.reader.as_mut().expect("reader");
+    reader.step_file(-1);
+    reader.wait();
+    assert_eq!(reader.current_path(), Some("scripts/deploy.py"));
+    let wide = render(&app, WIDE);
+    assert_snapshot("reader_code_160x45", &wide);
+    let narrow = render(&app, NARROW);
+    assert_snapshot("reader_code_80x24", &narrow);
+    let text = screen(&wide);
+    assert!(text.contains("Python · 12 lines"), "{text}");
+    assert!(
+        text.contains(" 1  #!/usr/bin/env python3"),
+        "line numbers: {text}"
+    );
+    // `def` is a keyword: a different colour from plain text.
+    let y = row_of(&wide, "def main");
+    let x = (0..wide.area.width)
+        .find(|x| wide[(*x, y)].symbol() == "d" && wide[(*x + 1, y)].symbol() == "e")
+        .expect("def");
+    let m = (x..wide.area.width)
+        .find(|x| wide[(*x, y)].symbol() == "m")
+        .expect("main");
+    assert_ne!(
+        wide[(x, y)].fg,
+        wide[(m, y)].fg,
+        "keyword and function differ"
+    );
+    assert!(
+        plain(&footer_line(&app, Palette::ansi(), 156)).contains("[ ] file"),
+        "the footer names the file keys"
+    );
+
+    // The image: what it is, and the Open key.
+    let reader = app.reader.as_mut().expect("reader");
+    reader.step_file(-1);
+    reader.wait();
+    let text = screen(&render(&app, WIDE));
+    assert!(text.contains("PNG image"), "{text}");
+    assert!(text.contains("3 × 2 px"), "{text}");
+    assert!(text.contains("e open in the default app"), "{text}");
+
+    // The narrow picker lists every file and opens the chosen one.
+    let reader = app.reader.as_mut().expect("reader");
+    reader.open_picker();
+    reader.move_picker(1);
+    let text = screen(&render(&app, NARROW));
+    assert!(
+        text.contains("FILES") && text.contains("› scripts/deploy.py"),
+        "{text}"
+    );
+    let reader = app.reader.as_mut().expect("reader");
+    reader.confirm_picker();
+    reader.wait();
+    assert_eq!(reader.current_path(), Some("scripts/deploy.py"));
+    let _ = std::fs::remove_dir_all(home);
+}
+
+#[test]
+fn reader_shows_an_invalid_skill() {
+    let home = crate::skill_reader::tests::scratch("ui-invalid");
+    let folder = home.join("skills/broken");
+    std::fs::create_dir_all(&folder).expect("folder");
+    std::fs::write(folder.join("README.md"), "# not a skill\n").expect("readme");
+    let app = reader_app(&home, &folder, "broken");
+    let wide = render(&app, WIDE);
+    assert_snapshot("reader_invalid_160x45", &wide);
+    let narrow = render(&app, NARROW);
+    assert_snapshot("reader_invalid_80x24", &narrow);
+    for text in [screen(&wide), screen(&narrow)] {
+        assert!(text.contains("Invalid skill: no SKILL.md"), "{text}");
+        assert!(text.contains("~/skills/broken has no SKILL.md"), "{text}");
+        assert!(!text.contains(&home.display().to_string()), "paths use ~");
+    }
+    let _ = std::fs::remove_dir_all(home);
+}
+
+#[test]
+fn a_truncated_file_says_so() {
+    let home = crate::skill_reader::tests::scratch("ui-large");
+    let folder = crate::skill_reader::tests::demo_skill(&home);
+    let line = "Lorem ipsum dolor sit amet, consectetur adipiscing elit.\n";
+    let big = line.repeat(inventory_core::reader::MAX_TEXT_BYTES as usize / line.len() + 50);
+    std::fs::write(folder.join("notes.txt"), big).expect("big file");
+    let mut app = reader_app(&home, &folder, "demo");
+    let reader = app.reader.as_mut().expect("reader");
+    let index = reader
+        .files
+        .iter()
+        .position(|&i| reader.entries[i].path == "notes.txt")
+        .expect("notes.txt");
+    reader.select_file(index);
+    reader.wait();
+    let text = screen(&render(&app, WIDE));
+    assert!(text.contains("⚠ Showing the first 512.0 KB of"), "{text}");
+    let _ = std::fs::remove_dir_all(home);
+}
+
+#[test]
+fn new_surfaces_draw_in_every_palette() {
+    let home = crate::skill_reader::tests::scratch("ui-palettes");
+    let folder = crate::skill_reader::tests::demo_skill(&home);
+    for palette in [
+        themed(),
+        themed().with_rounded(true),
+        Palette::ansi(),
+        Palette::plain(),
+    ] {
+        let mut app = reader_app(&home, &folder, "demo");
+        app.palette = palette;
+        for size in [WIDE, NARROW, (110, 30), (60, 16)] {
+            render(&app, size);
+        }
+        app.reader = None;
+        app.refresh();
+        render(&app, WIDE);
+        let mut app = plugin_app();
+        app.palette = palette;
+        app.enter_contents();
+        for size in [WIDE, NARROW, (60, 16)] {
+            render(&app, size);
+        }
+    }
+    let _ = std::fs::remove_dir_all(home);
 }

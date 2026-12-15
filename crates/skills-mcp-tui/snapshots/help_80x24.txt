@@ -2,11 +2,11 @@
 │ Keys · any key closes                                                        │
 │ BROWSE                                                                       │
 │ ↑ ↓  j k     Move; PgUp PgDn by ten, Home End to the ends                    │
-│ ← →  Tab     Switch kind; on Plugins, → ← open or close a plugin             │
-│ 1 – 5        Jump to a kind                                                  │
+│ ← →  1 – 5   Switch kind (Tab too); on Plugins → enters contents, ← leaves   │
 │ o  I         Next / previous owner group (Yours, From plugins, Built-in…)    │
-│ Enter        Open the inspector (narrow terminals)                           │
+│ Enter  Esc   Open the details (narrow) or a contents entry; Esc goes back    │
 │ p            Jump from a skill or MCP server to its plugin                   │
+│ Space  [ ]   Read a skill's files: [ ] next file, f list, e open, Esc close  │
 │ g            Other views: Overview, All, Sources, Clients, Workspaces        │
 │ FILTER                                                                       │
 │ /            Search names, descriptions, paths; Esc clears                   │

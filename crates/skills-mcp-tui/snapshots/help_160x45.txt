@@ -4,18 +4,18 @@
                ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ╰───────╯ ╰────────╯
 
   Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1                                                              Yours 1   Built-in 1   Inactive 1   All 2
-  ▔▔▔▔▔▔▔▔                                                                                                                                              ▔▔▔▔▔
+
   All clients   CL Claude Code   CX Codex
                                         ╭──────────────────────────────────────────────────────────────────────────────╮
     INSTALLED BY YOU                    │ Keys · any key closes                                                        │
                                         │                                                                              │
   ▎● deploy                             │ BROWSE                                                                       │
   ▎   deploy summary                    │ ↑ ↓  j k     Move; PgUp PgDn by ten, Home End to the ends                    │
-                                        │ ← →  Tab     Switch kind; on Plugins, → ← open or close a plugin             │
-    BUILT INTO CLIENTS                  │ 1 – 5        Jump to a kind                                                  │CX Codex
-                                        │ o  I         Next / previous owner group (Yours, From plugins, Built-in…)    │  ✓ matches source
-   ● imagegen  ~/.codex/skills          │ Enter        Open the inspector (narrow terminals)                           │alled 2026-11-02
-      imagegen summary                  │ p            Jump from a skill or MCP server to its plugin                   │ · ~910 when used
+                                        │ ← →  1 – 5   Switch kind (Tab too); on Plugins → enters contents, ← leaves   │
+    BUILT INTO CLIENTS                  │ o  I         Next / previous owner group (Yours, From plugins, Built-in…)    │CX Codex
+                                        │ Enter  Esc   Open the details (narrow) or a contents entry; Esc goes back    │  ✓ matches source
+   ● imagegen  ~/.codex/skills          │ p            Jump from a skill or MCP server to its plugin                   │alled 2026-11-02
+      imagegen summary                  │ Space  [ ]   Read a skill's files: [ ] next file, f list, e open, Esc close  │ · ~910 when used
                                         │ g            Other views: Overview, All, Sources, Clients, Workspaces        │deploy/SKILL.md
                                         │                                                                              │deploy/SKILL.md
                                         │ FILTER                                                                       │
@@ -42,4 +42,4 @@
                                                                                     │
                                                                                     │
                                                                                     │
-  Scanned 00:00 UTC · 2 shown · ~42 tokens always loaded                                                                                        Esc close help
+  Scanned 00:00 UTC                                                                                                                             Esc close help

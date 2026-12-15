@@ -1,13 +1,11 @@
   ◒ Loadglass   ⌕ Search names, descriptions, paths…   /   [+ Add]   [Rescan]
 
   Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1
-  ▔▔▔▔▔▔▔▔
   Yours 1   Built-in 1   Inactive 1   All 2
-                                      ▔▔▔▔▔
   All clients   CL Claude Code   CX Codex
 
 
-   Enter back to the list
+   Esc back to the list
 
    deploy
    ✓ Active  Skill · Global
@@ -19,6 +17,8 @@
    Updated         2026-12-01 · installed 2026-11-02
    Context         ~42 tokens always · ~910 when used
    Location        ~/.agents/skills/deploy/SKILL.md
+   Linked from     ~/.claude/skills/deploy/SKILL.md
 
-  Scanned 00:00 UTC · 2 shown
-  ↑↓ scroll   Enter back to list   y copy path   ? help   q quit
+
+
+  Scanned 00:00 UTC                              ↑↓ scroll   Esc back   ? keys

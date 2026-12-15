@@ -10,6 +10,7 @@ mod manage;
 mod menu;
 mod model;
 mod runner;
+mod skill_reader;
 mod theme;
 mod ui;
 mod updates;
@@ -214,7 +215,13 @@ fn handle_mouse(app: &mut App, mouse: MouseEvent, split: bool) {
             } else {
                 1
             };
-            if app.detail_open && !split {
+            if let Some(reader) = app
+                .reader
+                .as_mut()
+                .filter(|_| matches!(target, Some(Hit::Reader | Hit::ReaderFile(_))))
+            {
+                reader.scroll_by(delta * 3);
+            } else if (app.detail_open && !split) || app.contents.is_some_and(|c| c.entry_open) {
                 app.scroll_detail(delta * 2);
             } else if matches!(target, Some(Hit::List | Hit::Row(_))) {
                 app.move_selection(delta);
@@ -242,23 +249,28 @@ fn handle_mouse(app: &mut App, mouse: MouseEvent, split: bool) {
             }
             match target {
                 Some(Hit::Row(index)) => {
-                    // A click on a plugin beside the inspector opens or
-                    // closes it. A second click on the selection opens the
-                    // inspector on narrow terminals.
-                    let opens = app
-                        .visible_rows
-                        .get(index)
-                        .is_some_and(|row| app.plugin_opens(row));
-                    if split && opens {
-                        app.set_plugin_open(index, None);
-                    } else if !split && index == app.selected {
+                    // A second click on the selection opens the inspector
+                    // on narrow terminals. Another record closes the
+                    // reader, which showed the previous one.
+                    if !split && index == app.selected {
                         app.toggle_detail();
                     } else {
+                        if index != app.selected {
+                            app.reader = None;
+                        }
                         app.select_row(index);
+                    }
+                }
+                Some(Hit::Content(index)) => app.open_contents_entry(Some(index)),
+                Some(Hit::ReaderFile(index)) => {
+                    if let Some(reader) = app.reader.as_mut() {
+                        reader.picker = None;
+                        reader.select_entry(index);
                     }
                 }
                 Some(Hit::Kind(page)) => {
                     app.detail_open = false;
+                    app.reader = None;
                     app.set_page(page);
                 }
                 Some(Hit::Owner(owner)) => app.set_owner(owner),
@@ -385,6 +397,11 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         return;
     }
 
+    if app.reader.is_some() {
+        handle_reader_key(app, key);
+        return;
+    }
+
     if let KeyCode::Char(value) = key.code {
         if let Some(page) = Page::from_key(value) {
             app.detail_open = false;
@@ -400,14 +417,28 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Char('g') => app.toggle_views(),
         KeyCode::Char('.') => app.open_menu(),
         KeyCode::Esc => app.escape(),
+        KeyCode::Char(' ') => app.open_reader(),
         KeyCode::Char('/') => app.begin_search(),
         KeyCode::Char('r') | KeyCode::Char('R') => app.refresh(),
-        // Plugins page: Enter opens or closes a plugin beside the
-        // inspector; on a narrow terminal it still opens the inspector.
-        KeyCode::Enter
-            if app.selected_row().is_some_and(|row| app.plugin_opens(row)) && split_now() =>
+        // Plugins page: Enter or → moves into the plugin's contents (on a
+        // narrow terminal, once its details are open); Enter there opens
+        // an entry in the inspector's place.
+        KeyCode::Enter | KeyCode::Right if app.contents.is_some_and(|c| !c.entry_open) => {
+            app.open_contents_entry(None)
+        }
+        KeyCode::Up | KeyCode::Char('k') if app.contents.is_some_and(|c| !c.entry_open) => {
+            app.move_contents(-1)
+        }
+        KeyCode::Down | KeyCode::Char('j') if app.contents.is_some_and(|c| !c.entry_open) => {
+            app.move_contents(1)
+        }
+        KeyCode::Left if app.contents.is_some() => app.escape(),
+        KeyCode::Up | KeyCode::Char('k') if app.contents.is_some() => app.scroll_detail(-1),
+        KeyCode::Down | KeyCode::Char('j') if app.contents.is_some() => app.scroll_detail(1),
+        KeyCode::Enter | KeyCode::Right
+            if app.selected_has_contents() && (split_now() || app.detail_open) =>
         {
-            app.set_plugin_open(app.selected, None)
+            app.enter_contents()
         }
         KeyCode::Enter => app.toggle_detail(),
         KeyCode::Char('y') => app.copy_selected_path(),
@@ -434,10 +465,6 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Char('t') => app.cycle_facet(Facet::Transport),
         KeyCode::Char('C') => app.clear_search(),
         KeyCode::Char('x') | KeyCode::Char('X') => app.clear_filters(),
-        // Plugins page: → opens a plugin, ← closes it (Tab, l, h still
-        // switch pages).
-        KeyCode::Right if !app.detail_open && app.on_plugin_tree() => app.plugin_tree(1),
-        KeyCode::Left if !app.detail_open && app.on_plugin_tree() => app.plugin_tree(-1),
         KeyCode::Tab | KeyCode::Right | KeyCode::Char('l') => {
             app.detail_open = false;
             app.next_page(1);
@@ -454,6 +481,41 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::PageDown => app.move_selection(10),
         KeyCode::Home => app.move_to_start(),
         KeyCode::End | KeyCode::Char('G') => app.move_to_end(),
+        _ => {}
+    }
+}
+
+/// Reader keys: ↑↓ scroll, `[` `]` the previous and next file, `f` the
+/// file picker, `e` opens the file, Esc or Space closes.
+fn handle_reader_key(app: &mut App, key: KeyEvent) {
+    let Some(reader) = app.reader.as_mut() else {
+        return;
+    };
+    if reader.picker.is_some() {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('f') => reader.picker = None,
+            KeyCode::Up | KeyCode::Char('k') => reader.move_picker(-1),
+            KeyCode::Down | KeyCode::Char('j') => reader.move_picker(1),
+            KeyCode::Enter => reader.confirm_picker(),
+            _ => {}
+        }
+        return;
+    }
+    match key.code {
+        KeyCode::Esc | KeyCode::Char(' ') => app.reader = None,
+        KeyCode::Char('q') | KeyCode::Char('Q') => app.quit(),
+        KeyCode::Char('?') => app.toggle_help(),
+        KeyCode::Up | KeyCode::Char('k') => reader.scroll_by(-1),
+        KeyCode::Down | KeyCode::Char('j') => reader.scroll_by(1),
+        KeyCode::PageUp => reader.scroll_by(-10),
+        KeyCode::PageDown => reader.scroll_by(10),
+        KeyCode::Home | KeyCode::Char('g') => reader.scroll = 0,
+        KeyCode::End | KeyCode::Char('G') => reader.scroll_to_end(),
+        KeyCode::Char('[') => reader.step_file(-1),
+        KeyCode::Char(']') => reader.step_file(1),
+        KeyCode::Char('f') => reader.open_picker(),
+        KeyCode::Char('e') => app.open_reader_file(),
+        KeyCode::Char('r') | KeyCode::Char('R') => app.refresh(),
         _ => {}
     }
 }
@@ -843,6 +905,59 @@ mod tests {
         assert!(app.help_open, "clicks inside help keep it open");
         click(&mut app, 0, 0, true);
         assert!(!app.help_open, "clicks outside close it");
+    }
+
+    #[test]
+    fn space_opens_the_reader_and_esc_closes_it() {
+        let mut app = loaded_app();
+        let press =
+            |app: &mut App, code: KeyCode| handle_key(app, KeyEvent::new(code, KeyModifiers::NONE));
+        press(&mut app, KeyCode::Char(' '));
+        let reader = app.reader.as_ref().expect("reader on the deploy skill");
+        assert_eq!(reader.name, "deploy");
+        // The fixture's folders do not exist: the reader says so.
+        assert_eq!(reader.error.as_ref().map(|e| e.code()), Some("not-found"));
+        press(&mut app, KeyCode::Char('2'));
+        assert_eq!(app.page, Page::Skills, "the reader keeps its keys");
+        press(&mut app, KeyCode::Esc);
+        assert!(app.reader.is_none());
+
+        // Not a skill: a message, no reader.
+        app.set_page(Page::Plugins);
+        press(&mut app, KeyCode::Char(' '));
+        assert!(app.reader.is_none());
+        assert!(
+            app.message
+                .as_deref()
+                .is_some_and(|m| m.contains("opens skills"))
+        );
+    }
+
+    #[test]
+    fn plugin_contents_keys_step_in_and_back_out() {
+        let mut app = loaded_app();
+        app.set_page(Page::Plugins);
+        let press =
+            |app: &mut App, code: KeyCode| handle_key(app, KeyEvent::new(code, KeyModifiers::NONE));
+        // Narrow (no terminal in tests): Enter opens the plugin's details,
+        // → moves into its contents, Enter opens the entry.
+        press(&mut app, KeyCode::Enter);
+        assert!(app.detail_open);
+        press(&mut app, KeyCode::Right);
+        assert_eq!(app.contents, Some(app::Contents::default()));
+        assert_eq!(app.page, Page::Plugins, "→ did not switch kind");
+        press(&mut app, KeyCode::Down);
+        assert_eq!(app.contents.map(|c| c.cursor), Some(0), "one entry");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.contents_entry().map(|r| r.kind.as_str()), Some("mcp"));
+        assert!(app.contents.is_some_and(|c| c.entry_open));
+        press(&mut app, KeyCode::Esc);
+        assert!(app.contents.is_some_and(|c| !c.entry_open));
+        press(&mut app, KeyCode::Left);
+        assert!(app.contents.is_none());
+        assert!(app.detail_open, "← leaves the contents, not the details");
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.detail_open);
     }
 
     #[test]

@@ -1,0 +1,24 @@
+  ◒ Loadglass   ⌕ Search names, descriptions, paths…   /   [+ Add]   [Rescan]
+
+  Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1
+  Yours 1   Built-in 1   Inactive 1   All 2
+  All clients   CL Claude Code   CX Codex
+
+   ◆ demo  ›  SKILL.md                                       Markdown · 289 B
+
+   File 1 of 3   f files   [ ] previous, next
+
+   ⚠ 1 secret masked (***). Loadglass never shows secret values.
+
+   ---
+   name: demo
+   description: Deploys the demo app.
+   ---
+
+   Demo
+
+   Run the **deploy** script, then check `status`.
+
+   Steps
+
+  Scanned 00:00 UTC        ↑↓ scroll   [ ] file   f files   e open   Esc close

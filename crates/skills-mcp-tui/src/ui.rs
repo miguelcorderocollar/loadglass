@@ -85,6 +85,12 @@ pub enum Hit {
     Search,
     Add,
     Rescan,
+    /// An entry of a plugin's contents list in the inspector.
+    Content(usize),
+    /// The reader pane (the wheel scrolls it).
+    Reader,
+    /// A file in the reader's file list, by its index in the listing.
+    ReaderFile(usize),
     /// Inside an open overlay; clicks there do not fall through.
     Overlay,
 }
@@ -300,6 +306,16 @@ fn scrim(buffer: &mut Buffer, p: Palette) {
     }
 }
 
+/// Fill of a selected tab or chip: the accent tint in a theme, reversed
+/// otherwise (a partial underline never marks the selection).
+fn selected_fill(p: Palette) -> Style {
+    if p.filled() {
+        p.bg(p.tint_bg)
+    } else {
+        Style::default().add_modifier(Modifier::REVERSED)
+    }
+}
+
 /// A key drawn as a small keycap: a pill on the card colour in a theme,
 /// bold accent text otherwise.
 fn keycap(key: &str, p: Palette) -> Vec<Span<'static>> {
@@ -401,7 +417,12 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     }
     constraints.push(Constraint::Length(if tall { 3 } else { 1 })); // header
     constraints.push(Constraint::Length(1)); // gap
-    constraints.push(Constraint::Length(if split_tabs { 4 } else { 2 })); // tabs
+    constraints.push(Constraint::Length(if split_tabs { 2 } else { 1 })); // tabs
+    // On tall terminals a blank row keeps the tabs apart from the chips.
+    let tab_gap = bar && tall;
+    if tab_gap {
+        constraints.push(Constraint::Length(1));
+    }
     if bar {
         constraints.push(Constraint::Length(1));
     }
@@ -419,6 +440,9 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let header = next.next().unwrap_or_default();
     next.next();
     let tabs = next.next().unwrap_or_default();
+    if tab_gap {
+        next.next();
+    }
     let bar_area = if bar { next.next() } else { None };
     next.next();
     let body = next.next().unwrap_or_default();
@@ -446,6 +470,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         draw_inventory(frame, margin(body), app, p);
     }
     draw_footer(frame, margin(footer_area), app, p);
+    draw_scan_toast(frame, margin(body), app, p);
     let open = app.views_open
         || app.help_open
         || app.picker.is_some()
@@ -479,6 +504,7 @@ mod inspector;
 mod list;
 mod overlays;
 mod overview;
+mod reader;
 
 use client_bar::*;
 use footer::*;
@@ -488,6 +514,8 @@ use inspector::*;
 use list::*;
 use overlays::*;
 use overview::*;
+pub(crate) use reader::reader_has_column;
+use reader::*;
 
 #[cfg(test)]
 mod tests;
