@@ -232,7 +232,9 @@ impl InventoryApp {
                 cx.listener(move |this, _: &ClickEvent, _, cx| this.set_kind(kind, cx)),
             ));
         }
-        let mut right = div().flex().flex_wrap().items_center().gap(r(2.));
+        // One line of owners that never wraps inside itself (#135 wrapped
+        // "All" under "Yours" and over the agents row).
+        let mut right = div().flex().flex_none().items_center().gap(r(2.));
         for owner in self.owner_tabs() {
             let count = if owner_enabled {
                 owners.get(&owner).copied().unwrap_or(0)
@@ -260,7 +262,11 @@ impl InventoryApp {
         }
         // Kinds on the left, owners on the right, on one centre line. When
         // both do not fit, the owners move to their own line as a group,
-        // starting under the kinds.
+        // starting under the kinds; if they still do not fit alone, that
+        // line scrolls sideways like the agents row. The owners' box keeps
+        // its content width (no shrink) so the line break, not a squeeze,
+        // makes room; `max_w_full` caps it on its own line, where it
+        // scrolls.
         div()
             .flex()
             .flex_wrap()
@@ -269,7 +275,14 @@ impl InventoryApp {
             .gap_x(r(16.))
             .gap_y(r(6.))
             .child(left.flex_none())
-            .child(right.min_w_0())
+            .child(
+                div()
+                    .id("owner-row")
+                    .flex_none()
+                    .max_w_full()
+                    .overflow_x_scroll()
+                    .child(right),
+            )
     }
 
     /// The agent filter: "All agents" as text, then one icon per agent
