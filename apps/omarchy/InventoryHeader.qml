@@ -27,7 +27,12 @@ Column {
 
   Component.onCompleted: searchInput.text = String(modelRoot.searchText || "")
 
-  // A text tab with a count and an accent underline when selected.
+  // Every tab, chip and filter has this height, so kind and owner tabs
+  // share one centre line.
+  readonly property int tabHeight: Style.space(28)
+
+  // A text tab with a count. Selected: an accent-tinted pill, a strong
+  // label and an accent count; hover only tints the others.
   component TabChip: Item {
     id: chip
     property string label: ""
@@ -36,56 +41,54 @@ Column {
     property bool dim: false
     signal activated()
 
-    implicitWidth: chipRow.implicitWidth + Style.space(16)
-    implicitHeight: chipRow.implicitHeight + Style.space(12)
+    implicitWidth: chipRow.implicitWidth + Style.space(20)
+    implicitHeight: header.tabHeight
     opacity: dim && !selected ? 0.45 : 1
 
     Rectangle {
       anchors.fill: parent
-      radius: Style.cornerRadius
-      color: chip.selected ? Style.selectedFillFor(header.foreground, Commons.Color.accent, Commons.Color.urgent)
-        : chipMouse.containsMouse ? Style.hoverFillFor(header.foreground, Commons.Color.accent, Commons.Color.urgent)
+      radius: height / 2
+      color: chip.selected ? Qt.alpha(Commons.Color.accent, 0.16)
+        : chipMouse.containsMouse ? Qt.alpha(header.foreground, 0.07)
         : "transparent"
+      border.width: chip.selected ? 1 : 0
+      border.color: Qt.alpha(Commons.Color.accent, 0.45)
       Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
     }
 
-    Row {
-      id: chipRow
+    // Label and count on one baseline, the pair centred in the pill.
+    Item {
       anchors.centerIn: parent
-      spacing: Style.space(6)
+      width: chipRow.implicitWidth
+      height: labelText.implicitHeight
 
-      Text {
-        textFormat: Text.PlainText
-        text: chip.label
-        color: header.foreground
-        opacity: chip.selected ? 1 : 0.7
-        font.family: header.fontFamily
-        font.pixelSize: Style.font.bodySmall
-        font.bold: chip.selected
+      Row {
+        id: chipRow
+        spacing: Style.space(6)
+
+        Text {
+          id: labelText
+          textFormat: Text.PlainText
+          text: chip.label
+          color: header.foreground
+          opacity: chip.selected ? 1 : 0.72
+          font.family: header.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          font.bold: chip.selected
+        }
+
+        Text {
+          visible: chip.count >= 0
+          y: labelText.baselineOffset - baselineOffset
+          textFormat: Text.PlainText
+          text: Commons.I18n.formatNumber(chip.count)
+          color: chip.selected ? Commons.Color.accent : header.foreground
+          opacity: chip.selected ? 1 : 0.45
+          font.family: header.fontFamily
+          font.pixelSize: Style.font.caption
+          font.bold: chip.selected
+        }
       }
-
-      Text {
-        visible: chip.count >= 0
-        textFormat: Text.PlainText
-        text: Commons.I18n.formatNumber(chip.count)
-        color: chip.selected ? Commons.Color.accent : header.foreground
-        opacity: chip.selected ? 1 : 0.45
-        font.family: header.fontFamily
-        font.pixelSize: Style.font.caption
-        anchors.verticalCenter: parent.verticalCenter
-      }
-    }
-
-    Rectangle {
-      anchors.left: parent.left
-      anchors.right: parent.right
-      anchors.bottom: parent.bottom
-      anchors.leftMargin: Style.space(6)
-      anchors.rightMargin: Style.space(6)
-      height: Math.max(2, Style.space(2))
-      radius: height / 2
-      color: Commons.Color.accent
-      visible: chip.selected
     }
 
     MouseArea {
@@ -152,17 +155,17 @@ Column {
       opacity: 1
       radius: Style.cornerRadius
 
-      Text {
+      // md-magnify, centred on its ink.
+      GlyphIcon {
         id: searchGlyph
         anchors.left: parent.left
         anchors.leftMargin: Style.space(10)
         anchors.verticalCenter: parent.verticalCenter
-        textFormat: Text.PlainText
-        text: "⌕"
+        glyph: "\u{F0349}"
+        size: Style.space(14)
         color: header.foreground
         opacity: 0.5
-        font.family: header.fontFamily
-        font.pixelSize: Style.font.body
+        fontFamily: header.fontFamily
       }
 
       Text {
@@ -206,18 +209,17 @@ Column {
         Keys.onDownPressed: if (header.keyCatcher) header.keyCatcher.forceActiveFocus()
       }
 
-      Text {
+      GlyphIcon {
         id: clearSearch
         visible: searchInput.text !== ""
         anchors.right: parent.right
         anchors.rightMargin: Style.space(10)
         anchors.verticalCenter: parent.verticalCenter
-        textFormat: Text.PlainText
-        text: "✕"
+        glyph: "\u{F0156}"
+        size: Style.space(11)
         color: header.foreground
         opacity: clearMouse.containsMouse ? 0.9 : 0.5
-        font.family: header.fontFamily
-        font.pixelSize: Style.font.caption
+        fontFamily: header.fontFamily
 
         MouseArea {
           id: clearMouse
@@ -232,7 +234,7 @@ Column {
 
     Button {
       id: addButton
-      anchors.right: refreshButton.left
+      anchors.right: scanButton.left
       anchors.rightMargin: Style.space(6)
       anchors.verticalCenter: parent.verticalCenter
       text: "+ " + header.modelRoot.strings.t("header.add")
@@ -259,32 +261,90 @@ Column {
       onClicked: modelRoot.settingsSheetOpen = true
     }
 
-    Button {
-      id: refreshButton
+    // The last scan, as a clock and its time. Hover: when, what is always
+    // loaded, what the filtered agent loads, partial-scan issues. Click (or
+    // r) rescans. Amber after a partial scan, red after a failure; while a
+    // scan runs, the spinner (Cancel is in the scan toast and on Esc).
+    BorderSurface {
+      id: scanButton
       anchors.right: settingsButton.left
       anchors.rightMargin: Style.space(6)
       anchors.verticalCenter: parent.verticalCenter
-      text: modelRoot.scanning ? modelRoot.spinner + "  " + modelRoot.strings.t("header.cancel")
-        : modelRoot.strings.t("header.rescan")
-      bordered: true
-      foreground: header.foreground
-      fontFamily: header.fontFamily
-      fontSize: Style.font.caption
-      tooltipText: modelRoot.scanning ? modelRoot.strings.t("header.cancelTooltip")
-        : modelRoot.strings.t("header.rescanTooltip") + " (r)"
-      onClicked: modelRoot.scanning ? modelRoot.cancelScan() : modelRoot.refresh()
+      height: settingsButton.height
+      width: scanRow.implicitWidth + Style.space(18)
+      radius: Style.cornerRadius
+      readonly property color tone: header.modelRoot.scanFailed ? Commons.Color.urgent
+        : header.modelRoot.scanPartial ? Commons.Color.warning : header.foreground
+      color: scanMouse.containsMouse && !header.modelRoot.scanning ? Qt.alpha(header.foreground, 0.08) : "transparent"
+      borderSpec: Border.flat(Qt.alpha(header.foreground, 0.22), 1)
+
+      Row {
+        id: scanRow
+        anchors.centerIn: parent
+        spacing: Style.space(6)
+
+        Item {
+          anchors.verticalCenter: parent.verticalCenter
+          width: Style.space(14)
+          height: width
+          Spinner {
+            anchors.centerIn: parent
+            visible: header.modelRoot.scanning
+            size: Style.space(13)
+            color: Commons.Color.accent
+          }
+          GlyphIcon {
+            anchors.centerIn: parent
+            visible: !header.modelRoot.scanning
+            glyph: "\u{F0150}" // md-clock-outline
+            size: Style.space(14)
+            color: scanButton.tone
+            opacity: scanButton.tone === header.foreground ? 0.75 : 1
+            fontFamily: header.fontFamily
+          }
+        }
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          visible: text !== ""
+          textFormat: Text.PlainText
+          text: header.modelRoot.lastScanTime
+          color: header.foreground
+          opacity: 0.8
+          font.family: header.fontFamily
+          font.pixelSize: Style.font.caption
+        }
+      }
+
+      MouseArea {
+        id: scanMouse
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: header.modelRoot.scanning ? Qt.ArrowCursor : Qt.PointingHandCursor
+        onClicked: if (!header.modelRoot.scanning) header.modelRoot.refresh()
+      }
+      PanelToolTip {
+        visible: scanMouse.containsMouse
+        text: header.modelRoot.scanning ? header.modelRoot.strings.t("footer.scanning") : header.modelRoot.scanTooltip
+      }
+      Accessible.role: Accessible.Button
+      Accessible.name: header.modelRoot.strings.t("header.rescan")
     }
   }
 
-  // Kind tabs on the left, owner tabs on the right.
+  // Kind tabs on the left, owner tabs on the right, in one row. When the
+  // row is too narrow the owner group moves to its own line as a group,
+  // left-aligned under the kinds.
   Item {
+    id: tabsBar
     width: parent.width
-    height: kindRow.implicitHeight
+    readonly property bool wraps: kindRow.implicitWidth + ownerRow.implicitWidth + Style.space(24) > width
+    height: wraps ? kindRow.implicitHeight + Style.space(6) + ownerRow.implicitHeight : header.tabHeight
 
     Row {
       id: kindRow
       anchors.left: parent.left
-      spacing: Style.space(2)
+      anchors.top: parent.top
+      spacing: Style.space(4)
 
       Repeater {
         model: header.modelRoot.kindTabs
@@ -304,8 +364,9 @@ Column {
 
     Row {
       id: ownerRow
-      anchors.right: parent.right
-      spacing: Style.space(2)
+      x: tabsBar.wraps ? 0 : tabsBar.width - implicitWidth
+      y: tabsBar.wraps ? kindRow.implicitHeight + Style.space(6) : 0
+      spacing: Style.space(4)
       // Catalogs and issues have no owner; the row stays, inert.
       readonly property bool applies: ["skill", "mcp", "plugin"].indexOf(header.modelRoot.effectiveKindFilter) >= 0
       opacity: applies ? 1 : 0.3
@@ -354,17 +415,19 @@ Column {
       clip: true
 
       TabChip {
+        anchors.verticalCenter: parent.verticalCenter
         label: header.modelRoot.strings.t("filter.allClients")
         selected: header.modelRoot.clientFilter === ""
         onActivated: filterBar.setFacet("client", "")
       }
 
-      // Agents as icons only, names in tooltips. The selected one gets
-      // an accent underline and a tinted circle; clicking it again clears.
+      // Agents as icons only, names in tooltips. The selected one gets a
+      // tinted circle; clicking it again clears.
       Repeater {
         model: filterBar.clients
         delegate: AgentIcon {
           required property var modelData
+          anchors.verticalCenter: parent.verticalCenter
           clientId: String(modelData)
           iconForClient: header.iconForClient
           foreground: header.foreground
@@ -382,8 +445,8 @@ Column {
     Row {
       id: scopeRow
       anchors.right: parent.right
-      anchors.top: parent.top
-      spacing: Style.space(2)
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: Style.space(4)
       visible: filterBar.scopes.length > 1 || header.modelRoot.scopeFilter !== ""
 
       TabChip {

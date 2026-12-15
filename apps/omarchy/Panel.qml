@@ -143,6 +143,15 @@ Panel {
   readonly property string progressMessage: scanner.progressMessage
   readonly property string launcherStatus: String(scanner.launcherStatus || "")
   readonly property string spinner: scanner.spinner
+  // "3/19" while sources are read: the scan toast's progress bar.
+  readonly property string progressCount: String(scanner.progressCount || "")
+  // A partial scan is a warning (amber clock); anything else is a failure.
+  readonly property bool scanPartial: String(scanner.errorKey || "") === "scan.errorPartial"
+    || (!!snapshot && !!snapshot.scan && snapshot.scan.status === "partial")
+  readonly property bool scanFailed: lastError !== "" && String(scanner.errorKey || "") !== "scan.errorPartial"
+  // A failed rescan's toast, until ✕; a new failure shows again.
+  property string dismissedScanError: ""
+  onScanningChanged: if (scanning) dismissedScanError = ""
   InventoryModel {
     id: inventoryModel
     snapshot: root.snapshot
@@ -287,7 +296,7 @@ Panel {
     return translations.tn("updates.checkedDays", days).arg(Commons.I18n.formatNumber(days))
   }
   function hasSkillUpdate(record) {
-    if (!record || record.kind !== "skill" || (record.depth || 0) !== 0) return false
+    if (!record || record.kind !== "skill") return false
     if (record.installer !== "skills" || record.owner === "inactive") return false
     var name = root.manageName(record)
     return name !== "" && skillUpdates.has(name)
@@ -331,11 +340,6 @@ Panel {
   readonly property var clientChoices: inventoryModel.clientChoices
   readonly property var scopeChoices: inventoryModel.scopeChoices
   readonly property var visibleRecords: inventoryModel.visibleRecords
-  // The listed records, without the contents shown under open plugins:
-  // what the footer counts.
-  readonly property var listedRecords: visibleRecords.filter(function(record) {
-    return (record.depth || 0) === 0
-  })
   readonly property int secondaryRecordCount: inventoryModel.secondaryRecordCount
   readonly property var selectedRecord: inventoryModel.selectedRecord
   readonly property var kindTabs: inventoryModel.kindTabs
@@ -357,46 +361,76 @@ Panel {
   function pluginChildren(record) { return inventoryModel.pluginChildren(record) }
   function pluginOf(record) { return inventoryModel.pluginOf(record) }
   function pluginExtras(record) { return inventoryModel.pluginExtras(record) }
-  function pluginOpens(record) { return inventoryModel.pluginOpens(record) }
-  function pluginIsOpen(record) { return !!record && !!inventoryModel.expandedPlugins[record.id] }
 
-  // Opens or closes the plugin on row `index` (open undefined: toggle);
-  // the plugin stays selected.
-  function setPluginOpen(index, open) {
-    var record = visibleRecords[index]
-    if (!root.pluginOpens(record)) return
-    var at = inventoryModel.setPluginOpen(record.id, open)
-    if (at >= 0) root.selectedIndex = at
-    root.touchBrowseState()
-  }
+  // ---- Layout state shared by both surfaces.
+  // One pane at a time (popup, or a narrow window): the surface in use says.
+  readonly property bool onePane: root.presentation === "popup" ? compactSurface.onePane : windowContent.onePane
+  // One pane: the selected record is open full width (✕ or Esc goes back).
+  property bool detailOpen: false
 
-  // → ← in the Plugins tab: → opens the selected plugin (or steps into
-  // it), ← closes it (or goes back up from its contents). True when used.
-  function pluginTreeKey(dx) {
-    if (root.effectiveKindFilter !== "plugin") return false
-    var record = root.selectedRecord
-    if (!record) return false
-    if ((record.depth || 0) > 0) {
-      if (dx < 0) {
-        for (var i = root.selectedIndex - 1; i >= 0; i--) {
-          if ((visibleRecords[i].depth || 0) === 0) { root.setPluginOpen(i, false); break }
-        }
-      }
-      return true
-    }
-    if (!root.pluginOpens(record)) return false
-    var open = root.pluginIsOpen(record)
-    if (dx > 0 && !open) root.setPluginOpen(root.selectedIndex, true)
-    else if (dx > 0) root.moveSelection(1)
-    else if (open) root.setPluginOpen(root.selectedIndex, false)
+  // ---- A plugin's contents, in its inspector. → (or Enter) moves the keys
+  // into the list, ↑↓ move there, Enter opens the entry in the side slot.
+  // -1: the keys move the main list.
+  property int contentsIndex: -1
+  readonly property var selectedContents: root.selectedRecord && root.selectedRecord.kind === "plugin"
+    ? inventoryModel.pluginChildren(root.selectedRecord) : []
+  function enterContents() {
+    if (root.selectedContents.length === 0) return false
+    root.contentsIndex = Math.max(0, Math.min(root.selectedContents.length - 1, root.contentsIndex))
     return true
   }
+
+  // ---- The side slot: one of a plugin's skills or MCP servers, in the
+  // inspector's place (✕ or Esc goes back to the plugin).
+  property var sideRecord: null
+  readonly property bool sideOpen: root.sideRecord !== null
+  function openSide(record) {
+    if (!record) return
+    var children = root.selectedContents
+    for (var i = 0; i < children.length; i++)
+      if (children[i].kind === record.kind && children[i].id === record.id) root.contentsIndex = i
+    root.sideRecord = record
+  }
+  function closeSide() { root.sideRecord = null }
+
+  // ---- The skill reader (Read, Space): the CLI's files and read.
+  SkillReader {
+    id: skillReader
+    cliExecutable: String(root.scanner && root.scanner.cliExecutable || "loadglass")
+    snapshot: root.snapshot
+  }
+  readonly property var reader: skillReader
+  property var readerRecord: null
+  readonly property bool readerOpen: root.readerRecord !== null
+  function canRead(record) {
+    return !!record && record.kind === "skill" && String(record.id || "") !== ""
+  }
+  function openReader(record) {
+    var target = record || root.selectedRecord
+    if (!root.canRead(target)) return
+    root.agentPopover = ""
+    root.actionsMenuOpen = false
+    root.readerRecord = target
+    skillReader.open(target)
+  }
+  function closeReader() {
+    root.readerRecord = null
+    skillReader.close()
+  }
+
+  // Another record: the side slot closes, the contents cursor resets, and an
+  // open reader follows the selection (another skill's SKILL.md) or closes.
+  // A rescan hands over new objects for the same record, which changes
+  // nothing here.
+  property string lastSelectedKey: ""
+  function recordKey(record) { return record ? record.kind + "|" + record.id : "" }
 
   // Jump to another record (a plugin's skill, or a skill's plugin): switch to
   // its kind and owner tab, clear the search, and select it. Filters that
   // would hide it are cleared too, so the jump always lands.
   function reveal(target) {
     if (!target) return
+    root.resetPanes()
     var find = function() {
       var list = inventoryModel.visibleRecords
       for (var i = 0; i < list.length; i++)
@@ -420,13 +454,45 @@ Panel {
     root.selectedIndex = Math.max(0, index)
     root.touchBrowseState()
   }
+  // Open the reader on a skill by name or id, once the inventory has it
+  // (a summon can arrive before the first scan).
+  property var readRequest: null
+  function readWhenScanned(name, file) {
+    root.readRequest = { name: name, file: file }
+    root.serveReadRequest()
+  }
+  function serveReadRequest() {
+    var request = root.readRequest
+    if (!request) return
+    var match = null
+    for (var i = 0; i < root.records.length && !match; i++) {
+      var record = root.records[i]
+      if (record.kind === "skill" && record.owner !== "inactive" && (record.id === request.name || record.name === request.name))
+        match = record
+    }
+    if (!match) return
+    root.readRequest = null
+    root.reveal(match)
+    root.openReader(root.selectedRecord)
+    if (request.file !== "") skillReader.read(request.file, false)
+  }
+  onRecordsRevisionChanged: if (root.readRequest) Qt.callLater(root.serveReadRequest)
+
+  // A new tab or owner shows the list again.
+  function resetPanes() {
+    root.detailOpen = false
+    root.closeSide()
+    root.contentsIndex = -1
+  }
   function setKind(kind) {
+    root.resetPanes()
     root.kindFilter = kind
     inventoryModel.rebuildVisibleRecords()
     root.selectedIndex = 0
     root.touchBrowseState()
   }
   function setOwner(owner) {
+    root.resetPanes()
     root.evidenceModeOverride = owner
     inventoryModel.rebuildVisibleRecords()
     root.selectedIndex = 0
@@ -589,6 +655,9 @@ Panel {
   property var pendingClient: null
   property bool pendingSettings: false
   property bool pendingWelcome: false
+  // {"read": "<skill name or id>", "file": "<path>"}: open the reader on it.
+  property string pendingRead: ""
+  property string pendingReadFile: ""
 
   // A search from a payload: plain text, no control characters, bounded.
   function sanitizeSearch(value) {
@@ -604,6 +673,8 @@ Panel {
     root.pendingClient = null
     root.pendingSettings = false
     root.pendingWelcome = false
+    root.pendingRead = ""
+    root.pendingReadFile = ""
     if (payloadJson) {
       try {
         var payload = JSON.parse(String(payloadJson).slice(0, 4096))
@@ -618,6 +689,10 @@ Panel {
           root.pendingClient = payload.client
         if (payload && payload.settings === true) root.pendingSettings = true
         if (payload && payload.welcome === true) root.pendingWelcome = true
+        if (payload && typeof payload.read === "string" && /^[A-Za-z0-9._:-]{1,120}$/.test(payload.read))
+          root.pendingRead = payload.read
+        if (payload && typeof payload.file === "string" && root.pendingRead !== "")
+          root.pendingReadFile = root.sanitizeSearch(payload.file).slice(0, 400)
       } catch (error) { /* Ignore malformed summon payloads. */ }
     }
     // Only the floating window needs the session rule; the app window is
@@ -637,6 +712,7 @@ Panel {
     // background timer and Rescan keep the inventory fresh.
     var alreadyOpen = root.opened
     var viewRequested = root.pendingKind !== "" || root.pendingOwner !== "" || root.pendingClient !== null
+      || root.pendingRead !== ""
     root.restoreBrowseStateIfNeeded()
     if (root.pendingKind !== "") root.setKind(root.pendingKind)
     if (root.pendingOwner !== "") root.setOwner(root.pendingOwner)
@@ -669,6 +745,9 @@ Panel {
       root.searchText = requestedSearch
       root.touchBrowseState()
     }
+    if (root.pendingRead !== "") root.readWhenScanned(root.pendingRead, root.pendingReadFile)
+    root.pendingRead = ""
+    root.pendingReadFile = ""
     root.controller.show()
     if (alreadyOpen) root.focusWindow()
     else root.refresh()
@@ -704,7 +783,13 @@ Panel {
   // Esc: clear the search, then the filters. A popup or floating window then
   // closes; the app window stays, like any other app (close it with the
   // compositor's close-window key).
+  // Open panes close first, one step at a time: the reader, the side slot,
+  // the contents cursor, a record open full width.
   function dismiss() {
+    if (root.readerOpen) { root.closeReader(); return }
+    if (root.sideOpen) { root.closeSide(); return }
+    if (root.contentsIndex >= 0) { root.contentsIndex = -1; return }
+    if (root.onePane && root.detailOpen) { root.detailOpen = false; return }
     if (String(root.searchText || "") !== "") { root.clearSearch(); return }
     if (root.clientFilter !== "" || root.scopeFilter !== "" || root.originFilter !== "") {
       root.clearFilters()
@@ -902,8 +987,17 @@ Panel {
   readonly property bool overlayOpen: root.actionsMenuOpen || root.removeSheetOpen || root.agentSheetMode !== ""
     || root.howSheetOpen || root.shortcutsOpen || root.agentPopover !== ""
   onSelectedRecordChanged: {
+    var key = root.recordKey(root.selectedRecord)
+    if (key === root.lastSelectedKey) return
+    root.lastSelectedKey = key
     if (root.actionsMenuOpen) root.actionsMenuOpen = false
     root.agentPopover = ""
+    root.closeSide()
+    root.contentsIndex = -1
+    if (root.readerOpen) {
+      if (root.canRead(root.selectedRecord)) root.openReader(root.selectedRecord)
+      else root.closeReader()
+    }
   }
 
   function openActionsMenu() {
@@ -952,6 +1046,8 @@ Panel {
       items.push({ id: "how", group: "change", label: translations.t("menu.howToTurnOff") })
 
     var hasPath = String(record.path || "") !== ""
+    if (root.canRead(record))
+      items.push({ id: "read", group: "open", label: translations.t("reader.read"), keys: "space" })
     if (hasPath) {
       var isFile = !/\/$/.test(record.path) && /\.[A-Za-z0-9]{1,8}$/.test(record.path)
       if (kind === "mcp") {
@@ -988,6 +1084,7 @@ Panel {
     case "toggle": root.agentSheetMode = "toggle"; break
     case "keep": root.agentSheetMode = "keep"; break
     case "how": root.howSheetOpen = true; break
+    case "read": root.openReader(record); break
     case "open": root.openSelectedPath(); break
     case "openFile": pathActions.openSelectedFile(); break
     case "copyPath": root.copySelectedPath(); break
@@ -1238,22 +1335,29 @@ Panel {
     pathActions.openInTerminal(record ? record.kind : root.effectiveKindFilter, owner)
   }
   function openPath(path) { pathActions.openPath(path) }
-  readonly property string footerStatus: {
-    if (scanning) return progressMessage !== "" ? progressMessage : translations.t("footer.scanning")
-    if (lastError !== "") return lastError
-    if (!snapshot) return translations.t("footer.noScan")
-    var completed = snapshot.scan ? new Date(String(snapshot.scan.completedAt || "")) : null
-    var time = completed && !isNaN(completed.getTime())
+  // The last scan's time for the clock button ("" before the first).
+  readonly property string lastScanTime: {
+    var completed = snapshot && snapshot.scan ? new Date(String(snapshot.scan.completedAt || "")) : null
+    return completed && !isNaN(completed.getTime())
       ? completed.toLocaleTimeString(Qt.locale(Commons.I18n.formatLocale), Locale.ShortFormat) : ""
-    var partial = snapshot.scan && snapshot.scan.status === "partial"
-    var parts = [time !== "" ? translations.t("footer.scannedAt").arg(time) : translations.t("footer.scanned"),
-      translations.tn("footer.shown", listedRecords.length).arg(Commons.I18n.formatNumber(listedRecords.length))]
-    var context = contextSummary(listedRecords)
-    if (context !== "") parts.push(context)
-    if (partial) parts.push(translations.t("footer.partial"))
+  }
+  // The clock button's tooltip: when, what is always loaded, what the
+  // filtered agent loads, and partial-scan issues.
+  readonly property string scanTooltip: {
+    var lines = []
+    if (!snapshot) lines.push(translations.t("footer.noScan"))
+    else lines.push(lastScanTime !== "" ? translations.t("footer.scannedAt").arg(lastScanTime) : translations.t("footer.scanned"))
+    var context = contextSummary(visibleRecords)
+    if (context !== "") lines.push(context)
+    if (effectiveActive && !effectiveRunning && effectiveError === "")
+      lines.push(translations.tn("filter.loads", effectiveLoadedCount)
+        .arg(Commons.I18n.formatNumber(effectiveLoadedCount)).arg(facetLabel("client")))
+    if (scanPartial) lines.push(translations.t("footer.partial"))
+    else if (lastError !== "") lines.push(lastError)
     // An older CLI sends no agent catalog: names and icons fall back to ids.
-    if (Object.keys(clientInfo || {}).length === 0) parts.push(translations.t("footer.oldCli"))
-    return parts.join(" · ")
+    if (snapshot && Object.keys(clientInfo || {}).length === 0) lines.push(translations.t("footer.oldCli"))
+    lines.push(translations.t("header.rescanTooltip") + " (r)")
+    return lines.join("\n")
   }
 
   function switchPanel(direction) {
@@ -1310,6 +1414,7 @@ Panel {
   }
 
   function cycleKind(direction) {
+    root.resetPanes()
     var step = direction < 0 ? -1 : 1
     var kinds = root.supportedKindFilters
     var configured = String(root.kindFilter || "").toLowerCase().trim()
@@ -1325,6 +1430,13 @@ Panel {
   }
 
   function moveSelection(delta) {
+    if (root.contentsIndex >= 0) {
+      var children = root.selectedContents
+      root.contentsIndex = Math.max(0, Math.min(children.length - 1, root.contentsIndex + Number(delta || 0)))
+      // An open side slot follows the cursor.
+      if (root.sideOpen && children[root.contentsIndex]) root.sideRecord = children[root.contentsIndex]
+      return
+    }
     if (visibleRecords.length === 0) {
       selectedIndex = 0
       return
@@ -1351,13 +1463,45 @@ Panel {
     clearSearch()
   }
 
-  // Enter (and Space): act on the selected row, like any Omarchy panel.
-  function activateSelected() {
-    if (root.effectiveKindFilter === "plugin" && root.pluginOpens(root.selectedRecord)) {
-      root.setPluginOpen(root.selectedIndex)
+  // Enter acts on the selection: the contents entry opens in the side slot,
+  // a plugin with contents moves the keys into them, one pane opens the
+  // record full width, else its folder opens. Space reads a skill (again:
+  // closes the reader) and otherwise does what Enter does.
+  function activateSelected(space) {
+    var record = root.selectedRecord
+    if (space === true && root.contentsIndex < 0 && root.canRead(record)) {
+      if (root.readerOpen && root.recordKey(root.readerRecord) === root.recordKey(record)) root.closeReader()
+      else root.openReader(record)
       return
     }
-    if (root.selectedRecord && String(root.selectedRecord.path || "") !== "") root.openSelectedPath()
+    if (root.contentsIndex >= 0) {
+      root.openSide(root.selectedContents[root.contentsIndex])
+      return
+    }
+    if (record && record.kind === "plugin" && root.enterContents()) {
+      if (root.onePane) root.detailOpen = true
+      return
+    }
+    if (root.onePane && !root.detailOpen && record) {
+      root.detailOpen = true
+      return
+    }
+    if (record && String(record.path || "") !== "") root.openSelectedPath()
+  }
+
+  // ← and →: on a plugin, → moves into its contents and ← back out (or
+  // closes the side slot); elsewhere they switch the type tab.
+  function sideways(dx) {
+    if (dx > 0 && root.contentsIndex < 0 && root.selectedRecord && root.selectedRecord.kind === "plugin") {
+      if (root.enterContents()) {
+        if (root.onePane) root.detailOpen = true
+        return
+      }
+    }
+    if (dx < 0 && root.sideOpen) { root.closeSide(); return }
+    if (dx < 0 && root.contentsIndex >= 0) { root.contentsIndex = -1; return }
+    if (root.contentsIndex >= 0) return
+    root.cycleKind(dx)
   }
 
   onVisibleRecordsChanged: {
