@@ -845,16 +845,17 @@ fn inherit_plugin(control: &mut ControlRecord, plugin: &PluginRecord) {
 /// 4. A skills CLI lock entry: `skills-cli` (the lock's source is shown).
 /// 5. Synced from claude.ai (`~/.claude/skills/synced`): `sync`, its own
 ///    "From your Claude account" group, whoever authored it.
-/// 6. Reached through a symlink whose target you own: `user`, with
-///    `linkedFrom` naming the folder.
-/// 7. A real folder in a client's own skill folder (`~/.claude/skills`,
+/// 6. A real folder in the shared `~/.agents/skills` with no lock entry, or
+///    a symlink that resolves into one: `user` (put there by hand, or by a
+///    repo's own install script) when you own the folder, else `unknown`.
+///    A link into the shared root says nothing more than the folder it
+///    points at, so it gets no `linkedFrom`.
+/// 7. Reached through any other symlink whose target you own: `user`, with
+///    `linkedFrom` naming the folder. A target someone else owns: `unknown`.
+/// 8. A real folder in a client's own skill folder (`~/.claude/skills`,
 ///    `~/.codex/skills`, …), a project, or a `--skill-root`: `user`. Those
 ///    are where people write skills by hand, and no tool we know drops
 ///    skills there without a lock or a plugin.
-/// 8. Anything else is `unknown`: a real folder in the shared
-///    `~/.agents/skills` with no lock entry (the skills CLI's root, so some
-///    tool put it there and nothing records which), or a symlink to a file
-///    someone else owns.
 fn attribute_skill(state: &ClientState, skill: &SkillRecord, control: &mut ControlRecord) {
     let path = Path::new(&skill.path);
     let canonical_path = Path::new(&skill.canonical_path);
@@ -908,19 +909,20 @@ fn attribute_skill(state: &ClientState, skill: &SkillRecord, control: &mut Contr
         control.installed_by = "sync".into();
         control.installer = Some("claude.ai".into());
         control.can_remove = "via-owner".into();
+    } else if canonical_path.starts_with(&state.agents_root) {
+        // In the shared root without a lock entry, reached directly or
+        // through a link: yours when you own the folder.
+        let folder = link_source(canonical_path);
+        if !owned_by_home_user(folder, &state.home) {
+            control.installed_by = "unknown".into();
+        }
     } else if linked {
         let target = link_source(canonical_path);
-        if target.starts_with(&state.agents_root) {
-            // A link to a folder in the shared root: as known as that folder.
-            control.installed_by = "unknown".into();
-        } else if owned_by_home_user(target, &state.home) {
-            control.installed_by = "user".into();
+        if owned_by_home_user(target, &state.home) {
             control.linked_from = Some(tilde(target, &state.home));
         } else {
             control.installed_by = "unknown".into();
         }
-    } else if canonical_path.starts_with(&state.agents_root) {
-        control.installed_by = "unknown".into();
     }
 }
 

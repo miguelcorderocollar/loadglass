@@ -901,7 +901,7 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
     for group in skill_hits {
         out!("{} {}", style.bold(group.name), style.dim("skill"));
         out!("  {}", truncate(group.summary, width().saturating_sub(2)));
-        print_control(&style, group.control, &tilde);
+        print_control(&style, group.control, &tilde, true);
         let first = group.records[0];
         field(&style, "Clients", &client_label(&group.clients));
         if let Some(cost) = &first.context_cost {
@@ -995,7 +995,7 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
     }
     for mcp in mcp_hits {
         out!("{} {}", style.bold(&mcp.name), style.dim("MCP server"));
-        print_control(&style, mcp.control.as_ref(), &tilde);
+        print_control(&style, mcp.control.as_ref(), &tilde, false);
         field(&style, "Client", &mcp.client);
         field(&style, "Transport", &mcp.transport);
         field(&style, "Endpoint", &mcp.endpoint);
@@ -1016,7 +1016,7 @@ pub(crate) fn run_show(args: ShowArgs) -> Result<(), String> {
         if let Some(summary) = &plugin.summary {
             out!("  {}", truncate(summary, width().saturating_sub(2)));
         }
-        print_control(&style, plugin.control.as_ref(), &tilde);
+        print_control(&style, plugin.control.as_ref(), &tilde, false);
         field(&style, "Client", &plugin.client);
         if let Some(version) = &plugin.version {
             field(&style, "Version", version);
@@ -1075,13 +1075,22 @@ fn field(style: &Style, label: &str, value: &str) {
     out!("  {} {value}", style.dim(&pad(&format!("{label}:"), 13)));
 }
 
-fn print_control(style: &Style, control: Option<&ControlRecord>, tilde: &dyn Fn(&str) -> String) {
+/// `skill` says the record is a skill: a skill of yours that no link,
+/// lock, or plugin explains was put there by hand. An MCP server or plugin
+/// of yours is just yours, whatever added its config entry.
+fn print_control(
+    style: &Style,
+    control: Option<&ControlRecord>,
+    tilde: &dyn Fn(&str) -> String,
+    skill: bool,
+) {
     let Some(control) = control else {
         return;
     };
     let owner = match control.installed_by.as_str() {
         "user" => match control.linked_from.as_deref() {
             Some(from) => format!("you, linked from {from}"),
+            None if skill => "you, by hand (no installer recorded)".to_owned(),
             None => "you".to_owned(),
         },
         "skills-cli" => "you, via the skills CLI".to_owned(),

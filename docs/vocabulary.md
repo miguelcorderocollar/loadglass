@@ -13,7 +13,7 @@ change presentation. When a term changes, update every surface and this table.
 | Owner group | `plugin` | From plugins | From plugins | Comes with a plugin (`installedBy: plugin`) |
 | Owner group | `harness` | Built-in | Built into clients | Ships with a client, such as Codex `.system` skills |
 | Owner group | `distro` | Distro | From your distro | Installed by the OS distribution, such as Omarchy |
-| Owner group | `unknown` | Other | Unknown origin | `installedBy: unknown` (no lock entry, link, or plugin says who put it there; see the attribution rule in [cli.md](cli.md#who-put-it-there-attribution-rule)) or missing |
+| Owner group | `unknown` | Other | Unknown origin | `installedBy: unknown` (no lock entry, link, plugin, or file ownership says who put it there; see the attribution rule in [cli.md](cli.md#who-put-it-there-attribution-rule)) or missing |
 | Owner group | `inactive` | Inactive | Inactive: not loaded by any client | `state: inactive`, whatever the installer |
 | Owner group | `all` | All | (owner titles as section headers) | Every owner except Inactive |
 | State | `active` | Active (`●`) | — | Loaded by its client |
@@ -22,7 +22,7 @@ change presentation. When a term changes, update every surface and this table.
 | State | `installed` | Installed | — | Present; the client states no enabled flag |
 | Can disable | `yes` / `via-plugin` / `per-client` / `no` / `unknown` | — | Yes / Only by disabling its plugin / Per client / No / Not known for this client | |
 | Can remove | `yes` / `via-plugin` / `via-owner` / `no` | — | Yes / Only by uninstalling its plugin / Comes back when its owner (Omarchy) updates / No | |
-| Inspector | `installedBy` + `installer` | Installed by | You · You, linked from ~/… · You, with the skills CLI (source) · Synced from … · The … plugin · …, built in · Omarchy · Unknown | |
+| Inspector | `installedBy` + `installer` | Installed by | You · You, by hand (skills) · You, linked from ~/… · You, with the skills CLI (source) · Synced from … · The … plugin · …, built in · Omarchy · Unknown | |
 | Inspector | `how` | How | The exact instruction, verbatim | |
 | Inspector | `configPath` | Controlled in | Path, home shortened to `~` | |
 | Inspector | locations | LOCATION / LOCATIONS · N LINKS TO ONE FILE / COPIES | Symlinks marked `link`; "Points to" the shared target | |

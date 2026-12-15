@@ -292,6 +292,7 @@
   "owner.by.syncFrom": "Synced from %1",
   "owner.by.unknown": "Unknown",
   "owner.by.user": "You",
+  "owner.by.userHand": "You, by hand",
   "owner.by.userLinked": "You, linked from %1",
   "owner.tab.all": "All",
   "owner.tab.account": "Account",

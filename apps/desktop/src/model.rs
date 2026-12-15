@@ -355,6 +355,10 @@ pub fn owner_sentence(record: &Record) -> String {
         "user" if !record.linked_from.is_empty() => {
             tf("owner.by.userLinked", &[&record.linked_from])
         }
+        // No link, lock, or plugin explains a skill of yours: put there by hand.
+        "user" if record.kind == Kind::Skill && record.lock_source.is_empty() => {
+            t("owner.by.userHand")
+        }
         "user" => t("owner.by.user"),
         "skills-cli" if !record.lock_source.is_empty() => {
             tf("owner.by.skillsCliFrom", &[&record.lock_source])

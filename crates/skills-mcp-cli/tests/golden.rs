@@ -561,7 +561,9 @@ fn home_flag_ignores_xdg_paths_outside_the_home() {
         dropped.get("lockfileProvenance").is_none(),
         "the real skills lock leaked"
     );
-    assert_eq!(dropped["control"]["installedBy"], "unknown");
+    // Hand-copied into the fixture's own shared root: yours, not the
+    // leaked lock's `skills-cli`.
+    assert_eq!(dropped["control"]["installedBy"], "user");
 }
 
 #[test]

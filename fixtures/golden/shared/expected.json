@@ -32,7 +32,7 @@
       "status": "effective"
     },
     {
-      "alwaysOnTokens": 26,
+      "alwaysOnTokens": 25,
       "id": "skill-#4",
       "kind": "skill",
       "name": "shared-unlocked",
@@ -54,8 +54,14 @@
       "version": "<volatile>"
     },
     "scan": {
+      "clientSkillDirs": {
+        "claude": "<FIXTURE>/home/.claude/skills"
+      },
       "completedAt": "<volatile>",
       "cwd": "<FIXTURE>/workspace",
+      "detectedClients": [
+        "claude"
+      ],
       "home": "<FIXTURE>/home",
       "limits": {
         "maxDepth": 16,
@@ -63,7 +69,7 @@
         "maxFileBytes": 2000000,
         "timeoutMs": 30000
       },
-      "scannedSources": 3,
+      "scannedSources": 4,
       "startedAt": "<volatile>",
       "status": "complete",
       "workspaces": [
@@ -176,16 +182,16 @@
         ],
         "contentFingerprint": "<per-scan>",
         "contextCost": {
-          "alwaysOnTokens": 26,
-          "fullTokens": 37,
+          "alwaysOnTokens": 25,
+          "fullTokens": 36,
           "method": "chars/4"
         },
         "control": {
           "canDisable": "per-client",
           "canRemove": "yes",
-          "group": "unknown",
+          "group": "mine",
           "how": "Read by several clients; disable it in each client's own config",
-          "installedBy": "unknown",
+          "installedBy": "user",
           "state": "active",
           "toggleFor": [
             "claude",
@@ -198,7 +204,7 @@
           "copyCount": 1,
           "drift": "none",
           "id": "skill-group-#8",
-          "mountCount": 1
+          "mountCount": 2
         },
         "id": "skill-#4",
         "identity": {
@@ -229,7 +235,72 @@
         "sourceHint": "Shared Agent Skills",
         "sourcePrecedence": 100,
         "status": "available",
-        "summary": "In the shared root with no skills CLI lock entry, so nothing records who put it there."
+        "summary": "Copied by hand into the shared root with no skills CLI lock entry, so it is yours."
+      },
+      {
+        "canonicalPath": "<FIXTURE>/home/.agents/skills/shared-unlocked/SKILL.md",
+        "compatibleClients": [
+          "claude",
+          "copilot",
+          "vscode",
+          "cursor",
+          "opencode",
+          "amp",
+          "crush"
+        ],
+        "contentFingerprint": "<per-scan>",
+        "contextCost": {
+          "alwaysOnTokens": 25,
+          "fullTokens": 36,
+          "method": "chars/4"
+        },
+        "control": {
+          "canDisable": "yes",
+          "canRemove": "yes",
+          "configPath": "<FIXTURE>/home/.claude/settings.json",
+          "group": "mine",
+          "how": "Set skillOverrides[\"shared-unlocked\"] = \"off\" in Claude settings.json",
+          "installedBy": "user",
+          "state": "active",
+          "toggleFor": [
+            "claude",
+            "crush"
+          ]
+        },
+        "fingerprint": "skill-fingerprint-#7",
+        "group": {
+          "copyCount": 1,
+          "drift": "none",
+          "id": "skill-group-#8",
+          "mountCount": 2
+        },
+        "id": "skill-#9",
+        "identity": {
+          "compatibleClients": [
+            "claude",
+            "copilot",
+            "vscode",
+            "cursor",
+            "opencode",
+            "amp",
+            "crush"
+          ],
+          "discoveredBy": [
+            "claude"
+          ],
+          "nativeClient": "claude",
+          "runtimeAvailability": "unobserved"
+        },
+        "isSymlink": true,
+        "name": "shared-unlocked",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.claude/skills/shared-unlocked/SKILL.md",
+        "primaryClient": "claude",
+        "scope": "global",
+        "sourceHint": "Claude Code user skills",
+        "sourcePrecedence": 100,
+        "status": "available",
+        "summary": "Copied by hand into the shared root with no skills CLI lock entry, so it is yours."
       },
       {
         "canonicalPath": "<FIXTURE>/home/.cloud/skills/shared-cloud/SKILL.md",
@@ -265,11 +336,11 @@
             "crush"
           ]
         },
-        "fingerprint": "skill-fingerprint-#9",
+        "fingerprint": "skill-fingerprint-#10",
         "group": {
           "copyCount": 1,
           "drift": "none",
-          "id": "skill-group-#10",
+          "id": "skill-group-#11",
           "mountCount": 1
         },
         "id": "skill-#1",
@@ -336,11 +407,11 @@
             "crush"
           ]
         },
-        "fingerprint": "skill-fingerprint-#11",
+        "fingerprint": "skill-fingerprint-#12",
         "group": {
           "copyCount": 1,
           "drift": "none",
-          "id": "skill-group-#12",
+          "id": "skill-group-#13",
           "mountCount": 1
         },
         "id": "skill-#3",
@@ -380,7 +451,7 @@
         "canonicalPath": "<FIXTURE>/home/.agents/skills",
         "client": "shared",
         "hint": "Shared Agent Skills",
-        "id": "source-#13",
+        "id": "source-#14",
         "kind": "skill",
         "origin": "shared",
         "path": "<FIXTURE>/home/.agents/skills",
@@ -389,10 +460,22 @@
         "status": "present"
       },
       {
+        "canonicalPath": "<FIXTURE>/home/.claude/skills",
+        "client": "claude",
+        "hint": "Claude Code user skills",
+        "id": "source-#15",
+        "kind": "skill",
+        "origin": "native",
+        "path": "<FIXTURE>/home/.claude/skills",
+        "scope": "global",
+        "sourcePrecedence": 100,
+        "status": "present"
+      },
+      {
         "canonicalPath": "<FIXTURE>/home/.cloud/skills",
         "client": "shared",
         "hint": "Shared cloud skills",
-        "id": "source-#14",
+        "id": "source-#16",
         "kind": "skill",
         "origin": "shared",
         "path": "<FIXTURE>/home/.cloud/skills",
@@ -404,7 +487,7 @@
         "canonicalPath": "<FIXTURE>/workspace/.agents/skills",
         "client": "shared",
         "hint": "shared workspace skills",
-        "id": "source-#15",
+        "id": "source-#17",
         "kind": "skill",
         "origin": "shared",
         "path": "<FIXTURE>/workspace/.agents/skills",

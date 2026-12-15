@@ -292,6 +292,7 @@
   "owner.by.syncFrom": "%1 から同期",
   "owner.by.unknown": "不明",
   "owner.by.user": "あなた",
+  "owner.by.userHand": "あなた (手動)",
   "owner.by.userLinked": "あなた（%1 からリンク）",
   "owner.tab.all": "すべて",
   "owner.tab.account": "アカウント",
