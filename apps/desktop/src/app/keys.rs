@@ -133,6 +133,14 @@ impl InventoryApp {
             "tab" if mods.shift => "shift-tab",
             other => other,
         };
+        // One column: Enter opens the selected record over the list.
+        if name == "enter" && self.columns.single() && !self.detail_open {
+            if self.selected_record().is_some() {
+                self.detail_open = true;
+            }
+            cx.notify();
+            return;
+        }
         if self.plugin_tree_key(name, cx) {
             cx.notify();
             return;
@@ -186,7 +194,9 @@ impl InventoryApp {
             Command::Settings => self.open_settings(),
             Command::Shortcuts => self.open_shortcuts(false, cx),
             Command::Escape => {
-                if self.job.is_some() && self.inventory.is_none() {
+                if self.columns.single() && self.detail_open {
+                    self.detail_open = false;
+                } else if self.job.is_some() && self.inventory.is_none() {
                     self.cancel_scan();
                 } else if !self.filter.query.is_empty() || self.filter.client.is_some() {
                     self.clear_filters(cx);

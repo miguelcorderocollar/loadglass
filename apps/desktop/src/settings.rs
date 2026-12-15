@@ -37,7 +37,7 @@ pub struct Settings {
     /// The first-run welcome was finished or skipped. Files written before
     /// it existed read as `false`, so the welcome shows once after updating.
     pub welcome_seen: bool,
-    /// Keycaps on buttons and the footer key row. Off by default: the app
+    /// Keycaps on buttons and the key line under the panes. Off by default: the app
     /// is for people who click; Settings → Keyboard turns them on.
     pub show_key_hints: bool,
     pub saved: Saved,

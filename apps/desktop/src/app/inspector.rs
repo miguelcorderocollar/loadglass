@@ -481,6 +481,36 @@ impl InventoryApp {
             })
     }
 
+    /// One column: ✕ goes back to the list (as Esc does).
+    fn close_detail_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        let th = self.theme;
+        div()
+            .id("close-detail")
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(r(32.))
+            .rounded(th.round(3.))
+            .border_1()
+            .border_color(th.fg(0.18))
+            .text_color(th.fg(0.8))
+            .cursor_pointer()
+            .hover(|s| s.bg(th.fg(0.07)).border_color(th.fg(0.5)))
+            .tooltip(widgets::tip(format!("{} · Esc", t("desktop.close")), th))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.detail_open = false;
+                cx.notify();
+            }))
+            .child(
+                gpui::svg()
+                    .path(crate::logos::CLOSE)
+                    .size(r(14.))
+                    .text_color(th.fg(0.8)),
+            )
+            .into_any_element()
+    }
+
     pub(super) fn inspector(&self, cx: &mut Context<Self>) -> AnyElement {
         let th = self.theme;
         if self.inventory.is_none() && self.job.is_some() {
@@ -514,7 +544,10 @@ impl InventoryApp {
                         .font_weight(th.strong)
                         .child(rec.name.clone()),
                 )
-                .when(has_menu, |d| d.child(self.menu_button(rec, cx))),
+                .when(has_menu, |d| d.child(self.menu_button(rec, cx)))
+                .when(self.columns.single(), |d| {
+                    d.child(self.close_detail_button(cx))
+                }),
         );
         col = col.child(
             div()
