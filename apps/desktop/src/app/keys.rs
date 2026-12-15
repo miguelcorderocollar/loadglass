@@ -90,6 +90,10 @@ impl InventoryApp {
             "tab" if mods.shift => "shift-tab",
             other => other,
         };
+        if self.reader_key(name, cx) {
+            cx.notify();
+            return;
+        }
         // One column: Enter opens the selected record over the list.
         if name == "enter" && self.columns.single() && !self.detail_open {
             if self.selected_record().is_some() {

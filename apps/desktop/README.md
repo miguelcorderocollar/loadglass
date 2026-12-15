@@ -33,7 +33,7 @@ Options (`--help` lists them):
 | `--zoom FACTOR` | Zoom, 0.6–2.0 in 10 % steps (overrides the saved zoom for this run, not saved) |
 | `--lang CODE` | UI language for this run (`en de es fr it ja ko pt-BR zh-CN`) |
 | `--theme ID` | Theme for this run, not saved (`auto light dark porthole paper contrast terminal`; `omarchy` = `terminal`) |
-| `--open settings\|install\|add-mcp\|update\|remove\|link\|unlink\|check\|update-all\|switch:CLIENT` | Open a sheet, or start a manage action, after the first scan (`switch:codex` = clicking the selected record's Codex chip in "Read by"). Manage actions only reach the dry-run plan; running still needs a confirmation |
+| `--open settings\|install\|add-mcp\|update\|remove\|link\|unlink\|check\|update-all\|read\|switch:CLIENT` | Open a sheet or the reader (`read`: the selected skill), or start a manage action, after the first scan (`switch:codex` = clicking the selected record's Codex chip in "Read by"). Manage actions only reach the dry-run plan; running still needs a confirmation |
 | `--settings` | Same as `--open settings` |
 | `--welcome` / `--welcome-step N` | Show the first-run welcome again (on step N, 1–3, for captures). Settings → Welcome → Show welcome again (or `w` in Settings) does the same |
 | `--no-welcome` | Do not show the first-run welcome at launch |
@@ -142,8 +142,23 @@ skills and MCP servers in a "Contents" list that scrolls past a fixed
 height. Clicking an entry (or `→`/Enter, then ↑↓ and Enter) opens it in the
 **side panel**: its description, context, location (or URL and env keys)
 and "Show in list". The side panel is a generic pane (`src/app/side_panel.rs`:
-open with content, title, close) where the desktop skill reader will also
-show.
+open with content, title, close) that also holds the skill reader.
+
+**Skill reader.** **Read** in a skill's inspector (or a plugin skill's side
+panel), or Space, opens the skill's installed folder on `SKILL.md` in the
+side panel's place; a folder without one says "This skill is invalid:
+SKILL.md is missing". Markdown is rendered, with the frontmatter as a
+key/value card; **Source** (`m`) shows the text. Links to files in the skill
+open in the reader, web links in the browser. Code and text are highlighted
+with the theme's token colours, with line numbers, in a virtualized list.
+Images are previewed; other files show their type and size with Open and
+Reveal, and text past 512 KB says so with Open in editor. Secrets stay
+masked until clicked (rendered Markdown: Show). The file tree is a rail
+(shown when wide, `t` toggles it), or a picker in the reader's header in one
+column; `[` / `]` step through the files, ↑↓ in the list move the reader to
+the next skill, ✕ or Esc closes it. Reading goes through
+`inventory_core::reader` off the UI thread, with a spinner and the file
+name while it loads, and Retry and Open folder when it fails.
 
 Every action sits in the `⋯` menu at the inspector's top right (`.`, or
 right-click a list row to select it and open the menu at the pointer):
@@ -195,6 +210,8 @@ Same letters as the TUI where the two overlap. `?` lists them in the app.
 | `j`/`k`, `↑`/`↓`, `PgUp`/`PgDn`, `g`/`Home`, `G`/`End` | Move |
 | `l`/`h`, `→`/`←`, `Tab`/`Shift+Tab` | Next / previous kind (on Plugins, `→` moves into the plugin's contents) |
 | `→` / `Enter` (Plugins) | Move into the plugin's contents list; ↑↓ move, `Enter` opens the entry in the side panel, `Esc` closes it, then goes back to the list |
+| `Space` (skills) | Open or close the skill reader |
+| `t` / `[` / `]` / `m` (reader) | File tree (or picker) / previous file / next file / rendered or source Markdown |
 | `o` / `O` (also `i` / `I`) | Next / previous owner group |
 | `/` or `Ctrl+F` | Search (Enter or ↓ returns to the list, Esc clears, then leaves) |
 | `x` | Clear the client filter and search; `C` clears only the search |
@@ -243,6 +260,8 @@ src/logos.rs       the plugin's client SVGs, embedded with include_bytes!
 src/app.rs         the view: header, tabs, chips, virtualized list, panes, keys, polling
 src/app/layout.rs     which panes fit: one column, two, or wide, with or without the side panel (tested)
 src/app/side_panel.rs the side panel (open / title / close) and a plugin's contents list
+src/app/reader_pane.rs the skill reader: tree rail or picker, Markdown, code, images, states
+src/reader.rs      the reader's logic without a window: folder choice, Markdown, links (tested)
 src/app/status.rs     the header's scan clock, bottom-right toasts, the opt-in key line
 src/app/inspector.rs  the inspector (information only)
 src/app/menu.rs       the inspector's `⋯` actions menu

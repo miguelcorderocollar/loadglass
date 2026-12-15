@@ -557,6 +557,30 @@ impl InventoryApp {
                         .font_weight(th.strong)
                         .child(rec.name.clone()),
                 )
+                .when(rec.kind == Kind::Skill, |d| {
+                    // The skill reader, in the side panel's place (#130).
+                    let id = rec.id.clone();
+                    d.child(
+                        self.button(
+                            "inspector-read",
+                            t("desktop.reader.read"),
+                            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                if this.reader_showing() {
+                                    this.close_side(cx);
+                                } else {
+                                    this.open_reader(&id, None, cx);
+                                }
+                            }),
+                        )
+                        .h(r(32.))
+                        .when(self.reader_showing(), |d| d.bg(th.surface))
+                        .tooltip(widgets::tip(
+                            format!("{} · Space", t("desktop.key.read")),
+                            th,
+                        ))
+                        .children(self.hint("Space")),
+                    )
+                })
                 .when(has_menu, |d| d.child(self.menu_button(rec, cx)))
                 .when(self.columns.single(), |d| {
                     d.child(self.close_button(

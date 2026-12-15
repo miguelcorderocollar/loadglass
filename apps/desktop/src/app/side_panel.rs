@@ -5,9 +5,9 @@
 //! window is wide, the inspector's place in two columns, the whole width in
 //! one; ✕ and Esc go back one step. Its API is [`InventoryApp::open_side`],
 //! [`InventoryApp::side_title`] and [`InventoryApp::close_side`]; what it can
-//! show is [`SideContent`]. Today that is one of a plugin's skills or MCP
-//! servers. The desktop skill reader (#130) is meant to be another
-//! [`SideContent`] in the same slot, opened by [`SideAction::Read`].
+//! show is [`SideContent`]: one of a plugin's skills or MCP servers, or the
+//! skill reader (`reader_pane.rs`, #130), opened by [`SideAction::Read`],
+//! the inspector's Read button or Space.
 
 use super::widgets::{Tone, badge};
 use super::*;
@@ -17,6 +17,8 @@ use super::*;
 pub enum SideContent {
     /// A record's details, by id: one of a plugin's skills or MCP servers.
     Record(String),
+    /// A skill's files in the reader, by record id.
+    Reader(String),
 }
 
 /// Where ↑ ↓ go in the main view.
@@ -37,14 +39,10 @@ pub enum SideAction {
     ShowInList,
 }
 
-/// Whether the desktop skill reader exists. Until #130 lands, skills get no
-/// Read action; turning this on is the hook.
-const READER: bool = false;
-
 /// The actions for a record in the side panel, in order.
 pub fn side_actions(rec: &Record) -> Vec<SideAction> {
     let mut actions = Vec::new();
-    if READER && rec.kind == Kind::Skill {
+    if rec.kind == Kind::Skill {
         actions.push(SideAction::Read);
     }
     actions.push(SideAction::ShowInList);
@@ -71,14 +69,22 @@ impl InventoryApp {
 
     /// Shows `content` in the side panel, replacing what it showed.
     pub(super) fn open_side(&mut self, content: SideContent, cx: &mut Context<Self>) {
+        if matches!(content, SideContent::Record(_)) {
+            self.reader = None;
+        }
         self.side = Some(content);
         cx.notify();
     }
 
     /// Closes the side panel: back to the inspector (or, wide, to two
     /// panes).
+    /// From the reader: back to the plugin entry it was opened from, if
+    /// any.
     pub(super) fn close_side(&mut self, cx: &mut Context<Self>) {
-        self.side = None;
+        self.side = match self.side.take() {
+            Some(SideContent::Reader(_)) => self.reader.take().and_then(|r| r.back),
+            _ => None,
+        };
         cx.notify();
     }
 
@@ -86,7 +92,9 @@ impl InventoryApp {
     /// when what it showed is gone after a rescan).
     pub(super) fn side_title(&self) -> Option<String> {
         match self.side.as_ref()? {
-            SideContent::Record(id) => self.record_by_id(id).map(|r| r.name.clone()),
+            SideContent::Record(id) | SideContent::Reader(id) => {
+                self.record_by_id(id).map(|r| r.name.clone())
+            }
         }
     }
 
@@ -102,6 +110,7 @@ impl InventoryApp {
         self.keys_in = KeysIn::List;
         self.contents_cursor = 0;
         self.side = None;
+        self.reader = None;
     }
 
     /// The selected plugin's skills, then its MCP servers.
@@ -121,11 +130,17 @@ impl InventoryApp {
         let index = index.min(last);
         let id = contents[index].id.clone();
         let skills = contents.iter().filter(|c| c.kind == Kind::Skill).count();
+        let is_skill = contents[index].kind == Kind::Skill;
         self.keys_in = KeysIn::Contents;
         self.contents_cursor = index;
         self.contents_scroll
             .scroll_to_item(contents_child(index, skills));
-        if open || self.side.is_some() {
+        let reading = self.reader_showing();
+        if reading && is_skill {
+            // The reader stays open and moves to this skill.
+            self.open_reader(&id, Some(SideContent::Record(id.clone())), cx);
+        } else if open || self.side.is_some() {
+            self.reader = None;
             self.open_side(SideContent::Record(id), cx);
         }
         cx.notify();
@@ -186,7 +201,7 @@ impl InventoryApp {
         let skills = children.iter().filter(|c| c.kind == Kind::Skill).count();
         let mcps = children.len() - skills;
         let open_id = self.side.as_ref().map(|content| match content {
-            SideContent::Record(id) => id.as_str(),
+            SideContent::Record(id) | SideContent::Reader(id) => id.as_str(),
         });
         let section = |label: String, count: usize| {
             // Inset like an entry's icon (the list's 4 px + the entry's 8).
@@ -316,6 +331,7 @@ impl InventoryApp {
                 Some(rec) => self.side_record(rec, cx),
                 None => div().into_any_element(),
             },
+            SideContent::Reader(_) => return self.reader_pane(title, cx),
         };
         // One column that never shrinks (see `inspector`).
         self.pane_frame("side-panel")
@@ -387,8 +403,18 @@ impl InventoryApp {
         for action in side_actions(rec) {
             let id = rec.id.clone();
             actions = actions.child(match action {
-                // #130: open the reader in this slot.
-                SideAction::Read => div().into_any_element(),
+                // The reader, in this same slot; ✕ comes back here.
+                SideAction::Read => self
+                    .button(
+                        "side-read",
+                        t("desktop.reader.read"),
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            let back = Some(SideContent::Record(id.clone()));
+                            this.open_reader(&id, back, cx)
+                        }),
+                    )
+                    .children(self.hint("Space"))
+                    .into_any_element(),
                 SideAction::ShowInList => self
                     .button(
                         "side-show",
@@ -450,13 +476,22 @@ mod tests {
     }
 
     #[test]
-    fn read_waits_for_the_reader() {
+    fn skills_offer_read() {
         let inv = Inventory::from_snapshot(&crate::fixture::snapshot("partial"));
         let skill = inv
             .records
             .iter()
             .find(|r| r.kind == Kind::Skill)
             .expect("skill");
-        assert_eq!(side_actions(skill), [SideAction::ShowInList]);
+        assert_eq!(
+            side_actions(skill),
+            [SideAction::Read, SideAction::ShowInList]
+        );
+        let mcp = inv
+            .records
+            .iter()
+            .find(|r| r.kind == Kind::Mcp)
+            .expect("mcp");
+        assert_eq!(side_actions(mcp), [SideAction::ShowInList]);
     }
 }

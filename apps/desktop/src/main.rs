@@ -14,6 +14,7 @@ mod input;
 mod logos;
 mod manage;
 mod model;
+mod reader;
 mod runner;
 mod scan;
 mod settings;
@@ -42,8 +43,8 @@ loadglass-desktop [options]
   --lang CODE                              UI language (en, de, es, fr, it, ja, ko, pt-BR, zh-CN)
   --theme ID                               theme for this run, not saved (auto, light,
                                            dark, porthole, paper, contrast, terminal)
-  --open settings|install|add-mcp|update|remove|toggle|link|unlink|check|update-all|switch:CLIENT
-                                           open a sheet or start a manage
+  --open settings|install|add-mcp|update|remove|toggle|link|unlink|check|update-all|read|switch:CLIENT
+                                           open a sheet or the reader, or start a manage
                                            action (dry run only) after the scan
   --prefill TEXT                           first field of the install/add-MCP form
   --cli PATH                               loadglass for manage
