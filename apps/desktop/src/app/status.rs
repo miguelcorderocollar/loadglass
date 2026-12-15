@@ -52,7 +52,8 @@ impl InventoryApp {
     }
 
     /// The header's scan control: "◷ 21:45" (amber when some sources had
-    /// issues) that rescans on click, or "⠋ Cancel" while a scan runs.
+    /// issues) that rescans on click. While a scan runs the clock turns
+    /// into a spinner; Cancel is in the scan toast (and on Esc), not here.
     pub(super) fn scan_button(&self, cx: &mut Context<Self>) -> AnyElement {
         let th = self.theme;
         let scanning = self.job.is_some();
@@ -61,9 +62,7 @@ impl InventoryApp {
             .as_ref()
             .is_some_and(|inv| inv.status == "partial");
         let failed = self.last_error.is_some();
-        let label = if scanning {
-            t("header.cancel")
-        } else if self.scanned_at.is_empty() {
+        let label = if self.scanned_at.is_empty() && !scanning {
             t("header.rescan")
         } else {
             self.scanned_at.clone()
@@ -72,11 +71,8 @@ impl InventoryApp {
             "rescan",
             String::new(),
             cx.listener(|this, _: &ClickEvent, _, cx| {
-                if this.job.is_some() {
-                    this.cancel_scan();
-                } else {
-                    this.rescan(cx);
-                }
+                // `rescan` does nothing while a scan runs.
+                this.rescan(cx);
                 cx.notify();
             }),
         );
@@ -100,13 +96,15 @@ impl InventoryApp {
                     .text_color(icon_color)
                     .into_any_element()
             })
-            .child(
-                div()
-                    .when(!scanning && !self.scanned_at.is_empty(), |d| {
-                        d.font_family(th.mono).text_size(r(12.))
-                    })
-                    .child(label),
-            )
+            .when(!label.is_empty(), |d| {
+                d.child(
+                    div()
+                        .when(!self.scanned_at.is_empty(), |d| {
+                            d.font_family(th.mono).text_size(r(12.))
+                        })
+                        .child(label),
+                )
+            })
             .when(!scanning, |d| {
                 d.tooltip(widgets::tip(self.scan_summary(), th))
             })

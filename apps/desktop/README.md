@@ -133,7 +133,17 @@ read it as icons (faded when it is off for that agent or the agent is not
 installed; a click opens a small popover with its on/off switch; `+` adds it
 to another agent), then Source, Context, Copies, Location (a click copies
 it). MCP servers show their command or URL and env keys (collapsed past
-four, values never shown); plugins show their contents.
+four, values never shown).
+
+A plugin's row is one line: its name, a skills badge and an MCP badge (an
+icon and a count; hover for "7 skills") and the agent icons. Its
+description, version and source are in the inspector, which lists its
+skills and MCP servers in a "Contents" list that scrolls past a fixed
+height. Clicking an entry (or `→`/Enter, then ↑↓ and Enter) opens it in the
+**side panel**: its description, context, location (or URL and env keys)
+and "Show in list". The side panel is a generic pane (`src/app/side_panel.rs`:
+open with content, title, close) where the desktop skill reader will also
+show.
 
 Every action sits in the `⋯` menu at the inspector's top right (`.`, or
 right-click a list row to select it and open the menu at the pointer):
@@ -161,14 +171,16 @@ same table the key handler uses.
 The first scan shows skeleton rows at their final size with a slow pulse,
 and a toast in the bottom-right corner with a turning spinner, "Reading 12
 of 40 sources", a progress bar and Cancel; a rescan keeps the current data
-on screen. There is no footer: the header's clock button shows when the
-last scan ran (hover for what it found; amber when some sources had
+on screen. There is no footer: the header's clock button (a spinner while a
+scan runs; Cancel is only in the toast) shows when the last scan ran (hover for what it found; amber when some sources had
 issues, red when the last scan failed) and rescans on click.
 
 Below 56 rems of content width (about 950 px at 100 % zoom) the window
-shows one pane: the list, and the selected record full width after a
-click or Enter. ✕ or Esc goes back to the list. The breakpoints live in
-`src/app/layout.rs`.
+shows one pane: the list, the selected record full width after a click or
+Enter, or the side panel over it. ✕ or Esc goes back one step. From 56 rems
+the side panel takes the inspector's place beside the list; from 90 rems
+(about 1500 px) it is a third pane beside the inspector. The breakpoints
+live in `src/app/layout.rs`.
 
 ## Keys
 
@@ -181,8 +193,8 @@ Same letters as the TUI where the two overlap. `?` lists them in the app.
 | `Ctrl+0` | Reset zoom to 100 % |
 | `Ctrl` + scroll wheel | Zoom in / out |
 | `j`/`k`, `↑`/`↓`, `PgUp`/`PgDn`, `g`/`Home`, `G`/`End` | Move |
-| `l`/`h`, `→`/`←`, `Tab`/`Shift+Tab` | Next / previous kind (on Plugins, `→`/`←` open and close a plugin) |
-| `→` / `←` / `Enter` / click (Plugins) | Open or close a plugin: its skills and MCP servers show indented under it |
+| `l`/`h`, `→`/`←`, `Tab`/`Shift+Tab` | Next / previous kind (on Plugins, `→` moves into the plugin's contents) |
+| `→` / `Enter` (Plugins) | Move into the plugin's contents list; ↑↓ move, `Enter` opens the entry in the side panel, `Esc` closes it, then goes back to the list |
 | `o` / `O` (also `i` / `I`) | Next / previous owner group |
 | `/` or `Ctrl+F` | Search (Enter or ↓ returns to the list, Esc clears, then leaves) |
 | `x` | Clear the client filter and search; `C` clears only the search |
@@ -229,7 +241,8 @@ src/input.rs       single-line text field (EntityInputHandler: caret, selection,
 src/theme.rs       theme registry (tokens, bundled fonts, WCAG contrast tests); Omarchy palette for Terminal
 src/logos.rs       the plugin's client SVGs, embedded with include_bytes!
 src/app.rs         the view: header, tabs, chips, virtualized list, panes, keys, polling
-src/app/layout.rs     which panes fit: one column, two, or wide (tested breakpoints)
+src/app/layout.rs     which panes fit: one column, two, or wide, with or without the side panel (tested)
+src/app/side_panel.rs the side panel (open / title / close) and a plugin's contents list
 src/app/status.rs     the header's scan clock, bottom-right toasts, the opt-in key line
 src/app/inspector.rs  the inspector (information only)
 src/app/menu.rs       the inspector's `⋯` actions menu
@@ -301,7 +314,7 @@ src/app/welcome.rs    first-run welcome: scan + numbers, what you can do, theme
 | Search | ✓ field | ✓ | ✓ field: caret, selection, clipboard, IME |
 | "Matches elsewhere", hidden-by-filter hints, Clear filters / Clear search | ✓ | ✓ | ✓ |
 | Inspector: ownership, TO DISABLE (+ copy instruction), Controlled in | ✓ | ✓ | ✓ |
-| Part of (plugin) / plugin contents with jump chips | ✓ | ✓ (`p`) | ✓ (chips, `p`) |
+| Part of (plugin) / plugin contents with jump chips | ✓ | ✓ (`p`) | ✓ (contents list, side panel, `p`) |
 | Mounts, copies, drift, Points to | ✓ | ✓ | ✓ |
 | Per-client effective view (`ls --for`) | ✓ (via CLI) | ✓ | ✓ (dimmed rows, badges, "For <client>", count in the scan tooltip) |
 | Staging-folder notes | label | – | label + inspector note (same rule as `doctor`) |

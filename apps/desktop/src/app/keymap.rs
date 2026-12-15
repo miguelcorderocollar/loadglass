@@ -177,7 +177,8 @@ pub const BINDINGS: &[Binding] = &[
     ),
     bind(&["E"], "E", C::OpenFile, G::Browse, "desktop.openFile"),
     bind(&["y"], "y", C::CopyPath, G::Browse, "menu.copyPath"),
-    listed("→  ←  Enter", G::Browse, "desktop.key.expandPlugin"),
+    listed("→  Enter", G::Browse, "desktop.key.expandPlugin"),
+    // Esc steps back out of a plugin's contents (see Esc below).
     bind(
         &["p"],
         "p",

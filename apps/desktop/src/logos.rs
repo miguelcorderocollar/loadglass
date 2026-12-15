@@ -30,6 +30,11 @@ pub const SEARCH: &str = "icons/search.svg";
 pub const CLOCK: &str = "icons/clock.svg";
 pub const CLOSE: &str = "icons/close.svg";
 pub const SPINNER: &str = "icons/spinner.svg";
+/// A plugin's skills (count badges, the contents list).
+pub const SKILL: &str = "icons/skill.svg";
+/// A plugin's MCP servers.
+pub const MCP: &str = "icons/mcp.svg";
+pub const CHEVRON: &str = "icons/chevron.svg";
 
 fn icon(path: &str) -> Option<&'static [u8]> {
     Some(match path {
@@ -48,6 +53,15 @@ fn icon(path: &str) -> Option<&'static [u8]> {
         SPINNER => include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/assets/icons/spinner.svg"
+        )),
+        SKILL => include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/icons/skill.svg"
+        )),
+        MCP => include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons/mcp.svg")),
+        CHEVRON => include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/icons/chevron.svg"
         )),
         _ => return None,
     })

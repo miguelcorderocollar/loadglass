@@ -9,18 +9,6 @@ const NAME_LINE: f32 = 22.;
 impl InventoryApp {
     fn row_subtitle(inv: &Inventory, r: &Record) -> String {
         let base = match r.kind {
-            Kind::Plugin => {
-                let mut parts = crate::model::plugin_parts(r);
-                if !r.marketplace_name.is_empty() {
-                    parts.push(r.marketplace_name.clone());
-                }
-                let head = parts.join(" · ");
-                match (head.is_empty(), r.summary.is_empty()) {
-                    (true, _) => r.summary.clone(),
-                    (false, true) => head,
-                    (false, false) => format!("{head} — {}", r.summary),
-                }
-            }
             Kind::Mcp => format!(
                 "{} · {}",
                 r.transport,
@@ -76,39 +64,9 @@ impl InventoryApp {
         };
         let rec = &inv.records[row.index];
         let selected = position == self.selected;
-        let child = row.depth > 0;
-        // A plugin in the Plugins tab opens to show what it brings.
-        let plugin_row = !child
-            && rec.kind == Kind::Plugin
-            && self.filter.kind == Kind::Plugin
-            && (rec.child_skills + rec.child_mcps > 0
-                || !crate::model::plugin_extras(rec).is_empty());
-        let open = plugin_row && self.expanded_plugins.contains(&rec.id);
-        // Under the group's last row: what has no row of its own
-        // (commands, agents, hooks).
-        let group_end = if child {
-            self.rows
-                .get(position + 1)
-                .is_none_or(|next| next.depth == 0)
-        } else {
-            open && self
-                .rows
-                .get(position + 1)
-                .is_none_or(|next| next.depth == 0)
-        };
-        let extras = group_end
-            .then(|| {
-                let plugin = if child {
-                    let parent = self.parent_row(position)?;
-                    &inv.records[self.rows[parent].index]
-                } else {
-                    rec
-                };
-                let extras = crate::model::plugin_extras(plugin);
-                (!extras.is_empty()).then(|| extras.join(" · "))
-            })
-            .flatten();
-        let indent = if child { 34. } else { 0. };
+        // A plugin is one line: name, count badges, agent icons. What it
+        // says and where it comes from are in the inspector.
+        let plugin = (rec.kind == Kind::Plugin).then(|| crate::model::plugin_row(rec));
         let header = (!row.section.is_empty() && row.section != last_section).then(|| {
             div()
                 .pt(r(if position == 0 { 6. } else { 18. }))
@@ -157,7 +115,7 @@ impl InventoryApp {
             Kind::Issue => widgets::Tone::Warn,
             _ => widgets::Tone::Muted,
         };
-        let update = !child && self.has_update(rec);
+        let update = self.has_update(rec);
         // Identical copies are not news; only copies that differ get a badge.
         let copies = (rec.copy_count > 1 && rec.drift != "none")
             .then(|| tn("desktop.copies.row", rec.copy_count, &[]));
@@ -168,13 +126,7 @@ impl InventoryApp {
             .as_deref()
             .map(|snapshot| manage::off_clients(rec, snapshot))
             .unwrap_or_default();
-        // A plugin's contents load with it: its row shows the agents once.
-        let identities = if child {
-            Vec::new()
-        } else {
-            inv.identities(rec)
-        };
-        for client in identities.iter().take(6) {
+        for client in inv.identities(rec).iter().take(6) {
             let is_off = off.iter().any(|c| c == client);
             logos = logos.child(self.agent_icon(
                 SharedString::from(format!("row-{position}-{client}")),
@@ -212,12 +164,11 @@ impl InventoryApp {
                     .hover(|s| s.bg(th.fg(0.04)))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                        this.keys_in = side_panel::KeysIn::List;
                         if this.columns.single() {
                             // One column: a click opens the record.
                             this.select(position, cx);
                             this.detail_open = true;
-                        } else if plugin_row {
-                            this.set_plugin_open(position, None, cx);
                         } else {
                             this.select(position, cx);
                             if event.click_count() >= 2 {
@@ -232,25 +183,6 @@ impl InventoryApp {
                             cx.stop_propagation();
                         }),
                     )
-                    .when(child, |d| d.pl(th.space(12.) + r(indent)))
-                    .when(plugin_row, |d| {
-                        d.child(
-                            div()
-                                .id(SharedString::from(format!("chevron-{position}")))
-                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    this.set_plugin_open(position, None, cx);
-                                    cx.stop_propagation();
-                                }))
-                                .w(r(12.))
-                                .h(r(NAME_LINE))
-                                .flex()
-                                .items_center()
-                                .flex_none()
-                                .text_size(r(10.))
-                                .text_color(th.fg(0.55))
-                                .child(if open { "▼" } else { "▶" }),
-                        )
-                    })
                     .child(
                         // The state dot, centred on the name's line.
                         div()
@@ -294,6 +226,22 @@ impl InventoryApp {
                                             .text_size(r(13.5))
                                             .child(rec.name.clone()),
                                     )
+                                    .when_some(plugin.as_ref(), |d, p| {
+                                        d.children(self.count_badge(
+                                            position,
+                                            crate::logos::SKILL,
+                                            Kind::Skill,
+                                            p.skills,
+                                        ))
+                                        .children(
+                                            self.count_badge(
+                                                position,
+                                                crate::logos::MCP,
+                                                Kind::Mcp,
+                                                p.mcps,
+                                            ),
+                                        )
+                                    })
                                     .when(rec.has_secret_risk, |d| {
                                         d.child(widgets::badge(
                                             &th,
@@ -316,43 +264,60 @@ impl InventoryApp {
                                     })
                                     .child(logos),
                             )
-                            .child(
-                                div()
-                                    .w_full()
-                                    .overflow_hidden()
-                                    .line_clamp(1)
-                                    .text_ellipsis()
-                                    .text_size(r(12.))
-                                    .text_color(th.fg(0.55))
-                                    .child(if child {
-                                        format!(
-                                            "{} · {}",
-                                            rec.kind.label(),
-                                            Self::row_subtitle(inv, rec)
-                                        )
-                                    } else {
-                                        Self::row_subtitle(inv, rec)
-                                    }),
-                            ),
+                            .when(plugin.is_none(), |d| {
+                                d.child(
+                                    div()
+                                        .w_full()
+                                        .overflow_hidden()
+                                        .line_clamp(1)
+                                        .text_ellipsis()
+                                        .text_size(r(12.))
+                                        .text_color(th.fg(0.55))
+                                        .child(Self::row_subtitle(inv, rec)),
+                                )
+                            }),
                     ),
             )
-            .when_some(extras, |d, extras| {
-                d.child(
-                    div()
-                        .w_full()
-                        .pl(th.space(12.) + r(54.))
-                        .pr(th.space(12.))
-                        .pt(r(2.))
-                        .pb(r(6.))
-                        .overflow_hidden()
-                        .line_clamp(1)
-                        .text_ellipsis()
-                        .text_size(r(12.))
-                        .text_color(th.fg(0.5))
-                        .child(extras),
-                )
-            })
             .into_any_element()
+    }
+
+    /// A count beside a plugin's name: the kind's icon and a number, with
+    /// "3 skills" as the tooltip. Nothing for zero.
+    fn count_badge(
+        &self,
+        position: usize,
+        icon: &'static str,
+        kind: Kind,
+        n: usize,
+    ) -> Option<AnyElement> {
+        let th = self.theme;
+        (n > 0).then(|| {
+            div()
+                .id(SharedString::from(format!(
+                    "count-{position}-{}",
+                    kind as u8
+                )))
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(r(4.))
+                .h(r(20.))
+                .px(r(6.))
+                .rounded_full()
+                .bg(th.fg(0.07))
+                .text_size(r(11.5))
+                .text_color(th.fg(0.7))
+                .child(
+                    gpui::svg()
+                        .path(icon)
+                        .size(r(11.))
+                        .flex_none()
+                        .text_color(th.fg(0.55)),
+                )
+                .child(n.to_string())
+                .tooltip(widgets::tip(kind.count(n), th))
+                .into_any_element()
+        })
     }
 
     fn empty_state(&self, cx: &mut Context<Self>) -> impl IntoElement {

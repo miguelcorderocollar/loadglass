@@ -10,7 +10,7 @@ use crate::model::{self, Record};
 use gpui::{AnyElement, ClickEvent, Context, SharedString, Window, div, prelude::*};
 
 impl InventoryApp {
-    fn record_by_id(&self, id: &str) -> Option<&Record> {
+    pub(super) fn record_by_id(&self, id: &str) -> Option<&Record> {
         self.inventory.as_ref()?.records.iter().find(|r| r.id == id)
     }
 

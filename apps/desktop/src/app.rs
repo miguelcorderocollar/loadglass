@@ -17,6 +17,7 @@ mod menu;
 mod overlays;
 mod remove_sheet;
 mod sheets;
+mod side_panel;
 mod skeleton;
 mod status;
 mod welcome;
@@ -179,8 +180,13 @@ pub struct InventoryApp {
     /// A popover closed by a press outside it: its key and where. The
     /// click that follows on its own trigger must not reopen it.
     dismissed: Option<(String, gpui::Point<gpui::Pixels>)>,
-    /// Plugins whose contents are shown under them (this session only).
-    expanded_plugins: BTreeSet<String>,
+    /// The side panel (`side_panel.rs`): what it shows, if anything.
+    side: Option<side_panel::SideContent>,
+    /// Where ↑↓ go: the list, or the selected plugin's contents list in
+    /// the inspector, with its cursor and scroll position.
+    keys_in: side_panel::KeysIn,
+    contents_cursor: usize,
+    contents_scroll: gpui::ScrollHandle,
     /// The record whose long description is expanded.
     more_description: Option<String>,
     /// The MCP server whose env keys are expanded.
@@ -308,7 +314,10 @@ impl InventoryApp {
             sheet_scroll: (None, gpui::ScrollHandle::new()),
             sheet_cursor: 0,
             dismissed: None,
-            expanded_plugins: BTreeSet::new(),
+            side: None,
+            keys_in: side_panel::KeysIn::List,
+            contents_cursor: 0,
+            contents_scroll: gpui::ScrollHandle::new(),
             more_description: None,
             more_env: None,
             effective: None,
@@ -451,18 +460,12 @@ impl InventoryApp {
     }
 
     fn refresh_rows(&mut self, keep: Option<String>) {
+        let before = self.selected_id();
         self.update_effective();
         self.rows = self
             .inventory
             .as_ref()
-            .map(|inv| {
-                let rows = inv.visible(&self.filter);
-                if self.filter.kind == Kind::Plugin {
-                    inv.with_plugin_contents(rows, &self.expanded_plugins)
-                } else {
-                    rows
-                }
-            })
+            .map(|inv| inv.visible(&self.filter))
             .unwrap_or_default();
         let found = keep.and_then(|id| {
             let inv = self.inventory.as_ref()?;
@@ -473,6 +476,9 @@ impl InventoryApp {
         self.selected = found.unwrap_or(0).min(self.rows.len().saturating_sub(1));
         self.list_state.reset(self.rows.len());
         self.list_state.scroll_to_reveal_item(self.selected);
+        if self.selected_id() != before {
+            self.leave_contents();
+        }
     }
 
     /// Resolves what the filtered client loads, once per scan and client.
@@ -525,6 +531,7 @@ impl InventoryApp {
     fn set_kind(&mut self, kind: Kind, cx: &mut Context<Self>) {
         self.filter.kind = kind;
         self.detail_open = false;
+        self.leave_contents();
         self.refresh_rows(None);
         self.remember_browse_state();
         cx.notify();
@@ -533,6 +540,7 @@ impl InventoryApp {
     fn set_owner(&mut self, owner: Owner, cx: &mut Context<Self>) {
         self.filter.owner = owner;
         self.detail_open = false;
+        self.leave_contents();
         self.refresh_rows(None);
         self.remember_browse_state();
         cx.notify();
@@ -563,59 +571,13 @@ impl InventoryApp {
         if self.rows.is_empty() {
             return;
         }
-        self.selected = index.min(self.rows.len() - 1);
+        let index = index.min(self.rows.len() - 1);
+        if index != self.selected {
+            self.leave_contents();
+        }
+        self.selected = index;
         self.list_state.scroll_to_reveal_item(self.selected);
         cx.notify();
-    }
-
-    /// Shows or hides what the plugin at `position` brings; `open: None`
-    /// toggles. The plugin stays selected.
-    fn set_plugin_open(&mut self, position: usize, open: Option<bool>, cx: &mut Context<Self>) {
-        let Some(rec) = self.rows.get(position).and_then(|row| {
-            let rec = &self.inventory.as_ref()?.records[row.index];
-            (row.depth == 0 && rec.kind == Kind::Plugin).then_some(rec)
-        }) else {
-            return;
-        };
-        let id = rec.id.clone();
-        let open = open.unwrap_or(!self.expanded_plugins.contains(&id));
-        if open {
-            self.expanded_plugins.insert(id);
-        } else {
-            self.expanded_plugins.remove(&id);
-        }
-        self.selected = position;
-        self.refresh_rows_at(position);
-        cx.notify();
-    }
-
-    /// Rebuilds the rows, keeping the row at `position` selected (by
-    /// position: a plugin and its contents can share a name).
-    fn refresh_rows_at(&mut self, position: usize) {
-        let keep = self
-            .inventory
-            .as_ref()
-            .zip(self.rows.get(position))
-            .map(|(inv, row)| inv.records[row.index].id.clone());
-        self.refresh_rows(None);
-        if let (Some(inv), Some(id)) = (&self.inventory, keep) {
-            if let Some(found) = self
-                .rows
-                .iter()
-                .position(|r| r.depth == 0 && inv.records[r.index].id == id)
-            {
-                self.selected = found;
-                self.list_state.scroll_to_reveal_item(found);
-            }
-        }
-    }
-
-    /// The plugin row above a plugin's content row.
-    fn parent_row(&self, position: usize) -> Option<usize> {
-        if self.rows.get(position)?.depth == 0 {
-            return None;
-        }
-        (0..position).rev().find(|&i| self.rows[i].depth == 0)
     }
 
     fn cycle_kind(&mut self, step: isize, cx: &mut Context<Self>) {
@@ -664,6 +626,7 @@ impl InventoryApp {
         else {
             return;
         };
+        self.leave_contents();
         self.filter.kind = record.kind;
         if !owner_matches(&record, self.filter.owner) {
             self.filter.owner = if record.kind.has_owner() {
@@ -703,24 +666,15 @@ impl InventoryApp {
             .find(|p| p.kind == Kind::Plugin && p.id == r.plugin_id)
     }
 
+    /// A plugin's skills, then its MCP servers (`Inventory::plugin_children`).
     fn plugin_children(&self, r: &Record) -> Vec<&Record> {
         let Some(inv) = &self.inventory else {
             return Vec::new();
         };
-        if r.kind != Kind::Plugin {
-            return Vec::new();
-        }
-        let mut children: Vec<&Record> = inv
-            .records
-            .iter()
-            .filter(|c| c.plugin_id == r.id && matches!(c.kind, Kind::Skill | Kind::Mcp))
-            .collect();
-        children.sort_by(|a, b| {
-            (a.kind != Kind::Skill)
-                .cmp(&(b.kind != Kind::Skill))
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-        });
-        children
+        inv.plugin_children(r)
+            .into_iter()
+            .map(|i| &inv.records[i])
+            .collect()
     }
 
     // ----------------------------------------------------------------- zoom
@@ -975,6 +929,7 @@ impl Render for InventoryApp {
         let panes = layout::panes(
             self.columns,
             self.detail_open && self.selected_record().is_some(),
+            self.side_open(),
         );
         let list_pane = |this: &mut Self, cx: &mut Context<Self>| {
             div()
@@ -992,38 +947,53 @@ impl Render for InventoryApp {
                 .children(this.updates_bar(cx))
                 .child(div().flex_1().min_h_0().child(this.list(cx)))
         };
+        // A hairline between panes, unless the theme draws cards.
+        let rule = || (!th.cards).then(|| div().w(px(1.)).h_full().flex_none().bg(th.fg(0.12)));
         let body: AnyElement = if issues_only || (self.inventory.is_none() && !first_scan) {
             div()
                 .flex_1()
                 .min_h_0()
                 .child(self.list(cx))
                 .into_any_element()
-        } else if !panes.inspector {
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .child(list_pane(self, cx).flex_1())
-                .into_any_element()
-        } else if !panes.list {
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .child(div().flex_1().min_w_0().h_full().child(self.inspector(cx)))
-                .into_any_element()
         } else {
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .gap(r(18.))
-                .child(list_pane(self, cx).w(gpui::relative(0.48)))
-                .when(!th.cards, |d| {
-                    d.child(div().w(px(1.)).h_full().bg(th.fg(0.12)))
-                })
-                .child(div().flex_1().min_w_0().h_full().child(self.inspector(cx)))
-                .into_any_element()
+            // The list keeps about half the width beside one pane and a
+            // third beside two; the inspector takes what is left.
+            let list_width = if panes.inspector && panes.side {
+                0.34
+            } else {
+                0.48
+            };
+            let only = [panes.list, panes.inspector, panes.side]
+                .iter()
+                .filter(|shown| **shown)
+                .count()
+                == 1;
+            let mut row = div().flex_1().min_h_0().flex().gap(r(18.));
+            if panes.list {
+                row = row.child(if only {
+                    list_pane(self, cx).flex_1()
+                } else {
+                    list_pane(self, cx).w(gpui::relative(list_width))
+                });
+            }
+            if panes.inspector {
+                if panes.list {
+                    row = row.children(rule());
+                }
+                row = row.child(div().flex_1().min_w_0().h_full().child(self.inspector(cx)));
+            }
+            if panes.side {
+                if panes.list || panes.inspector {
+                    row = row.children(rule());
+                }
+                let side = div().min_w_0().h_full().child(self.side_panel(cx));
+                row = row.child(if panes.inspector {
+                    side.w(gpui::relative(0.3)).flex_none()
+                } else {
+                    side.flex_1()
+                });
+            }
+            row.into_any_element()
         };
         let overlay = self.render_overlay(window, cx);
         let welcome = self.render_welcome(cx);
