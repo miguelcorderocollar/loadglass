@@ -632,6 +632,10 @@ Panel {
   }
 
   function showPanel(requestedSearch) {
+    // Summoned again while already open (the app launcher, a keybinding):
+    // bring the existing window forward instead of scanning again. The
+    // background timer and Rescan keep the inventory fresh.
+    var alreadyOpen = root.opened
     var viewRequested = root.pendingKind !== "" || root.pendingOwner !== "" || root.pendingClient !== null
     root.restoreBrowseStateIfNeeded()
     if (root.pendingKind !== "") root.setKind(root.pendingKind)
@@ -666,7 +670,8 @@ Panel {
       root.touchBrowseState()
     }
     root.controller.show()
-    root.refresh()
+    if (alreadyOpen) root.focusWindow()
+    else root.refresh()
     Qt.callLater(function() {
       compactSurface.setSearch(root.searchText)
       windowContent.setSearch(root.searchText)
@@ -707,6 +712,33 @@ Panel {
     }
     if (root.presentation !== "app") root.requestClose()
   }
+  // Focus the open window, switching to its workspace. Found by class and
+  // title among the compositor's clients: the desktop app is "Loadglass" too.
+  function focusWindow() {
+    if (!root.windowed || !root.hyprlandAvailable || focusProcess.running) return
+    focusProcess.running = true
+  }
+
+  Process {
+    id: focusProcess
+    command: ["hyprctl", "clients", "-j"]
+    running: false
+    stdout: StdioCollector { id: focusClients }
+
+    onExited: function(exitCode) {
+      if (exitCode !== 0) return
+      var clients = []
+      try { clients = JSON.parse(focusClients.text) } catch (error) { return }
+      var match = (clients || []).filter(function(client) {
+        return client && client.class === "org.quickshell" && client.title === root.windowTitle
+          && /^0x[0-9a-f]+$/.test(String(client.address))
+      })[0]
+      if (!match) return
+      Quickshell.execDetached(["hyprctl", "dispatch",
+        "hl.dsp.focus({ window = \"address:" + match.address + "\" })"])
+    }
+  }
+
   function closeForPopoutSwitch() { root.close() }
   function toggle() { root.opened ? root.close() : root.open("") }
   function refresh() { root.scanner.refresh() }
