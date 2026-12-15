@@ -4,49 +4,6 @@
 use super::*;
 
 impl InventoryApp {
-    /// → ← and Enter in the Plugins tab: open and close plugins like a
-    /// tree. True when handled.
-    fn plugin_tree_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
-        if self.filter.kind != Kind::Plugin {
-            return false;
-        }
-        let Some(row) = self.rows.get(self.selected) else {
-            return false;
-        };
-        let child = row.depth > 0;
-        let open = !child
-            && self
-                .inventory
-                .as_ref()
-                .is_some_and(|inv| self.expanded_plugins.contains(&inv.records[row.index].id));
-        match key {
-            "right" if !child && !open => self.set_plugin_open(self.selected, Some(true), cx),
-            "right" if !child => {
-                if self
-                    .rows
-                    .get(self.selected + 1)
-                    .is_some_and(|r| r.depth > 0)
-                {
-                    self.select(self.selected + 1, cx);
-                }
-            }
-            "right" => {}
-            "left" if child => {
-                if let Some(parent) = self.parent_row(self.selected) {
-                    self.set_plugin_open(parent, Some(false), cx);
-                }
-            }
-            "left" => {
-                if open {
-                    self.set_plugin_open(self.selected, Some(false), cx);
-                }
-            }
-            "enter" if !child => self.set_plugin_open(self.selected, None, cx),
-            _ => return false,
-        }
-        true
-    }
-
     pub(super) fn search_focused(&self, window: &Window, cx: &App) -> bool {
         self.search.focus_handle(cx).is_focused(window)
     }
@@ -141,7 +98,7 @@ impl InventoryApp {
             cx.notify();
             return;
         }
-        if self.plugin_tree_key(name, cx) {
+        if self.contents_key(name, cx) {
             cx.notify();
             return;
         }
@@ -194,8 +151,11 @@ impl InventoryApp {
             Command::Settings => self.open_settings(),
             Command::Shortcuts => self.open_shortcuts(false, cx),
             Command::Escape => {
-                if self.columns.single() && self.detail_open {
+                if self.side_open() {
+                    self.close_side(cx);
+                } else if self.columns.single() && self.detail_open {
                     self.detail_open = false;
+                    self.leave_contents();
                 } else if self.job.is_some() && self.inventory.is_none() {
                     self.cancel_scan();
                 } else if !self.filter.query.is_empty() || self.filter.client.is_some() {

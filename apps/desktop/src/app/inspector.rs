@@ -12,7 +12,7 @@ use super::{InventoryApp, Overlay, PickerAction, r};
 use crate::i18n::{t, tf, tn};
 use crate::manage::{self, AgentSwitch};
 use crate::model::{
-    Kind, Record, agent_app_name, client_label, owner_sentence, plugin_parts, staging_root,
+    Kind, Record, agent_app_name, client_label, owner_sentence, plugin_extras, staging_root,
     state_label, updated_value,
 };
 use gpui::{
@@ -26,7 +26,7 @@ const ENV_SHOWN: usize = 4;
 const LONG_DESCRIPTION: usize = 170;
 
 impl InventoryApp {
-    fn field(&self, label: &str, value: impl IntoElement) -> AnyElement {
+    pub(super) fn field(&self, label: &str, value: impl IntoElement) -> AnyElement {
         div()
             .flex()
             .gap(r(12.))
@@ -73,7 +73,7 @@ impl InventoryApp {
 
     /// One line of monospace text, ellipsized, with the full text in a
     /// tooltip; a click copies it.
-    fn copy_line(&self, id: &str, value: String, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn copy_line(&self, id: &str, value: String, cx: &mut Context<Self>) -> AnyElement {
         let th = self.theme;
         let copied = value.clone();
         div()
@@ -152,7 +152,7 @@ impl InventoryApp {
     }
 
     /// The badge beside the subtitle: ✓ Active, ✕ Disabled, …
-    fn state_badge(&self, rec: &Record) -> Option<gpui::Div> {
+    pub(super) fn state_badge(&self, rec: &Record) -> Option<gpui::Div> {
         let th = &self.theme;
         if rec.kind == Kind::Issue {
             let label = t(&format!("badge.{}", rec.status));
@@ -176,7 +176,7 @@ impl InventoryApp {
     }
 
     /// Kind · scope (or transport) · version.
-    fn subtitle(&self, rec: &Record) -> String {
+    pub(super) fn subtitle(&self, rec: &Record) -> String {
         let mut parts = vec![rec.kind.label()];
         if rec.kind == Kind::Mcp && !rec.transport.is_empty() {
             parts.push(rec.transport.clone());
@@ -463,9 +463,14 @@ impl InventoryApp {
     }
 
     fn inspector_frame(&self) -> gpui::Stateful<gpui::Div> {
+        self.pane_frame("inspector")
+    }
+
+    /// A scrolling pane: the inspector, the side panel.
+    pub(super) fn pane_frame(&self, id: &'static str) -> gpui::Stateful<gpui::Div> {
         let th = self.theme;
         div()
-            .id("inspector")
+            .id(id)
             .size_full()
             .flex()
             .flex_col()
@@ -481,11 +486,16 @@ impl InventoryApp {
             })
     }
 
-    /// One column: ✕ goes back to the list (as Esc does).
-    fn close_detail_button(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// A ✕ that goes back one step (as Esc does), with a tooltip.
+    pub(super) fn close_button(
+        &self,
+        id: &'static str,
+        on_click: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let th = self.theme;
         div()
-            .id("close-detail")
+            .id(id)
             .flex()
             .flex_none()
             .items_center()
@@ -498,8 +508,8 @@ impl InventoryApp {
             .cursor_pointer()
             .hover(|s| s.bg(th.fg(0.07)).border_color(th.fg(0.5)))
             .tooltip(widgets::tip(format!("{} · Esc", t("desktop.close")), th))
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.detail_open = false;
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                on_click(this, cx);
                 cx.notify();
             }))
             .child(
@@ -526,7 +536,10 @@ impl InventoryApp {
                 .child(t("detail.selectPrompt"))
                 .into_any_element();
         };
-        let mut col = self.inspector_frame();
+        // One column that never shrinks: inside a scrolling flex column,
+        // shrinking children get their text measured at the wrong width
+        // and gain gaps once the content is taller than the pane.
+        let mut col = div().flex().flex_col().flex_none();
 
         // Name and the actions menu.
         let has_menu = !self.menu_items(rec).is_empty();
@@ -546,7 +559,14 @@ impl InventoryApp {
                 )
                 .when(has_menu, |d| d.child(self.menu_button(rec, cx)))
                 .when(self.columns.single(), |d| {
-                    d.child(self.close_detail_button(cx))
+                    d.child(self.close_button(
+                        "close-detail",
+                        |this, _| {
+                            this.detail_open = false;
+                            this.leave_contents();
+                        },
+                        cx,
+                    ))
                 }),
         );
         col = col.child(
@@ -629,6 +649,12 @@ impl InventoryApp {
             }
         }
 
+        // A plugin's skills and MCP servers: a list whose items open in
+        // the side panel.
+        if let Some(contents) = self.plugin_contents(rec, cx) {
+            col = col.child(contents);
+        }
+
         let mut rows = div().flex().flex_col().pt(r(12.));
 
         // What the filtered client does with it.
@@ -661,43 +687,17 @@ impl InventoryApp {
                     rows = rows.child(self.field(&t("detail.envKeys"), self.env_keys(rec, cx)));
                 }
             }
-            Kind::Plugin => {
-                let parts = plugin_parts(rec);
-                let children = self.plugin_children(rec);
-                let text = if parts.is_empty() {
-                    t("detail.contentsEmpty")
-                } else {
-                    parts.join(" · ")
-                };
-                let mut contents = div()
-                    .flex()
-                    .flex_col()
-                    .gap(r(6.))
-                    .child(div().text_color(th.fg(0.85)).child(text));
-                if !children.is_empty() {
-                    let mut flow = div().flex().flex_wrap().gap(r(6.));
-                    for child in children {
-                        let prefix = if child.kind == Kind::Mcp {
-                            "⏚"
-                        } else {
-                            "◆"
-                        };
-                        flow = flow.child(self.link_chip(child, prefix, cx));
-                    }
-                    contents = contents.child(flow);
+            // With skills or MCP servers, the contents list carries these
+            // notes; without, they are the Contents row.
+            Kind::Plugin if self.plugin_children(rec).is_empty() => {
+                let mut notes = self.plugin_notes(rec);
+                if plugin_extras(rec).is_empty() {
+                    notes.insert(0, t("detail.contentsEmpty").into_any_element());
                 }
-                // Formats the manifest also fits; not agents that load it.
-                if !rec.compatible.is_empty() {
-                    let names: Vec<String> =
-                        rec.compatible.iter().map(|c| client_label(c)).collect();
-                    contents = contents.child(
-                        div()
-                            .text_size(r(12.))
-                            .text_color(th.fg(0.55))
-                            .child(tf("detail.formatAlsoWorks", &[&names.join(", ")])),
-                    );
-                }
-                rows = rows.child(self.field(&t("desktop.contents"), contents));
+                rows = rows.child(self.field(
+                    &t("desktop.contents"),
+                    div().flex().flex_col().gap(r(4.)).children(notes),
+                ));
             }
             Kind::Issue if !rec.recovery.is_empty() => {
                 rows = rows.child(self.field(
@@ -825,12 +825,36 @@ impl InventoryApp {
             );
         }
 
-        col.child(rows).into_any_element()
+        self.inspector_frame()
+            .child(col.child(rows))
+            .into_any_element()
+    }
+
+    /// What a plugin brings that has no entry in its contents list
+    /// (commands, agents, hooks), and the formats its manifest also fits.
+    pub(super) fn plugin_notes(&self, rec: &Record) -> Vec<AnyElement> {
+        let th = self.theme;
+        let mut notes = Vec::new();
+        let extras = plugin_extras(rec);
+        if !extras.is_empty() {
+            notes.push(div().child(extras.join(" · ")).into_any_element());
+        }
+        if !rec.compatible.is_empty() {
+            let names: Vec<String> = rec.compatible.iter().map(|c| client_label(c)).collect();
+            notes.push(
+                div()
+                    .text_size(r(12.))
+                    .text_color(th.fg(0.55))
+                    .child(tf("detail.formatAlsoWorks", &[&names.join(", ")]))
+                    .into_any_element(),
+            );
+        }
+        notes
     }
 
     /// Env / header keys as chips; more than four collapse to "6 env keys ▸".
     /// Values are never shown.
-    fn env_keys(&self, rec: &Record, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn env_keys(&self, rec: &Record, cx: &mut Context<Self>) -> AnyElement {
         let th = self.theme;
         let keys = &rec.environment_keys;
         let open = self.more_env.as_deref() == Some(rec.id.as_str());

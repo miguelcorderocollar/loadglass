@@ -405,32 +405,25 @@ pub fn remove_sentence(record: &Record) -> String {
     }
 }
 
-/// What a plugin brings, mirroring the plugin's `pluginParts`.
-pub fn plugin_parts(record: &Record) -> Vec<String> {
-    let mut parts = Vec::new();
-    if record.kind != Kind::Plugin {
-        return parts;
+/// What a plugin's one-line row shows besides its client icons: the name
+/// and two count badges. The description, the marketplace and the folder
+/// that tells same-named plugins apart are in the inspector; the client
+/// is the icon at the end of the row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PluginRow {
+    pub name: String,
+    /// Skills the scan found in it (0: no badge).
+    pub skills: usize,
+    /// MCP servers the scan found in it (0: no badge).
+    pub mcps: usize,
+}
+
+pub fn plugin_row(record: &Record) -> PluginRow {
+    PluginRow {
+        name: record.name.clone(),
+        skills: record.child_skills,
+        mcps: record.child_mcps,
     }
-    if record.child_skills > 0 {
-        parts.push(Kind::Skill.count(record.child_skills));
-    }
-    if record.child_mcps > 0 {
-        parts.push(Kind::Mcp.count(record.child_mcps));
-    }
-    for capability in &record.capabilities {
-        if capability == "Skills" || capability == "MCP servers" {
-            continue;
-        }
-        let label = if capability.starts_with("LSP") {
-            capability.clone()
-        } else {
-            capability.to_lowercase()
-        };
-        if !parts.contains(&label) {
-            parts.push(label);
-        }
-    }
-    parts
 }
 
 /// What a plugin brings that has no row of its own: commands, agents,
@@ -917,7 +910,6 @@ impl Inventory {
                     index,
                     section,
                     rank: record.owner.rank(),
-                    depth: 0,
                 }
             })
             .collect();
@@ -982,33 +974,9 @@ impl Inventory {
         children
     }
 
-    /// Plugin rows followed, when expanded, by their contents (depth 1).
-    /// Other rows pass through unchanged.
-    pub fn with_plugin_contents(&self, rows: Vec<Row>, expanded: &BTreeSet<String>) -> Vec<Row> {
-        let mut out = Vec::with_capacity(rows.len());
-        for row in rows {
-            let record = &self.records[row.index];
-            let open = record.kind == Kind::Plugin && expanded.contains(&record.id);
-            let section = row.section.clone();
-            let rank = row.rank;
-            out.push(row);
-            if open {
-                out.extend(self.plugin_children(record).into_iter().map(|index| Row {
-                    index,
-                    section: section.clone(),
-                    rank,
-                    depth: 1,
-                }));
-            }
-        }
-        out
-    }
-
-    /// Sum of always-loaded tokens over the given rows (top level only:
-    /// a plugin's contents are counted where they are listed themselves).
+    /// Sum of always-loaded tokens over the given rows.
     pub fn always_on_tokens(&self, rows: &[Row]) -> u64 {
         rows.iter()
-            .filter(|r| r.depth == 0)
             .filter_map(|r| self.records[r.index].always_on_tokens)
             .sum()
     }
@@ -1059,8 +1027,6 @@ pub struct Row {
     pub index: usize,
     pub section: String,
     rank: usize,
-    /// 0 for a listed record; 1 for what an expanded plugin brings.
-    pub depth: u8,
 }
 
 /// Records of one kind that share a name get a short label that tells them
@@ -1273,7 +1239,7 @@ mod tests {
     }
 
     #[test]
-    fn expanded_plugins_list_their_contents_once_under_them() {
+    fn plugin_rows_are_one_line_of_name_and_counts() {
         let inv = Inventory::from_snapshot(&crate::fixture::snapshot("partial"));
         let filter = Filter {
             kind: Kind::Plugin,
@@ -1281,24 +1247,57 @@ mod tests {
             ..Default::default()
         };
         let rows = inv.visible(&filter);
-        let plugins = rows.len();
-        let plugin = inv.records[rows[0].index].clone();
-        assert_eq!(
-            inv.with_plugin_contents(rows.clone(), &BTreeSet::new())
-                .len(),
-            plugins
+        assert!(!rows.is_empty());
+        // The list has one row per plugin: no rows for their contents.
+        assert!(
+            rows.iter()
+                .all(|r| inv.records[r.index].kind == Kind::Plugin)
         );
-        let expanded = [plugin.id.clone()].into_iter().collect();
-        let grouped = inv.with_plugin_contents(rows, &expanded);
-        let children: Vec<&Row> = grouped.iter().filter(|r| r.depth == 1).collect();
-        assert_eq!(children.len(), plugin.child_skills + plugin.child_mcps);
-        assert!(!children.is_empty());
-        assert_eq!(grouped.iter().filter(|r| r.depth == 0).count(), plugins);
-        for child in children {
-            assert_eq!(inv.records[child.index].plugin_id, plugin.id);
+        let plugin = inv
+            .records
+            .iter()
+            .find(|r| r.kind == Kind::Plugin && r.child_skills + r.child_mcps > 0)
+            .expect("a plugin with contents")
+            .clone();
+        let row = plugin_row(&plugin);
+        assert_eq!(row.name, plugin.name);
+        assert_eq!(row.skills, plugin.child_skills);
+        assert_eq!(row.mcps, plugin.child_mcps);
+        // The counts are what the inspector lists.
+        let children = inv.plugin_children(&plugin);
+        let skills = children
+            .iter()
+            .filter(|&&i| inv.records[i].kind == Kind::Skill)
+            .count();
+        assert_eq!(skills, row.skills);
+        assert_eq!(children.len() - skills, row.mcps);
+        for i in children {
+            assert_eq!(inv.records[i].plugin_id, plugin.id);
         }
-        // Contents found by the scan are rows, not extras.
+        // Contents found by the scan are listed, not extras.
         assert!(!plugin_extras(&plugin).iter().any(|c| c == "MCP servers"));
+    }
+
+    #[test]
+    fn plugin_row_leaves_out_description_source_and_folder() {
+        let mut plugin = Inventory::from_snapshot(&crate::fixture::snapshot("partial"))
+            .records
+            .into_iter()
+            .find(|r| r.kind == Kind::Plugin)
+            .expect("plugin");
+        plugin.summary = "How to work with agents: a long description".into();
+        plugin.marketplace_name = "personal-skills".into();
+        plugin.disambiguator = ".codex".into();
+        plugin.child_skills = 2;
+        plugin.child_mcps = 0;
+        assert_eq!(
+            plugin_row(&plugin),
+            PluginRow {
+                name: plugin.name.clone(),
+                skills: 2,
+                mcps: 0,
+            }
+        );
     }
 
     #[test]
