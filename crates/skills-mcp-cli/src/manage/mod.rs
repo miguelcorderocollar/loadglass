@@ -734,14 +734,21 @@ pub(crate) fn installed_skill_folder(
     from: Option<&str>,
 ) -> Result<PathBuf, SkillLookupError> {
     let chosen = select_skill(snapshot, name, from)?;
-    let record = chosen
+    // Several installed folders can reach the same real one (a linked
+    // `SKILL.md` and a linked folder). Pick the same one on every machine,
+    // whatever order the scan found them in: a real folder before a link to
+    // one, then by path.
+    let folder = chosen
         .iter()
-        .find(|r| Path::new(&r.path).parent().is_some())
-        .unwrap_or(&chosen[0]);
-    Ok(Path::new(&record.path)
-        .parent()
-        .unwrap_or_else(|| Path::new(&record.canonical_path))
-        .to_path_buf())
+        .filter_map(|r| Path::new(&r.path).parent().map(Path::to_path_buf))
+        .min_by_key(|folder| (folder.is_symlink(), folder.clone()))
+        .unwrap_or_else(|| {
+            Path::new(&chosen[0].canonical_path)
+                .parent()
+                .expect("select_skill keeps records with a parent")
+                .to_path_buf()
+        });
+    Ok(folder)
 }
 
 /// Why [`skill_folder`] found no single skill: `not-found` or `ambiguous`.
