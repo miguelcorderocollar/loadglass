@@ -151,7 +151,7 @@ fn state_mark(style: &Style, control: Option<&ControlRecord>) -> String {
     }
 }
 
-fn load(
+pub(crate) fn load(
     input: Option<&std::path::Path>,
     common: &crate::args::CommonArgs,
     controls: &crate::args::ScanControls,

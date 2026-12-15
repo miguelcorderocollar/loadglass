@@ -654,6 +654,125 @@ pub(crate) fn skills_named<'a>(
         .collect()
 }
 
+/// The records of the active skill `name` (its name, folder name, or record
+/// id) that share one real folder. Copies whose `SKILL.md` resolves into
+/// different folders are ambiguous: `from` picks the copy found under that
+/// client (`shared` for `~/.agents/skills`). Shared by `manage link`,
+/// `files`, and `read`, so every command selects a skill the same way.
+fn select_skill<'a>(
+    snapshot: &'a InventorySnapshot,
+    name: &str,
+    from: Option<&str>,
+) -> Result<Vec<&'a SkillRecord>, SkillLookupError> {
+    let mut named = skills_named(snapshot, name);
+    if named.is_empty() {
+        named = snapshot
+            .skills
+            .iter()
+            .filter(|r| r.id == name)
+            .filter(|r| r.control.as_ref().is_none_or(|c| c.state != "inactive"))
+            .collect();
+    }
+    let chosen: Vec<&SkillRecord> = named
+        .iter()
+        .copied()
+        .filter(|r| from.is_none_or(|from| r.primary_client == from))
+        .filter(|r| Path::new(&r.canonical_path).parent().is_some())
+        .collect();
+    let folders: BTreeSet<&Path> = chosen
+        .iter()
+        .filter_map(|r| Path::new(&r.canonical_path).parent())
+        .collect();
+    match folders.len() {
+        0 => match from {
+            Some(from) if !named.is_empty() => Err(SkillLookupError {
+                code: "not-found",
+                message: format!(
+                    "`{name}` has no copy under `{from}`; choose one with --from {}",
+                    clients_of(&named).join(" | ")
+                ),
+            }),
+            _ => Err(SkillLookupError {
+                code: "not-found",
+                message: format!(
+                    "no active skill named `{name}` in the current scan; check `loadglass ls`"
+                ),
+            }),
+        },
+        1 => Ok(chosen),
+        _ => Err(SkillLookupError {
+            code: "ambiguous",
+            message: format!(
+                "`{name}` exists in {} different folders; choose one with --from {}",
+                folders.len(),
+                clients_of(&named).join(" | ")
+            ),
+        }),
+    }
+}
+
+/// The folder `SKILL.md` really lives in: what `manage link` links to.
+pub(crate) fn skill_folder(
+    snapshot: &InventorySnapshot,
+    name: &str,
+    from: Option<&str>,
+) -> Result<PathBuf, SkillLookupError> {
+    let chosen = select_skill(snapshot, name, from)?;
+    Ok(Path::new(&chosen[0].canonical_path)
+        .parent()
+        .expect("select_skill keeps records with a parent")
+        .to_path_buf())
+}
+
+/// The folder the skill is installed in, as the agent finds it (the parent
+/// of the scanned `SKILL.md` path, not of its link target). The reader opens
+/// this folder and confines every read to it, so a `SKILL.md` that links
+/// elsewhere cannot widen what `files` and `read` show.
+pub(crate) fn installed_skill_folder(
+    snapshot: &InventorySnapshot,
+    name: &str,
+    from: Option<&str>,
+) -> Result<PathBuf, SkillLookupError> {
+    let chosen = select_skill(snapshot, name, from)?;
+    // Several installed folders can reach the same real one (a linked
+    // `SKILL.md` and a linked folder). Pick the same one on every machine,
+    // whatever order the scan found them in: a real folder before a link to
+    // one, then by path.
+    let folder = chosen
+        .iter()
+        .filter_map(|r| Path::new(&r.path).parent().map(Path::to_path_buf))
+        .min_by_key(|folder| (folder.is_symlink(), folder.clone()))
+        .unwrap_or_else(|| {
+            Path::new(&chosen[0].canonical_path)
+                .parent()
+                .expect("select_skill keeps records with a parent")
+                .to_path_buf()
+        });
+    Ok(folder)
+}
+
+/// Why [`skill_folder`] found no single skill: `not-found` or `ambiguous`.
+#[derive(Debug)]
+pub(crate) struct SkillLookupError {
+    pub(crate) code: &'static str,
+    pub(crate) message: String,
+}
+
+impl From<SkillLookupError> for String {
+    fn from(error: SkillLookupError) -> Self {
+        error.message
+    }
+}
+
+fn clients_of(records: &[&SkillRecord]) -> Vec<String> {
+    records
+        .iter()
+        .map(|r| r.primary_client.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
 pub(crate) fn owned_by_skills_cli(record: &SkillRecord) -> bool {
     record
         .control

@@ -1,0 +1,263 @@
+{
+  "highlighted": true,
+  "kind": "code",
+  "language": "Python",
+  "lines": [
+    [
+      {
+        "class": "comment",
+        "text": "#!/usr/bin/env python3"
+      }
+    ],
+    [
+      {
+        "class": "comment",
+        "text": "\"\"\"Print a greeting.\"\"\""
+      }
+    ],
+    [
+      {
+        "class": "keyword",
+        "text": "import"
+      },
+      {
+        "text": " os"
+      }
+    ],
+    [],
+    [
+      {
+        "text": "PASSWORD "
+      },
+      {
+        "class": "operator",
+        "text": "="
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "string",
+        "text": "\""
+      },
+      {
+        "class": "string",
+        "secret": true,
+        "text": "*********************"
+      },
+      {
+        "class": "string",
+        "text": "\""
+      }
+    ],
+    [
+      {
+        "text": "RETRIES "
+      },
+      {
+        "class": "operator",
+        "text": "="
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "number",
+        "text": "3"
+      }
+    ],
+    [],
+    [],
+    [
+      {
+        "class": "keyword",
+        "text": "def"
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "function",
+        "text": "greet"
+      },
+      {
+        "class": "punctuation",
+        "text": "("
+      },
+      {
+        "text": "name"
+      },
+      {
+        "class": "punctuation",
+        "text": ":"
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "type",
+        "text": "str"
+      },
+      {
+        "class": "punctuation",
+        "text": ")"
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "punctuation",
+        "text": "->"
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "type",
+        "text": "str"
+      },
+      {
+        "class": "punctuation",
+        "text": ":"
+      }
+    ],
+    [
+      {
+        "text": "    "
+      },
+      {
+        "class": "comment",
+        "text": "# Say hello."
+      }
+    ],
+    [
+      {
+        "text": "    "
+      },
+      {
+        "class": "keyword",
+        "text": "return"
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "keyword",
+        "text": "f"
+      },
+      {
+        "class": "string",
+        "text": "\"Hello, "
+      },
+      {
+        "class": "punctuation",
+        "text": "{"
+      },
+      {
+        "text": "name"
+      },
+      {
+        "class": "punctuation",
+        "text": "}"
+      },
+      {
+        "class": "string",
+        "text": "!\""
+      }
+    ],
+    [],
+    [],
+    [
+      {
+        "class": "keyword",
+        "text": "if"
+      },
+      {
+        "text": " __name__ "
+      },
+      {
+        "class": "operator",
+        "text": "=="
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "string",
+        "text": "\"__main__\""
+      },
+      {
+        "class": "punctuation",
+        "text": ":"
+      }
+    ],
+    [
+      {
+        "text": "    "
+      },
+      {
+        "class": "function",
+        "text": "print"
+      },
+      {
+        "class": "punctuation",
+        "text": "("
+      },
+      {
+        "class": "function",
+        "text": "greet"
+      },
+      {
+        "class": "punctuation",
+        "text": "("
+      },
+      {
+        "text": "os"
+      },
+      {
+        "class": "punctuation",
+        "text": "."
+      },
+      {
+        "text": "environ"
+      },
+      {
+        "class": "punctuation",
+        "text": "."
+      },
+      {
+        "class": "function",
+        "text": "get"
+      },
+      {
+        "class": "punctuation",
+        "text": "("
+      },
+      {
+        "class": "string",
+        "text": "\"USER\""
+      },
+      {
+        "class": "punctuation",
+        "text": ","
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "string",
+        "text": "\"world\""
+      },
+      {
+        "class": "punctuation",
+        "text": ")))"
+      }
+    ]
+  ],
+  "path": "scripts/run.py",
+  "secretCount": 1,
+  "secretsRevealed": false,
+  "size": 261,
+  "skill": "kitchen-sink",
+  "truncated": false
+}

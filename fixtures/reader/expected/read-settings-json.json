@@ -1,0 +1,159 @@
+{
+  "highlighted": true,
+  "kind": "code",
+  "language": "JSON",
+  "lines": [
+    [
+      {
+        "class": "punctuation",
+        "text": "{"
+      }
+    ],
+    [
+      {
+        "text": "  "
+      },
+      {
+        "class": "key",
+        "text": "\"name\""
+      },
+      {
+        "class": "punctuation",
+        "text": ":"
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "string",
+        "text": "\"kitchen-sink\""
+      },
+      {
+        "class": "punctuation",
+        "text": ","
+      }
+    ],
+    [
+      {
+        "text": "  "
+      },
+      {
+        "class": "key",
+        "text": "\"retries\""
+      },
+      {
+        "class": "punctuation",
+        "text": ":"
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "number",
+        "text": "3"
+      },
+      {
+        "class": "punctuation",
+        "text": ","
+      }
+    ],
+    [
+      {
+        "text": "  "
+      },
+      {
+        "class": "key",
+        "text": "\"enabled\""
+      },
+      {
+        "class": "punctuation",
+        "text": ":"
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "constant",
+        "text": "true"
+      },
+      {
+        "class": "punctuation",
+        "text": ","
+      }
+    ],
+    [
+      {
+        "text": "  "
+      },
+      {
+        "class": "key",
+        "text": "\"apiKey\""
+      },
+      {
+        "class": "punctuation",
+        "text": ":"
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "string",
+        "text": "\""
+      },
+      {
+        "class": "string",
+        "secret": true,
+        "text": "*********************"
+      },
+      {
+        "class": "string",
+        "text": "\""
+      },
+      {
+        "class": "punctuation",
+        "text": ","
+      }
+    ],
+    [
+      {
+        "text": "  "
+      },
+      {
+        "class": "key",
+        "text": "\"database\""
+      },
+      {
+        "class": "punctuation",
+        "text": ":"
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "string",
+        "text": "\"postgres://reader:"
+      },
+      {
+        "class": "string",
+        "secret": true,
+        "text": "**********"
+      },
+      {
+        "class": "string",
+        "text": "@db.example.test/app\""
+      }
+    ],
+    [
+      {
+        "class": "punctuation",
+        "text": "}"
+      }
+    ]
+  ],
+  "path": "config/settings.json",
+  "secretCount": 2,
+  "secretsRevealed": false,
+  "size": 167,
+  "skill": "kitchen-sink",
+  "truncated": false
+}

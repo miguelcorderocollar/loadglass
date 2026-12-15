@@ -1,0 +1,230 @@
+{
+  "entries": [
+    {
+      "depth": 0,
+      "kind": "file",
+      "name": "SKILL.md",
+      "path": "SKILL.md",
+      "size": 302
+    },
+    {
+      "depth": 0,
+      "kind": "folder",
+      "name": "assets",
+      "path": "assets"
+    },
+    {
+      "depth": 1,
+      "kind": "file",
+      "name": "font.ttf",
+      "path": "assets/font.ttf",
+      "size": 22
+    },
+    {
+      "depth": 1,
+      "kind": "file",
+      "name": "icon.svg",
+      "path": "assets/icon.svg",
+      "size": 120
+    },
+    {
+      "depth": 1,
+      "kind": "file",
+      "name": "logo.png",
+      "path": "assets/logo.png",
+      "size": 73
+    },
+    {
+      "depth": 0,
+      "kind": "folder",
+      "name": "config",
+      "path": "config"
+    },
+    {
+      "depth": 1,
+      "kind": "file",
+      "name": "app.toml",
+      "path": "config/app.toml",
+      "size": 69
+    },
+    {
+      "depth": 1,
+      "kind": "file",
+      "name": "settings.json",
+      "path": "config/settings.json",
+      "size": 167
+    },
+    {
+      "depth": 1,
+      "kind": "file",
+      "name": "workflow.yaml",
+      "path": "config/workflow.yaml",
+      "size": 102
+    },
+    {
+      "depth": 0,
+      "kind": "folder",
+      "name": "data",
+      "path": "data"
+    },
+    {
+      "depth": 1,
+      "kind": "file",
+      "name": "big.txt",
+      "path": "data/big.txt",
+      "size": 614448
+    },
+    {
+      "depth": 1,
+      "kind": "file",
+      "name": "latin1.txt",
+      "path": "data/latin1.txt",
+      "size": 11
+    },
+    {
+      "depth": 0,
+      "kind": "folder",
+      "name": "deep",
+      "path": "deep"
+    },
+    {
+      "depth": 1,
+      "kind": "folder",
+      "name": "l1",
+      "path": "deep/l1"
+    },
+    {
+      "depth": 2,
+      "kind": "folder",
+      "name": "l2",
+      "path": "deep/l1/l2"
+    },
+    {
+      "depth": 3,
+      "kind": "folder",
+      "name": "l3",
+      "path": "deep/l1/l2/l3"
+    },
+    {
+      "depth": 4,
+      "kind": "folder",
+      "name": "l4",
+      "path": "deep/l1/l2/l3/l4"
+    },
+    {
+      "depth": 5,
+      "kind": "folder",
+      "name": "l5",
+      "path": "deep/l1/l2/l3/l4/l5"
+    },
+    {
+      "depth": 6,
+      "kind": "folder",
+      "name": "l6",
+      "path": "deep/l1/l2/l3/l4/l5/l6"
+    },
+    {
+      "depth": 7,
+      "depthLimited": true,
+      "kind": "folder",
+      "name": "l7",
+      "path": "deep/l1/l2/l3/l4/l5/l6/l7"
+    },
+    {
+      "count": 5,
+      "depth": 0,
+      "kind": "collapsed",
+      "name": "node_modules",
+      "path": "node_modules"
+    },
+    {
+      "depth": 0,
+      "kind": "folder",
+      "name": "reference",
+      "path": "reference"
+    },
+    {
+      "depth": 1,
+      "kind": "file",
+      "name": "guide.md",
+      "path": "reference/guide.md",
+      "size": 42
+    },
+    {
+      "depth": 1,
+      "kind": "file",
+      "name": "i18n.md",
+      "path": "reference/i18n.md",
+      "size": 57
+    },
+    {
+      "depth": 0,
+      "kind": "folder",
+      "name": "scripts",
+      "path": "scripts"
+    },
+    {
+      "depth": 1,
+      "kind": "file",
+      "name": "run.py",
+      "path": "scripts/run.py",
+      "size": 261
+    },
+    {
+      "depth": 1,
+      "kind": "file",
+      "name": "setup.sh",
+      "path": "scripts/setup.sh",
+      "size": 142
+    },
+    {
+      "depth": 0,
+      "kind": "folder",
+      "name": "src",
+      "path": "src"
+    },
+    {
+      "depth": 1,
+      "kind": "file",
+      "name": "index.ts",
+      "path": "src/index.ts",
+      "size": 167
+    },
+    {
+      "depth": 0,
+      "inside": false,
+      "kind": "link",
+      "name": "escape",
+      "path": "escape",
+      "target": "../../../../outside"
+    },
+    {
+      "depth": 0,
+      "inside": false,
+      "kind": "link",
+      "name": "escape-file.txt",
+      "path": "escape-file.txt",
+      "target": "../../../../outside/private.txt"
+    },
+    {
+      "depth": 0,
+      "inside": true,
+      "kind": "link",
+      "name": "notes-link.txt",
+      "path": "notes-link.txt",
+      "target": "notes.txt"
+    },
+    {
+      "depth": 0,
+      "kind": "file",
+      "name": "notes.txt",
+      "path": "notes.txt",
+      "size": 30
+    }
+  ],
+  "maxDepth": 8,
+  "maxEntries": 2000,
+  "root": "~/.claude/skills/kitchen-sink",
+  "skill": "kitchen-sink",
+  "truncated": false
+}

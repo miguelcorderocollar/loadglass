@@ -1,0 +1,206 @@
+{
+  "frontmatter": {
+    "bodyLine": 5,
+    "fields": {
+      "description": "A fixture skill with one file of every kind the reader shows.",
+      "name": "kitchen-sink",
+      "version": "1.0.0"
+    }
+  },
+  "highlighted": true,
+  "kind": "markdown",
+  "lines": [
+    [
+      {
+        "class": "punctuation",
+        "text": "---"
+      }
+    ],
+    [
+      {
+        "class": "key",
+        "text": "name"
+      },
+      {
+        "class": "punctuation",
+        "text": ":"
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "string",
+        "text": "kitchen-sink"
+      }
+    ],
+    [
+      {
+        "class": "key",
+        "text": "description"
+      },
+      {
+        "class": "punctuation",
+        "text": ":"
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "string",
+        "text": "A fixture skill with one file of every kind the reader shows."
+      }
+    ],
+    [
+      {
+        "class": "key",
+        "text": "version"
+      },
+      {
+        "class": "punctuation",
+        "text": ":"
+      },
+      {
+        "text": " "
+      },
+      {
+        "class": "number",
+        "text": "1"
+      },
+      {
+        "class": "punctuation",
+        "text": "."
+      },
+      {
+        "class": "number",
+        "text": "0.0"
+      }
+    ],
+    [
+      {
+        "class": "punctuation",
+        "text": "---"
+      }
+    ],
+    [],
+    [
+      {
+        "class": "heading",
+        "text": "# Kitchen sink"
+      }
+    ],
+    [],
+    [
+      {
+        "text": "Use "
+      },
+      {
+        "class": "punctuation",
+        "text": "**"
+      },
+      {
+        "class": "strong",
+        "text": "this skill"
+      },
+      {
+        "class": "punctuation",
+        "text": "**"
+      },
+      {
+        "text": " to check the "
+      },
+      {
+        "class": "punctuation",
+        "text": "*"
+      },
+      {
+        "class": "emphasis",
+        "text": "reader"
+      },
+      {
+        "class": "punctuation",
+        "text": "*"
+      },
+      {
+        "text": ". See "
+      },
+      {
+        "class": "link",
+        "text": "[the guide](reference/guide.md)"
+      },
+      {
+        "text": "."
+      }
+    ],
+    [],
+    [
+      {
+        "text": "Run "
+      },
+      {
+        "class": "punctuation",
+        "text": "`"
+      },
+      {
+        "class": "code",
+        "text": "scripts/run.py"
+      },
+      {
+        "class": "punctuation",
+        "text": "`"
+      },
+      {
+        "text": " with:"
+      }
+    ],
+    [],
+    [
+      {
+        "class": "punctuation",
+        "text": "```"
+      },
+      {
+        "class": "constant",
+        "text": "sh"
+      }
+    ],
+    [
+      {
+        "class": "code",
+        "text": "API_KEY"
+      },
+      {
+        "class": "operator",
+        "text": "="
+      },
+      {
+        "class": "string",
+        "secret": true,
+        "text": "******************"
+      },
+      {
+        "class": "code",
+        "text": " "
+      },
+      {
+        "class": "function",
+        "text": "python3"
+      },
+      {
+        "class": "code",
+        "text": " scripts/run.py"
+      }
+    ],
+    [
+      {
+        "class": "punctuation",
+        "text": "```"
+      }
+    ]
+  ],
+  "path": "SKILL.md",
+  "secretCount": 1,
+  "secretsRevealed": false,
+  "size": 302,
+  "skill": "kitchen-sink",
+  "truncated": false
+}

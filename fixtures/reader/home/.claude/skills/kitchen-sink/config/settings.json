@@ -1,0 +1,7 @@
+{
+  "name": "kitchen-sink",
+  "retries": 3,
+  "enabled": true,
+  "apiKey": "abc123def456ghi789jkl",
+  "database": "postgres://reader:s3cretpass@db.example.test/app"
+}
