@@ -619,6 +619,69 @@ fn link_creates_a_symlink_only_with_yes() {
     assert!(text(&again.stderr).contains("already exists"));
 }
 
+/// A skill copied by hand into `~/.agents/skills` (no skills CLI lock entry)
+/// and given to Claude Code through a relative symlink, the way a repo's
+/// install script does it: `show` calls it yours, by hand, and `link` can
+/// give it to every other agent without touching the original folder.
+#[test]
+fn a_hand_installed_skill_is_yours_and_links_to_other_agents() {
+    let sandbox = Sandbox::new("hand-installed");
+    let home = sandbox.root.join("home");
+    let source = home.join(".agents/skills/handmade");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(
+        source.join("SKILL.md"),
+        "---\nname: handmade\ndescription: Copied by an install script.\n---\n",
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(
+        "../../.agents/skills/handmade",
+        home.join(".claude/skills/handmade"),
+    )
+    .unwrap();
+    let show = || {
+        let output = Command::new(env!("CARGO_BIN_EXE_loadglass"))
+            .args(["show", "handmade", "--home"])
+            .arg(&home)
+            .current_dir(sandbox.root.join("work"))
+            .env_clear()
+            .env("HOME", &home)
+            .env("XDG_CONFIG_HOME", home.join(".config"))
+            .env("XDG_STATE_HOME", home.join(".local/state"))
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .expect("run show");
+        assert!(output.status.success(), "{}", text(&output.stderr));
+        text(&output.stdout)
+    };
+    let before = show();
+    assert!(
+        before.contains("Installed by: you, by hand (no installer recorded)"),
+        "{before}"
+    );
+
+    let canonical = fs::canonicalize(&source).unwrap();
+    for (client, dir) in [
+        ("cursor", ".cursor/skills"),
+        ("gemini-cli", ".gemini/skills"),
+        ("opencode", ".config/opencode/skills"),
+    ] {
+        let run = sandbox.run("ok", &["link", "handmade", "--to", client, "--yes"]);
+        assert!(run.status.success(), "{client}: {}", text(&run.stderr));
+        let target = home.join(dir).join("handmade");
+        assert_eq!(fs::read_link(&target).unwrap(), canonical, "{client}");
+    }
+    assert!(source.join("SKILL.md").is_file(), "the original stays put");
+    assert!(!sandbox.log().exists(), "link never runs npx");
+
+    // Every new link points into the hand-copied folder, so it stays yours.
+    let after = show();
+    assert!(
+        after.contains("Installed by: you, by hand (no installer recorded)"),
+        "{after}"
+    );
+}
+
 #[test]
 fn update_and_remove_by_name_refuse_unknown_or_unowned_skills_before_npx() {
     let sandbox = Sandbox::new("owned");

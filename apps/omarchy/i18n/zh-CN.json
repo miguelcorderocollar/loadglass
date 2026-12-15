@@ -292,6 +292,7 @@
   "owner.by.syncFrom": "从 %1 同步",
   "owner.by.unknown": "未知",
   "owner.by.user": "你",
+  "owner.by.userHand": "你 (手动安装)",
   "owner.by.userLinked": "你（链接自 %1）",
   "owner.tab.all": "全部",
   "owner.tab.account": "账户",

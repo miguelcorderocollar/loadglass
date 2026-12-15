@@ -1188,6 +1188,8 @@ pub fn owner_sentence(row: &Row) -> String {
     match control.installed_by.as_str() {
         "user" => match control.linked_from.as_deref() {
             Some(from) => format!("You, linked from {from}"),
+            // No link, lock, or plugin explains a skill of yours: put there by hand.
+            None if row.kind == "skill" && row.lock_source.is_empty() => "You, by hand".into(),
             None => "You".into(),
         },
         "skills-cli" if !row.lock_source.is_empty() => {
@@ -1595,6 +1597,17 @@ mod tests {
             owner_of("mcp", Some(&control("user", "inactive")), "", true),
             "inactive"
         );
+        // A skill of yours that nothing explains was put there by hand; an
+        // MCP server of yours is just yours.
+        let row = |kind: &str, lock: &str| Row {
+            kind: kind.into(),
+            lock_source: lock.into(),
+            control: Some(control("user", "active")),
+            ..Row::default()
+        };
+        assert_eq!(owner_sentence(&row("skill", "")), "You, by hand");
+        assert_eq!(owner_sentence(&row("skill", "acme/skills")), "You");
+        assert_eq!(owner_sentence(&row("mcp", "")), "You");
         // Older snapshots without control fall back to origin, like the plugin.
         assert_eq!(owner_of("skill", None, "managed", true), "harness");
         assert_eq!(owner_of("plugin", None, "native", false), "inactive");

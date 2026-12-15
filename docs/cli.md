@@ -447,21 +447,29 @@ A skill is only "yours" with evidence. In order, the first match wins:
 5. It is in `~/.claude/skills/synced/`: `sync` from `claude.ai`, in its own
    **From your Claude account** group, whether you uploaded it or Anthropic
    pushed it to every account.
-6. It is a symlink whose target you own (same owner as the home folder):
-   `user`, with `linkedFrom` naming the skill folder ("You, linked from
-   ~/src/skills/deploy"), or the file itself when the link resolves to a
-   file not named `SKILL.md`. The home folder being a link itself (`/home`
-   -> `/var/home`) does not count, and paths stay under `~`. A symlink to someone else's file, or into the
-   shared `~/.agents/skills` without a lock entry, is `unknown`.
-7. A real folder in `~/.agents/skills` (the skills CLI's install root) with
-   no lock entry: `unknown`. Some tool put it there and nothing records
-   which; the **Unknown origin** group shows it.
+6. A real folder in `~/.agents/skills` (the skills CLI's install root) with
+   no lock entry, or a symlink that resolves into one (such as
+   `~/.claude/skills/norte -> ../../.agents/skills/norte`): `user` when you
+   own the folder (same owner as the home folder). You copied it there, or a
+   repo's install script did it for you, so it is listed under **Yours** as
+   "You, by hand". The link only says how a client reaches the shared folder,
+   so it gets no `linkedFrom`. A folder there that someone else owns is
+   `unknown`.
+7. Any other symlink whose target you own: `user`, with `linkedFrom` naming
+   the skill folder ("You, linked from ~/src/skills/deploy"), or the file
+   itself when the link resolves to a file not named `SKILL.md`. The home
+   folder being a link itself (`/home` -> `/var/home`) does not count, and
+   paths stay under `~`. A symlink to someone else's file is `unknown`.
 8. Anything else (a real folder in a client's own skill folder such as
    `~/.claude/skills` or `~/.codex/skills`, a project's skill folders, a
    `--skill-root`, or another shared root such as `~/.cloud/skills`):
    `user`. That is where people write skills by hand, and no tool we know
    drops skills there without a lock entry or a plugin, so a hand-written
    skill is never called unknown.
+
+Surfaces label a `user` skill with no `linkedFrom` and no lock source
+"You, by hand". Distro, plugin and client skills match an earlier rule, so
+they never reach rules 6 to 8 and never show under **Yours**.
 
 MCP servers in your own or your project's config files are `user`: whoever
 typed the entry, it is your configuration. Servers from a plugin follow the

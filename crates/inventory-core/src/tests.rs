@@ -1104,6 +1104,17 @@ fn classifies_symlinked_omarchy_skills_as_system_across_clients() {
     assert_eq!(aliases.len(), 3);
     assert!(aliases.iter().all(|skill| skill.origin == "system"));
     assert!(aliases.iter().all(|skill| skill.is_symlink));
+    // A distro skill linked into your own folders never counts as yours.
+    for skill in &aliases {
+        let control = skill.control.as_ref().unwrap();
+        assert_eq!(
+            (control.installed_by.as_str(), control.group.as_deref()),
+            ("distro", Some("distro")),
+            "{} via {}",
+            skill.name,
+            skill.primary_client
+        );
+    }
 
     let _ = fs::remove_dir_all(root);
 }
@@ -1730,15 +1741,17 @@ fn attribution_needs_evidence_of_who_put_a_skill_there() {
     // Written by hand in a client's own folder: yours.
     skill(&home.join(".claude/skills/hand-written"), "hand-written");
     skill(&home.join(".codex/skills/codex-own"), "codex-own");
-    // A real folder in the shared root with no lock entry: no evidence.
+    // Copied by hand (or by a repo's install script) into the shared root,
+    // with no lock entry: a folder you own in your own folder is yours.
     skill(&home.join(".agents/skills/dropped"), "dropped");
     // Linked from a repo you own.
     let repo = home.join("src/my-skills/linked");
     skill(&repo, "linked");
     std::os::unix::fs::symlink(&repo, home.join(".claude/skills/linked")).unwrap();
-    // Linked to the unexplained shared folder: as unknown as it is.
+    // Linked to that shared folder, relatively, the way an install script
+    // gives Claude Code a skill from `~/.agents/skills`: as yours as it is.
     std::os::unix::fs::symlink(
-        home.join(".agents/skills/dropped"),
+        "../../.agents/skills/dropped",
         home.join(".claude/skills/dropped-link"),
     )
     .unwrap();
@@ -1767,8 +1780,11 @@ fn attribution_needs_evidence_of_who_put_a_skill_there() {
     assert_eq!(owner("hand-written", "claude"), pair("user", "mine"));
     assert_eq!(owner("codex-own", "codex"), pair("user", "mine"));
     assert_eq!(owner("project", "shared"), pair("user", "mine"));
-    assert_eq!(owner("dropped", "shared"), pair("unknown", "unknown"));
-    assert_eq!(owner("dropped", "claude"), pair("unknown", "unknown"));
+    assert_eq!(owner("dropped", "shared"), pair("user", "mine"));
+    assert_eq!(owner("dropped", "claude"), pair("user", "mine"));
+    // The link only says how Claude Code reaches the shared folder.
+    assert_eq!(control("dropped", "shared").linked_from, None);
+    assert_eq!(control("dropped", "claude").linked_from, None);
     let linked = control("linked", "claude");
     assert_eq!(linked.installed_by, "user");
     assert_eq!(

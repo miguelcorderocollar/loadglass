@@ -400,7 +400,9 @@ QtObject {
     var installer = String(record.installer || "")
     switch (record.installedBy) {
     case "user":
-      return record.linkedFrom ? root.tr("owner.by.userLinked").arg(record.linkedFrom) : root.tr("owner.by.user")
+      if (record.linkedFrom) return root.tr("owner.by.userLinked").arg(record.linkedFrom)
+      // No link, lock, or plugin explains a skill of yours: put there by hand.
+      return record.kind === "skill" && !record.lockName ? root.tr("owner.by.userHand") : root.tr("owner.by.user")
     case "skills-cli":
       return record.lockName ? root.tr("owner.by.skillsCliFrom").arg(record.lockName) : root.tr("owner.by.skillsCli")
     case "sync": return installer !== "" ? root.tr("owner.by.syncFrom").arg(installer) : root.tr("owner.by.syncAccount")
