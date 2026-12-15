@@ -70,9 +70,42 @@ pub fn panes(columns: Columns, detail_open: bool, side_open: bool) -> Panes {
     }
 }
 
+/// The list's and the side panel's share of the width. The rest goes to
+/// the inspector. Beside one pane, the list keeps about half. Beside two,
+/// it keeps a third, and the side panel takes 0.3 of the width. The reader
+/// needs room for code, so with it the list and the inspector shrink.
+pub fn widths(panes: Panes, reader: bool) -> (f32, f32) {
+    match (panes.inspector && panes.side, reader) {
+        (true, true) => (0.25, 0.47),
+        (true, false) => (0.34, 0.3),
+        (false, _) => (0.48, 0.52),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_reader_widens_the_side_panel_when_wide() {
+        let wide = panes(Columns::Wide, false, true);
+        let (list, side) = widths(wide, true);
+        assert!(side > widths(wide, false).1);
+        assert!(list < widths(wide, false).0);
+        // The inspector still gets a real column.
+        assert!(1.0 - list - side >= 0.25);
+        // Two columns: the reader takes the inspector's place beside the
+        // list.
+        let two = panes(Columns::Two, true, true);
+        assert_eq!(shown(two), (true, false, true));
+        assert_eq!(widths(two, true).0, 0.48);
+        // Narrow: the reader is the only pane.
+        assert_eq!(shown(panes(Columns::One, true, true)), (false, false, true));
+        assert_eq!(
+            shown(panes(Columns::One, false, true)),
+            (false, false, true)
+        );
+    }
 
     fn shown(p: Panes) -> (bool, bool, bool) {
         (p.list, p.inspector, p.side)

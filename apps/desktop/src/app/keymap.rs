@@ -178,6 +178,11 @@ pub const BINDINGS: &[Binding] = &[
     bind(&["E"], "E", C::OpenFile, G::Browse, "desktop.openFile"),
     bind(&["y"], "y", C::CopyPath, G::Browse, "menu.copyPath"),
     listed("→  Enter", G::Browse, "desktop.key.expandPlugin"),
+    // The skill reader's keys (`reader_pane.rs`).
+    listed("Space", G::Browse, "desktop.key.read"),
+    listed("t", G::Browse, "desktop.key.readerTree"),
+    listed("[  ]", G::Browse, "desktop.key.readerFiles"),
+    listed("m", G::Browse, "desktop.key.readerSource"),
     // Esc steps back out of a plugin's contents (see Esc below).
     bind(
         &["p"],

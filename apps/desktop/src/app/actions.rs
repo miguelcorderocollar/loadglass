@@ -71,6 +71,15 @@ impl InventoryApp {
             Open::Unlink => self.open_picker(PickerAction::Unlink, cx),
             Open::Check => self.start_manage(manage::check_request(), cx),
             Open::UpdateAll => self.start_manage(manage::update_all_request(), cx),
+            Open::Read => {
+                if let Some(id) = self
+                    .selected_record()
+                    .filter(|r| r.kind == Kind::Skill)
+                    .map(|r| r.id.clone())
+                {
+                    self.open_reader(&id, None, cx);
+                }
+            }
             Open::Switch(client) => {
                 let request = match (self.selected_record(), self.snapshot.as_deref()) {
                     (Some(r), Some(snapshot)) => manage::toggle_request(r, snapshot, &client),

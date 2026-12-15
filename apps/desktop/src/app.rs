@@ -15,6 +15,7 @@ mod layout;
 mod list_view;
 mod menu;
 mod overlays;
+mod reader_pane;
 mod remove_sheet;
 mod sheets;
 mod side_panel;
@@ -74,6 +75,8 @@ pub enum Open {
     Unlink,
     Check,
     UpdateAll,
+    /// The selected skill in the reader (Space).
+    Read,
     /// `switch:CLIENT`: what a click on that reader chip does (dry run).
     Switch(String),
 }
@@ -91,6 +94,7 @@ impl Open {
             "unlink" => Open::Unlink,
             "check" => Open::Check,
             "update-all" => Open::UpdateAll,
+            "read" => Open::Read,
             other => {
                 Open::Switch(manage::validate_name("Client", other.strip_prefix("switch:")?).ok()?)
             }
@@ -182,6 +186,11 @@ pub struct InventoryApp {
     dismissed: Option<(String, gpui::Point<gpui::Pixels>)>,
     /// The side panel (`side_panel.rs`): what it shows, if anything.
     side: Option<side_panel::SideContent>,
+    /// The skill reader's state while it shows (`reader_pane.rs`).
+    reader: Option<reader_pane::Reader>,
+    /// Whether the reader shows its file tree as a rail, once `t` was
+    /// pressed; until then, only when the window is wide.
+    reader_tree: Option<bool>,
     /// Where ↑↓ go: the list, or the selected plugin's contents list in
     /// the inspector, with its cursor and scroll position.
     keys_in: side_panel::KeysIn,
@@ -315,6 +324,8 @@ impl InventoryApp {
             sheet_cursor: 0,
             dismissed: None,
             side: None,
+            reader: None,
+            reader_tree: None,
             keys_in: side_panel::KeysIn::List,
             contents_cursor: 0,
             contents_scroll: gpui::ScrollHandle::new(),
@@ -572,11 +583,14 @@ impl InventoryApp {
             return;
         }
         let index = index.min(self.rows.len() - 1);
+        let reading = self.reader_follows_list();
         if index != self.selected {
             self.leave_contents();
         }
         self.selected = index;
         self.list_state.scroll_to_reveal_item(self.selected);
+        // ↑ ↓ move an open reader to the newly selected skill.
+        self.reader_follow(reading, cx);
         cx.notify();
     }
 
@@ -958,11 +972,8 @@ impl Render for InventoryApp {
         } else {
             // The list keeps about half the width beside one pane and a
             // third beside two; the inspector takes what is left.
-            let list_width = if panes.inspector && panes.side {
-                0.34
-            } else {
-                0.48
-            };
+            let reading = matches!(self.side, Some(side_panel::SideContent::Reader(_)));
+            let (list_width, side_width) = layout::widths(panes, reading);
             let only = [panes.list, panes.inspector, panes.side]
                 .iter()
                 .filter(|shown| **shown)
@@ -988,7 +999,7 @@ impl Render for InventoryApp {
                 }
                 let side = div().min_w_0().h_full().child(self.side_panel(cx));
                 row = row.child(if panes.inspector {
-                    side.w(gpui::relative(0.3)).flex_none()
+                    side.w(gpui::relative(side_width)).flex_none()
                 } else {
                     side.flex_1()
                 });

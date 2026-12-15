@@ -84,6 +84,99 @@ skill "$home/.claude/skills/pdf" pdf "$d_pdf" "Extract text and tables, merge, s
 # Kept on disk but denied in settings: the Playwright MCP server covers it.
 skill "$home/.claude/skills/webapp-testing" webapp-testing \
     "Toolkit for interacting with and testing local web applications using Playwright."
+# A fuller folder for the skill reader: scripts, references, an image, and a
+# (fake) token the reader masks until clicked.
+wt=$home/.claude/skills/webapp-testing
+mkdir -p "$wt/scripts" "$wt/reference" "$wt/assets"
+cat > "$wt/SKILL.md" <<'MD'
+---
+name: webapp-testing
+description: Toolkit for interacting with and testing local web applications using Playwright.
+version: 1.2.0
+---
+
+# Web application testing
+
+Test local web apps with **Playwright** scripts. Start the server first,
+then drive the page. See [the server helper](scripts/with_server.py) and
+[selector tips](reference/selectors.md).
+
+## Steps
+
+1. Run `scripts/with_server.py --help` to see the options.
+2. Write a script that opens the page and waits for `networkidle`.
+3. Take a screenshot and check the console for errors.
+
+- [x] Server helper
+- [ ] Visual diffs
+
+> Never test against production. Use a local or staging server.
+
+```sh
+PLAYWRIGHT_TOKEN=ghp_DEMO1234567890abcdefDEMO1234567890ab python3 scripts/with_server.py \
+    --server "npm run dev" --port 5173 -- python3 scripts/check_page.py
+```
+
+| Option | What it does |
+| --- | --- |
+| `--server` | The command that starts the app |
+| `--port` | Where to wait for it |
+
+More on Playwright: <https://playwright.dev/python/>.
+MD
+cat > "$wt/scripts/with_server.py" <<'PY'
+#!/usr/bin/env python3
+"""Start a server, wait for its port, run a command, then stop the server."""
+import argparse
+import socket
+import subprocess
+import sys
+import time
+
+
+def wait_for(port: int, timeout: float = 30.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        with socket.socket() as sock:
+            if sock.connect_ex(("127.0.0.1", port)) == 0:
+                return
+        time.sleep(0.25)
+    raise TimeoutError(f"nothing listening on {port} after {timeout:.0f}s")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--server", required=True)
+    parser.add_argument("--port", type=int, default=5173)
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    server = subprocess.Popen(args.server, shell=True)
+    try:
+        wait_for(args.port)
+        return subprocess.call(args.command[1:])
+    finally:
+        server.terminate()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+PY
+cat > "$wt/scripts/check_page.py" <<'PY'
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as p:
+    page = p.chromium.launch().new_page()
+    page.goto("http://localhost:5173")
+    page.wait_for_load_state("networkidle")
+    page.screenshot(path="page.png", full_page=True)
+PY
+cat > "$wt/reference/selectors.md" <<'MD'
+# Selector tips
+
+Prefer roles and text over CSS: `page.get_by_role("button", name="Save")`.
+Back to [the skill](../SKILL.md).
+MD
+cp "$(dirname "$0")/../site/assets/icon-192.png" "$wt/assets/screenshot.png" 2>/dev/null || true
 
 # Plugins: two enabled, one disabled, one stale cache entry nothing loads.
 plugin() { # MARKET NAME VERSION DESCRIPTION AUTHOR

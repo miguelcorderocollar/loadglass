@@ -215,7 +215,150 @@ pub struct Theme {
     pub ui: &'static str,
     pub mono: &'static str,
     pub from_omarchy: bool,
+    /// Token colours for the skill reader's code and Markdown.
+    pub syntax: Syntax,
 }
+
+/// Colours for the reader's token classes (`inventory_core::reader::TokenClass`).
+/// Operators, punctuation, emphasis and strong use the foreground.
+#[derive(Clone, Copy, Debug)]
+pub struct Syntax {
+    pub keyword: Hsla,
+    pub string: Hsla,
+    pub comment: Hsla,
+    pub number: Hsla,
+    pub function: Hsla,
+    pub kind: Hsla,
+    pub key: Hsla,
+    pub heading: Hsla,
+    pub link: Hsla,
+}
+
+/// A [`Syntax`] in plain hex.
+struct SyntaxPalette {
+    keyword: u32,
+    string: u32,
+    comment: u32,
+    number: u32,
+    function: u32,
+    kind: u32,
+    key: u32,
+    heading: u32,
+    link: u32,
+}
+
+impl SyntaxPalette {
+    fn build(&self) -> Syntax {
+        let hex = |n: u32| -> Hsla { rgb(n).into() };
+        Syntax {
+            keyword: hex(self.keyword),
+            string: hex(self.string),
+            comment: hex(self.comment),
+            number: hex(self.number),
+            function: hex(self.function),
+            kind: hex(self.kind),
+            key: hex(self.key),
+            heading: hex(self.heading),
+            link: hex(self.link),
+        }
+    }
+}
+
+const DAYLIGHT_SYNTAX: SyntaxPalette = SyntaxPalette {
+    keyword: 0x8a2bb5,
+    string: 0x166e36,
+    comment: 0x5c6272,
+    number: 0x9c4700,
+    function: 0x2547b8,
+    kind: 0x0d6b76,
+    key: 0x9a2b5a,
+    heading: 0x4a4fc0,
+    link: 0x4a4fc0,
+};
+
+const NIGHTFALL_SYNTAX: SyntaxPalette = SyntaxPalette {
+    keyword: 0xd0a2f7,
+    string: 0x9fd8a0,
+    comment: 0x9ca2b8,
+    number: 0xf3b37a,
+    function: 0x8fb8ff,
+    kind: 0x7fd6d0,
+    key: 0xf59fbf,
+    heading: 0xa5a9f6,
+    link: 0xa5a9f6,
+};
+
+const PORTHOLE_SYNTAX: SyntaxPalette = SyntaxPalette {
+    keyword: 0xc4a7ff,
+    string: 0xa9dc9a,
+    comment: 0x9a9fc6,
+    number: 0xffb38a,
+    function: 0x9ec3ff,
+    kind: 0x8adfd6,
+    key: 0xffa3c0,
+    heading: 0x9ea2f2,
+    link: 0x9ea2f2,
+};
+
+const PAPER_SYNTAX: SyntaxPalette = SyntaxPalette {
+    keyword: 0x7d2a8a,
+    string: 0x365f1d,
+    comment: 0x665c4e,
+    number: 0x96390f,
+    function: 0x22548a,
+    kind: 0x1c6262,
+    key: 0x8a2c4a,
+    heading: 0x9a3d17,
+    link: 0x9a3d17,
+};
+
+const CONTRAST_DARK_SYNTAX: SyntaxPalette = SyntaxPalette {
+    keyword: 0xe0b8ff,
+    string: 0xa8f0a8,
+    comment: 0xc8c8c8,
+    number: 0xffc890,
+    function: 0xb0d4ff,
+    kind: 0x90f0e8,
+    key: 0xffb8d6,
+    heading: 0x8cc8ff,
+    link: 0x8cc8ff,
+};
+
+const CONTRAST_LIGHT_SYNTAX: SyntaxPalette = SyntaxPalette {
+    keyword: 0x6a00a0,
+    string: 0x005c1e,
+    comment: 0x404040,
+    number: 0x7a3300,
+    function: 0x0037b3,
+    kind: 0x00575c,
+    key: 0x8a0040,
+    heading: 0x0037b3,
+    link: 0x0037b3,
+};
+
+const TERMINAL_DARK_SYNTAX: SyntaxPalette = SyntaxPalette {
+    keyword: 0xc49ec0,
+    string: 0xa3be8c,
+    comment: 0x8a92a3,
+    number: 0xd99a80,
+    function: 0x88c0d0,
+    kind: 0x8fbcbb,
+    key: 0x9cb4d6,
+    heading: 0x9ea2f0,
+    link: 0x9ea2f0,
+};
+
+const TERMINAL_LIGHT_SYNTAX: SyntaxPalette = SyntaxPalette {
+    keyword: 0x8b3fa8,
+    string: 0x2d7530,
+    comment: 0x62677a,
+    number: 0x955000,
+    function: 0x1f5fa8,
+    kind: 0x0f6868,
+    key: 0x9a2b5a,
+    heading: 0x4b55c8,
+    link: 0x4b55c8,
+};
 
 /// A palette in plain hex, turned into a [`Theme`] by [`Theme::build`].
 struct Palette {
@@ -330,7 +473,14 @@ const TERMINAL_LIGHT: Palette = Palette {
 };
 
 impl Theme {
-    fn build(id: ThemeId, dark: bool, p: &Palette, ui: UiFont, fonts: Fonts) -> Self {
+    fn build(
+        id: ThemeId,
+        dark: bool,
+        p: &Palette,
+        syntax: &SyntaxPalette,
+        ui: UiFont,
+        fonts: Fonts,
+    ) -> Self {
         let hex = |n: u32| -> Hsla { rgb(n).into() };
         let friendly = ui != UiFont::Mono;
         let mut theme = Theme {
@@ -363,6 +513,7 @@ impl Theme {
             },
             mono: fonts.mono,
             from_omarchy: false,
+            syntax: syntax.build(),
         };
         if let Some(family) = fonts.ui_override {
             theme.ui = family;
@@ -385,18 +536,26 @@ impl Theme {
                 }
             }
             ThemeId::Daylight => {
-                let mut t = Self::build(id, false, &DAYLIGHT, UiFont::Inter, fonts);
+                let mut t =
+                    Self::build(id, false, &DAYLIGHT, &DAYLIGHT_SYNTAX, UiFont::Inter, fonts);
                 t.text_floor = 0.66;
                 t
             }
-            ThemeId::Nightfall => Self::build(id, true, &NIGHTFALL, UiFont::Inter, fonts),
+            ThemeId::Nightfall => Self::build(
+                id,
+                true,
+                &NIGHTFALL,
+                &NIGHTFALL_SYNTAX,
+                UiFont::Inter,
+                fonts,
+            ),
             ThemeId::Porthole => {
-                let mut t = Self::build(id, true, &PORTHOLE, UiFont::Plex, fonts);
+                let mut t = Self::build(id, true, &PORTHOLE, &PORTHOLE_SYNTAX, UiFont::Plex, fonts);
                 t.text_floor = 0.66;
                 t
             }
             ThemeId::Paper => {
-                let mut t = Self::build(id, false, &PAPER, UiFont::Plex, fonts);
+                let mut t = Self::build(id, false, &PAPER, &PAPER_SYNTAX, UiFont::Plex, fonts);
                 t.radius = 2.0;
                 t.density = 1.15;
                 t.text_floor = 0.7;
@@ -408,7 +567,12 @@ impl Theme {
                 } else {
                     &CONTRAST_LIGHT
                 };
-                let mut t = Self::build(id, os_dark, palette, UiFont::Inter, fonts);
+                let syntax = if os_dark {
+                    &CONTRAST_DARK_SYNTAX
+                } else {
+                    &CONTRAST_LIGHT_SYNTAX
+                };
+                let mut t = Self::build(id, os_dark, palette, syntax, UiFont::Inter, fonts);
                 t.text_floor = 0.86;
                 t.line_boost = 2.2;
                 t.text_scale = 1.1;
@@ -421,7 +585,12 @@ impl Theme {
                 } else {
                     &TERMINAL_LIGHT
                 };
-                let base = Self::build(id, os_dark, palette, UiFont::Mono, fonts);
+                let syntax = if os_dark {
+                    &TERMINAL_DARK_SYNTAX
+                } else {
+                    &TERMINAL_LIGHT_SYNTAX
+                };
+                let base = Self::build(id, os_dark, palette, syntax, UiFont::Mono, fonts);
                 Self::load_omarchy(base)
             }
         }
@@ -453,6 +622,25 @@ impl Theme {
         set(&mut theme.warning, &["yellow"]);
         set(&mut theme.urgent, &["red"]);
         set(&mut theme.ok, &["green"]);
+        // Token colours from the same palette's ANSI names.
+        let mut syntax = theme.syntax;
+        let tint = |slot: &mut Hsla, keys: &[&str]| {
+            if let Some(c) = keys.iter().find_map(|k| color(k)) {
+                *slot = c;
+            }
+        };
+        tint(&mut syntax.keyword, &["magenta"]);
+        tint(&mut syntax.string, &["green"]);
+        tint(&mut syntax.number, &["yellow"]);
+        tint(&mut syntax.function, &["blue"]);
+        tint(&mut syntax.kind, &["cyan"]);
+        tint(&mut syntax.key, &["blue"]);
+        tint(&mut syntax.heading, &["accent", "blue"]);
+        tint(&mut syntax.link, &["accent", "blue"]);
+        if let Some(fg) = color("foreground") {
+            syntax.comment = Hsla { a: 0.62, ..fg };
+        }
+        theme.syntax = syntax;
         theme.dark = luminance(theme.background) < 0.2;
         theme
     }
@@ -615,6 +803,15 @@ mod tests {
                         ("ok", t.ok, 4.5),
                         ("warning", t.warning, 4.5),
                         ("urgent", t.urgent, 4.5),
+                        ("keyword", t.syntax.keyword, 4.5),
+                        ("string", t.syntax.string, 4.5),
+                        ("comment", t.syntax.comment, 4.5),
+                        ("number", t.syntax.number, 4.5),
+                        ("function", t.syntax.function, 4.5),
+                        ("type", t.syntax.kind, 4.5),
+                        ("key", t.syntax.key, 4.5),
+                        ("heading", t.syntax.heading, 4.5),
+                        ("link", t.syntax.link, 4.5),
                     ];
                     for (name, color, min) in checks {
                         let ratio = contrast(color, bg);
