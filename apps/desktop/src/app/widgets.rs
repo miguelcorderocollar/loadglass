@@ -136,6 +136,24 @@ where
         .into_any_element()
 }
 
+/// An arc turning once a second, centred in a `size` square: the motion
+/// for scans and other waits.
+pub fn spinner_icon(id: impl Into<gpui::ElementId>, size: f32, color: Hsla) -> AnyElement {
+    gpui::svg()
+        .path(logos::SPINNER)
+        .size(r(size))
+        .flex_none()
+        .text_color(color)
+        .with_animation(
+            id,
+            Animation::new(Duration::from_millis(1000)).repeat(),
+            |svg, delta| {
+                svg.with_transformation(gpui::Transformation::rotate(gpui::percentage(delta)))
+            },
+        )
+        .into_any_element()
+}
+
 impl InventoryApp {
     /// Keys appear only when Settings → Keyboard → "Show keyboard hints" is
     /// on.

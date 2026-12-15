@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// A row's first line: the name, its badges and agent icons, and the
+/// state dot beside it, all centred on this height.
+const NAME_LINE: f32 = 22.;
+
 impl InventoryApp {
     fn row_subtitle(inv: &Inventory, r: &Record) -> String {
         let base = match r.kind {
@@ -208,7 +212,11 @@ impl InventoryApp {
                     .hover(|s| s.bg(th.fg(0.04)))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
-                        if plugin_row {
+                        if this.columns.single() {
+                            // One column: a click opens the record.
+                            this.select(position, cx);
+                            this.detail_open = true;
+                        } else if plugin_row {
                             this.set_plugin_open(position, None, cx);
                         } else {
                             this.select(position, cx);
@@ -228,24 +236,38 @@ impl InventoryApp {
                     .when(plugin_row, |d| {
                         d.child(
                             div()
+                                .id(SharedString::from(format!("chevron-{position}")))
+                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                    this.set_plugin_open(position, None, cx);
+                                    cx.stop_propagation();
+                                }))
                                 .w(r(12.))
+                                .h(r(NAME_LINE))
+                                .flex()
+                                .items_center()
                                 .flex_none()
-                                .pt(r(2.))
                                 .text_size(r(10.))
                                 .text_color(th.fg(0.55))
                                 .child(if open { "▼" } else { "▶" }),
                         )
                     })
                     .child(
+                        // The state dot, centred on the name's line.
                         div()
-                            .pt(r(1.))
-                            .text_size(r(11.))
-                            .text_color(dot_color)
-                            .child(if rec.is_active() && loaded {
-                                "●"
-                            } else {
-                                "○"
-                            }),
+                            .h(r(NAME_LINE))
+                            .w(r(10.))
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .child(
+                                div()
+                                    .size(r(7.))
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(dot_color)
+                                    .when(rec.is_active() && loaded, |d| d.bg(dot_color)),
+                            ),
                     )
                     .child(
                         div()
@@ -258,6 +280,7 @@ impl InventoryApp {
                             .child(
                                 div()
                                     .w_full()
+                                    .h(r(NAME_LINE))
                                     .flex()
                                     .gap(r(10.))
                                     .items_center()

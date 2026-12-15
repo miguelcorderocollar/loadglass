@@ -11,12 +11,14 @@ mod header;
 mod inspector;
 mod keymap;
 mod keys;
+mod layout;
 mod list_view;
 mod menu;
 mod overlays;
 mod remove_sheet;
 mod sheets;
 mod skeleton;
+mod status;
 mod welcome;
 mod widgets;
 
@@ -39,6 +41,7 @@ use gpui::{
 };
 use inventory_core::InventorySnapshot;
 use keymap::Command;
+use layout::Columns;
 use overlays::{Flow, Form, FormKind, Overlay, Picker, PickerAction};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -151,6 +154,11 @@ pub struct InventoryApp {
     search: Entity<TextInput>,
     focus: FocusHandle,
     list_state: ListState,
+    /// How many panes fit, from the last frame's width (`layout.rs`).
+    columns: Columns,
+    /// One column: the selected record is open full width instead of the
+    /// list, until ✕ or Esc.
+    detail_open: bool,
     zoom: f32,
     scroll_pending: f32,
     toast: Option<Toast>,
@@ -286,6 +294,8 @@ impl InventoryApp {
             search,
             focus,
             list_state: ListState::new(0, ListAlignment::Top, px(400.)),
+            columns: Columns::Two,
+            detail_open: false,
             zoom,
             scroll_pending: 0.0,
             toast: None,
@@ -514,6 +524,7 @@ impl InventoryApp {
 
     fn set_kind(&mut self, kind: Kind, cx: &mut Context<Self>) {
         self.filter.kind = kind;
+        self.detail_open = false;
         self.refresh_rows(None);
         self.remember_browse_state();
         cx.notify();
@@ -521,6 +532,7 @@ impl InventoryApp {
 
     fn set_owner(&mut self, owner: Owner, cx: &mut Context<Self>) {
         self.filter.owner = owner;
+        self.detail_open = false;
         self.refresh_rows(None);
         self.remember_browse_state();
         cx.notify();
@@ -878,129 +890,6 @@ impl InventoryApp {
 
     // ------------------------------------------------------------ rendering
 
-    fn footer(&self) -> impl IntoElement {
-        let th = self.theme;
-        let mut left = div()
-            .flex()
-            .flex_1()
-            .items_center()
-            .gap(r(8.))
-            .min_w_0()
-            .overflow_hidden()
-            .text_color(th.fg(0.55));
-        if let Some(toast) = &self.toast {
-            let color = match toast.tone {
-                Tone::Normal => th.accent,
-                Tone::Good => th.ok,
-                Tone::Bad => th.urgent,
-            };
-            left = left.child(
-                div()
-                    .text_color(color)
-                    .overflow_hidden()
-                    .line_clamp(1)
-                    .text_ellipsis()
-                    .child(toast.text.clone()),
-            );
-        } else if self.job.is_some() {
-            left = left
-                .child(div().text_color(th.accent).child(self.spinner()))
-                .child(
-                    div()
-                        .overflow_hidden()
-                        .line_clamp(1)
-                        .text_ellipsis()
-                        .child(self.progress_text()),
-                )
-                .child(self.progress_bar(120.));
-        } else if let Some(inv) = &self.inventory {
-            let mut parts = vec![
-                tf("footer.scannedAt", &[&self.scanned_at]),
-                tn(
-                    "footer.shown",
-                    self.rows.iter().filter(|r| r.depth == 0).count(),
-                    &[],
-                ),
-            ];
-            let tokens = inv.always_on_tokens(&self.rows);
-            if tokens > 0 {
-                parts.push(tn("footer.alwaysLoaded", tokens as usize, &[]));
-            }
-            if let (Some((client, map)), true) = (
-                &self.effective,
-                matches!(self.filter.kind, Kind::Skill | Kind::Mcp),
-            ) {
-                let loads = self
-                    .rows
-                    .iter()
-                    .filter(|row| {
-                        let rec = &inv.records[row.index];
-                        let ids = std::iter::once(rec.id.as_str())
-                            .chain(rec.locations.iter().map(|l| l.id.as_str()));
-                        effective::for_ids(map, ids).is_some_and(|e| e.status == "effective")
-                    })
-                    .count();
-                parts.push(tn("filter.loads", loads, &[&client_label(client)]));
-            }
-            left = left.child(
-                div()
-                    .overflow_hidden()
-                    .line_clamp(1)
-                    .text_ellipsis()
-                    .child(parts.join(" · ")),
-            );
-            if inv.status == "partial" {
-                let issues = inv.records.iter().filter(|r| r.kind == Kind::Issue).count();
-                left = left.child(div().flex_none().text_color(th.warning).child(format!(
-                    "· {} ({})",
-                    t("footer.partial"),
-                    Kind::Issue.count(issues)
-                )));
-            }
-        }
-        if let (Some(error), true) = (&self.last_error, self.inventory.is_some()) {
-            left = left.child(
-                div()
-                    .text_color(th.urgent)
-                    .overflow_hidden()
-                    .line_clamp(1)
-                    .text_ellipsis()
-                    .child(format!("· {error}")),
-            );
-        }
-        let hints: Vec<(&str, String)> = vec![
-            ("↑↓", t("hint.move")),
-            ("←→", t("hint.kind")),
-            ("o", t("hint.owner")),
-            ("/", t("hint.search")),
-            ("y", t("hint.copy")),
-            ("e", t("hint.open")),
-            ("a", t("hint.add")),
-            (",", t("hint.settings")),
-            ("r", t("hint.rescan")),
-        ];
-        let mut right = div().flex().flex_none().gap(r(14.)).text_color(th.fg(0.45));
-        let hints = if self.hints() { hints } else { Vec::new() };
-        for (key, label) in hints {
-            right = right.child(
-                div()
-                    .flex()
-                    .gap(r(5.))
-                    .items_center()
-                    .child(keycap(&th, key))
-                    .child(label),
-            );
-        }
-        div()
-            .flex()
-            .justify_between()
-            .items_center()
-            .gap(r(16.))
-            .text_size(r(12.))
-            .child(left)
-            .child(right)
-    }
-
     /// Ctrl + scroll wheel zooms. Registered in the capture phase so the
     /// list does not scroll at the same time.
     fn zoom_wheel(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1078,13 +967,50 @@ impl Render for InventoryApp {
             _ => {}
         }
         let th = self.theme;
+        let viewport = window.viewport_size().width / window.rem_size();
+        // The window's side padding (2 × 26 px) is not content.
+        self.columns = Columns::for_width(viewport - 52. / zoom::BASE_REM);
         let issues_only = self.filter.kind == Kind::Issue && self.rows.is_empty();
         let first_scan = self.inventory.is_none() && self.job.is_some();
+        let panes = layout::panes(
+            self.columns,
+            self.detail_open && self.selected_record().is_some(),
+        );
+        let list_pane = |this: &mut Self, cx: &mut Context<Self>| {
+            div()
+                .h_full()
+                .min_w_0()
+                .when(th.cards, |d| {
+                    d.bg(th.panel)
+                        .rounded(th.round(4.))
+                        .border_1()
+                        .border_color(th.border())
+                        .p(th.space(6.))
+                })
+                .flex()
+                .flex_col()
+                .children(this.updates_bar(cx))
+                .child(div().flex_1().min_h_0().child(this.list(cx)))
+        };
         let body: AnyElement = if issues_only || (self.inventory.is_none() && !first_scan) {
             div()
                 .flex_1()
                 .min_h_0()
                 .child(self.list(cx))
+                .into_any_element()
+        } else if !panes.inspector {
+            div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .child(list_pane(self, cx).flex_1())
+                .into_any_element()
+        } else if !panes.list {
+            div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .child(div().flex_1().min_w_0().h_full().child(self.inspector(cx)))
                 .into_any_element()
         } else {
             div()
@@ -1092,23 +1018,7 @@ impl Render for InventoryApp {
                 .min_h_0()
                 .flex()
                 .gap(r(18.))
-                .child(
-                    div()
-                        .w(gpui::relative(0.48))
-                        .h_full()
-                        .min_w_0()
-                        .when(th.cards, |d| {
-                            d.bg(th.panel)
-                                .rounded(th.round(4.))
-                                .border_1()
-                                .border_color(th.border())
-                                .p(th.space(6.))
-                        })
-                        .flex()
-                        .flex_col()
-                        .children(self.updates_bar(cx))
-                        .child(div().flex_1().min_h_0().child(self.list(cx))),
-                )
+                .child(list_pane(self, cx).w(gpui::relative(0.48)))
                 .when(!th.cards, |d| {
                     d.child(div().w(px(1.)).h_full().bg(th.fg(0.12)))
                 })
@@ -1134,14 +1044,15 @@ impl Render for InventoryApp {
                     .gap(th.space(12.))
                     .px(r(26.))
                     .pt(r(22.))
-                    .pb(r(14.))
+                    .pb(r(22.))
                     .child(div().flex_none().child(self.header(window, cx)))
                     .child(div().flex_none().child(self.tabs(cx)))
                     .child(div().flex_none().child(self.client_chips(cx)))
                     .child(body)
                     .children(self.version_notice(cx))
-                    .child(div().flex_none().child(self.footer())),
+                    .children(self.key_hints()),
             )
+            .children(self.toasts(cx))
             .children(overlay)
             .children(self.pointer_menu(cx))
             .children(welcome)

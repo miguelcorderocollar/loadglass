@@ -3,6 +3,17 @@
 
 use super::*;
 
+/// Tabs and agent chips share this height, so their labels share a centre.
+const TAB_HEIGHT: f32 = 30.;
+
+/// The selected tab or chip: a pill tinted with the accent.
+fn selected_fill(th: &Theme) -> Hsla {
+    Hsla {
+        a: if th.dark { 0.22 } else { 0.12 },
+        ..th.accent
+    }
+}
+
 impl InventoryApp {
     pub(super) fn logo(&self, client: &str, size: f32) -> AnyElement {
         match logos::source(client, !self.theme.dark) {
@@ -39,12 +50,11 @@ impl InventoryApp {
             .cursor_pointer()
             .hover(|s| s.bg(th.fg(0.07)).border_color(th.fg(0.6)))
             .on_click(on_click)
-            .child(label)
+            .when(!label.is_empty(), |d| d.child(label))
     }
 
     pub(super) fn header(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let th = self.theme;
-        let scanning = self.job.is_some();
         let focused = self.search_focused(window, cx);
         div()
             .flex()
@@ -87,7 +97,13 @@ impl InventoryApp {
                     .when(th.cards, |d| d.rounded(th.round(3.)))
                     .text_size(r(13.))
                     .cursor_text()
-                    .child(div().text_color(th.fg(0.45)).child("⌕"))
+                    .child(
+                        gpui::svg()
+                            .path(logos::SEARCH)
+                            .size(r(15.))
+                            .flex_none()
+                            .text_color(th.fg(0.45)),
+                    )
                     .child(self.search.clone())
                     .when(!self.filter.query.is_empty(), |d| {
                         d.child(
@@ -118,30 +134,7 @@ impl InventoryApp {
                 )
                 .h(r(34.)),
             )
-            .child({
-                let label = if scanning {
-                    t("header.cancel")
-                } else {
-                    t("header.rescan")
-                };
-                self.button(
-                    "rescan",
-                    String::new(),
-                    cx.listener(|this, _: &ClickEvent, _, cx| {
-                        if this.job.is_some() {
-                            this.cancel_scan();
-                        } else {
-                            this.rescan(cx);
-                        }
-                        cx.notify();
-                    }),
-                )
-                .h(r(34.))
-                .when(scanning, |d| {
-                    d.child(div().text_color(th.accent).child(self.spinner()))
-                })
-                .child(label)
-            })
+            .child(self.scan_button(cx))
             .child(
                 div()
                     .id("settings")
@@ -164,6 +157,9 @@ impl InventoryApp {
             )
     }
 
+    /// A kind or owner tab: label and count on one centre line in a fixed
+    /// height, so both rows of tabs line up. Selected: a tinted pill and a
+    /// strong label, with no underline.
     fn tab(
         &self,
         id: SharedString,
@@ -179,51 +175,41 @@ impl InventoryApp {
         div()
             .id(id)
             .flex()
-            .flex_col()
+            .flex_none()
+            .items_center()
+            .gap(r(6.))
+            .h(r(TAB_HEIGHT))
             .px(r(10.))
-            .pt(r(6.))
-            .rounded(th.round(2.))
+            .rounded(th.round(3.))
             .cursor_pointer()
-            .when(selected, |d| d.bg(th.surface))
-            .hover(|s| s.bg(th.fg(0.05)))
+            .when(selected, |d| d.bg(selected_fill(&th)))
+            .when(!selected, |d| d.hover(|s| s.bg(th.fg(0.05))))
             .on_click(on_click)
             .child(
                 div()
-                    .flex()
-                    .items_baseline()
-                    .gap(r(6.))
                     .text_size(r(14.))
                     .text_color(th.fg(if selected {
                         1.0
                     } else if zero {
                         0.4
                     } else {
-                        0.85
+                        0.8
                     } * dim))
                     .when(selected, |d| d.font_weight(th.strong))
-                    .child(label)
-                    .child(
-                        div()
-                            .text_size(r(11.))
-                            .text_color(if selected {
-                                th.accent
-                            } else {
-                                th.fg(0.45 * dim)
-                            })
-                            .when(self.inventory.is_some(), |d| d.child(count.to_string()))
-                            .when(self.inventory.is_none(), |d| {
-                                d.child(
-                                    widgets::skeleton_bar(&th, r(14.).into(), 9.).rounded_full(),
-                                )
-                            }),
-                    ),
+                    .child(label),
             )
             .child(
                 div()
-                    .mt(r(4.))
-                    .h(r(2.))
-                    .rounded(th.round(1.))
-                    .when(selected, |d| d.bg(th.accent)),
+                    .text_size(r(12.))
+                    .text_color(if selected {
+                        th.accent
+                    } else {
+                        th.fg(0.45 * dim)
+                    })
+                    .when(self.inventory.is_some(), |d| d.child(count.to_string()))
+                    .when(self.inventory.is_none(), |d| {
+                        d.child(widgets::skeleton_bar(&th, r(14.).into(), 9.).rounded_full())
+                    }),
             )
             .into_any_element()
     }
@@ -235,7 +221,7 @@ impl InventoryApp {
             .map(|inv| inv.counts(&self.filter))
             .unwrap_or_default();
         let owner_enabled = self.filter.kind.has_owner();
-        let mut left = div().flex().gap(r(4.));
+        let mut left = div().flex().items_center().gap(r(2.));
         for kind in Kind::ALL {
             left = left.child(self.tab(
                 format!("kind-{kind:?}").into(),
@@ -246,7 +232,7 @@ impl InventoryApp {
                 cx.listener(move |this, _: &ClickEvent, _, cx| this.set_kind(kind, cx)),
             ));
         }
-        let mut right = div().flex().flex_wrap().gap(r(4.));
+        let mut right = div().flex().flex_wrap().items_center().gap(r(2.));
         for owner in self.owner_tabs() {
             let count = if owner_enabled {
                 owners.get(&owner).copied().unwrap_or(0)
@@ -272,15 +258,18 @@ impl InventoryApp {
                 }),
             ));
         }
-        // The kinds keep their width; the owner groups wrap to a second
-        // line, right-aligned, when the window is narrow.
+        // Kinds on the left, owners on the right, on one centre line. When
+        // both do not fit, the owners move to their own line as a group,
+        // starting under the kinds.
         div()
             .flex()
+            .flex_wrap()
             .justify_between()
-            .items_end()
-            .gap(r(8.))
+            .items_center()
+            .gap_x(r(16.))
+            .gap_y(r(6.))
             .child(left.flex_none())
-            .child(right.flex_1().min_w_0().justify_end())
+            .child(right.min_w_0())
     }
 
     /// The agent filter: "All agents" as text, then one icon per agent
@@ -294,46 +283,34 @@ impl InventoryApp {
             .map(|i| i.clients.clone())
             .unwrap_or_default();
         let all_selected = self.filter.client.is_none();
-        let underline = |selected: bool| {
-            div()
-                .absolute()
-                .bottom_0()
-                .left(r(6.))
-                .right(r(6.))
-                .h(r(2.))
-                .rounded(th.round(1.))
-                .when(selected, |d| d.bg(th.accent))
-        };
         let mut row = div()
             .id("client-row")
-            .h(r(36.))
+            .h(r(TAB_HEIGHT + 4.))
             .flex()
             .flex_none()
             .items_center()
-            .gap(r(8.))
+            .gap(r(6.))
             .overflow_x_scroll()
             .text_size(r(12.5))
             .child(
                 div()
                     .id("client-all")
-                    .relative()
-                    .h(r(32.))
+                    .h(r(TAB_HEIGHT))
                     .px(r(10.))
                     .flex()
                     .flex_none()
                     .items_center()
                     .rounded(th.round(3.))
                     .cursor_pointer()
-                    .when(all_selected, |d| d.bg(th.surface))
-                    .hover(|s| s.bg(th.fg(0.05)))
+                    .when(all_selected, |d| d.bg(selected_fill(&th)))
+                    .when(!all_selected, |d| d.hover(|s| s.bg(th.fg(0.05))))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.set_client(None, cx)))
                     .child(
                         div()
                             .text_color(th.fg(if all_selected { 1.0 } else { 0.75 }))
                             .when(all_selected, |d| d.font_weight(th.strong))
                             .child(t("filter.allClients")),
-                    )
-                    .child(underline(all_selected)),
+                    ),
             );
         if self.inventory.is_none() && self.job.is_some() {
             // First scan: placeholders where the agents will be.
@@ -349,17 +326,11 @@ impl InventoryApp {
             let value = client.clone();
             row = row.child(
                 self.agent_icon(format!("client-{client}"), &client, 20., false, None)
-                    .relative()
-                    .size(r(32.))
+                    .size(r(TAB_HEIGHT))
                     .rounded_full()
                     .cursor_pointer()
-                    .when(selected, |d| {
-                        d.bg(Hsla {
-                            a: 0.16,
-                            ..th.accent
-                        })
-                    })
-                    .hover(|s| s.bg(th.fg(0.07)))
+                    .when(selected, |d| d.bg(selected_fill(&th)))
+                    .when(!selected, |d| d.hover(|s| s.bg(th.fg(0.07))))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         let next = if this.filter.client.as_deref() == Some(value.as_str()) {
                             None
@@ -367,8 +338,7 @@ impl InventoryApp {
                             Some(value.clone())
                         };
                         this.set_client(next, cx)
-                    }))
-                    .child(underline(selected)),
+                    })),
             );
         }
         // The selected agent's name, since its icon alone is not enough.

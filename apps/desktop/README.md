@@ -153,14 +153,22 @@ moves between rows (agents, copies that can be kept, places and their
 scroll with ↑↓, PgUp/PgDn, Home/End. Esc closes. Clicking `⋯` or an agent
 icon again closes what it opened.
 
-Keycaps on buttons and the footer key row are **off by default**.
+Keycaps on buttons and a quiet key line under the panes are **off by default**.
 Settings → Keyboard → "Show keyboard hints" turns them on (`show_key_hints`
 in `desktop.toml`); "Keyboard shortcuts…" (or `?`) lists every key from the
 same table the key handler uses.
 
-The first scan shows skeleton rows at their final size with a slow pulse
-and "Reading 12 of 40 sources" in the footer; a rescan keeps the current
-data on screen.
+The first scan shows skeleton rows at their final size with a slow pulse,
+and a toast in the bottom-right corner with a turning spinner, "Reading 12
+of 40 sources", a progress bar and Cancel; a rescan keeps the current data
+on screen. There is no footer: the header's clock button shows when the
+last scan ran (hover for what it found; amber when some sources had
+issues, red when the last scan failed) and rescans on click.
+
+Below 56 rems of content width (about 950 px at 100 % zoom) the window
+shows one pane: the list, and the selected record full width after a
+click or Enter. ✕ or Esc goes back to the list. The breakpoints live in
+`src/app/layout.rs`.
 
 ## Keys
 
@@ -220,7 +228,9 @@ src/zoom.rs        zoom steps, keystroke and scroll-wheel mapping
 src/input.rs       single-line text field (EntityInputHandler: caret, selection, clipboard, IME)
 src/theme.rs       theme registry (tokens, bundled fonts, WCAG contrast tests); Omarchy palette for Terminal
 src/logos.rs       the plugin's client SVGs, embedded with include_bytes!
-src/app.rs         the view: header, tabs, chips, virtualized list, footer, keys, polling
+src/app.rs         the view: header, tabs, chips, virtualized list, panes, keys, polling
+src/app/layout.rs     which panes fit: one column, two, or wide (tested breakpoints)
+src/app/status.rs     the header's scan clock, bottom-right toasts, the opt-in key line
 src/app/inspector.rs  the inspector (information only)
 src/app/menu.rs       the inspector's `⋯` actions menu
 src/app/keymap.rs     the key table: dispatch and the shortcuts list
@@ -235,13 +245,15 @@ src/app/welcome.rs    first-run welcome: scan + numbers, what you can do, theme
 - **Zoom** is GPUI's rem size: every length in the view is `r(px)` (rems of a
   16 px base) and the window's rem size is `16 px × zoom`, so text, padding,
   logos, and row heights scale together. A zoom change resets the
-  virtualized list so rows are measured again. The footer shows "Zoom 120%"
+  virtualized list so rows are measured again. A toast shows "Zoom 120%"
   for a moment, and the zoom is saved.
 - **Scanning** mirrors `skills-mcp scan --include-system`. One 80 ms loop
-  polls the scan and any manage job and drives the braille spinner, the
-  "Reading sources n/N · ~/path" step, and a progress bar. While a rescan
-  runs, the previous results stay on screen. A partial scan says so in the
-  footer. A failed scan shows the reason and a Rescan button.
+  polls the scan and any manage job and drives the scan toast: a turning
+  spinner, the "Reading n of N sources" step, a progress bar and Cancel.
+  While a rescan runs, the previous results stay on screen. A partial scan
+  turns the header clock amber and says so in its tooltip. A failed scan
+  shows the reason and a Rescan button (in the list on the first scan, in
+  a toast after that).
 - **Manage** (ADR-018) never runs anything before you confirm:
   1. `manage ARGS --json --progress off` (dry run). The sheet shows the
      action, the exact command (or link and undo), why, whether it touches
@@ -291,7 +303,7 @@ src/app/welcome.rs    first-run welcome: scan + numbers, what you can do, theme
 | Inspector: ownership, TO DISABLE (+ copy instruction), Controlled in | ✓ | ✓ | ✓ |
 | Part of (plugin) / plugin contents with jump chips | ✓ | ✓ (`p`) | ✓ (chips, `p`) |
 | Mounts, copies, drift, Points to | ✓ | ✓ | ✓ |
-| Per-client effective view (`ls --for`) | ✓ (via CLI) | ✓ | ✓ (dimmed rows, badges, "For <client>", footer count) |
+| Per-client effective view (`ls --for`) | ✓ (via CLI) | ✓ | ✓ (dimmed rows, badges, "For <client>", count in the scan tooltip) |
 | Staging-folder notes | label | – | label + inspector note (same rule as `doctor`) |
 | Copy path / open folder | ✓ | ✓ (`y`, `e`) | ✓ (`y`, `e`, `E` file, double-click) |
 | Install skill / add MCP / check / update all | ✓ (terminal) | ✓ | ✓ (form, in-app plan + progress) |
@@ -303,7 +315,7 @@ src/app/welcome.rs    first-run welcome: scan + numbers, what you can do, theme
 | Open in terminal UI (`t`) | ✓ | n/a | – |
 | Scope / origin / status / transport facets | scope | ✓ (`s`, `O`, `v`, `t`) | – |
 | Background rescan, notifications, bar widget | ✓ | – | – |
-| Help overlay (`?`) | – | ✓ | – (footer key hints; this table) |
+| Help overlay (`?`) | – | ✓ | ✓ (`?` shortcuts sheet; opt-in key line) |
 | Accessibility (screen readers) | ✓ (Qt) | terminal | – (no API in GPUI 0.2.2) |
 
 ### Remaining gaps

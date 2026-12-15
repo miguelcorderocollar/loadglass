@@ -24,6 +24,35 @@ macro_rules! logo {
 const PREFIX: &str = "clients/";
 const BRAND: &str = "brand/loadglass.svg";
 
+/// One-color UI icons for GPUI's `svg` element, which tints them with the
+/// text color: `svg().path(logos::SEARCH)`.
+pub const SEARCH: &str = "icons/search.svg";
+pub const CLOCK: &str = "icons/clock.svg";
+pub const CLOSE: &str = "icons/close.svg";
+pub const SPINNER: &str = "icons/spinner.svg";
+
+fn icon(path: &str) -> Option<&'static [u8]> {
+    Some(match path {
+        SEARCH => include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/icons/search.svg"
+        )),
+        CLOCK => include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/icons/clock.svg"
+        )),
+        CLOSE => include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/icons/close.svg"
+        )),
+        SPINNER => include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/icons/spinner.svg"
+        )),
+        _ => return None,
+    })
+}
+
 /// The porthole mark (a copy of `site/assets/loadglass.svg`).
 pub fn brand() -> ImageSource {
     ImageSource::Resource(Resource::Embedded(BRAND.into()))
@@ -141,6 +170,9 @@ impl AssetSource for Assets {
                 "/assets/loadglass.svg"
             )))));
         }
+        if let Some(bytes) = icon(path) {
+            return Ok(Some(Cow::Borrowed(bytes)));
+        }
         if let Some(name) = path.strip_prefix(INK_PREFIX) {
             return Ok(name
                 .strip_suffix(".svg")
@@ -200,6 +232,10 @@ mod tests {
         assert!(!white_ink("crush"));
         for client in ["crush", "amp", "roo-code"] {
             assert!(source(client, false).is_some(), "{client} has no logo");
+        }
+        // The UI icons are served.
+        for path in [SEARCH, CLOCK, CLOSE, SPINNER] {
+            assert!(Assets.load(path).unwrap().is_some(), "{path}");
         }
         assert!(matches!(
             source("codex", true),
