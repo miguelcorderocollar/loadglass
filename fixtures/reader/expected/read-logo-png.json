@@ -1,0 +1,10 @@
+{
+  "file": "<fixtures>/home/.claude/skills/kitchen-sink/assets/logo.png",
+  "format": "png",
+  "height": 2,
+  "kind": "image",
+  "path": "assets/logo.png",
+  "size": 73,
+  "skill": "kitchen-sink",
+  "width": 3
+}

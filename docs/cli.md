@@ -19,6 +19,8 @@ loadglass ls --owner mine    # only what you installed
 loadglass ls plugins         # plugins: yours, built in, inactive (--all)
 loadglass ls mcps            # MCP servers, with disabled state and secret warnings
 loadglass show <name>        # owner, state, how to disable/remove, every path
+loadglass files <skill>      # the files in a skill's folder (see Skill reader)
+loadglass read <skill> [path] # one file of a skill, SKILL.md by default, secrets masked
 loadglass doctor             # diagnostics, literal secrets, drifted copies, stale caches, leftover staging folders
 loadglass manage ...         # opt-in, dry-run-first management (see Manage)
 loadglass agents             # every agent, installed first; hide the ones you do not use
@@ -48,6 +50,7 @@ cargo run -p loadglass-cli -- scan --workspace ~/src/project --progress jsonl
 loadglass sources --client codex,claude
 loadglass sources --format table
 loadglass schema > inventory-snapshot-v3.schema.json
+loadglass schema reader > skill-reader-v1.schema.json
 ```
 
 `scan` writes the v3 `InventorySnapshot` contract. JSON goes to stdout unless
@@ -652,6 +655,146 @@ the exact values (the serializer escapes them).
 `show <name>` prints the source, ref, commit, lock status, and the day it was
 last updated (`Updated: 2026-12-01 (installed 2026-11-02)`) when the lock has it;
 `control.how` reads, for example, ``Remove with `npx skills remove -g name` ``.
+
+## Skill reader
+
+`files` lists the files in one skill's folder and `read` returns one typed
+file. Both are read-only, and both select a skill the same way `manage link`
+does: by name, folder name, or record id. When copies with different content
+exist in different folders, the command stops and asks for `--from <client>`
+(`shared` for `~/.agents/skills`). They take the scan flags (`--home`,
+`--workspace`, …) and `--input` to reuse a saved snapshot instead of scanning.
+
+```sh
+loadglass files pdf-tools                 # the tree, human
+loadglass read pdf-tools                  # SKILL.md, coloured on a terminal
+loadglass read pdf-tools scripts/run.py --json
+loadglass read twin --from codex --json   # one of two differing copies
+loadglass scan --progress off > snap.json
+loadglass read pdf-tools reference/api.md --input snap.json --json
+```
+
+Opening a skill means its `SKILL.md`. A folder without one is not a valid
+skill: the error says so (`invalid-skill`) instead of showing an empty view.
+
+**Bounds.** Every path is resolved and must stay inside the skill's real
+folder: `../`, absolute paths elsewhere, and links whose target is outside are
+refused (`outside-folder`, with the link target). The tree stops at 2,000
+entries (`truncated: true`) and 8 levels (deeper folders are listed with
+`depthLimited: true`), never lists `.git`, collapses `node_modules` to a
+count, and lists every symlink as a `link` with its target and whether that
+target is `inside` the folder, without following it. Text is capped at 512 KB
+(`truncated: true`; `size` is always the whole file); files over 20 MB are
+never opened (`too_large`). Text that is not UTF-8, or holds NUL bytes, is
+`binary`. Fonts, PDFs, archives, and notebooks get no preview (a notebook is
+shown as JSON code).
+
+**Secrets.** Literal secrets are found with the same detector the scanner
+uses for MCP configuration (token shapes, values under secret-looking names,
+`Bearer …`, URL passwords and secret query values) and masked by default: each
+secret byte becomes `*`, so lengths and offsets do not change, and the segment
+carries `"secret": true`. The plain value is only in the output with
+`--reveal`. `secretCount` says how many there are either way.
+
+**Human output.** `files` prints an indented tree with sizes. `read` prints the
+text (token colours on a colour terminal, never in a pipe) and notes on stderr
+when the text was truncated or secrets were masked; images, binaries, and
+large files print one metadata line.
+
+### Reader JSON contract
+
+`loadglass schema reader` prints the JSON Schema
+([`schemas/skill-reader-v1.schema.json`](../schemas/skill-reader-v1.schema.json)).
+It is versioned separately from the inventory snapshot, which these commands
+do not change. Both commands add `skill` (the name as asked for).
+
+`files --json`:
+
+```json
+{
+  "skill": "kitchen-sink",
+  "root": "~/.claude/skills/kitchen-sink",
+  "entries": [
+    { "path": "SKILL.md", "name": "SKILL.md", "depth": 0, "kind": "file", "size": 302 },
+    { "path": "scripts", "name": "scripts", "depth": 0, "kind": "folder" },
+    { "path": "scripts/run.py", "name": "run.py", "depth": 1, "kind": "file", "size": 261 },
+    { "path": "node_modules", "name": "node_modules", "depth": 0, "kind": "collapsed", "count": 5 },
+    { "path": "escape", "name": "escape", "depth": 0, "kind": "link", "target": "../../outside", "inside": false }
+  ],
+  "truncated": false,
+  "maxEntries": 2000,
+  "maxDepth": 8
+}
+```
+
+Entries are depth-first, folders before files, with `SKILL.md` first. `path`
+is what `read` takes.
+
+`read --json` returns `path`, `size`, and `kind`, plus fields per kind:
+
+| `kind` | Fields |
+| --- | --- |
+| `markdown` | `frontmatter` (when the file starts with a `---` block: `fields` with `name`/`description`/`version`, `problem`, `bodyLine`), then the text fields |
+| `code` | `language` (the grammar name: `Python`, `TOML`, `TypeScript`, `Bourne Again Shell (bash)`, …), then the text fields |
+| `text` | the text fields |
+| `image` | `format` (`png`, `jpeg`, `gif`, `webp`, `bmp`, `ico`, `svg`), `width`, `height`, `file` (the real absolute path, inside the folder) |
+| `binary` | `mime` |
+| `too_large` | `mime`, `limit` (20971520) |
+
+The text fields are `truncated`, `highlighted`, `secretCount`,
+`secretsRevealed`, and `lines`. Each line is an array of segments, and the
+segments' `text` joined is the line (without its line break), so a surface in
+any language renders a line by concatenating them. A segment has `text`, an
+optional `class`, and `secret: true` when it is part of a literal secret:
+
+```json
+{
+  "path": "config/app.toml", "size": 69, "kind": "code", "language": "TOML",
+  "truncated": false, "highlighted": true, "secretCount": 0, "secretsRevealed": false,
+  "lines": [
+    [{ "text": "# App settings", "class": "comment" }],
+    [{ "text": "[", "class": "punctuation" }, { "text": "server", "class": "type" }, { "text": "]", "class": "punctuation" }],
+    [{ "text": "host", "class": "key" }, { "text": " " }, { "text": "=", "class": "punctuation" }, { "text": " " }, { "text": "\"127.0.0.1\"", "class": "string" }]
+  ]
+}
+```
+
+Token classes are semantic, never colours; each surface maps them to its own
+theme. The set is part of the contract and stays small: `keyword`, `string`,
+`comment`, `number`, `function`, `type`, `constant`, `key`, `operator`,
+`punctuation`, `heading`, `link`, `emphasis`, `strong`, `code`. Highlighting
+uses syntect with two-face's grammars (syntect's defaults plus TOML,
+TypeScript, Dockerfile, and others) on a pure-Rust regex engine; a Markdown
+frontmatter block is highlighted as YAML. Only the first 128 KB of a file get
+classes (the grammars cost about 6 ms per KB; a full 512 KB file would take
+seconds), so later lines of a longer file come back as plain segments while
+`highlighted` stays true. Files with a line over 16 KB, or a
+grammar error, come back with `highlighted: false` and no classes. `read
+--no-highlight` skips it.
+
+Errors are an object on stdout with exit status 1 (the same shape as
+`show --json`); the message is actionable and paths in it are relative to the
+skill folder or shortened to `~`:
+
+```json
+{ "error": { "code": "outside-folder", "skill": "kitchen-sink", "path": "escape-file.txt",
+  "target": "../../outside/private.txt",
+  "message": "escape-file.txt is a link to ../../outside/private.txt, outside the skill folder; Loadglass does not follow it" } }
+```
+
+Codes: `not-found` (no such skill, or no such file), `ambiguous` (add
+`--from`), `invalid-skill` (no `SKILL.md`), `outside-folder`, `hidden`
+(inside `.git`), `is-folder`, `permission-denied`, `io-error`, `scan-failed`.
+
+**In-process API.** The desktop app and the TUI call
+`inventory_core::reader` directly instead of the CLI: `SkillFolder::open(path)`
+(a skill folder or its `SKILL.md`), then `list_files()` and
+`read(path, &ReadOptions)`. In Rust, `TextBody` keeps the text and byte
+ranges: each `Line` has a `range` and `Span`s (`range`, `class`, `secret`)
+that cover it exactly, and `span_text`/`line_text` slice them. Highlighting is
+the `highlight` cargo feature of `inventory-core` (on by default); without it,
+grammars are not loaded, so code is typed as `text` and nothing carries a
+class.
 
 ## Baseline and diff
 

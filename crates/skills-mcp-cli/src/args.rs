@@ -25,6 +25,12 @@ pub(crate) enum Command {
     Ls(Box<LsArgs>),
     /// Show everything known about one skill, MCP server, or plugin.
     Show(Box<ShowArgs>),
+    /// List the files in a skill's folder: bounded, read-only, `.git` hidden,
+    /// `node_modules` collapsed, links listed and never followed.
+    Files(Box<FilesArgs>),
+    /// Read one file of a skill (`SKILL.md` by default), typed as markdown,
+    /// code, text, image, binary, or too large. Secrets are masked.
+    Read(Box<ReadArgs>),
     /// Report problems: diagnostics, literal secrets, drifted copies, stale caches.
     Doctor(Box<DoctorArgs>),
     /// Compare two snapshots, or a saved one with a fresh scan: added,
@@ -38,8 +44,9 @@ pub(crate) enum Command {
     /// no view shows them. Hiding is a saved preference shared by every
     /// surface; scans still read everything (`--show-hidden` shows it).
     Agents(Box<AgentsArgs>),
-    /// Print the versioned snapshot schema.
-    Schema,
+    /// Print a versioned JSON schema: the inventory snapshot (default), or
+    /// the skill reader's `files`/`read --json` output.
+    Schema(SchemaArgs),
     /// Print the CLI version and the snapshot schema version it writes.
     Version(VersionArgs),
     /// Tell you when a new Loadglass version is out (opt-in, off by
@@ -146,6 +153,68 @@ pub(crate) struct ShowArgs {
     /// Progress stream; `auto` shows a spinner on an interactive terminal.
     #[arg(long, value_enum, default_value_t = ProgressFormat::Auto)]
     pub(crate) progress: ProgressFormat,
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct SchemaArgs {
+    /// Which contract to print.
+    #[arg(value_enum, default_value_t = SchemaName::Snapshot)]
+    pub(crate) name: SchemaName,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub(crate) enum SchemaName {
+    /// `inventory-snapshot-v3`: what `scan --format json` writes.
+    Snapshot,
+    /// `skill-reader-v1`: what `files --json` and `read --json` write.
+    Reader,
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct SkillSelection {
+    /// Skill name, folder name, or record id, as `ls` shows it.
+    pub(crate) skill: String,
+    /// When copies with different content exist, use the one found under
+    /// this client (`shared` for `~/.agents/skills`).
+    #[arg(long, value_name = "CLIENT")]
+    pub(crate) from: Option<String>,
+    #[command(flatten)]
+    pub(crate) common: CommonArgs,
+    #[command(flatten)]
+    pub(crate) controls: ScanControls,
+    /// Read an existing JSON snapshot instead of scanning. Use `-` for stdin.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) input: Option<PathBuf>,
+    /// Progress stream; `auto` shows a spinner on an interactive terminal.
+    #[arg(long, value_enum, default_value_t = ProgressFormat::Auto)]
+    pub(crate) progress: ProgressFormat,
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct FilesArgs {
+    #[command(flatten)]
+    pub(crate) selection: SkillSelection,
+    /// Machine-readable output (`schemas/skill-reader-v1.schema.json`).
+    #[arg(long)]
+    pub(crate) json: bool,
+}
+
+#[derive(Debug, Args, Clone)]
+pub(crate) struct ReadArgs {
+    #[command(flatten)]
+    pub(crate) selection: SkillSelection,
+    /// File path relative to the skill folder, as `files` lists it.
+    #[arg(default_value = "SKILL.md")]
+    pub(crate) path: String,
+    /// Machine-readable output (`schemas/skill-reader-v1.schema.json`).
+    #[arg(long)]
+    pub(crate) json: bool,
+    /// Show literal secrets instead of masking them with `*`.
+    #[arg(long)]
+    pub(crate) reveal: bool,
+    /// Skip syntax highlighting (no token classes).
+    #[arg(long)]
+    pub(crate) no_highlight: bool,
 }
 
 #[derive(Debug, Args, Clone)]

@@ -6,6 +6,7 @@ mod human;
 mod manage;
 mod output;
 mod query;
+mod reader;
 mod update;
 mod util;
 mod validate;
@@ -19,12 +20,14 @@ const EXIT_FATAL: i32 = 1;
 fn main() {
     let cli = Cli::parse();
     let result = match cli.command {
-        Command::Schema => print_schema(),
+        Command::Schema(args) => print_schema(args),
         Command::Sources(args) => run_sources(args),
         Command::Scan(args) => run_scan(args),
         Command::Query(args) => run_query(*args),
         Command::Ls(args) => human::run_ls(*args),
         Command::Show(args) => human::run_show(*args),
+        Command::Files(args) => reader::run_files(*args),
+        Command::Read(args) => reader::run_read(*args),
         Command::Doctor(args) => human::run_doctor(*args),
         Command::Diff(args) => diff::run_diff(*args),
         Command::Manage(args) => manage::run_manage(*args),

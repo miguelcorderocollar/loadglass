@@ -485,6 +485,189 @@ fn header_has_secret(text: &str) -> bool {
     secret_header_name(text).is_some()
 }
 
+/// Byte ranges of literal secrets inside free text, such as a file in a
+/// skill folder: well-known token shapes anywhere, literal values after a
+/// secret-looking name (`API_KEY=…`, `"token": "…"`, `password: …`),
+/// `Bearer …` credentials, and passwords or secret query values inside URLs.
+/// The ranges never split a character, are sorted, and do not overlap. Only
+/// the value is covered, so `API_KEY=` stays readable around a masked value.
+pub(crate) fn secret_spans(text: &str) -> Vec<std::ops::Range<usize>> {
+    let mut spans = Vec::new();
+    token_spans(text, &mut spans);
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        assignment_spans(line, offset, &mut spans);
+        url_spans(line, offset, &mut spans);
+        offset += line.len();
+    }
+    spans.sort_by_key(|span| (span.start, std::cmp::Reverse(span.end)));
+    let mut merged: Vec<std::ops::Range<usize>> = Vec::with_capacity(spans.len());
+    for span in spans {
+        match merged.last_mut() {
+            Some(last) if span.start <= last.end => last.end = last.end.max(span.end),
+            _ => merged.push(span),
+        }
+    }
+    merged
+}
+
+fn is_word_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.')
+}
+
+/// Token-shaped words (`ghp_…`, `sk-…`, JWTs, AWS key ids).
+fn token_spans(text: &str, spans: &mut Vec<std::ops::Range<usize>>) {
+    let bytes = text.as_bytes();
+    let mut start = None;
+    for index in 0..=bytes.len() {
+        let inside = index < bytes.len() && is_word_byte(bytes[index]);
+        match (inside, start) {
+            (true, None) => start = Some(index),
+            (false, Some(begin)) => {
+                start = None;
+                // A sentence's full stop is not part of the token.
+                let word = text[begin..index].trim_end_matches('.');
+                if word_is_token(word) {
+                    spans.push(begin..begin + word.len());
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The value that starts at `from` in `line`: a quoted string (without its
+/// quotes) or a bare word that ends at whitespace or `,;}]`.
+fn value_at(line: &str, from: usize) -> Option<std::ops::Range<usize>> {
+    let rest = &line[from..];
+    let trimmed = rest.trim_start_matches([' ', '\t']);
+    let start = from + (rest.len() - trimmed.len());
+    let mut chars = trimmed.chars();
+    match chars.next()? {
+        quote @ ('"' | '\'' | '`') => {
+            let inner = &trimmed[1..];
+            let end = inner.find(quote)?;
+            Some(start + 1..start + 1 + end)
+        }
+        _ => {
+            let end = trimmed
+                .find(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | '}' | ']' | ')'))
+                .unwrap_or(trimmed.len());
+            (end > 0).then_some(start..start + end)
+        }
+    }
+}
+
+/// The name that ends just before `end` in `line`, without quotes, `export`,
+/// or surrounding spaces.
+fn name_before(line: &str, end: usize) -> &str {
+    let head = line[..end].trim_end_matches([' ', '\t']);
+    let head = head.trim_end_matches(['"', '\'']);
+    let start = head
+        .rfind(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')))
+        .map_or(0, |index| index + 1);
+    &head[start..]
+}
+
+/// `NAME=value`, `NAME: value`, `"name": "value"`, `--token value`, and
+/// `Bearer value`: literal values under secret-looking names. Values with
+/// spaces are prose (`password: use the one from the vault`), not secrets.
+fn assignment_spans(line: &str, offset: usize, spans: &mut Vec<std::ops::Range<usize>>) {
+    let mut push = |range: std::ops::Range<usize>| {
+        let value = &line[range.clone()];
+        let quoted =
+            range.start > 0 && matches!(line.as_bytes()[range.start - 1], b'"' | b'\'' | b'`');
+        if value.len() >= 4
+            && !value.contains(char::is_whitespace)
+            && is_literal(value)
+            && (quoted || bare_value_is_secret(value))
+        {
+            spans.push(offset + range.start..offset + range.end);
+        }
+    };
+    for (index, c) in line.char_indices() {
+        if !matches!(c, '=' | ':') {
+            continue;
+        }
+        // `://` belongs to a URL, `==` and `:=` to code, not an assignment.
+        let next = line[index + 1..].chars().next();
+        if matches!(next, Some('/' | '=')) || line[..index].ends_with([':', '=', '!', '<', '>']) {
+            continue;
+        }
+        let name = name_before(line, index);
+        if name.is_empty() || !is_secret_name(name.trim_start_matches('-')) {
+            continue;
+        }
+        if let Some(range) = value_at(line, index + 1) {
+            push(range);
+        }
+    }
+    // `--token value` and `Bearer value`.
+    let mut words = line
+        .split_ascii_whitespace()
+        .map(|word| (word.as_ptr() as usize - line.as_ptr() as usize, word));
+    while let Some((_, word)) = words.next() {
+        let flag = word.starts_with("--") && is_secret_name(word.trim_start_matches('-'));
+        let scheme = matches!(word.to_ascii_lowercase().as_str(), "bearer" | "basic");
+        if !(flag || scheme) || word.contains('=') {
+            continue;
+        }
+        if let Some((start, _)) = words.next() {
+            if let Some(range) = value_at(line, start) {
+                push(range);
+            }
+        }
+    }
+}
+
+/// An unquoted value in code is usually an expression (`os.environ["X"]`,
+/// `getpass()`, `config.token`), not a secret. Count it only when it holds no
+/// call, index, or member syntax and looks random: a digit, or 16+ characters.
+fn bare_value_is_secret(value: &str) -> bool {
+    !value.contains(['(', ')', '[', ']', '{', '}', '.'])
+        && (value.chars().any(|c| c.is_ascii_digit()) || value.len() >= 16)
+}
+
+/// Passwords in `scheme://user:password@host` and secret query values.
+fn url_spans(line: &str, offset: usize, spans: &mut Vec<std::ops::Range<usize>>) {
+    let mut search = 0;
+    while let Some(found) = line[search..].find("://") {
+        let rest_start = search + found + 3;
+        let rest = &line[rest_start..];
+        let url_end = rest
+            .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '`' | '<' | '>' | ')'))
+            .unwrap_or(rest.len());
+        let url = &rest[..url_end];
+        let authority_end = url.find(['/', '?', '#']).unwrap_or(url.len());
+        if let Some(at) = url[..authority_end].rfind('@') {
+            if let Some(colon) = url[..at].find(':') {
+                let password = &url[colon + 1..at];
+                if is_literal(password) {
+                    let start = offset + rest_start + colon + 1;
+                    spans.push(start..start + password.len());
+                }
+            }
+        }
+        if let Some(question) = url.find('?') {
+            let query_end = url.find('#').unwrap_or(url.len()).max(question + 1);
+            let mut pair_start = question + 1;
+            for pair in url[question + 1..query_end].split('&') {
+                if let Some((key, value)) = pair.split_once('=') {
+                    if is_secret_name(key) && is_literal(value) && !value.is_empty() {
+                        let start = offset + rest_start + pair_start + key.len() + 1;
+                        spans.push(start..start + value.len());
+                    }
+                }
+                pair_start += pair.len() + 1;
+            }
+        }
+        search = rest_start + url_end;
+        if search >= line.len() {
+            break;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

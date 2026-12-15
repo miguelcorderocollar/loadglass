@@ -17,6 +17,7 @@ mod owners;
 mod parser;
 mod plugin_manage;
 mod preferences;
+pub mod reader;
 mod registry;
 mod scanner;
 mod secrets;

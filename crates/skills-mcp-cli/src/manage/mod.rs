@@ -654,6 +654,80 @@ pub(crate) fn skills_named<'a>(
         .collect()
 }
 
+/// The real folder of the active skill `name` (its name, folder name, or
+/// record id). Copies with different folders are ambiguous: `from` picks
+/// the copy found under that client (`shared` for `~/.agents/skills`).
+/// Shared by `manage link`, `files`, and `read`, so every command selects a
+/// skill the same way.
+pub(crate) fn skill_folder(
+    snapshot: &InventorySnapshot,
+    name: &str,
+    from: Option<&str>,
+) -> Result<PathBuf, SkillLookupError> {
+    let mut named = skills_named(snapshot, name);
+    if named.is_empty() {
+        named = snapshot
+            .skills
+            .iter()
+            .filter(|r| r.id == name)
+            .filter(|r| r.control.as_ref().is_none_or(|c| c.state != "inactive"))
+            .collect();
+    }
+    let folders: BTreeSet<PathBuf> = named
+        .iter()
+        .filter(|r| from.is_none_or(|from| r.primary_client == from))
+        .filter_map(|r| Path::new(&r.canonical_path).parent().map(Path::to_path_buf))
+        .collect();
+    match folders.len() {
+        0 => match from {
+            Some(from) if !named.is_empty() => Err(SkillLookupError {
+                code: "not-found",
+                message: format!(
+                    "`{name}` has no copy under `{from}`; choose one with --from {}",
+                    clients_of(&named).join(" | ")
+                ),
+            }),
+            _ => Err(SkillLookupError {
+                code: "not-found",
+                message: format!(
+                    "no active skill named `{name}` in the current scan; check `loadglass ls`"
+                ),
+            }),
+        },
+        1 => Ok(folders.into_iter().next().expect("one folder")),
+        _ => Err(SkillLookupError {
+            code: "ambiguous",
+            message: format!(
+                "`{name}` exists in {} different folders; choose one with --from {}",
+                folders.len(),
+                clients_of(&named).join(" | ")
+            ),
+        }),
+    }
+}
+
+/// Why [`skill_folder`] found no single skill: `not-found` or `ambiguous`.
+#[derive(Debug)]
+pub(crate) struct SkillLookupError {
+    pub(crate) code: &'static str,
+    pub(crate) message: String,
+}
+
+impl From<SkillLookupError> for String {
+    fn from(error: SkillLookupError) -> Self {
+        error.message
+    }
+}
+
+fn clients_of(records: &[&SkillRecord]) -> Vec<String> {
+    records
+        .iter()
+        .map(|r| r.primary_client.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
 pub(crate) fn owned_by_skills_cli(record: &SkillRecord) -> bool {
     record
         .control

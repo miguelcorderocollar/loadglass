@@ -1,6 +1,6 @@
 use crate::args::{
     CommonArgs, OutputFormat, ProgressFormat, QueryArgs, QueryOutputFormat, ScanArgs, ScanControls,
-    SourceOutputFormat, SourcesArgs,
+    SchemaArgs, SchemaName, SourceOutputFormat, SourcesArgs,
 };
 use crate::config::apply_visibility;
 use crate::output::{progress_callback, write_json, write_query_table, write_summary};
@@ -24,10 +24,14 @@ use std::time::Duration;
 const EXIT_PARTIAL: i32 = 3;
 const EXIT_CANCELLED: i32 = 4;
 
-pub(crate) fn print_schema() -> Result<(), String> {
+pub(crate) fn print_schema(args: SchemaArgs) -> Result<(), String> {
     print!(
         "{}",
-        include_str!("../../../schemas/inventory-snapshot-v3.schema.json")
+        match args.name {
+            SchemaName::Snapshot =>
+                include_str!("../../../schemas/inventory-snapshot-v3.schema.json"),
+            SchemaName::Reader => include_str!("../../../schemas/skill-reader-v1.schema.json"),
+        }
     );
     Ok(())
 }

@@ -2,7 +2,7 @@
 //! client's global skills directory. It never overwrites, never follows the
 //! target, and prints how to undo.
 
-use super::{Plan, Registry, quote, skills_named, validate_client, validate_name};
+use super::{Plan, Registry, quote, skill_folder, skills_named, validate_client, validate_name};
 use inventory_core::InventorySnapshot;
 use serde::Serialize;
 use std::collections::BTreeSet;
@@ -36,32 +36,7 @@ pub(super) fn plan(
             "client `{client}` has no global skills directory in the registry; nothing to link into"
         ));
     };
-    let folders: BTreeSet<PathBuf> = skills_named(snapshot, skill)
-        .into_iter()
-        .filter(|r| from.is_none_or(|from| r.primary_client == from))
-        .filter_map(|r| Path::new(&r.canonical_path).parent().map(Path::to_path_buf))
-        .collect();
-    let source = match folders.len() {
-        0 => {
-            return Err(format!(
-                "no active skill named `{skill}` in the current scan; check `loadglass ls`"
-            ));
-        }
-        1 => folders.into_iter().next().expect("one folder"),
-        _ => {
-            let candidates: Vec<String> = skills_named(snapshot, skill)
-                .into_iter()
-                .map(|r| r.primary_client.clone())
-                .collect::<BTreeSet<_>>()
-                .into_iter()
-                .collect();
-            return Err(format!(
-                "`{skill}` exists in {} different folders; choose one with --from {}",
-                folders.len(),
-                candidates.join(" | ")
-            ));
-        }
-    };
+    let source = skill_folder(snapshot, skill, from)?;
     if source.starts_with(dir) {
         return Err(format!(
             "`{skill}` already lives in {client}'s skills directory"

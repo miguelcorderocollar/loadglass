@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/miguelcorderocollar/loadglass/schema/skill-reader-v1.schema.json",
+  "title": "Loadglass skill reader v1",
+  "description": "Output of `loadglass files <skill> --json` (a file tree), `loadglass read <skill> [path] --json` (one typed file), or either command's error object. Separate from the inventory snapshot schema.",
+  "oneOf": [
+    { "$ref": "#/$defs/files" },
+    { "$ref": "#/$defs/file" },
+    { "$ref": "#/$defs/error" }
+  ],
+  "$defs": {
+    "files": {
+      "type": "object",
+      "required": ["skill", "root", "entries", "truncated", "maxEntries", "maxDepth"],
+      "additionalProperties": false,
+      "properties": {
+        "skill": { "type": "string", "description": "The skill as it was asked for." },
+        "root": { "type": "string", "description": "The skill's real folder, `~/…` under the home." },
+        "entries": {
+          "type": "array",
+          "description": "Depth-first; folders before files; SKILL.md first at depth 0. `.git` is never listed.",
+          "items": { "$ref": "#/$defs/entry" }
+        },
+        "truncated": { "type": "boolean", "description": "The walk stopped at maxEntries." },
+        "maxEntries": { "const": 2000 },
+        "maxDepth": { "const": 8 }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "required": ["path", "name", "depth", "kind"],
+      "properties": {
+        "path": { "type": "string", "description": "Relative to the skill folder, `/`-separated; pass it to `read`." },
+        "name": { "type": "string" },
+        "depth": { "type": "integer", "minimum": 0, "maximum": 7 },
+        "kind": { "enum": ["file", "folder", "link", "collapsed"] },
+        "size": { "type": "integer", "minimum": 0, "description": "file only." },
+        "depthLimited": { "const": true, "description": "folder only: deeper than maxDepth, listed but not opened." },
+        "error": { "type": "string", "description": "folder only: why it could not be listed." },
+        "target": { "type": "string", "description": "link only: the link's target as written. Never followed by the walk." },
+        "inside": { "type": "boolean", "description": "link only: the target resolves inside the skill folder (only then can it be read)." },
+        "count": { "type": "integer", "minimum": 0, "description": "collapsed (node_modules) only." },
+        "countCapped": { "const": true, "description": "collapsed only: counting stopped at 10,000." }
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": ["skill", "path", "size", "kind"],
+      "properties": {
+        "skill": { "type": "string" },
+        "path": { "type": "string", "description": "Relative to the skill folder." },
+        "size": { "type": "integer", "minimum": 0, "description": "The whole file, even when the text is truncated." },
+        "kind": { "enum": ["markdown", "code", "text", "image", "binary", "too_large"] },
+        "language": { "type": "string", "description": "code only: the grammar's name, such as Python or TOML." },
+        "frontmatter": { "$ref": "#/$defs/frontmatter" },
+        "truncated": { "type": "boolean", "description": "Text kinds: cut at 512 KB (524288 bytes)." },
+        "highlighted": { "type": "boolean", "description": "Text kinds: token classes were computed." },
+        "secretCount": { "type": "integer", "minimum": 0 },
+        "secretsRevealed": { "type": "boolean", "description": "false: secret segments are filled with `*` (the default). true only with --reveal." },
+        "lines": {
+          "type": "array",
+          "description": "Text kinds: one array of segments per line (no line breaks); the segments' text concatenated is the line.",
+          "items": { "type": "array", "items": { "$ref": "#/$defs/segment" } }
+        },
+        "format": { "enum": ["png", "jpeg", "gif", "webp", "bmp", "ico", "svg"], "description": "image only." },
+        "width": { "type": "integer", "minimum": 0 },
+        "height": { "type": "integer", "minimum": 0 },
+        "file": { "type": "string", "description": "image only: the real absolute path, inside the skill folder." },
+        "mime": { "type": "string", "description": "binary and too_large." },
+        "limit": { "const": 20971520, "description": "too_large only: files over 20 MB are never opened." }
+      }
+    },
+    "frontmatter": {
+      "type": "object",
+      "required": ["fields", "bodyLine"],
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "type": "object",
+          "description": "name, description, and version when they parsed cleanly.",
+          "additionalProperties": { "type": "string" }
+        },
+        "problem": { "type": "string" },
+        "bodyLine": { "type": "integer", "minimum": 0, "description": "lines[0..bodyLine] are the frontmatter block, both `---` lines included." }
+      }
+    },
+    "segment": {
+      "type": "object",
+      "required": ["text"],
+      "additionalProperties": false,
+      "properties": {
+        "text": { "type": "string" },
+        "class": { "$ref": "#/$defs/tokenClass" },
+        "secret": { "const": true, "description": "Part of a literal secret; `*` unless secretsRevealed." }
+      }
+    },
+    "tokenClass": {
+      "enum": [
+        "keyword", "string", "comment", "number", "function", "type", "constant", "key",
+        "operator", "punctuation", "heading", "link", "emphasis", "strong", "code"
+      ]
+    },
+    "error": {
+      "type": "object",
+      "required": ["error"],
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": ["code", "message", "skill"],
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "enum": [
+                "not-found", "ambiguous", "invalid-skill", "outside-folder", "hidden",
+                "is-folder", "permission-denied", "io-error", "scan-failed"
+              ]
+            },
+            "message": { "type": "string", "description": "Actionable; paths are relative to the skill folder or shortened to `~`." },
+            "skill": { "type": "string" },
+            "path": { "type": "string" },
+            "target": { "type": "string", "description": "outside-folder through a link: the link's target." }
+          }
+        }
+      }
+    }
+  }
+}
