@@ -223,40 +223,19 @@ Item {
       required property var modelData
       required property int index
       readonly property bool selected: index === inventoryList.modelRoot.selectedIndex
-      // What an open plugin brings: indented, no agent marks (the plugin
-      // row shows them once).
-      readonly property bool child: (modelData.depth || 0) > 0
-      readonly property bool opens: inventoryList.modelRoot.effectiveKindFilter === "plugin"
-        && inventoryList.modelRoot.pluginOpens(modelData)
-      readonly property bool open: opens && inventoryList.modelRoot.pluginIsOpen(modelData)
-      // Under the last row of an open plugin: what has no row of its own
-      // (agents, commands, hooks).
-      readonly property string extras: {
-        var rows = inventoryList.modelRoot.visibleRecords
-        var next = rows[index + 1]
-        var last = !next || (next.depth || 0) === 0
-        if (!last || !(child || open)) return ""
-        var plugin = modelData
-        if (child) {
-          for (var i = index - 1; i >= 0; i--)
-            if ((rows[i].depth || 0) === 0) { plugin = rows[i]; break }
-        }
-        return inventoryList.modelRoot.pluginExtras(plugin).join(" · ")
-      }
-      readonly property real indent: child ? Style.space(22) : 0
-      readonly property var identities: child ? [] : inventoryList.clientIdentities(modelData)
+      // Plugins are one line: name, skill and MCP counts, agents. The
+      // inspector has the description, the source and the contents.
+      readonly property bool oneLine: modelData.kind === "plugin"
+      readonly property var identities: inventoryList.clientIdentities(modelData)
       readonly property var badgeList: inventoryList.badges(modelData)
       readonly property bool faded: modelData.state === "inactive"
         || ["shadowed", "inactive"].indexOf(inventoryList.modelRoot.effectiveOf(modelData).status) >= 0
 
       width: recordList.width - (recordList.ScrollBar.vertical.visible ? Style.space(8) : 0)
-      height: column.implicitHeight + Style.space(12) + (extrasText.visible ? extrasText.height + Style.space(4) : 0)
+      height: Math.max(column.implicitHeight, trailing.implicitHeight) + Style.space(12)
 
       Rectangle {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        height: column.implicitHeight + Style.space(12)
+        anchors.fill: parent
         radius: Style.cornerRadius
         // The kit's state fills follow the theme's selection and hover tokens.
         color: row.selected ? Style.selectedFillFor(inventoryList.foreground, Commons.Color.accent, Commons.Color.urgent)
@@ -269,29 +248,16 @@ Item {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.topMargin: Style.space(6)
-        height: column.implicitHeight
+        height: row.height - Style.space(12)
         width: Math.max(2, Style.space(2))
         radius: width / 2
         color: Commons.Color.accent
       }
 
-      Text {
-        id: chevron
-        visible: row.opens
-        x: Style.space(8)
-        anchors.verticalCenter: stateDot.verticalCenter
-        textFormat: Text.PlainText
-        text: row.open ? "▾" : "▸"
-        color: inventoryList.foreground
-        opacity: 0.55
-        font.family: inventoryList.fontFamily
-        font.pixelSize: Style.font.body
-      }
-
       Rectangle {
         id: stateDot
-        x: (row.opens ? Style.space(24) : Style.space(12)) + row.indent
-        y: Style.space(6) + nameText.height / 2 - height / 2
+        x: Style.space(12)
+        y: column.y + nameText.height / 2 - height / 2
         width: Style.space(7)
         height: width
         radius: width / 2
@@ -303,7 +269,8 @@ Item {
       Column {
         id: column
         x: stateDot.x + stateDot.width + Style.space(10)
-        y: Style.space(6)
+        // One-line rows centre the name on the row.
+        y: row.oneLine ? Math.round((row.height - nameText.height) / 2) : Style.space(6)
         width: row.width - x - trailing.width - Style.space(14)
         spacing: Style.space(2)
         opacity: row.faded ? 0.55 : 1
@@ -321,11 +288,10 @@ Item {
         }
 
         Text {
+          visible: !row.oneLine
           width: parent.width
           textFormat: Text.PlainText
-          text: row.child
-            ? inventoryList.modelRoot.kindLabel(row.modelData.kind) + " · " + inventoryList.subtitle(row.modelData)
-            : inventoryList.subtitle(row.modelData)
+          text: inventoryList.subtitle(row.modelData)
           color: inventoryList.foreground
           opacity: 0.55
           font.family: inventoryList.fontFamily
@@ -339,9 +305,60 @@ Item {
         id: trailing
         anchors.right: parent.right
         anchors.rightMargin: Style.space(10)
-        y: Style.space(6) + nameText.height / 2 - height / 2
+        y: column.y + nameText.height / 2 - height / 2
         spacing: Style.space(8)
         opacity: row.faded ? 0.55 : 1
+
+        // A plugin's skills and MCP servers, as an icon and a count.
+        Repeater {
+          model: row.oneLine ? [{ glyph: "\u{F05DA}", key: "count.skill", count: row.modelData.childSkills || 0 },
+            { glyph: "\u{F06A5}", key: "count.mcp", count: row.modelData.childMcps || 0 }]
+            .filter(function(part) { return part.count > 0 }) : []
+          delegate: Rectangle {
+            id: countBadge
+            required property var modelData
+            anchors.verticalCenter: parent.verticalCenter
+            implicitWidth: countRow.implicitWidth + Style.space(12)
+            implicitHeight: Style.space(20)
+            width: implicitWidth
+            height: implicitHeight
+            radius: height / 2
+            color: Qt.alpha(inventoryList.foreground, 0.06)
+            border.width: 1
+            border.color: Qt.alpha(inventoryList.foreground, 0.14)
+            Row {
+              id: countRow
+              anchors.centerIn: parent
+              spacing: Style.space(4)
+              GlyphIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                glyph: countBadge.modelData.glyph
+                size: Style.space(11)
+                color: inventoryList.foreground
+                opacity: 0.7
+                fontFamily: inventoryList.fontFamily
+              }
+              Text {
+                anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.PlainText
+                text: Commons.I18n.formatNumber(countBadge.modelData.count)
+                color: inventoryList.foreground
+                opacity: 0.8
+                font.family: inventoryList.fontFamily
+                font.pixelSize: Style.font.caption
+              }
+            }
+            HoverHandler { id: countHover }
+            PanelToolTip {
+              visible: countHover.hovered
+              text: inventoryList.modelRoot.strings.tn(countBadge.modelData.key, countBadge.modelData.count)
+                .arg(Commons.I18n.formatNumber(countBadge.modelData.count))
+            }
+            Accessible.role: Accessible.StaticText
+            Accessible.name: inventoryList.modelRoot.strings.tn(countBadge.modelData.key, countBadge.modelData.count)
+              .arg(Commons.I18n.formatNumber(countBadge.modelData.count))
+          }
+        }
 
         Repeater {
           model: row.badgeList
@@ -397,21 +414,6 @@ Item {
         }
       }
 
-      Text {
-        id: extrasText
-        visible: row.extras !== ""
-        x: Style.space(12) + Style.space(22) + Style.space(17)
-        y: column.implicitHeight + Style.space(12)
-        width: row.width - x - Style.space(10)
-        textFormat: Text.PlainText
-        text: row.extras
-        color: inventoryList.foreground
-        opacity: 0.5
-        font.family: inventoryList.fontFamily
-        font.pixelSize: Style.font.caption
-        elide: Text.ElideRight
-      }
-
       MouseArea {
         id: rowMouse
         anchors.fill: parent
@@ -419,20 +421,17 @@ Item {
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
         onClicked: function(mouse) {
-          // Opening a plugin rebuilds the rows and destroys this delegate:
-          // keep what is needed afterwards first.
           var list = inventoryList
-          var catcher = list.keyCatcher
-          if (catcher) catcher.forceActiveFocus()
+          if (list.keyCatcher) list.keyCatcher.forceActiveFocus()
           if (mouse.button === Qt.RightButton) {
             var at = rowMouse.mapToItem(null, mouse.x, mouse.y)
             list.menuRequested(row.index, at.x, at.y)
-          } else if (row.opens) {
-            list.modelRoot.setPluginOpen(row.index)
-          } else {
-            list.modelRoot.selectedIndex = row.index
-            list.modelRoot.touchBrowseState()
+            return
           }
+          list.modelRoot.selectedIndex = row.index
+          list.modelRoot.touchBrowseState()
+          // One pane: a click opens the record full width.
+          if (list.modelRoot.onePane) list.modelRoot.detailOpen = true
         }
       }
 

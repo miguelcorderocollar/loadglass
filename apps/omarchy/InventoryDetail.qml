@@ -20,7 +20,14 @@ Item {
   // Gets the keyboard back when the menu closes.
   property Item keyCatcher: null
 
-  readonly property var record: modelRoot.selectedRecord
+  // The selected record; the side slot shows a plugin's skill or MCP
+  // server here instead (`side`), without the ⋯ menu or agent switches.
+  property var record: modelRoot.selectedRecord
+  property bool side: false
+  // ✕ at the top right: one pane goes back to the list, the side slot to
+  // the plugin.
+  property bool closable: false
+  signal closeRequested()
   readonly property var strings: modelRoot.strings
   readonly property string kind: record ? String(record.kind || "") : ""
   // Field labels ("Source", "Kontext") share one column.
@@ -31,7 +38,7 @@ Item {
   readonly property bool skeleton: !record && modelRoot.scanning && modelRoot.records.length === 0
   readonly property var menuItems: {
     detail.modelRoot.recordsRevision
-    return detail.modelRoot.menuItems(detail.record)
+    return detail.side ? [] : detail.modelRoot.menuItems(detail.record)
   }
 
   // The client the agent popover is open for ("" when closed). It lives on
@@ -311,7 +318,7 @@ Item {
 
         Text {
           id: nameText
-          width: parent.width - menuButton.width - Style.space(8)
+          width: parent.width - titleButtons.width - Style.space(8)
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: detail.record ? detail.record.name : ""
@@ -324,10 +331,15 @@ Item {
           elide: Text.ElideRight
         }
 
+        Row {
+          id: titleButtons
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(6)
+
         // The one actions button.
         Rectangle {
           id: menuButton
-          anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           visible: detail.menuItems.length > 0
           width: Style.space(30)
@@ -362,6 +374,37 @@ Item {
           }
           Accessible.role: Accessible.ButtonMenu
           Accessible.name: detail.strings.t("menu.tooltip")
+        }
+
+        // Back: to the list (one pane) or to the plugin (side slot).
+        Rectangle {
+          id: closeButton
+          anchors.verticalCenter: parent.verticalCenter
+          visible: detail.closable
+          width: Style.space(30)
+          height: Style.space(26)
+          radius: Style.cornerRadius
+          color: closeMouse.containsMouse ? Qt.alpha(detail.foreground, 0.08) : "transparent"
+          border.width: 1
+          border.color: Qt.alpha(detail.foreground, 0.18)
+          GlyphIcon {
+            anchors.centerIn: parent
+            glyph: "\u{F0156}" // md-close
+            size: Style.space(12)
+            color: detail.foreground
+            fontFamily: detail.fontFamily
+          }
+          MouseArea {
+            id: closeMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: detail.closeRequested()
+          }
+          PanelToolTip { visible: closeMouse.containsMouse; text: detail.strings.t("hint.back") + " (Esc)" }
+          Accessible.role: Accessible.Button
+          Accessible.name: detail.strings.t("hint.back")
+        }
         }
       }
 
@@ -442,6 +485,37 @@ Item {
         fontFamily: detail.fontFamily
         HoverHandler { id: secretHover }
         PanelToolTip { visible: secretHover.hovered; text: detail.strings.t("detail.secretWarning") }
+      }
+
+      // Read a skill's files; in the side slot, also jump to its own row.
+      Row {
+        visible: detail.modelRoot.canRead(detail.record) || (detail.side && !!detail.record)
+        spacing: Style.space(6)
+        topPadding: Style.space(4)
+
+        Button {
+          id: readButton
+          visible: detail.modelRoot.canRead(detail.record)
+          text: detail.strings.t("reader.read")
+          bordered: true
+          selected: detail.modelRoot.readerOpen
+          foreground: detail.foreground
+          fontFamily: detail.fontFamily
+          fontSize: Style.font.caption
+          tooltipText: detail.strings.t("reader.readTooltip") + (detail.side ? "" : " (Space)")
+          onClicked: detail.modelRoot.openReader(detail.record)
+        }
+        Button {
+          id: showButton
+          visible: detail.side && !!detail.record
+          text: detail.strings.t("side.showInList")
+          bordered: true
+          foreground: detail.foreground
+          fontFamily: detail.fontFamily
+          fontSize: Style.font.caption
+          tooltipText: detail.strings.t("side.showInListTooltip")
+          onClicked: detail.modelRoot.reveal(detail.record)
+        }
       }
     }
   }
@@ -548,8 +622,8 @@ Item {
                 : detail.modelRoot.clientLabel(modelData)
               offWord: detail.strings.t("detail.offWord")
               off: absent || detail.modelRoot.offFor(detail.record, clientId)
-              selected: detail.popoverClient === clientId
-              clickable: true
+              selected: !detail.side && detail.popoverClient === clientId
+              clickable: !detail.side
               onClicked: {
                 detail.popoverX = agentRow.x + x
                 detail.modelRoot.agentPopover = detail.popoverClient === clientId ? "" : clientId
@@ -559,7 +633,7 @@ Item {
 
           // Add to another agent.
           Item {
-            visible: agentsBlock.canLink
+            visible: agentsBlock.canLink && !detail.side
             width: Style.space(32)
             height: Style.space(32)
             Rectangle {
@@ -619,6 +693,195 @@ Item {
         }
       }
 
+      // Plugin: what it brings, as a list in two sections. It scrolls past
+      // its height; an entry opens in the side slot (→ then ↑↓ and Enter
+      // from the keys). What has no entry of its own sits under it.
+      Column {
+        id: contentsBlock
+        readonly property var children_: detail.kind === "plugin" ? detail.modelRoot.pluginChildren(detail.record) : []
+        // [{ header } | { record, index }]
+        readonly property var rows: {
+          var rows = []
+          var skills = children_.filter(function(child) { return child.kind === "skill" })
+          var mcps = children_.filter(function(child) { return child.kind === "mcp" })
+          if (skills.length > 0) rows.push({ header: detail.strings.t("kind.tab.skill"), count: skills.length })
+          for (var i = 0; i < skills.length; i++) rows.push({ record: skills[i], index: i })
+          if (mcps.length > 0) rows.push({ header: detail.strings.t("detail.contentsMcps"), count: mcps.length })
+          for (var j = 0; j < mcps.length; j++) rows.push({ record: mcps[j], index: skills.length + j })
+          return rows
+        }
+        readonly property var extras: detail.kind === "plugin" ? detail.modelRoot.pluginExtras(detail.record) : []
+        width: parent.width
+        spacing: Style.space(6)
+        visible: detail.kind === "plugin" && !detail.side
+
+        Text {
+          textFormat: Text.PlainText
+          text: detail.strings.t("detail.contents")
+          color: detail.mutedColor
+          font.family: detail.fontFamily
+          font.pixelSize: Style.font.caption
+        }
+
+        Text {
+          width: parent.width
+          visible: contentsBlock.children_.length === 0 && contentsBlock.extras.length === 0
+          textFormat: Text.PlainText
+          text: detail.strings.t("detail.contentsEmpty")
+          color: detail.foreground
+          opacity: 0.7
+          font.family: detail.fontFamily
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.WordWrap
+        }
+
+        Rectangle {
+          visible: contentsBlock.rows.length > 0
+          width: parent.width
+          height: Math.min(contentsList.contentHeight + Style.space(8), Style.space(264))
+          radius: Style.cornerRadius
+          color: "transparent"
+          border.width: 1
+          border.color: Qt.alpha(detail.foreground, 0.12)
+
+          ListView {
+            id: contentsList
+            anchors.fill: parent
+            anchors.margins: Style.space(4)
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: contentsBlock.rows
+            ScrollBar.vertical: ScrollBar { policy: contentsList.contentHeight > contentsList.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+
+            // The keyboard cursor stays in view.
+            readonly property int cursorRow: {
+              var at = detail.modelRoot.contentsIndex
+              for (var i = 0; i < contentsBlock.rows.length; i++)
+                if (contentsBlock.rows[i].record && contentsBlock.rows[i].index === at) return i
+              return -1
+            }
+            onCursorRowChanged: if (cursorRow >= 0) positionViewAtIndex(cursorRow, ListView.Contain)
+
+            delegate: Item {
+              id: entry
+              required property var modelData
+              required property int index
+              readonly property var target: modelData.record || null
+              readonly property bool cursor: !!target && detail.modelRoot.contentsIndex === modelData.index
+              readonly property bool open: !!target && !!detail.modelRoot.sideRecord
+                && detail.modelRoot.sideRecord.kind === target.kind && detail.modelRoot.sideRecord.id === target.id
+              width: contentsList.width - (contentsList.ScrollBar.vertical.visible ? Style.space(8) : 0)
+              height: target ? Style.space(28) : Style.space(24)
+
+              // Section header, aligned with the entries' icons.
+              Text {
+                visible: !entry.target
+                x: Style.space(8)
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: Style.space(3)
+                textFormat: Text.PlainText
+                text: entry.modelData.header ? entry.modelData.header.toUpperCase() + "  " + Commons.I18n.formatNumber(entry.modelData.count) : ""
+                color: detail.foreground
+                opacity: 0.5
+                font.family: detail.fontFamily
+                font.pixelSize: Style.font.caption
+                font.bold: true
+                font.letterSpacing: 0.6
+              }
+
+              Rectangle {
+                visible: !!entry.target
+                anchors.fill: parent
+                radius: Style.cornerRadius
+                color: entry.open || entry.cursor ? Qt.alpha(Commons.Color.accent, 0.16)
+                  : entryMouse.containsMouse ? Qt.alpha(detail.foreground, 0.07) : "transparent"
+                border.width: entry.cursor ? 1 : 0
+                border.color: Qt.alpha(Commons.Color.accent, 0.5)
+              }
+              GlyphIcon {
+                id: entryIcon
+                visible: !!entry.target
+                x: Style.space(8)
+                anchors.verticalCenter: parent.verticalCenter
+                glyph: entry.target && entry.target.kind === "mcp" ? "\u{F06A5}" : "\u{F05DA}"
+                size: Style.space(12)
+                color: detail.foreground
+                opacity: 0.6
+                fontFamily: detail.fontFamily
+              }
+              Text {
+                visible: !!entry.target
+                anchors.left: entryIcon.right
+                anchors.leftMargin: Style.space(8)
+                anchors.right: entryChevron.left
+                anchors.rightMargin: Style.space(8)
+                anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.PlainText
+                text: entry.target ? entry.target.name : ""
+                color: detail.foreground
+                opacity: entry.target && entry.target.state === "inactive" ? 0.55 : 1
+                font.family: detail.fontFamily
+                font.pixelSize: Style.font.caption
+                font.bold: entry.open
+                elide: Text.ElideRight
+              }
+              GlyphIcon {
+                id: entryChevron
+                visible: !!entry.target
+                anchors.right: parent.right
+                anchors.rightMargin: Style.space(8)
+                anchors.verticalCenter: parent.verticalCenter
+                glyph: "\u{F0142}" // md-chevron-right
+                size: Style.space(10)
+                color: detail.foreground
+                opacity: entry.open || entryMouse.containsMouse ? 0.8 : 0.3
+                fontFamily: detail.fontFamily
+              }
+              MouseArea {
+                id: entryMouse
+                anchors.fill: parent
+                enabled: !!entry.target
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                  if (detail.keyCatcher) detail.keyCatcher.forceActiveFocus()
+                  detail.modelRoot.openSide(entry.target)
+                }
+              }
+              Accessible.role: entry.target ? Accessible.ListItem : Accessible.StaticText
+              Accessible.name: entry.target ? entry.target.name : String(entry.modelData.header || "")
+              Accessible.selected: entry.open
+            }
+          }
+        }
+
+        Text {
+          width: parent.width
+          visible: contentsBlock.extras.length > 0
+          textFormat: Text.PlainText
+          text: contentsBlock.extras.join(" · ")
+          color: detail.foreground
+          opacity: 0.7
+          font.family: detail.fontFamily
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.WordWrap
+        }
+        // Formats the manifest also fits; not agents that load it.
+        Text {
+          readonly property var formats: detail.record && detail.record.formatClients ? detail.record.formatClients : []
+          width: parent.width
+          visible: formats.length > 0
+          textFormat: Text.PlainText
+          text: detail.strings.t("detail.formatAlsoWorks")
+            .arg(formats.map(function(client) { return detail.modelRoot.clientLabel(client) }).join(", "))
+          color: detail.foreground
+          opacity: 0.55
+          font.family: detail.fontFamily
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.WordWrap
+        }
+      }
+
       // Facts, only those with a value.
       Column {
         id: facts
@@ -673,57 +936,6 @@ Item {
           }
         }
 
-        // Plugin: what it brings, with links to each item.
-        SlotField {
-          id: contentsField
-          readonly property var childRecords: detail.modelRoot.pluginChildren(detail.record)
-          readonly property var parts: detail.modelRoot.pluginParts(detail.record)
-          label: detail.strings.t("detail.contents")
-          visible: detail.kind === "plugin"
-
-          Column {
-            width: parent.width
-            spacing: Style.space(6)
-            Text {
-              width: parent.width
-              textFormat: Text.PlainText
-              text: contentsField.parts.length > 0 ? contentsField.parts.join(" · ") : detail.strings.t("detail.contentsEmpty")
-              color: detail.foreground
-              font.family: detail.fontFamily
-              font.pixelSize: Style.font.caption
-              wrapMode: Text.WordWrap
-            }
-            Flow {
-              width: parent.width
-              spacing: Style.space(6)
-              visible: contentsField.childRecords.length > 0
-              Repeater {
-                model: contentsField.childRecords
-                delegate: LinkChip {
-                  required property var modelData
-                  target: modelData
-                  // Nerd Font marks: skill (open book), MCP server (plug).
-                  prefix: modelData.kind === "mcp" ? "\u{F06A5} " : "\u{F05DA} "
-                }
-              }
-            }
-            // Formats the manifest also fits; not agents that load it.
-            Text {
-              readonly property var formats: detail.record && detail.record.formatClients ? detail.record.formatClients : []
-              width: parent.width
-              visible: formats.length > 0
-              textFormat: Text.PlainText
-              text: detail.strings.t("detail.formatAlsoWorks")
-                .arg(formats.map(function(client) { return detail.modelRoot.clientLabel(client) }).join(", "))
-              color: detail.foreground
-              opacity: 0.55
-              font.family: detail.fontFamily
-              font.pixelSize: Style.font.caption
-              wrapMode: Text.WordWrap
-            }
-          }
-        }
-
         Field {
           label: detail.strings.t("detail.source")
           value: detail.kind === "diagnostic" ? "" : detail.sourceLine(detail.record)
@@ -739,7 +951,7 @@ Item {
           id: partOf
           readonly property var plugin: detail.modelRoot.pluginOf(detail.record)
           label: detail.strings.t("detail.partOf")
-          visible: !!plugin
+          visible: !!plugin && !detail.side
           LinkChip { target: partOf.plugin; prefix: "\u{F0431} " }
         }
 
