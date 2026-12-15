@@ -16,20 +16,56 @@ pub(super) fn draw_detail(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palet
         }
     };
     let width = inner.width as usize;
-    let mut lines = if let Some(row) = app.selected_row() {
+    let mut head = Vec::new();
+    // A plugin's contents entry, opened in the inspector's place.
+    let entry = app
+        .contents
+        .filter(|c| c.entry_open)
+        .and_then(|_| app.contents_entry());
+    if let (Some(_), Some(plugin)) = (entry, app.selected_row()) {
+        let mut back = keycap("Esc", p);
+        back.push(Span::styled(
+            format!(
+                " back to {}",
+                truncate(&plugin.name, width.saturating_sub(14))
+            ),
+            p.muted(),
+        ));
+        head.push(Line::from(back));
+        head.push(Line::from(""));
+    } else if full {
+        let mut back = keycap("Esc", p);
+        back.push(Span::styled(" back to the list", p.muted()));
+        head.push(Line::from(back));
+        head.push(Line::from(""));
+    }
+    let related_for = |row| Related {
+        plugin: app.plugin_of(row),
+        children: app.plugin_children(row),
+        logos: app.logos.as_ref(),
+        readers: app.reader_states(row),
+        update: app.has_update(row),
+        cursor: if entry.is_none() {
+            app.contents.map(|c| c.cursor)
+        } else {
+            None
+        },
+        ..Related::default()
+    };
+    let shown = entry.or_else(|| app.selected_row());
+    let mut cursor_line = None;
+    let mut entry_lines = Vec::new();
+    let body = if let Some(row) = shown {
         let effective = app
             .filters
             .client
             .as_deref()
             .map(|client| (client, app.effective_of(row)));
-        let related = Related {
-            plugin: app.plugin_of(row),
-            children: app.plugin_children(row),
-            logos: app.logos.as_ref(),
-            readers: app.reader_states(row),
-            update: app.has_update(row),
-        };
-        detail_lines(row, &app.paths, effective, &related, p, width)
+        let related = related_for(row);
+        let lines = detail_lines(row, &app.paths, effective, &related, p, width);
+        cursor_line = related.cursor_line.get();
+        entry_lines = related.entry_lines.take();
+        lines
     } else if app.status == AppStatus::Scanning {
         // The step is shown once, in the list or the status line.
         vec![Line::from(vec![
@@ -45,13 +81,27 @@ pub(super) fn draw_detail(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palet
         .map(|line| Line::from(Span::styled(line, p.muted())))
         .collect()
     };
-    if full {
-        let mut back = keycap("Enter", p);
-        back.push(Span::styled(" back to the list", p.muted()));
-        lines.insert(0, Line::from(back));
-        lines.insert(1, Line::from(""));
+    let lead = head.len();
+    let mut lines = head;
+    lines.extend(body);
+    // Keep the contents cursor in view; otherwise scroll by hand (narrow
+    // inspector, an open entry).
+    let height = usize::from(inner.height);
+    let scroll = match cursor_line {
+        Some(line) => (lead + line + 2).saturating_sub(height) as u16,
+        None if full || entry.is_some() => app.detail_scroll,
+        None => 0,
+    };
+    for (line, index) in entry_lines {
+        let y = (lead + line) as i64 - i64::from(scroll);
+        if y >= 0 && (y as usize) < height {
+            hit(
+                app,
+                Rect::new(inner.x, inner.y + y as u16, inner.width, 1),
+                Hit::Content(index),
+            );
+        }
     }
-    let scroll = if full { app.detail_scroll } else { 0 };
     frame.render_widget(Paragraph::new(lines).scroll((scroll, 0)), inner);
 }
 
@@ -158,6 +208,12 @@ pub(crate) struct Related<'a> {
     pub readers: BTreeMap<String, ReaderState>,
     /// The last update check found an update for it (`u` runs it).
     pub update: bool,
+    /// A plugin's contents cursor, while the contents list has focus.
+    pub cursor: Option<usize>,
+    /// Set while drawing: the line of the cursor's entry.
+    pub cursor_line: std::cell::Cell<Option<usize>>,
+    /// Set while drawing: the line of each contents entry, with its index.
+    pub entry_lines: std::cell::RefCell<Vec<(usize, usize)>>,
 }
 
 /// Inspector. `effective` is the client facet and what that client does with
@@ -329,7 +385,8 @@ fn owned_detail_lines(
         }
     }
     if row.kind == "plugin" {
-        lines.extend(contents_lines(row, related, p, width));
+        let start = lines.len();
+        lines.extend(contents_lines(row, related, start, p, width));
     }
 
     lines.extend(source_lines(row, related, p, width));
@@ -589,10 +646,14 @@ fn short_source(source: &str) -> String {
         .to_owned()
 }
 
-/// A plugin's contents: the counts, then each bundled record with its state.
+/// A plugin's contents: its parts, then a list of its skills and MCP
+/// servers under their own headings. With the cursor (→ on the Plugins
+/// page), the entry under it is marked; Enter opens it. `start` is the
+/// first line's index in the inspector, for the cursor and clicks.
 fn contents_lines(
     row: &Row,
     related: &Related<'_>,
+    start: usize,
     p: Palette,
     width: usize,
 ) -> Vec<Line<'static>> {
@@ -607,16 +668,53 @@ fn contents_lines(
         p.text()
     };
     let mut lines = field_lines("Contents", &text, style, p, width);
-    for child in &related.children {
-        let (mark, style) = state_mark(child, None, p);
+    let mut kind = "";
+    for (index, child) in related.children.iter().enumerate() {
+        if child.kind != kind {
+            kind = &child.kind;
+            let heading = if kind == "skill" {
+                "Skills"
+            } else {
+                "MCP servers"
+            };
+            lines.push(Line::from(vec![
+                Span::raw(" ".repeat(LABEL_WIDTH)),
+                Span::styled(
+                    heading.to_uppercase(),
+                    p.muted().add_modifier(Modifier::BOLD),
+                ),
+            ]));
+        }
+        let on = related.cursor == Some(index);
+        if on {
+            related.cursor_line.set(Some(start + lines.len()));
+        }
+        related
+            .entry_lines
+            .borrow_mut()
+            .push((start + lines.len(), index));
+        let (mark, mark_style) = state_mark(child, None, p);
+        let fill = if on && p.filled() {
+            p.bg(p.selection_bg)
+        } else {
+            Style::default()
+        };
+        let mut name = p.text().patch(fill);
+        if on {
+            name = name.add_modifier(Modifier::BOLD);
+            if p.is_plain() {
+                name = name.add_modifier(Modifier::REVERSED);
+            }
+        }
+        let room = width.saturating_sub(LABEL_WIDTH + 4);
+        let label = truncate(&child.name, room);
+        let pad = room.saturating_sub(label.chars().count());
         lines.push(Line::from(vec![
-            Span::raw(" ".repeat(LABEL_WIDTH)),
-            Span::styled(format!("{mark} "), style),
-            Span::styled(format!("{:<12}", kind_label(&child.kind)), p.muted()),
-            Span::styled(
-                truncate(&child.name, width.saturating_sub(LABEL_WIDTH + 14)),
-                p.text(),
-            ),
+            Span::raw(" ".repeat(LABEL_WIDTH - 2)),
+            Span::styled(if on { "▎ " } else { "  " }, p.accent().patch(fill)),
+            Span::styled(format!("{mark} "), mark_style.patch(fill)),
+            Span::styled(label, name),
+            Span::styled(" ".repeat(pad), fill),
         ]));
     }
     lines

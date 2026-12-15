@@ -395,18 +395,6 @@ pub struct Row {
     pub parts: Vec<String>,
     /// Declared version of a skill or plugin; empty when none.
     pub version: String,
-    /// 0 for a listed record; 1 for what an open plugin brings (Plugins).
-    pub depth: u8,
-}
-
-/// What a plugin brings that has no row of its own (agents, commands,
-/// hooks): its parts without the scanned skill and MCP server counts.
-pub fn plugin_extras(row: &Row) -> Vec<String> {
-    row.parts
-        .iter()
-        .filter(|part| !part.starts_with(|c: char| c.is_ascii_digit()))
-        .cloned()
-        .collect()
 }
 
 impl Row {
@@ -1057,44 +1045,6 @@ pub fn kind_counts(
             (page, count)
         })
         .collect()
-}
-
-/// Records actually in effect among `rows`: loaded by the chosen client when
-/// an effective view is active, otherwise owned records whose state is
-/// `active`. Rows without ownership (catalogs, issues) are not counted.
-pub fn active_count(rows: &[Row], loaded: Option<&dyn Fn(&Row) -> bool>) -> usize {
-    rows.iter()
-        .filter(|row| has_owner(&row.kind))
-        .filter(|row| match loaded {
-            Some(loaded) => loaded(row),
-            None => row.state.is_empty() || row.state == "active",
-        })
-        .count()
-}
-
-/// Estimated always-on context of the skills in `rows`, like the plugin
-/// footer: " · ~1.2k tokens always loaded". Empty without estimates.
-pub fn context_summary(rows: &[Row]) -> String {
-    let tokens = rows
-        .iter()
-        .filter(|row| row.kind == "skill" && row.owner != "inactive")
-        .filter_map(|row| row.context.map(|(always, _)| always))
-        .collect::<Vec<_>>();
-    if tokens.is_empty() {
-        return String::new();
-    }
-    let total: u64 = tokens.iter().sum();
-    let text = if total >= 1000 {
-        let tenths = (total + 50) / 100;
-        if tenths % 10 == 0 {
-            format!("{}k", tenths / 10)
-        } else {
-            format!("{}.{}k", tenths / 10, tenths % 10)
-        }
-    } else {
-        total.to_string()
-    };
-    format!(" · ~{text} tokens always loaded")
 }
 
 /// When a search finds nothing under the current kind and owner, where it
@@ -1748,34 +1698,6 @@ mod tests {
         assert_eq!(paths.short("/home/testerx/a"), "/home/testerx/a");
         assert_eq!(paths.short("/w/acme-web/.mcp.json"), "acme-web/.mcp.json");
         assert_eq!(PathContext::default().short("/etc/a"), "/etc/a");
-    }
-
-    #[test]
-    fn active_counter_counts_loaded_records_not_facets() {
-        let rows = page_rows(Page::Skills);
-        // deploy (yours, active) and imagegen (built-in, active) are on; the
-        // stale cache copy is inactive.
-        assert_eq!(active_count(&rows, None), 2);
-        let mcps = page_rows(Page::Mcps);
-        assert_eq!(active_count(&mcps, None), 0, "the github MCP is disabled");
-        let only_deploy = |row: &Row| row.name == "deploy";
-        assert_eq!(active_count(&rows, Some(&only_deploy)), 1);
-        let diagnostics = page_rows(Page::Diagnostics);
-        assert_eq!(
-            active_count(&diagnostics, None),
-            0,
-            "issues are not records in effect"
-        );
-    }
-
-    #[test]
-    fn context_summary_matches_the_plugin_footer() {
-        let rows = page_rows(Page::Skills);
-        assert_eq!(context_summary(&rows), " · ~42 tokens always loaded");
-        let mut big = rows[0].clone();
-        big.context = Some((1250, 0));
-        assert_eq!(context_summary(&[big]), " · ~1.3k tokens always loaded");
-        assert_eq!(context_summary(&page_rows(Page::Mcps)), "");
     }
 
     #[test]

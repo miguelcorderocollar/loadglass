@@ -1,0 +1,24 @@
+  ◒ Loadglass   ⌕ Search names, descriptions, paths…   /   [+ Add]   [Rescan]
+
+  Skills 4   MCP 1   Plugins 1   Catalogs 0   Issues 1        Yours 1   All 1
+  All clients   CL Claude Code
+
+
+   Esc back to github
+
+   github
+   ✕ Disabled  MCP server · http · Global
+   ⚠ Secret in config (value hidden). Move it to an environment variable.
+
+   Read by         CL Claude Code
+                   Off in Claude Code (its plugin is off)
+   URL             https://api.example.test/mcp
+   Keys            GITHUB_TOKEN
+   Source          Plugin github
+   Location        ~/.claude/plugins/github/.mcp.json
+
+
+
+
+
+  Scanned 00:00 UTC                              ↑↓ scroll   Esc back   ? keys

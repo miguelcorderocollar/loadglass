@@ -1,4 +1,6 @@
-//! The footer: scan status and messages beside the keycap hints.
+//! The footer: the scan time and messages beside a few keycap hints (`?`
+//! lists the rest), and the bottom-right overlay of a running or failed
+//! rescan.
 
 use super::*;
 
@@ -9,7 +11,9 @@ const HINT_GAP: &str = "   ";
 /// they do not fit side by side.
 fn footer_parts(app: &App, p: Palette, width: usize) -> (Vec<Span<'static>>, Line<'static>) {
     let mut status = Vec::new();
-    if let Some(message) = &app.message {
+    // A failed rescan's error is in its overlay, with the action.
+    let message = app.message.as_ref().filter(|_| !error_toast(app));
+    if let Some(message) = message {
         let style = if app.status == AppStatus::Error {
             p.error()
         } else {
@@ -92,46 +96,46 @@ pub(super) fn footer_line(app: &App, p: Palette, width: usize) -> Line<'static> 
         hints.push(("type", "to filter"));
         hints.push(("Enter", "apply"));
         hints.push(("Esc", "cancel"));
+    } else if app.reader.is_some() {
+        hints.extend(reader_hints(app, width));
     } else {
-        if app.is_scanning() {
+        // A rescan's cancel key is in its overlay; the first scan's is here.
+        if app.is_scanning() && app.records.is_empty() {
             hints.push(("Esc", "cancel scan"));
         }
-        if narrow && app.detail_open {
+        let contents = app.contents.as_ref();
+        if contents.is_some_and(|c| c.entry_open) {
             hints.push(("↑↓", "scroll"));
-            hints.push(("Enter", "back to list"));
-            hints.push(("y", "copy path"));
+            hints.push(("Esc", "back"));
+        } else if contents.is_some() {
+            hints.push(("↑↓", "choose"));
+            hints.push(("Enter", "open"));
+            hints.push(("Esc", "back"));
+        } else if narrow && app.detail_open {
+            hints.push(("↑↓", "scroll"));
+            if app.selected_has_contents() {
+                hints.push(("→", "contents"));
+            }
+            hints.push(("Esc", "back"));
         } else {
             hints.push(("↑↓", "move"));
             hints.push(("←→", "kind"));
-            if app.page.has_owners() {
-                hints.push(("o", "owner"));
-            }
             hints.push(("/", "search"));
-            if narrow {
+            if app.selected_row().is_some_and(|row| row.kind == "skill") {
+                hints.push(("Space", "read"));
+            }
+            if narrow && app.selected_row().is_some() {
                 hints.push(("Enter", "details"));
-            } else {
-                hints.push(("c", "client"));
+            } else if app.selected_has_contents() {
+                hints.push(("→", "contents"));
             }
-            if app
-                .selected_row()
-                .is_some_and(|row| app.plugin_of(row).is_some())
-            {
-                hints.push(("p", "plugin"));
-            }
-            hints.push(("g", "views"));
             // One hint for every action of the selection: the `.` menu
             // lists them with their direct keys; `?` lists the rest.
             if app.selected_row().is_some() {
                 hints.push((".", "actions"));
             }
-            if app.page == Page::Mcps {
-                hints.push(("M", "add MCP"));
-            } else {
-                hints.push(("a", "add skill"));
-            }
         }
-        hints.push(("?", "help"));
-        hints.push(("q", "quit"));
+        hints.push(("?", "keys"));
     }
     let render = |hints: &[(&str, &str)]| {
         let mut spans = Vec::new();
@@ -144,10 +148,111 @@ pub(super) fn footer_line(app: &App, p: Palette, width: usize) -> Line<'static> 
         }
         spans
     };
-    // Drop the least important hints (just before `? help`) until they fit.
-    while hints.len() > 3 && width_of(&render(&hints)) > width {
-        let index = hints.len().saturating_sub(3);
+    // Drop the least important hints (just before `? keys`) until they fit.
+    while hints.len() > 2 && width_of(&render(&hints)) > width {
+        let index = hints.len().saturating_sub(2);
         hints.remove(index);
     }
     Line::from(fit(render(&hints), width))
+}
+
+/// Reader keys: scroll, the previous and next file, the file picker when
+/// the file column does not fit, open, and close.
+fn reader_hints(app: &App, width: usize) -> Vec<(&'static str, &'static str)> {
+    let Some(reader) = app.reader.as_ref() else {
+        return Vec::new();
+    };
+    if reader.picker.is_some() {
+        return vec![("↑↓", "choose"), ("Enter", "open"), ("Esc", "back")];
+    }
+    let mut hints = vec![("↑↓", "scroll")];
+    if reader.files.len() > 1 {
+        hints.push(("[ ]", "file"));
+        if !reader_has_column(width + MARGIN as usize * 2) {
+            hints.push(("f", "files"));
+        }
+    }
+    if reader.openable() {
+        hints.push(("e", "open"));
+    }
+    hints.push(("Esc", "close"));
+    hints
+}
+
+/// Whether the rescan failed while an older snapshot is still shown, and
+/// the overlay saying so was not dismissed.
+pub(super) fn error_toast(app: &App) -> bool {
+    app.status == AppStatus::Error && app.snapshot.is_some() && !app.toast_dismissed
+}
+
+/// The bottom-right overlay of a rescan: a spinner, the step, a sliding
+/// progress bar and the cancel key; or, after a failed rescan, the error
+/// with Rescan and dismiss keys. The first scan shows in the middle of the
+/// screen instead.
+pub(super) fn draw_scan_toast(frame: &mut Frame<'_>, body: Rect, app: &App, p: Palette) {
+    let scanning = app.is_scanning() && !app.records.is_empty();
+    let failed = error_toast(app);
+    if !scanning && !failed {
+        return;
+    }
+    let width = body.width.min(48);
+    if width < 24 || body.height < 6 {
+        return;
+    }
+    let inner = usize::from(width.saturating_sub(4));
+    let mut lines = Vec::new();
+    if scanning {
+        let mut head = vec![
+            Span::styled(format!("{} ", app.spinner()), p.accent()),
+            Span::styled("Scanning…", p.text().add_modifier(Modifier::BOLD)),
+        ];
+        let mut cancel = keycap("Esc", p);
+        cancel.push(Span::styled(" cancel", p.muted()));
+        head = spread(head, cancel, inner).spans;
+        lines.push(Line::from(head));
+        let step = match app.message.as_deref() {
+            Some(message) if message.starts_with("Cancelling") => message.to_owned(),
+            _ => app.progress.clone(),
+        };
+        lines.push(Line::from(Span::styled(truncate(&step, inner), p.muted())));
+        lines.push(progress_bar(app.tick, inner, p));
+    } else {
+        lines.push(Line::from(vec![
+            Span::styled("! ", p.error()),
+            Span::styled("Rescan failed", p.text().add_modifier(Modifier::BOLD)),
+        ]));
+        let message = app
+            .message
+            .as_deref()
+            .map(|message| app.paths.text(message))
+            .unwrap_or_default();
+        for chunk in wrap(&message, inner).into_iter().take(3) {
+            lines.push(Line::from(Span::styled(chunk, p.muted())));
+        }
+        let mut keys = keycap("r", p);
+        keys.push(Span::styled(" rescan   ", p.muted()));
+        keys.extend(keycap("Esc", p));
+        keys.push(Span::styled(" dismiss", p.muted()));
+        lines.push(Line::from(keys));
+    }
+    let height = lines.len() as u16 + 2;
+    let area = Rect {
+        x: body.x + body.width - width,
+        y: body.y + body.height.saturating_sub(height),
+        width,
+        height,
+    };
+    frame.render_widget(Clear, area);
+    let mut block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .padding(Padding::horizontal(1))
+        .border_style(if failed { p.error() } else { p.line() });
+    if p.filled() {
+        block = block
+            .style(p.bg(p.panel_bg))
+            .border_style(if failed { p.error() } else { p.line() }.patch(p.bg(p.panel_bg)));
+    }
+    hit(app, area, Hit::Overlay);
+    frame.render_widget(Paragraph::new(lines).block(block), area);
 }

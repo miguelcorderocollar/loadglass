@@ -392,6 +392,38 @@ impl Palette {
         }
     }
 
+    /// Style of a reader token class: theme hues for code, modifiers for
+    /// Markdown emphasis; modifiers only under `NO_COLOR`.
+    pub fn token(self, class: inventory_core::reader::TokenClass) -> Style {
+        use inventory_core::reader::TokenClass as T;
+        let plain = |modifier| Style::default().add_modifier(modifier);
+        if self.mode == Mode::Plain {
+            return match class {
+                T::Keyword | T::Heading | T::Strong => plain(Modifier::BOLD),
+                T::Comment => plain(Modifier::DIM),
+                T::Link => plain(Modifier::UNDERLINED),
+                T::Emphasis => plain(Modifier::ITALIC),
+                _ => Style::default(),
+            };
+        }
+        let fg = |color| Style::default().fg(color);
+        match class {
+            T::Keyword => fg(self.hues[2]),
+            T::String => fg(self.hues[1]),
+            T::Comment => fg(self.muted).add_modifier(Modifier::ITALIC),
+            T::Number | T::Constant | T::Code => fg(self.orange),
+            T::Function => fg(self.hues[3]),
+            T::Type => fg(self.hues[0]),
+            T::Key => fg(self.accent),
+            T::Operator => self.text(),
+            T::Punctuation => fg(self.muted),
+            T::Heading => fg(self.accent).add_modifier(Modifier::BOLD),
+            T::Link => fg(self.hues[3]).add_modifier(Modifier::UNDERLINED),
+            T::Emphasis => self.text().add_modifier(Modifier::ITALIC),
+            T::Strong => self.text().add_modifier(Modifier::BOLD),
+        }
+    }
+
     /// Stable colour per client: Claude in orange, the rest from the theme.
     pub fn client(self, client: &str) -> Style {
         if self.mode == Mode::Plain {

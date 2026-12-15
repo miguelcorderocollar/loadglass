@@ -1,0 +1,45 @@
+
+               ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮ ╭───────╮ ╭────────╮
+  ◒ Loadglass  │ ⌕ Search names, descriptions, paths…   /                                                                               │ │ + Add │ │ Rescan │
+               ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ ╰───────╯ ╰────────╯
+
+  Skills 4   MCP 1   Plugins 1   Catalogs 0   Issues 1                                                                                        Yours 1   All 1
+
+  All clients   CL Claude Code
+
+    INSTALLED BY YOU                                                                │  github
+                                                                                    │  ✓ Active  Plugin · Claude Code
+  ▎● github                                                    2 skills  1 MCP  CL  │
+                                                                                    │  Read by         CL Claude Code
+                                                                                    │  Contents        2 skills · 1 MCP server · LSP servers · commands
+                                                                                    │                  SKILLS
+                                                                                    │                  ● pr-review
+                                                                                    │                ▎ ● triage
+                                                                                    │                  MCP SERVERS
+                                                                                    │                  ○ github
+                                                                                    │  Source          You
+                                                                                    │  Location        ~/.claude/plugins/github
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+                                                                                    │
+  Scanned 00:00 UTC                                                                                                 ↑↓ choose   Enter open   Esc back   ? keys

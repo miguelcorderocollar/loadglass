@@ -154,9 +154,6 @@ fn scan_in_centre(app: &App) -> bool {
     app.status == AppStatus::Scanning && app.records.is_empty()
 }
 
-/// Scan status for the footer: spinner and step while scanning, then the
-/// scan time and what the list shows. `compact` leaves out the context
-/// estimate.
 /// The update check while it runs ("⠋ Checking for updates · step 3 of 4 ·
 /// Checking skills from source: …"), else "↑ 3 updates · A update all ·
 /// checked 5 min ago" on the Skills page when the last check found some.
@@ -223,62 +220,41 @@ pub(super) fn status_spans(app: &App, p: Palette, compact: bool) -> Vec<Span<'st
     spans
 }
 
-fn scan_status_spans(app: &App, p: Palette, compact: bool) -> Vec<Span<'static>> {
+/// The scan in a few words: the last scan time (amber when partial), or
+/// why there is none. A running rescan is the bottom-right overlay
+/// ([`draw_scan_toast`]); the first scan is in the middle of the screen.
+fn scan_status_spans(app: &App, p: Palette, _compact: bool) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
     match app.status {
-        AppStatus::Scanning => {
+        AppStatus::Scanning if scan_in_centre(app) => {
             spans.push(Span::styled(format!("{} ", app.spinner()), p.accent()));
-            if scan_in_centre(app) {
-                spans.push(Span::styled("Scanning…", p.text()));
-            } else {
-                spans.push(Span::styled(
-                    format!("Rescanning · {}", app.progress),
-                    p.text(),
-                ));
-            }
+            spans.push(Span::styled("Scanning…", p.text()));
             return spans;
         }
         AppStatus::Empty => {
             spans.push(Span::styled("No scan yet · press r to scan", p.muted()));
             return spans;
         }
-        AppStatus::Error => {
+        AppStatus::Error if app.snapshot.is_none() => {
             spans.push(Span::styled("! Scan failed · press r to retry", p.error()));
+            return spans;
         }
-        AppStatus::Cancelled => spans.push(Span::styled("Scan cancelled", p.warn())),
-        AppStatus::Timeout => spans.push(Span::styled("Scan timed out", p.warn())),
-        AppStatus::Ready | AppStatus::Partial => {}
+        _ => {}
     }
     if let Some(snapshot) = &app.snapshot {
-        if !spans.is_empty() {
-            spans.push(Span::styled(" · showing previous · ", p.muted()));
-        }
         let time = scan_time(&snapshot.scan.completed_at, app.utc_offset);
-        let shown = app.listed_rows().len();
-        let mut text = if time.is_empty() {
+        let text = if time.is_empty() {
             "Scanned".to_owned()
         } else {
             format!("Scanned {time}")
         };
-        text.push_str(&format!(" · {shown} shown"));
-        // What is actually in effect, when that is not simply everything.
-        if app.page.has_owners() && shown > 0 {
-            let active = app.active_count();
-            match app.filters.client.as_deref() {
-                Some(client) => {
-                    text.push_str(&format!(" · {active} loaded by {}", client_label(client)));
-                }
-                None if active != shown => text.push_str(&format!(" · {active} active")),
-                None => {}
-            }
-        }
-        if !compact {
-            text.push_str(&app.context_summary());
-        }
-        spans.push(Span::styled(text, p.muted()));
-        if snapshot.scan.status == "partial" {
-            spans.push(Span::styled(" · some sources had issues", p.warn()));
-        }
+        let style = match app.status {
+            AppStatus::Error => p.error(),
+            AppStatus::Partial | AppStatus::Cancelled | AppStatus::Timeout => p.warn(),
+            _ if snapshot.scan.status == "partial" => p.warn(),
+            _ => p.muted(),
+        };
+        spans.push(Span::styled(text, style));
     }
     if app.queued_refresh {
         spans.push(Span::styled(" · rescan queued", p.warn()));
@@ -297,8 +273,8 @@ fn tab_count(count: usize, total: usize, filtering: bool) -> String {
 }
 
 /// A tab like the plugin's: the label with its count dimmed; the selected
-/// tab is bold on a raised fill with an accent underline (drawn by
-/// [`draw_tab_row`]).
+/// tab is one pill, bold on the accent tint (reversed without a theme), the
+/// same selected state as the desktop app's tabs and client chips.
 pub(super) struct Tab {
     target: Hit,
     label: String,
@@ -323,8 +299,8 @@ impl Tab {
         } else {
             (p.text(), p.muted())
         };
-        let bg = if self.selected && p.filled() {
-            p.bg(p.card_bg)
+        let bg = if self.selected {
+            selected_fill(p)
         } else {
             Style::default()
         };
@@ -387,8 +363,9 @@ fn owner_tabs(app: &App, _p: Palette) -> Vec<Tab> {
         .collect()
 }
 
-/// Kind tabs on the left and owner tabs on the right (or on the next row
-/// pair when they do not fit), each row with its underline row below.
+/// Kind tabs on the left and owner tabs on the right, on one row; when they
+/// do not fit, the owner group moves to the next row, left-aligned under
+/// the kinds.
 pub(super) fn draw_tabs(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette, split: bool) {
     let kinds = kind_tabs(app, p);
     let owners = owner_tabs(app, p);
@@ -397,7 +374,7 @@ pub(super) fn draw_tabs(frame: &mut Frame<'_>, area: Rect, app: &App, p: Palette
         return;
     }
     if split {
-        draw_tab_row(frame, area.x, area.y + 2, area.width, &owners, app, p);
+        draw_tab_row(frame, area.x, area.y + 1, area.width, &owners, app, p);
     } else {
         let width = tabs_width(&owners) as u16;
         let x = area.x + area.width.saturating_sub(width);
@@ -422,16 +399,7 @@ fn draw_tab_row(
         }
         let room = right - cx;
         let drawn = put(frame.buffer_mut(), cx, y, tab.spans(p), room);
-        hit(app, Rect { height: 2, ..drawn }, tab.target.clone());
-        if tab.selected {
-            let under = drawn.width.saturating_sub(2);
-            frame.buffer_mut().set_string(
-                drawn.x + 1,
-                y + 1,
-                "▔".repeat(usize::from(under)),
-                p.accent(),
-            );
-        }
+        hit(app, drawn, tab.target.clone());
         cx += drawn.width + 1;
     }
 }

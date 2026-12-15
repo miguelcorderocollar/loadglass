@@ -1,0 +1,24 @@
+  ◒ Loadglass   ⌕ Search names, descriptions, paths…   /   [+ Add]   [⠋ Scan]
+
+  Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1
+  Yours 1   Built-in 1   Inactive 1   All 2
+  All clients   CL Claude Code   CX Codex
+
+    INSTALLED BY YOU
+  ▎● deploy                                                             CL CX
+  ▎   deploy summary
+
+    BUILT INTO CLIENTS
+   ● imagegen  ~/.codex/skills                              2 copies ≠     CX
+      imagegen summary
+
+
+
+
+                              ╭──────────────────────────────────────────────╮
+                              │ ⠋ Scanning…                       Esc cancel │
+                              │ Step 12 of 40 · ~/.claude/skills             │
+                              │ ━━━━━━━━━━━───────────────────────────────── │
+                              ╰──────────────────────────────────────────────╯
+  Scanned 00:00 UTC
+  ↑↓ move   ←→ kind   / search   Space read   Enter details   ? keys

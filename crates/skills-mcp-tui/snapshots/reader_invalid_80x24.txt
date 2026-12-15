@@ -1,0 +1,24 @@
+  ◒ Loadglass   ⌕ Search names, descriptions, paths…   /   [+ Add]   [Rescan]
+
+  Skills 2   MCP 1   Plugins 1   Catalogs 0   Issues 1
+  Yours 1   Built-in 1   Inactive 1   All 2
+  All clients   CL Claude Code   CX Codex
+
+   ◆ broken
+
+   ! Invalid skill: no SKILL.md
+
+   invalid skill: ~/skills/broken has no SKILL.md; every skill needs one,
+   so agents do not load this folder
+
+   Add a SKILL.md with a name and description to broken so agents load it,
+   or remove the folder.
+
+
+
+
+
+
+
+
+  Scanned 00:00 UTC                                      ↑↓ scroll   Esc close

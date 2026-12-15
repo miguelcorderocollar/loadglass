@@ -54,19 +54,22 @@ the selected tab, chips, keycaps, and cards (see Themes below).
   (`⌕ Search names, descriptions, paths…   /`), and `+ Add` / `Rescan` buttons (`Rescan`
   turns into a spinner while scanning). Below 30 rows the header is one row.
 - **Kind tabs**: Skills / MCP / Plugins / Catalogs / Issues with counts
-  (`←→`, `Tab`, `1`–`5`, or a click); the selected tab is raised with an
-  accent underline. While a search or facet hides records, counts
+  (`←→`, `Tab`, `1`–`5`, or a click); the selected tab is one pill, bold on
+  the accent tint (reversed without a theme), with no underline; the
+  selected client chip uses the same state. While a search or facet hides records, counts
   read `matches/total` (`Skills 0/21`).
 - **Owner tabs** on owned kinds: Yours / From plugins / Built-in / Distro /
   Other / Inactive / All with counts; groups with no records are hidden
   except Yours and All (`o`/`i` forward, `I` back, or a click), right-aligned
-  beside the kind tabs when they fit. The TUI opens on Skills + Yours.
+  on the kind tabs' row when they fit, else on the next row, left-aligned
+  under the kinds. The TUI opens on Skills + Yours.
 - **Client bar**: `All clients` and one chip per installed client (logo and
   name, or the logo only when the row is narrow); a click filters by that
   client (like `c`), a second click clears it. Other facets show on the
   right with `x clears`.
 - **List**: two lines per record, the name and the description below it
-  (spaced out on tall terminals). A state mark (`●` loaded, `○` disabled, `◌`
+  (spaced out on tall terminals); plugins take one line each (see Plugins
+  below). A state mark (`●` loaded, `○` disabled, `◌`
   inactive or not loaded), the name, then right-aligned columns and client
   logos (at most four plus `+N`). The columns use
   the glossary shared with the Omarchy panel and appear only when something
@@ -118,12 +121,18 @@ the selected tab, chips, keycaps, and cards (see Themes below).
   reversible `Only turn off for Codex`, which is preselected; removals are
   red. One place runs as before. A skill that is only linked lists
   `Unlink from agent…` once in the menu, not also `Remove…`.
-- **Footer**: the scan status on the left (spinner and step while scanning,
-  `Scanned HH:MM · N shown · M active · ~T tokens always loaded` after;
-  `M loaded by <client>` with a client facet; `some sources had issues` for
-  a partial scan; the latest message first) and six to eight keycaps for the
-  current context on the right (two rows when they do not fit; `. actions`
-  stands for every action of the selection). `?` opens the full keymap.
+- **Footer**: the scan time on the left (`Scanned HH:MM`, amber after a
+  partial, cancelled or timed-out scan, red after a failed one; the latest
+  message first) and a few keycaps for the current context on the right,
+  ending in `? keys` (`. actions` stands for every action of the selection;
+  `?` opens the full keymap). Counts such as "N shown" are gone: the tabs
+  already count, and the inspector shows each skill's context estimate.
+- **Rescan overlay**: a rescan shows a bottom-right box with a turning
+  spinner, `Scanning…`, the current step (`Step 12 of 40 · ~/.claude/skills`),
+  a sliding progress bar and `Esc cancel`, over the list it keeps showing. A
+  failed rescan shows the error there with `r rescan` and `Esc dismiss`.
+  The first scan stays in the middle of the screen, with `Esc cancel scan`
+  in the footer.
 - **Overlays** (help, views, actions menu, pickers, add forms) are raised sheets with
   an accent border; the page behind them fades.
 
@@ -145,29 +154,61 @@ global, the client's own folder beats the shared `~/.agents` root, disabled
 and stale copies never load, and the rest are shadowed by the winner. Rows
 are badged `shadowed` / `not loaded` / `✕ off`, the inspector says
 `For Claude Code  Loaded · from the shared ~/.agents root` (or `Shadowed by
-…`, `Disabled: …`), and the title line counts what is loaded. The resolver
+…`, `Disabled: …`). The resolver
 lives in `src/effective.rs`; the CLI keeps its copy private to its binary, so
 the TUI test mirrors the CLI test case for case.
 
 ### Plugins and their contents
 
 Plugins are containers (ADR-019); the kind tabs stay primary. A plugin row
-summarizes what it brings like the CLI's `ls plugins`: `7 skills · 1 MCP
-server · LSP servers · commands` (zero counts are left out), then its
-marketplace and description. `→` opens a plugin (also `Enter` or a click
-beside the inspector) to list its skills and MCP servers indented under it,
-and `←` closes it again. Its inspector adds `Contents`: that summary and
-each skill and MCP server it contains with its state. A skill or MCP server
-that came with a plugin shows `Source  Plugin <plugin>`, and `p` (or `Go to
-plugin` in the `.` menu) jumps
-to that plugin (switching to the Plugins tab and the plugin's owner group;
-the footer offers `p plugin` only then). Relationships come only from
-`control.pluginId`, never from matching names.
+is one line, as in the desktop app: the name, `2 skills  1 MCP` (zero counts
+left out), then the agents' logos. Nothing is nested under it. The
+inspector's `Contents` row has the CLI's summary (`7 skills · 1 MCP server ·
+LSP servers · commands`), then a list of the plugin's skills and MCP servers
+under `SKILLS` and `MCP SERVERS`. `→` or `Enter` moves into that list (on a
+narrow terminal, once the plugin's details are open), `↑↓` move within it
+and the inspector scrolls to keep the cursor in view, and `Enter` (or a
+click) shows that entry's details in the inspector's place. `Esc` (or `←`)
+goes back one step each time: the entry, the list, the plugin. `Space` on a
+skill in the list opens the reader. A skill or MCP server that came with a
+plugin shows `Source  Plugin <plugin>`, and `p` (or `Go to plugin` in the
+`.` menu) jumps to that plugin (switching to the Plugins tab and the
+plugin's owner group). Relationships come only from `control.pluginId`,
+never from matching names.
+
+### Skill reader
+
+`Space` on a skill opens its files in the inspector's place; from 120
+columns the list stays beside it, below that it takes the whole width.
+`Esc` (or `Space`) closes it. The reader goes through the core's bounded,
+read-only reader (`inventory_core::reader`, the same code as `loadglass
+files` / `loadglass read`) in-process: it opens the skill's installed folder
+(a real folder before a link to one, like the CLI), lists at most 2,000
+entries without following links, and reads each file on a worker thread
+with a spinner meanwhile.
+
+- It opens `SKILL.md`. A folder without one is shown as an invalid skill,
+  with the core's message and what to do.
+- A file column (from 100 columns) lists the folder, `SKILL.md` first,
+  folders with a `/`, links with `↪` (a link outside the folder is listed,
+  muted, never opened). Narrower terminals show `File 1 of 3` and `f`
+  opens a picker. `[` and `]` go to the previous and next file.
+- Markdown is styled: headings without their `#`s, `•` bullets, quotes with
+  a bar, and fenced code in a box with the core's token colours. Code gets
+  line numbers and token colours (keywords, strings, comments, functions…
+  mapped to the theme; modifiers only under `NO_COLOR`).
+- Images and binary files show their type, size and dimensions, and `e`
+  opens them in the default app. A file over 512 KB says it shows only the
+  first 512 KB; over 20 MB it is never opened.
+- Secrets are always masked (`***`, in the warning colour) with a notice;
+  the TUI never asks the core to reveal them.
 
 ### Narrow terminals
 
-Below 100 columns the inspector collapses: `Enter` opens it full screen
-(`↑↓` scroll, `Enter`/`Esc` back). 80x24 stays usable.
+Below 100 columns one panel shows at a time: the list, then `Enter` opens
+the record full screen (`↑↓` scroll, `Esc` back; changing kind or owner
+goes back to the list too). The reader takes the whole width below 120
+columns. 80x24 stays usable.
 
 ### Themes
 
@@ -266,7 +307,8 @@ previous snapshot and say so.
 | `↑↓` `j` `k`, `PgUp` `PgDn`, `Home` `End`/`G` | Move |
 | `←→` `h` `l` `Tab`, `1`–`5` | Switch kind |
 | `o` `i` / `I`, `f` | Next / previous owner group; cycle Skills → MCP → Plugins |
-| `Enter` | Inspector (narrow terminals) |
+| `Enter`, `Esc` | Details (narrow terminals); on Plugins, the contents list and an entry; Esc goes back |
+| `Space` | Read the selected skill's files (`[` `]` file, `f` file picker, `e` open, `Esc` close) |
 | `p` | Jump from a skill or MCP server to its plugin |
 | `/`, `C`, `Esc` | Search; clear search; Esc closes an overlay, cancels a scan, or clears the search |
 | `c` `s` `O` `v` `t`, `x` | Client, scope, origin, status, transport facets; clear facets |
@@ -290,8 +332,9 @@ The TUI does not require a graphical desktop, Omarchy, or the macOS app.
 ## Tests
 
 `cargo test -p loadglass-tui` renders the list, inspector, help
-overlay, empty search, and scanning states into a `TestBackend` at 160x45 and
-80x24 and compares them with `snapshots/*.txt` (logos are always badges
+overlay, empty search, scanning and rescan states, the plugins page and its
+contents, and the reader (Markdown, code, an invalid skill) into a
+`TestBackend` at 160x45 and 80x24 and compares them with `snapshots/*.txt` (logos are always badges
 there), and checks theme parsing and fallback, keycaps, mouse hit-testing,
 and logo placeholders. After an intended change,
 rerun with `UPDATE_SNAPSHOTS=1` and review the diff.

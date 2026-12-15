@@ -70,8 +70,8 @@ pub(super) fn draw_client_bar(frame: &mut Frame<'_>, area: Rect, app: &App, p: P
     }
     let selected = app.filters.client.as_deref();
     let chip = |label: Option<&str>, client: Option<&str>, on: bool| {
-        let bg = if on && p.filled() {
-            p.bg(p.tint_bg)
+        let bg = if on {
+            selected_fill(p)
         } else {
             Style::default()
         };
