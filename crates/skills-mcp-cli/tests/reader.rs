@@ -247,3 +247,55 @@ fn the_published_schema_lists_every_token_class_and_kind() {
             .contains("inventory-snapshot-v3")
     );
 }
+
+#[test]
+fn a_linked_skill_md_is_read_from_the_installed_folder_only() {
+    // `linked-skill-md/SKILL.md -> outside/SKILL.md`; `outside/` also holds
+    // `private.txt` and `dir/x.txt`, which must never be listed or read.
+    let (tree, output) = json(&["files", "outside-skill", "--json"]);
+    assert!(output.status.success(), "{tree}");
+    assert_eq!(tree["root"], "~/.claude/skills/linked-skill-md");
+    let paths: Vec<&str> = tree["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(paths, ["SKILL.md", "scripts", "scripts/own.sh"]);
+    assert_eq!(tree["entries"][0]["kind"], "link");
+    assert_eq!(tree["entries"][0]["inside"], false);
+
+    let (value, output) = json(&["read", "outside-skill", "--json"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(value["error"]["code"], "outside-folder");
+    assert_eq!(value["error"]["path"], "SKILL.md");
+    for path in ["private.txt", "dir/x.txt"] {
+        let (value, output) = json(&["read", "outside-skill", path, "--json"]);
+        assert_eq!(output.status.code(), Some(1), "{path}");
+        assert_eq!(value["error"]["code"], "not-found", "{path}");
+        assert!(!value.to_string().contains("secret") && !value.to_string().contains("inner"));
+    }
+    let (value, output) = json(&["read", "outside-skill", "scripts/own.sh", "--json"]);
+    assert!(output.status.success(), "{value}");
+}
+
+#[test]
+fn non_ascii_lines_do_not_crash_read() {
+    let (value, output) = json(&["read", "kitchen-sink", "reference/i18n.md", "--json"]);
+    assert!(output.status.success(), "exit {:?}", output.status.code());
+    assert_eq!(
+        value["lines"][0][0]["text"]
+            .as_str()
+            .unwrap()
+            .chars()
+            .next(),
+        Some('G')
+    );
+    let output = run(&["read", "kitchen-sink", "reference/i18n.md"]);
+    assert!(output.status.success());
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .starts_with("Größe: 10\n")
+    );
+}

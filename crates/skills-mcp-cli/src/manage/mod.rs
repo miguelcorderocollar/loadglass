@@ -654,16 +654,16 @@ pub(crate) fn skills_named<'a>(
         .collect()
 }
 
-/// The real folder of the active skill `name` (its name, folder name, or
-/// record id). Copies with different folders are ambiguous: `from` picks
-/// the copy found under that client (`shared` for `~/.agents/skills`).
-/// Shared by `manage link`, `files`, and `read`, so every command selects a
-/// skill the same way.
-pub(crate) fn skill_folder(
-    snapshot: &InventorySnapshot,
+/// The records of the active skill `name` (its name, folder name, or record
+/// id) that share one real folder. Copies whose `SKILL.md` resolves into
+/// different folders are ambiguous: `from` picks the copy found under that
+/// client (`shared` for `~/.agents/skills`). Shared by `manage link`,
+/// `files`, and `read`, so every command selects a skill the same way.
+fn select_skill<'a>(
+    snapshot: &'a InventorySnapshot,
     name: &str,
     from: Option<&str>,
-) -> Result<PathBuf, SkillLookupError> {
+) -> Result<Vec<&'a SkillRecord>, SkillLookupError> {
     let mut named = skills_named(snapshot, name);
     if named.is_empty() {
         named = snapshot
@@ -673,10 +673,15 @@ pub(crate) fn skill_folder(
             .filter(|r| r.control.as_ref().is_none_or(|c| c.state != "inactive"))
             .collect();
     }
-    let folders: BTreeSet<PathBuf> = named
+    let chosen: Vec<&SkillRecord> = named
         .iter()
+        .copied()
         .filter(|r| from.is_none_or(|from| r.primary_client == from))
-        .filter_map(|r| Path::new(&r.canonical_path).parent().map(Path::to_path_buf))
+        .filter(|r| Path::new(&r.canonical_path).parent().is_some())
+        .collect();
+    let folders: BTreeSet<&Path> = chosen
+        .iter()
+        .filter_map(|r| Path::new(&r.canonical_path).parent())
         .collect();
     match folders.len() {
         0 => match from {
@@ -694,7 +699,7 @@ pub(crate) fn skill_folder(
                 ),
             }),
         },
-        1 => Ok(folders.into_iter().next().expect("one folder")),
+        1 => Ok(chosen),
         _ => Err(SkillLookupError {
             code: "ambiguous",
             message: format!(
@@ -704,6 +709,39 @@ pub(crate) fn skill_folder(
             ),
         }),
     }
+}
+
+/// The folder `SKILL.md` really lives in: what `manage link` links to.
+pub(crate) fn skill_folder(
+    snapshot: &InventorySnapshot,
+    name: &str,
+    from: Option<&str>,
+) -> Result<PathBuf, SkillLookupError> {
+    let chosen = select_skill(snapshot, name, from)?;
+    Ok(Path::new(&chosen[0].canonical_path)
+        .parent()
+        .expect("select_skill keeps records with a parent")
+        .to_path_buf())
+}
+
+/// The folder the skill is installed in, as the agent finds it (the parent
+/// of the scanned `SKILL.md` path, not of its link target). The reader opens
+/// this folder and confines every read to it, so a `SKILL.md` that links
+/// elsewhere cannot widen what `files` and `read` show.
+pub(crate) fn installed_skill_folder(
+    snapshot: &InventorySnapshot,
+    name: &str,
+    from: Option<&str>,
+) -> Result<PathBuf, SkillLookupError> {
+    let chosen = select_skill(snapshot, name, from)?;
+    let record = chosen
+        .iter()
+        .find(|r| Path::new(&r.path).parent().is_some())
+        .unwrap_or(&chosen[0]);
+    Ok(Path::new(&record.path)
+        .parent()
+        .unwrap_or_else(|| Path::new(&record.canonical_path))
+        .to_path_buf())
 }
 
 /// Why [`skill_folder`] found no single skill: `not-found` or `ambiguous`.

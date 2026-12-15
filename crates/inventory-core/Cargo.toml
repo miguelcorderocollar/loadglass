@@ -16,6 +16,11 @@ thiserror.workspace = true
 toml.workspace = true
 two-face = { version = "0.5.3", default-features = false, features = ["syntect-fancy"], optional = true }
 
+# `O_NOFOLLOW` and `O_NONBLOCK` for the skill reader's single open, and the
+# opened file's real path on macOS (`F_GETPATH`).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [features]
 default = ["highlight"]
 # Syntax highlighting for the skill reader: syntect's pure-Rust regex engine

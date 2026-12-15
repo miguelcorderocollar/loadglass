@@ -674,8 +674,24 @@ loadglass scan --progress off > snap.json
 loadglass read pdf-tools reference/api.md --input snap.json --json
 ```
 
-Opening a skill means its `SKILL.md`. A folder without one is not a valid
-skill: the error says so (`invalid-skill`) instead of showing an empty view.
+Opening a skill means its `SKILL.md`. A folder without one (or whose
+`SKILL.md` is a link that leads nowhere) is not a valid skill: the error says
+so (`invalid-skill`) instead of showing an empty view.
+
+The reader's folder is the one the skill is installed in: the folder holding
+the scanned `SKILL.md`, resolved to its real path (so a skill folder that is
+a link into a dotfiles repository works). It is never the folder a linked
+`SKILL.md` points into. When `SKILL.md` itself is a link to a file outside
+that folder, `files` lists the folder with `SKILL.md` as a `link` with
+`inside: false`, and `read` refuses it with `outside-folder` like any other
+escaping link; nothing beside the link's target is listed or read. (`manage
+link` still links the folder `SKILL.md` really lives in.)
+
+The file is opened once, without following a final link and without waiting
+on a pipe (`O_NOFOLLOW | O_NONBLOCK` on Unix), and the opened handle is
+checked: it must be a regular file, and on Linux and macOS its real path must
+still be inside the folder. A path swapped for a link or a pipe between the
+check and the open is refused, not followed.
 
 **Bounds.** Every path is resolved and must stay inside the skill's real
 folder: `../`, absolute paths elsewhere, and links whose target is outside are
@@ -691,7 +707,9 @@ shown as JSON code).
 
 **Secrets.** Literal secrets are found with the same detector the scanner
 uses for MCP configuration (token shapes, values under secret-looking names,
-`Bearer …`, URL passwords and secret query values) and masked by default: each
+`Bearer …`, URL passwords and secret query values), plus the body lines of
+PEM private keys (`-----BEGIN … PRIVATE KEY-----` to `-----END …`; the
+marker lines stay visible), and masked by default: each
 secret byte becomes `*`, so lengths and offsets do not change, and the segment
 carries `"secret": true`. The plain value is only in the output with
 `--reveal`. `secretCount` says how many there are either way.
@@ -782,7 +800,7 @@ skill folder or shortened to `~`:
   "message": "escape-file.txt is a link to ../../outside/private.txt, outside the skill folder; Loadglass does not follow it" } }
 ```
 
-Codes: `not-found` (no such skill, or no such file), `ambiguous` (add
+Codes: `not-found` (no such skill when there is no `path`, no such file when there is), `ambiguous` (add
 `--from`), `invalid-skill` (no `SKILL.md`), `outside-folder`, `hidden`
 (inside `.git`), `is-folder`, `permission-denied`, `io-error`, `scan-failed`.
 

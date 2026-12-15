@@ -111,6 +111,7 @@
           "additionalProperties": false,
           "properties": {
             "code": {
+              "description": "`not-found` without `path`: no such skill. With `path`: no such file in the skill.",
               "enum": [
                 "not-found", "ambiguous", "invalid-skill", "outside-folder", "hidden",
                 "is-folder", "permission-denied", "io-error", "scan-failed"

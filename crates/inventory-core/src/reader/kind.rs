@@ -87,6 +87,7 @@ fn is_markdown(extension: &str) -> bool {
 }
 
 pub(super) fn read_content(
+    file: &mut std::fs::File,
     path: &Path,
     file_name: &str,
     size: u64,
@@ -101,9 +102,9 @@ pub(super) fn read_content(
     }
     if let Some((_, format)) = IMAGE_FORMATS.iter().find(|(ext, _)| *ext == extension) {
         let (width, height) = if *format == "svg" {
-            svg_size(&read_prefix(path, 64 * 1024)?)
+            svg_size(&read_prefix(file, 64 * 1024)?)
         } else {
-            imagesize::size(path)
+            imagesize::reader_size(std::io::BufReader::new(&mut *file))
                 .ok()
                 .and_then(|size| {
                     Some((
@@ -125,9 +126,10 @@ pub(super) fn read_content(
             mime: mime_for(&extension).into(),
         });
     }
-    let data = read_prefix(path, MAX_TEXT_BYTES)?;
-    let truncated =
-        size > MAX_TEXT_BYTES || data.len() as u64 >= MAX_TEXT_BYTES && size > data.len() as u64;
+    let data = read_prefix(file, MAX_TEXT_BYTES)?;
+    // `size` is the opened handle's length; a file that grows during the read
+    // is still cut at the cap, and reports the length it had when opened.
+    let truncated = size > MAX_TEXT_BYTES;
     let Some(text) = decode_text(data, truncated) else {
         return Ok(FileContent::Binary {
             mime: mime_for(&extension).into(),

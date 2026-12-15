@@ -494,6 +494,7 @@ fn header_has_secret(text: &str) -> bool {
 pub(crate) fn secret_spans(text: &str) -> Vec<std::ops::Range<usize>> {
     let mut spans = Vec::new();
     token_spans(text, &mut spans);
+    private_key_spans(text, &mut spans);
     let mut offset = 0;
     for line in text.split_inclusive('\n') {
         assignment_spans(line, offset, &mut spans);
@@ -509,6 +510,29 @@ pub(crate) fn secret_spans(text: &str) -> Vec<std::ops::Range<usize>> {
         }
     }
     merged
+}
+
+/// PEM private keys: every line between `-----BEGIN … PRIVATE KEY-----`
+/// and its `-----END` line. The marker lines stay readable so a person can
+/// see what was hidden; a block without an end is masked to the end.
+fn private_key_spans(text: &str, spans: &mut Vec<std::ops::Range<usize>>) {
+    let mut offset = 0;
+    let mut inside = false;
+    for line in text.split_inclusive('\n') {
+        let trimmed = line.trim();
+        if !inside {
+            inside = trimmed.starts_with("-----BEGIN") && trimmed.ends_with("PRIVATE KEY-----");
+        } else if trimmed.starts_with("-----END") {
+            inside = false;
+        } else {
+            // Each line on its own: masking must never touch a line break.
+            let content = line.trim_end_matches(['\n', '\r']).len();
+            if content > 0 {
+                spans.push(offset..offset + content);
+            }
+        }
+        offset += line.len();
+    }
 }
 
 fn is_word_byte(byte: u8) -> bool {
@@ -563,9 +587,13 @@ fn value_at(line: &str, from: usize) -> Option<std::ops::Range<usize>> {
 fn name_before(line: &str, end: usize) -> &str {
     let head = line[..end].trim_end_matches([' ', '\t']);
     let head = head.trim_end_matches(['"', '\'']);
+    // `rfind` gives where the separator character starts; step over the
+    // whole character, which may be several bytes (`Größe:`, `値=`).
     let start = head
-        .rfind(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')))
-        .map_or(0, |index| index + 1);
+        .char_indices()
+        .rev()
+        .find(|(_, c)| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')))
+        .map_or(0, |(index, c)| index + c.len_utf8());
     &head[start..]
 }
 
@@ -670,6 +698,106 @@ fn url_spans(line: &str, offset: usize, spans: &mut Vec<std::ops::Range<usize>>)
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn secret_spans_handle_non_ascii_names_and_values() {
+        for line in [
+            "Größe: 10",
+            "Größe=10",
+            "Configuración: usa el valor",
+            "contraseña: hunter22x",
+            "パスワード: abc123def",
+            "设置=值",
+            "🔑: secret-value-1",
+            "token🔑=abc123def",
+            "ключ: значение",
+            "éa:b=c:é",
+        ] {
+            let spans = secret_spans(line);
+            for span in &spans {
+                assert!(
+                    line.is_char_boundary(span.start) && line.is_char_boundary(span.end),
+                    "{line}"
+                );
+            }
+        }
+        // A secret-looking name after a non-ASCII word is still found.
+        let text = "Größe API_KEY=abc123def456";
+        let spans = secret_spans(text);
+        assert_eq!(spans.len(), 1);
+        assert_eq!(&text[spans[0].clone()], "abc123def456");
+    }
+
+    #[test]
+    fn secret_spans_never_panic_on_mixed_utf8() {
+        // A small deterministic generator: mixes ASCII separators, secret
+        // names, and multi-byte characters at every position.
+        let pieces = [
+            "é",
+            "ß",
+            "値",
+            "🔑",
+            "Ж",
+            " ",
+            ":",
+            "=",
+            "\"",
+            "'",
+            "`",
+            "@",
+            "?",
+            "&",
+            "/",
+            "://",
+            "token",
+            "password",
+            "Bearer",
+            "--api-key",
+            "abc123def456",
+            "\n",
+            "-----BEGIN RSA PRIVATE KEY-----",
+            ",",
+            ";",
+            "}",
+        ];
+        let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+        for _ in 0..4_000 {
+            let mut text = String::new();
+            for _ in 0..12 {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                text.push_str(pieces[(seed % pieces.len() as u64) as usize]);
+            }
+            for span in secret_spans(&text) {
+                assert!(
+                    text.is_char_boundary(span.start) && text.is_char_boundary(span.end),
+                    "{text:?}"
+                );
+                assert!(!text[span].contains('\n'), "{text:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn pem_private_key_bodies_are_masked_line_by_line() {
+        let body = [
+            "MIIEowIBAAKCAQEA1234567890abcdef",
+            "ZmFrZS1rZXktZm9yLXRlc3Rz",
+        ];
+        let text = format!(
+            "key:\n-----BEGIN RSA PRIVATE KEY-----\n{}\n{}\n-----END RSA PRIVATE KEY-----\nafter\n",
+            body[0], body[1]
+        );
+        let spans = secret_spans(&text);
+        let masked: Vec<&str> = spans.iter().map(|span| &text[span.clone()]).collect();
+        assert_eq!(masked, body);
+        // A public key or certificate is not a secret.
+        assert!(secret_spans("-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A\n-----END PUBLIC KEY-----\n").is_empty());
+        // No end marker: masked to the end.
+        let open = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjE\n";
+        assert_eq!(secret_spans(open).len(), 1);
+    }
+
     use super::*;
     use serde_json::json;
 

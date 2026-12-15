@@ -151,6 +151,13 @@
       "size": 42
     },
     {
+      "depth": 1,
+      "kind": "file",
+      "name": "i18n.md",
+      "path": "reference/i18n.md",
+      "size": 57
+    },
+    {
       "depth": 0,
       "kind": "folder",
       "name": "scripts",

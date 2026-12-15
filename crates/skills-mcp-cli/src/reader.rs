@@ -37,13 +37,11 @@ struct Failure {
 
 impl From<inventory_core::reader::ReaderError> for Failure {
     fn from(error: inventory_core::reader::ReaderError) -> Self {
-        let value = serde_json::to_value(&error).unwrap_or_default();
-        let text = |key: &str| value.get(key).and_then(|v| v.as_str()).map(str::to_owned);
         Self {
             code: error.code(),
             message: error.to_string(),
-            path: text("path"),
-            target: text("target"),
+            path: Some(error.path().to_owned()),
+            target: error.target().map(str::to_owned),
         }
     }
 }
@@ -85,14 +83,17 @@ fn open(selection: &SkillSelection) -> Result<SkillFolder, Failure> {
         path: None,
         target: None,
     })?;
-    let folder =
-        crate::manage::skill_folder(&snapshot, &selection.skill, selection.from.as_deref())
-            .map_err(|error| Failure {
-                code: error.code,
-                message: error.message,
-                path: None,
-                target: None,
-            })?;
+    let folder = crate::manage::installed_skill_folder(
+        &snapshot,
+        &selection.skill,
+        selection.from.as_deref(),
+    )
+    .map_err(|error| Failure {
+        code: error.code,
+        message: error.message,
+        path: None,
+        target: None,
+    })?;
     let home = scan_home(&selection.common, &snapshot);
     let home = (!home.is_empty()).then(|| Path::new(&home).to_path_buf());
     Ok(SkillFolder::open_with_home(&folder, home.as_deref())?)

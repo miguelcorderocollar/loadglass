@@ -626,3 +626,108 @@ fn only_the_first_128_kb_are_highlighted() {
         "past the budget is plain"
     );
 }
+
+#[test]
+fn a_skill_md_that_links_outside_never_widens_the_folder() {
+    let sandbox = Sandbox::new();
+    let installed = sandbox.root.join("home/.claude/skills/linked-skill-md");
+    // Opened by its folder or by its SKILL.md path, the root is the folder
+    // the skill is installed in, not the folder the link points into.
+    for path in [installed.clone(), installed.join("SKILL.md")] {
+        let skill = SkillFolder::open_with_home(&path, Some(&sandbox.root.join("home"))).unwrap();
+        assert_eq!(skill.root(), fs::canonicalize(&installed).unwrap());
+        let tree = skill.list_files().unwrap();
+        let paths: Vec<&str> = tree
+            .entries
+            .iter()
+            .map(|entry| entry.path.as_str())
+            .collect();
+        assert_eq!(paths, ["SKILL.md", "scripts", "scripts/own.sh"]);
+        assert_eq!(
+            tree.entries[0].kind,
+            EntryKind::Link {
+                target: "../../../../outside/SKILL.md".into(),
+                inside: false
+            },
+            "SKILL.md is listed as a link that leaves"
+        );
+        let options = ReadOptions::default();
+        let error = skill.read_skill_file(&options).unwrap_err();
+        assert_eq!(error.code(), "outside-folder");
+        assert_eq!(error.target(), Some("../../../../outside/SKILL.md"));
+        for sibling in [
+            "private.txt",
+            "dir/x.txt",
+            "../../../../outside/private.txt",
+        ] {
+            let error = skill.read(sibling, &options).unwrap_err();
+            assert!(
+                matches!(error.code(), "not-found" | "outside-folder"),
+                "{sibling}: {error}"
+            );
+        }
+        assert_eq!(read(&skill, "scripts/own.sh").content.kind(), "code");
+    }
+    // A SKILL.md that leads nowhere is not a skill.
+    let dangling = sandbox.root.join("home/.claude/skills/dangling");
+    fs::create_dir_all(&dangling).unwrap();
+    std::os::unix::fs::symlink("missing/SKILL.md", dangling.join("SKILL.md")).unwrap();
+    assert_eq!(
+        SkillFolder::open(&dangling).unwrap_err().code(),
+        "invalid-skill"
+    );
+}
+
+#[test]
+fn non_ascii_text_reads_without_panicking() {
+    let sandbox = Sandbox::new();
+    let skill = sandbox.skill();
+    let file = read(&skill, "reference/i18n.md");
+    let body = file.content.text().unwrap();
+    assert!(
+        body.text
+            .starts_with("Größe: 10\nConfiguración: usa el valor\n")
+    );
+}
+
+#[test]
+fn a_file_swapped_for_a_link_after_the_check_is_not_followed() {
+    let sandbox = Sandbox::new();
+    let skill = sandbox.skill();
+    // `open_no_follow` is what `read` uses after `resolve`: a final link is
+    // refused at open time, whatever the path check saw before.
+    let link = skill.root().join("swapped.txt");
+    std::os::unix::fs::symlink(sandbox.root.join("outside/private.txt"), &link).unwrap();
+    assert!(open_no_follow(&link).is_err());
+    // A pipe opens without blocking and is then refused by its metadata.
+    let fifo = skill.root().join("fifo");
+    if std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .is_ok_and(|status| status.success())
+    {
+        let file = open_no_follow(&fifo).expect("O_NONBLOCK does not wait for a writer");
+        assert!(!file.metadata().unwrap().is_file());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let file = open_no_follow(&skill.root().join("notes.txt")).unwrap();
+        assert_eq!(opened_path(&file).unwrap(), skill.root().join("notes.txt"));
+    }
+}
+
+#[test]
+fn messages_shorten_the_real_home_too() {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    if home.as_os_str().is_empty() {
+        return;
+    }
+    let shown = tilde(&home.join("x/y"), Some(Path::new("/nonexistent-fake-home")));
+    assert_eq!(shown, "~/x/y");
+    assert_eq!(
+        tilde(Path::new("/fake/h/a"), Some(Path::new("/fake/h"))),
+        "~/a"
+    );
+}

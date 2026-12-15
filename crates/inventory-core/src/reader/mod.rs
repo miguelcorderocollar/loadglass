@@ -165,6 +165,29 @@ impl ReaderError {
     }
 }
 
+impl ReaderError {
+    /// The file or folder the error is about, as shown in the message.
+    pub fn path(&self) -> &str {
+        match self {
+            ReaderError::InvalidSkill { folder } => folder,
+            ReaderError::NotFound { path }
+            | ReaderError::OutsideFolder { path, .. }
+            | ReaderError::Hidden { path }
+            | ReaderError::IsFolder { path }
+            | ReaderError::PermissionDenied { path }
+            | ReaderError::Io { path, .. } => path,
+        }
+    }
+
+    /// For `outside-folder` through a link: where the link points.
+    pub fn target(&self) -> Option<&str> {
+        match self {
+            ReaderError::OutsideFolder { target, .. } => target.as_deref(),
+            _ => None,
+        }
+    }
+}
+
 impl fmt::Display for ReaderError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -212,19 +235,9 @@ impl Serialize for ReaderError {
         let mut map = serializer.serialize_map(None)?;
         map.serialize_entry("code", self.code())?;
         map.serialize_entry("message", &self.to_string())?;
-        match self {
-            ReaderError::InvalidSkill { folder } => map.serialize_entry("path", folder)?,
-            ReaderError::NotFound { path }
-            | ReaderError::Hidden { path }
-            | ReaderError::IsFolder { path }
-            | ReaderError::PermissionDenied { path }
-            | ReaderError::Io { path, .. } => map.serialize_entry("path", path)?,
-            ReaderError::OutsideFolder { path, target } => {
-                map.serialize_entry("path", path)?;
-                if let Some(target) = target {
-                    map.serialize_entry("target", target)?;
-                }
-            }
+        map.serialize_entry("path", self.path())?;
+        if let Some(target) = self.target() {
+            map.serialize_entry("target", target)?;
         }
         map.end()
     }
@@ -503,7 +516,9 @@ pub struct SkillFolder {
 
 impl SkillFolder {
     /// Open a skill by its folder or its `SKILL.md` path. The folder is
-    /// resolved to its real path; it must hold a `SKILL.md` file.
+    /// resolved to its real path (a skill folder that is a link is followed)
+    /// and must hold a `SKILL.md` that leads to a file. A `SKILL.md` that is
+    /// itself a link never moves the root to its target's folder.
     pub fn open(path: &Path) -> Result<Self, ReaderError> {
         Self::open_with_home(path, None)
     }
@@ -524,10 +539,11 @@ impl SkillFolder {
                 folder: shown(folder),
             });
         }
-        // `SKILL.md` must be a file; a link to a file inside the folder counts.
-        let skill_file = root.join(SKILL_FILE);
-        let valid = fs::canonicalize(&skill_file)
-            .is_ok_and(|real| real.starts_with(&root) && real.is_file());
+        // `SKILL.md` must lead to a file, since that is what an agent loads.
+        // A link counts wherever it points, but the folder stays the root:
+        // a `SKILL.md` that links outside is listed as a link and refused by
+        // `read` like any other escaping link; it never widens the folder.
+        let valid = fs::metadata(root.join(SKILL_FILE)).is_ok_and(|meta| meta.is_file());
         if !valid {
             return Err(ReaderError::InvalidSkill {
                 folder: shown(&root),
@@ -574,7 +590,12 @@ impl SkillFolder {
     /// it resolves inside the folder.
     pub fn read(&self, path: &str, options: &ReadOptions) -> Result<SkillFile, ReaderError> {
         let (real, relative) = self.resolve(path)?;
-        let metadata = fs::metadata(&real).map_err(|error| io_error(&error, relative.clone()))?;
+        // Open once and judge the handle, not the path: a link or pipe
+        // swapped in after `resolve` cannot be followed or block the read.
+        let mut file = open_no_follow(&real).map_err(|error| io_error(&error, relative.clone()))?;
+        let metadata = file
+            .metadata()
+            .map_err(|error| io_error(&error, relative.clone()))?;
         if metadata.is_dir() {
             return Err(ReaderError::IsFolder { path: relative });
         }
@@ -585,12 +606,20 @@ impl SkillFolder {
                 message: "not a regular file (a pipe, socket, or device)".into(),
             });
         }
+        if let Some(opened) = opened_path(&file) {
+            if !opened.starts_with(&self.root) {
+                return Err(ReaderError::OutsideFolder {
+                    path: relative,
+                    target: Some(self.display_path(&opened)),
+                });
+            }
+        }
         let size = metadata.len();
         let file_name = real
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let content = kind::read_content(&real, &file_name, size, options)
+        let content = kind::read_content(&mut file, &real, &file_name, size, options)
             .map_err(|error| io_error(&error, relative.clone()))?;
         Ok(SkillFile {
             path: relative,
@@ -847,11 +876,17 @@ fn lexical_normalize(path: &Path) -> PathBuf {
     out
 }
 
+/// `~/…` under the scan's home (a `--home` override) or, failing that, the
+/// process's real `$HOME`; anything else in full.
 fn tilde(path: &Path, home: Option<&Path>) -> String {
-    let home = home
-        .map(Path::to_path_buf)
-        .or_else(|| std::env::var_os("HOME").map(PathBuf::from));
-    if let Some(home) = home.filter(|home| !home.as_os_str().is_empty()) {
+    let env_home = std::env::var_os("HOME").map(PathBuf::from);
+    for home in [home.map(Path::to_path_buf), env_home]
+        .into_iter()
+        .flatten()
+    {
+        if home.as_os_str().is_empty() {
+            continue;
+        }
         if let Ok(rest) = path.strip_prefix(&home) {
             return if rest.as_os_str().is_empty() {
                 "~".into()
@@ -883,8 +918,53 @@ fn io_error(error: &io::Error, path: String) -> ReaderError {
 }
 
 /// Read at most `limit` bytes of `path`.
-fn read_prefix(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+fn read_prefix(file: &mut fs::File, limit: u64) -> io::Result<Vec<u8>> {
     let mut data = Vec::new();
-    fs::File::open(path)?.take(limit).read_to_end(&mut data)?;
+    file.take(limit).read_to_end(&mut data)?;
     Ok(data)
+}
+
+/// Open for reading without following a final symlink and without blocking
+/// on a pipe. Elsewhere than Unix, a plain open (the path was resolved and
+/// checked just before).
+#[cfg(unix)]
+fn open_no_follow(path: &Path) -> io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+}
+
+#[cfg(not(unix))]
+fn open_no_follow(path: &Path) -> io::Result<fs::File> {
+    fs::File::open(path)
+}
+
+/// Where the opened handle really is, when the platform can say: a folder on
+/// the way swapped for a link after the check shows up here.
+#[cfg(target_os = "linux")]
+fn opened_path(file: &fs::File) -> Option<PathBuf> {
+    use std::os::fd::AsRawFd;
+    fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd())).ok()
+}
+
+#[cfg(target_os = "macos")]
+fn opened_path(file: &fs::File) -> Option<PathBuf> {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::ffi::OsStrExt;
+    let mut buffer = vec![0u8; libc::PATH_MAX as usize];
+    // SAFETY: F_GETPATH writes a NUL-terminated path of at most PATH_MAX
+    // bytes into the buffer, which is that long.
+    let result = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETPATH, buffer.as_mut_ptr()) };
+    if result == -1 {
+        return None;
+    }
+    let end = buffer.iter().position(|byte| *byte == 0)?;
+    Some(PathBuf::from(std::ffi::OsStr::from_bytes(&buffer[..end])))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn opened_path(_file: &fs::File) -> Option<PathBuf> {
+    None
 }

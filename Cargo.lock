@@ -601,6 +601,7 @@ name = "inventory-core"
 version = "0.3.0"
 dependencies = [
  "imagesize",
+ "libc",
  "serde",
  "serde_json",
  "sha2",
