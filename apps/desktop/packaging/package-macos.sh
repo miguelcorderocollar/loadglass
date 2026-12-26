@@ -6,6 +6,14 @@ if [[ "$(uname -s)" != Darwin ]]; then
     exit 1
 fi
 
+# "--release" builds the app optimised (smaller and faster) for daily use.
+profile=debug
+flags=()
+if [[ "${1:-}" == --release ]]; then
+    profile=release
+    flags=(--release)
+fi
+
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 desktop="$root/apps/desktop"
 dist="$root/dist"
@@ -14,7 +22,7 @@ destination="$dist/$name.app"
 
 echo "[1/3] Building Loadglass Desktop"
 cargo build --manifest-path "$desktop/Cargo.toml" --target-dir "$desktop/target" \
-    --locked --features gpui/runtime_shaders || {
+    --locked --features gpui/runtime_shaders ${flags[@]+"${flags[@]}"} || {
     echo "Desktop build failed. See the Cargo output above." >&2
     exit 1
 }
@@ -31,7 +39,7 @@ stage="$(mktemp -d "$dist/.loadglass-desktop.XXXXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 contents="$stage/$name.app/Contents"
 mkdir -p "$contents/"{MacOS,Helpers,Resources}
-install -m 755 "$desktop/target/debug/loadglass-desktop" "$contents/MacOS/loadglass-desktop"
+install -m 755 "$desktop/target/$profile/loadglass-desktop" "$contents/MacOS/loadglass-desktop"
 install -m 755 "$root/target/release/loadglass" "$contents/Helpers/loadglass"
 install -m 644 "$root/apps/desktop/packaging/AppIcon.icns" \
     "$contents/Resources/AppIcon.icns"

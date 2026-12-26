@@ -587,6 +587,8 @@ mod tests {
             "MCP servers",
             // Written into the settings file, not shown.
             "# Loadglass desktop settings. Edited by the app; safe to delete.\\n{}",
+            // launchctl's own output label, matched and never shown.
+            "last exit code",
             // Font family names.
             "IBM Plex Sans",
             "JetBrainsMono Nerd Font",

@@ -723,6 +723,11 @@ impl InventoryApp {
                     div().flex().flex_col().gap(r(4.)).children(notes),
                 ));
             }
+            Kind::Automation => {
+                if let Some(job) = &rec.automation {
+                    rows = rows.children(self.automation_fields(job, inv, cx));
+                }
+            }
             Kind::Issue if !rec.recovery.is_empty() => {
                 rows = rows.child(self.field(
                     &t("detail.fix"),
@@ -852,6 +857,37 @@ impl InventoryApp {
         self.inspector_frame()
             .child(col.child(rows))
             .into_any_element()
+    }
+
+    /// When, where and how well a scheduled job runs.
+    fn automation_fields(
+        &self,
+        job: &crate::automations::Automation,
+        inv: &crate::model::Inventory,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let th = self.theme;
+        let last_run = div()
+            .when(job.failed(), |d| d.text_color(th.urgent))
+            .child(job.last_run());
+        let mut fields = vec![
+            self.field(&t("desktop.automation.runsOn"), job.runs_on()),
+            self.field(&t("desktop.automation.schedule"), job.schedule()),
+            self.field(&t("desktop.automation.lastRun"), last_run),
+        ];
+        if !job.log_line.is_empty() {
+            let line = div()
+                .flex()
+                .flex_col()
+                .child(job.log_line.clone())
+                .child(div().text_color(th.fg(0.55)).child(job.log_time.clone()));
+            fields.push(self.field(&t("desktop.automation.lastLog"), line));
+        }
+        if !job.log.is_empty() {
+            let path = self.copy_line("log", inv.short_path(&job.log), cx);
+            fields.push(self.field(&t("desktop.automation.logFile"), path));
+        }
+        fields
     }
 
     /// What a plugin brings that has no entry in its contents list

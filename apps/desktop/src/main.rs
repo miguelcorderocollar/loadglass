@@ -5,6 +5,7 @@
 //! See `--help` and apps/desktop/README.md.
 
 mod app;
+mod automations;
 mod dedupe;
 mod effective;
 #[cfg(test)]
@@ -33,7 +34,8 @@ use std::time::Instant;
 const HELP: &str = "\
 loadglass-desktop [options]
 
-  --kind skill|mcp|plugin|catalog|issue    kind tab to open on
+  --kind skill|mcp|plugin|automation|catalog|issue
+                                           kind tab to open on
   --owner yours|account|plugins|builtin|distro|other|inactive|all
                                            owner tab to open on
   --client ID                              filter to one client (e.g. codex)

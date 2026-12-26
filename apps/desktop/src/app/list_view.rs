@@ -8,6 +8,9 @@ const NAME_LINE: f32 = 22.;
 
 impl InventoryApp {
     fn row_subtitle(inv: &Inventory, r: &Record) -> String {
+        if let Some(job) = &r.automation {
+            return format!("{} · {}", job.runs_on(), job.schedule());
+        }
         let base = match r.kind {
             Kind::Mcp => format!(
                 "{} · {}",
@@ -85,7 +88,9 @@ impl InventoryApp {
             Some(Some(e)) => e.status == "effective",
             Some(None) => false,
         };
+        let failed = rec.automation.as_ref().is_some_and(|job| job.failed());
         let dot_color = match rec.kind {
+            _ if failed => th.urgent,
             Kind::Issue if rec.status == "error" => th.urgent,
             Kind::Issue => th.warning,
             _ if rec.is_active() && loaded => th.accent,
@@ -100,6 +105,7 @@ impl InventoryApp {
                     label
                 }
             }
+            _ if failed => t("desktop.automation.failed"),
             (_, Some(Some(e))) if e.status == "shadowed" => t("badge.shadowed"),
             (_, Some(Some(e))) if e.status == "disabled" => t("badge.disabled"),
             (_, Some(Some(e))) if e.status == "inactive" => t("badge.notLoaded"),
@@ -111,6 +117,7 @@ impl InventoryApp {
             _ => String::new(),
         };
         let badge_tone = match rec.kind {
+            _ if failed => widgets::Tone::Bad,
             Kind::Issue if rec.status == "error" => widgets::Tone::Bad,
             Kind::Issue => widgets::Tone::Warn,
             _ => widgets::Tone::Muted,

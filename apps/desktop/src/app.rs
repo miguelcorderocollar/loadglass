@@ -149,6 +149,8 @@ pub struct InventoryApp {
     settings_error: Option<String>,
     snapshot: Option<Arc<InventorySnapshot>>,
     inventory: Option<Inventory>,
+    /// The scheduled jobs the last scan found.
+    automations: Vec<crate::automations::Automation>,
     filter: Filter,
     rows: Vec<Row>,
     selected: usize,
@@ -299,6 +301,7 @@ impl InventoryApp {
             settings_error: None,
             snapshot: None,
             inventory: None,
+            automations: Vec::new(),
             filter,
             rows: Vec::new(),
             selected: 0,
@@ -437,10 +440,12 @@ impl InventoryApp {
         let Some(outcome) = outcome else { return };
         self.job = None;
         match outcome {
-            Outcome::Done(snapshot, took) => {
+            Outcome::Done(snapshot, automations, took) => {
                 let previous = self.pending_select.take().or_else(|| self.selected_id());
                 let snapshot: Arc<InventorySnapshot> = Arc::from(snapshot);
-                self.inventory = Some(Inventory::from_snapshot(&snapshot));
+                self.automations = automations;
+                self.inventory =
+                    Some(Inventory::from_snapshot(&snapshot).with_automations(&self.automations));
                 self.snapshot = Some(snapshot);
                 self.effective = None;
                 self.last_error = None;
@@ -736,7 +741,8 @@ impl InventoryApp {
         i18n::set_language(&self.settings.language);
         // Records carry labels built at scan time; rebuild them.
         if let Some(snapshot) = &self.snapshot {
-            self.inventory = Some(Inventory::from_snapshot(snapshot));
+            self.inventory =
+                Some(Inventory::from_snapshot(snapshot).with_automations(&self.automations));
         }
         self.refresh_search_placeholder(cx);
         self.effective = None;

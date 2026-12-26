@@ -137,7 +137,7 @@ pub fn items_for(
                 items.push(item(A::HowTo, t("desktop.menu.howOff"), 0, None));
             }
         }
-        Kind::Catalog | Kind::Issue => {}
+        Kind::Automation | Kind::Catalog | Kind::Issue => {}
     }
     if has_path {
         match rec.kind {

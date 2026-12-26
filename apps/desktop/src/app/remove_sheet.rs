@@ -147,7 +147,7 @@ impl InventoryApp {
                     breaks: Vec::new(),
                 });
             }
-            Kind::Catalog | Kind::Issue => {}
+            Kind::Automation | Kind::Catalog | Kind::Issue => {}
         }
         places.sort_by_key(|p| p.request.is_none());
         places

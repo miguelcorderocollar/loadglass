@@ -26,7 +26,7 @@ Options (`--help` lists them):
 
 | Flag / variable | Effect |
 | --- | --- |
-| `--kind skill\|mcp\|plugin\|catalog\|issue` | Kind tab to open on (default: Settings → Opens on, else `skill`) |
+| `--kind skill\|mcp\|plugin\|automation\|catalog\|issue` | Kind tab to open on (default: Settings → Opens on, else `skill`) |
 | `--owner yours\|plugins\|builtin\|distro\|other\|inactive\|all` | Owner tab to open on (default `yours`) |
 | `--client ID` | Filter to one client and show what it loads (`codex`, `claude`, …) |
 | `--search TEXT` / `--select ID_OR_NAME` | Start with a search / select a record once the scan is in |
@@ -57,7 +57,7 @@ open "dist/Loadglass Desktop.app"
 ```
 
 The local debug bundle includes the Loadglass icon and the CLI used for manage
-actions. It compiles Metal shaders at runtime and uses ad hoc signing. You can
+actions (add `--release` for an optimised one). It compiles Metal shaders at runtime and uses ad hoc signing. You can
 move the bundle into Applications. The macOS icon (`packaging/AppIcon.icns`)
 is generated from [the porthole SVG](../../assets/icon.svg).
 
@@ -197,6 +197,27 @@ the side panel takes the inspector's place beside the list; from 90 rems
 (about 1500 px) it is a third pane beside the inspector. The breakpoints
 live in `src/app/layout.rs`.
 
+## Automations (macOS)
+
+The **Automations** tab lists the scheduled jobs in `~/Library/LaunchAgents`
+that run a script from your home folder: where and when each one runs, its last
+result and last log line. It only shows them; it cannot start, stop or change
+one. Updaters installed by apps are left out.
+
+A job is flagged when its last exit code is not 0, or when its last log line
+reads like a failure (scripts can log an error and still exit 0). Secrets in
+that line are masked, and environment variables and arguments are never shown.
+
+Names and a short "how it works" are optional and stay on your machine, in
+`~/.config/loadglass/automations.toml`:
+
+```toml
+["com.example.backup"]
+name = "Backup"
+via = "Shell script on this Mac"
+how = "Copies the folder to the cloud drive."
+```
+
 ## Keys
 
 Same letters as the TUI where the two overlap. `?` lists them in the app.
@@ -244,6 +265,7 @@ composition. Everything can also be clicked.
 src/main.rs        arguments, window (title "Loadglass", app id loadglass-desktop), key bindings
 src/scan.rs        inventory_core::scan on a background thread (include_system, 30 s timeout,
                    cancellation); progress written to a shared Mutex
+src/automations.rs  the user's launchd jobs: schedule in words, last result, notes
 src/model.rs       pure snapshot → records: ownership buckets, labels, sentences, filters, counts,
                    sections, duplicate labels, staging roots (mirrors apps/omarchy/InventoryModel.qml)
 src/effective.rs   what one client loads (`ls --for`), the TUI's resolver with its CLI-mirroring test

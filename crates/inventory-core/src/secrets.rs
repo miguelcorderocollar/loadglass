@@ -55,6 +55,23 @@ pub(crate) fn has_literal_secret(entry: &Value) -> bool {
     args_have_secret(&args)
 }
 
+/// `text` with every secret [`secret_spans`] finds replaced by dots, for
+/// showing free text such as a log line.
+pub fn mask_secrets(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    for span in secret_spans(text) {
+        if span.start < at {
+            continue;
+        }
+        out.push_str(&text[at..span.start]);
+        out.push_str("••••");
+        at = span.end;
+    }
+    out.push_str(&text[at..]);
+    out
+}
+
 fn string_items(value: Option<&Value>) -> Vec<String> {
     match value {
         Some(Value::String(text)) => vec![text.clone()],
@@ -698,6 +715,21 @@ fn url_spans(line: &str, offset: usize, spans: &mut Vec<std::ops::Range<usize>>)
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn masks_secrets_in_free_text() {
+        assert_eq!(
+            mask_secrets("16:00 rsync failed (1)"),
+            "16:00 rsync failed (1)"
+        );
+        let token = concat!("gh", "p_", "0123456789abcdefghijABCDEFGHIJ012345");
+        let masked = mask_secrets(&format!("login with {token} failed"));
+        assert!(
+            !masked.contains(token) && masked.contains("••••"),
+            "{masked}"
+        );
+        assert!(masked.starts_with("login with ") && masked.ends_with(" failed"));
+    }
+
     #[test]
     fn secret_spans_handle_non_ascii_names_and_values() {
         for line in [

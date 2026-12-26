@@ -2,6 +2,7 @@
 //! `skills-mcp scan --include-system` does, and reports progress through a
 //! shared, lock-protected state that the UI polls while it animates.
 
+use crate::automations::{self, Automation};
 use crate::i18n::{t, tf};
 use inventory_core::{HostContext, InventorySnapshot, ProgressEvent, ScanError, ScanOptions};
 use std::path::PathBuf;
@@ -23,7 +24,7 @@ pub struct Progress {
 }
 
 pub enum Outcome {
-    Done(Box<InventorySnapshot>, Duration),
+    Done(Box<InventorySnapshot>, Vec<Automation>, Duration),
     Failed(String),
 }
 
@@ -81,7 +82,10 @@ pub fn start() -> ScanJob {
         .spawn(move || {
             let started = Instant::now();
             let outcome = match run(progress, cancel) {
-                Ok(snapshot) => Outcome::Done(Box::new(snapshot), started.elapsed()),
+                Ok(snapshot) => {
+                    let jobs = automations();
+                    Outcome::Done(Box::new(snapshot), jobs, started.elapsed())
+                }
                 Err(message) => Outcome::Failed(message),
             };
             if let Ok(mut slot) = result.lock() {
@@ -90,6 +94,17 @@ pub fn start() -> ScanJob {
         })
         .expect("spawn scan thread");
     job
+}
+
+/// The scheduled jobs of the scanned home. A `--home` sandbox gets no notes:
+/// those describe the real one.
+fn automations() -> Vec<Automation> {
+    let sandbox = TARGET.get().and_then(|target| target.home.clone());
+    let notes = sandbox.is_none().then(automations::notes_path).flatten();
+    sandbox
+        .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+        .map(|home| automations::load(&home, notes.as_deref()))
+        .unwrap_or_default()
 }
 
 fn run(

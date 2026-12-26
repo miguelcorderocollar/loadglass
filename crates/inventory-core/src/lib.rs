@@ -21,6 +21,7 @@ pub mod reader;
 mod registry;
 mod scanner;
 mod secrets;
+pub use secrets::mask_secrets;
 mod skillhash;
 pub mod update;
 mod util;
